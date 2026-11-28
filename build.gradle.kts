@@ -2,7 +2,7 @@ plugins {
     id("cloud-api.base-conventions") apply false
 }
 
-val baseVersion = "0.1.0-platform.61"
+val baseVersion = "0.1.0-platform.62"
 val commitHash = providers.environmentVariable("COMMIT_HASH").orNull
 val isSnapshot = commitHash != null
 
@@ -22,7 +22,15 @@ fun devBuildId(): String {
         .getOrElse(System.currentTimeMillis().toString())
 }
 
-val buildVersion = if (isSnapshot) "${baseVersion}-dev.${devBuildId()}-${commitHash}" else baseVersion
+val publishVersion = providers.environmentVariable("PUBLISH_VERSION").orNull
+
+val buildVersion = if (!publishVersion.isNullOrBlank()) {
+    publishVersion
+} else if (isSnapshot) {
+    "${baseVersion}-dev.${devBuildId()}-${commitHash}"
+} else {
+    baseVersion
+}
 
 allprojects {
     group = "app.simplecloud.api"
