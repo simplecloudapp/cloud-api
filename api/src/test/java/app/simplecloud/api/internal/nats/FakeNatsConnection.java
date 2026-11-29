@@ -96,6 +96,9 @@ public final class FakeNatsConnection {
             closeDispatcher();
             return null;
         }
+        if (methodName.equals("getStatus")) {
+            return Connection.Status.CONNECTED;
+        }
         throw new AssertionError("Unexpected connection call: " + methodName);
     }
 
