@@ -436,6 +436,24 @@ class NetworkCopySynchronizerTest {
 
     @Test
     @Timeout(10)
+    void pulseThatWaitedForTheLockWhenTheInterruptionCameDoesNotAnswerAgain() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        AtomicReference<Thread> waitingPulseThread = new AtomicReference<>();
+
+        handlePulseDuringSlowLoad(buildPulse(1, 6), () -> {
+            Thread pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(buildPulse(1, 6)));
+            waitingPulseThread.set(pulseThread);
+            waitUntilBlocked(pulseThread);
+            synchronizer.stopAnsweringUntilNextPulseLoads();
+        });
+        waitingPulseThread.get().join();
+
+        assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    @Timeout(10)
     void pulseAheadOfTheCopyStopsAnswersBeforeItsLoad() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
@@ -534,6 +552,12 @@ class NetworkCopySynchronizerTest {
             load.released().countDown();
             pulseThread.join();
             slowLoad = null;
+        }
+    }
+
+    private static void waitUntilBlocked(Thread thread) {
+        while (thread.getState() != Thread.State.BLOCKED) {
+            Thread.onSpinWait();
         }
     }
 
