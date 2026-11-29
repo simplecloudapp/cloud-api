@@ -18,29 +18,30 @@ import java.util.Map;
  */
 final class SharedResources {
 
-    private static final Map<Settings, SharedResources> OPEN_RESOURCES = new HashMap<>();
+    private static final Map<SharingKey, SharedResources> OPEN_RESOURCES = new HashMap<>();
 
-    private final Settings settings;
+    private final SharingKey sharingKey;
     private final NatsFailoverConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
     private int instanceCount;
 
-    private SharedResources(Settings settings) {
-        this.settings = settings;
+    private SharedResources(SharingKey sharingKey) {
+        this.sharingKey = sharingKey;
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
         this.httpClient = new ApiClient().getHttpClient();
         // Connects in the background, so opening under the lock does not block other instances.
         this.natsConnectionManager = new NatsFailoverConnectionManager(
-                settings.natsUrl(),
-                settings.networkId(),
-                settings.networkSecret(),
-                settings.natsFailoverReconnectAfter()
+                sharingKey.natsUrl(),
+                sharingKey.networkId(),
+                sharingKey.networkSecret(),
+                sharingKey.natsFailoverReconnectAfter()
         );
     }
 
     static SharedResources acquire(CloudApiOptions options) {
+        SharingKey sharingKey = SharingKey.of(options);
         synchronized (OPEN_RESOURCES) {
-            SharedResources resources = OPEN_RESOURCES.computeIfAbsent(Settings.of(options), SharedResources::new);
+            SharedResources resources = OPEN_RESOURCES.computeIfAbsent(sharingKey, SharedResources::new);
             resources.instanceCount++;
             return resources;
         }
@@ -62,7 +63,7 @@ final class SharedResources {
             if (--instanceCount > 0) {
                 return;
             }
-            OPEN_RESOURCES.remove(settings);
+            OPEN_RESOURCES.remove(sharingKey);
         }
         // Outside the lock, because the NATS close can block for about a second while it flushes.
         try {
@@ -73,15 +74,15 @@ final class SharedResources {
         }
     }
 
-    private record Settings(
+    private record SharingKey(
             String natsUrl,
             String networkId,
             String networkSecret,
             Duration natsFailoverReconnectAfter
     ) {
 
-        static Settings of(CloudApiOptions options) {
-            return new Settings(
+        static SharingKey of(CloudApiOptions options) {
+            return new SharingKey(
                     options.getNatsUrl(),
                     options.getNetworkId(),
                     options.getNetworkSecret(),
