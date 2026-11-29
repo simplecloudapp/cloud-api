@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 
@@ -48,7 +49,11 @@ public final class NetworkCopySynchronizer {
 
     // Read by any thread.
     private volatile @Nullable NetworkContents latestContents;
-    private volatile long lastPulseNanos;
+    private volatile @Nullable HandledPulse lastHandledPulse;
+    private final AtomicLong interruptionCount = new AtomicLong();
+
+    private record HandledPulse(long handledAtNanos, long interruptionCountAtStart) {
+    }
 
     private enum PulseAction {
         TAKE_METRICS,
@@ -117,14 +122,19 @@ public final class NetworkCopySynchronizer {
      * The current contents, or null while reads must go to the controller.
      */
     public @Nullable NetworkContents currentContents() {
-        // The time first: a pulse writes its contents before its time, so a fresh time means contents at least as new.
-        long pulseNanos = lastPulseNanos;
+        // The handled pulse first: handlePulse writes the contents before it, so contents read after it are at least as new.
+        HandledPulse pulse = lastHandledPulse;
         NetworkContents contents = latestContents;
-        if (contents == null) {
+        if (pulse == null || contents == null) {
             return null;
         }
-        long nanosSincePulse = nanoClock.getAsLong() - pulseNanos;
-        if (nanosSincePulse > PULSE_SILENCE_LIMIT.toNanos()) {
+        long nanosSincePulse = nanoClock.getAsLong() - pulse.handledAtNanos();
+        boolean pulseIsOld = nanosSincePulse > PULSE_SILENCE_LIMIT.toNanos();
+        if (pulseIsOld) {
+            return null;
+        }
+        boolean interruptedSincePulseBegan = interruptionCount.get() != pulse.interruptionCountAtStart();
+        if (interruptedSincePulseBegan) {
             return null;
         }
         return contents;
@@ -155,6 +165,14 @@ public final class NetworkCopySynchronizer {
         }
     }
 
+    /**
+     * For each interruption of the NATS connection: the copy may have missed batches during it, so it answers
+     * again only after a pulse that began after this call. Does not wait for a pulse that is being handled.
+     */
+    public void stopAnsweringUntilNextPulse() {
+        interruptionCount.incrementAndGet();
+    }
+
     private void handlePulseMessage(Message message) {
         StatePulse pulse;
         try {
@@ -177,31 +195,35 @@ public final class NetworkCopySynchronizer {
         handleBatch(batch);
     }
 
-    // Synchronized with handleBatch: while the NATS connection is replaced, two NATS threads can deliver for a moment.
-    synchronized void handlePulse(StatePulse pulse) {
-        if (loadRefused) {
-            return;
-        }
-        if (!pulse.getViewsMayAnswer()) {
-            forgetCopy("the controller turned copy answers off");
-            return;
-        }
-        try {
-            switch (choosePulseAction(pulse)) {
-                case TAKE_METRICS -> networkCopy.replaceMetrics(pulse.getMetricsList());
-                case LOAD_WHILE_ANSWERING -> loadCopy();
-                case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndLoadCopy();
+    // Locked like handleBatch: while the NATS connection is replaced, two NATS threads can deliver for a moment.
+    void handlePulse(StatePulse pulse) {
+        // Before the lock, which a pulse may wait for: an interruption while it waits or loads keeps answers off.
+        long interruptionCountAtStart = interruptionCount.get();
+        synchronized (this) {
+            if (loadRefused) {
+                return;
             }
-            latestContents = networkCopy.buildContents();
-            lastPulseNanos = nanoClock.getAsLong();
-        } catch (SnapshotRefusedException e) {
-            // The controller gives the full state only to the network password. A JWT never gets it.
-            loadRefused = true;
-            networkCopy = null;
-            latestContents = null;
-            LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
-        } catch (IOException | RuntimeException e) {
-            forgetCopy("the network state could not be loaded or read: " + e);
+            if (!pulse.getViewsMayAnswer()) {
+                forgetCopy("the controller turned copy answers off");
+                return;
+            }
+            try {
+                switch (choosePulseAction(pulse)) {
+                    case TAKE_METRICS -> networkCopy.replaceMetrics(pulse.getMetricsList());
+                    case LOAD_WHILE_ANSWERING -> loadCopy();
+                    case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndLoadCopy();
+                }
+                latestContents = networkCopy.buildContents();
+                lastHandledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart);
+            } catch (SnapshotRefusedException e) {
+                // The controller gives the full state only to the network password. A JWT never gets it.
+                loadRefused = true;
+                networkCopy = null;
+                latestContents = null;
+                LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
+            } catch (IOException | RuntimeException e) {
+                forgetCopy("the network state could not be loaded or read: " + e);
+            }
         }
     }
 

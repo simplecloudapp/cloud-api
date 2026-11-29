@@ -6,19 +6,26 @@ import io.nats.client.impl.ErrorListenerLoggerImpl;
 
 import java.io.IOException;
 import java.net.SocketException;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * Presents recoverable NATS connection changes without making them look like
- * application failures. All other asynchronous client errors retain jnats'
- * default logging behavior.
+ * application failures, and hands each disconnect to the connection manager.
+ * All other asynchronous client errors retain jnats' default logging behavior.
  */
 final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements ConnectionListener {
 
     private static final Logger LOGGER = Logger.getLogger(SimpleCloudNatsListener.class.getName());
     private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
     private static final String CONNECTION_RESET = "Connection reset";
+
+    private final Consumer<Connection> disconnectHandler;
+
+    SimpleCloudNatsListener(Consumer<Connection> disconnectHandler) {
+        this.disconnectHandler = disconnectHandler;
+    }
 
     @Override
     public void exceptionOccurred(Connection connection, Exception exception) {
@@ -33,7 +40,10 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
     @Override
     public void connectionEvent(Connection connection, Events event) {
         switch (event) {
-            case DISCONNECTED -> LOGGER.fine("NATS connection interrupted; reconnecting automatically");
+            case DISCONNECTED -> {
+                LOGGER.fine("NATS connection interrupted; reconnecting automatically");
+                disconnectHandler.accept(connection);
+            }
             case RECONNECTED -> LOGGER.fine("NATS connection restored");
             default -> {
                 // The connection manager already reports initial connections,

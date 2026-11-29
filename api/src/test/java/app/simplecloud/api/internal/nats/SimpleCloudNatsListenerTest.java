@@ -1,5 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
+import io.nats.client.Connection;
+import io.nats.client.ConnectionListener;
 import io.nats.client.Options;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
 import org.junit.jupiter.api.Test;
@@ -8,6 +10,8 @@ import java.io.IOException;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -15,10 +19,14 @@ import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SimpleCloudNatsListenerTest {
+
+    private static final Consumer<Connection> IGNORE_DISCONNECTS = connection -> {
+    };
 
     @Test
     void recognizesRoutineReadChannelClosure() {
@@ -58,7 +66,7 @@ class SimpleCloudNatsListenerTest {
     @Test
     void suppressesRoutineReadChannelClosureInsteadOfUsingDefaultErrorLogger() {
         List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener().exceptionOccurred(
+                new SimpleCloudNatsListener(IGNORE_DISCONNECTS).exceptionOccurred(
                         null,
                         new IOException("Read channel closed.")
                 )
@@ -70,7 +78,7 @@ class SimpleCloudNatsListenerTest {
     @Test
     void retainsDefaultLoggingForUnexpectedExceptions() {
         List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener().exceptionOccurred(
+                new SimpleCloudNatsListener(IGNORE_DISCONNECTS).exceptionOccurred(
                         null,
                         new IOException("Unexpected transport failure")
                 )
@@ -84,7 +92,7 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void failoverConnectionsUseNetworkInboxesAndSimpleCloudListeners() {
-        SimpleCloudNatsListener listener = new SimpleCloudNatsListener();
+        SimpleCloudNatsListener listener = new SimpleCloudNatsListener(IGNORE_DISCONNECTS);
         Options options = NatsFailoverConnectionManager.createOptions(
                 "nats://localhost:4222",
                 "network",
@@ -96,6 +104,28 @@ class SimpleCloudNatsListenerTest {
         assertSame(listener, options.getErrorListener());
         assertSame(listener, options.getConnectionListener());
         assertEquals("network._INBOX.", options.getInboxPrefix());
+    }
+
+    @Test
+    void disconnectIsHandedToTheDisconnectHandler() {
+        AtomicReference<Connection> disconnected = new AtomicReference<>();
+        SimpleCloudNatsListener listener = new SimpleCloudNatsListener(disconnected::set);
+        Connection connection = FakeNatsConnection.withoutRequests().connection();
+
+        listener.connectionEvent(connection, ConnectionListener.Events.DISCONNECTED);
+
+        assertSame(connection, disconnected.get());
+    }
+
+    @Test
+    void reconnectIsNotHandedToTheDisconnectHandler() {
+        AtomicReference<Connection> disconnected = new AtomicReference<>();
+        SimpleCloudNatsListener listener = new SimpleCloudNatsListener(disconnected::set);
+        Connection connection = FakeNatsConnection.withoutRequests().connection();
+
+        listener.connectionEvent(connection, ConnectionListener.Events.RECONNECTED);
+
+        assertNull(disconnected.get());
     }
 
     private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {

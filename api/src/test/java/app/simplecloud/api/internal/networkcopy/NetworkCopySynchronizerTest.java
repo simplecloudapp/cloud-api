@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkCopySynchronizerTest {
@@ -354,6 +355,40 @@ class NetworkCopySynchronizerTest {
         Duration waited = Duration.ofNanos(System.nanoTime() - startNanos);
         assertTrue(waited.compareTo(shortestWait) >= 0, "waited " + waited);
         assertTrue(waited.compareTo(longestWait) <= 0, "waited " + waited);
+    }
+
+    @Test
+    void interruptionStopsAnswersAtOnce() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        synchronizer.stopAnsweringUntilNextPulse();
+
+        assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void firstPulseAfterAnInterruptionAtTheCopysRevisionAnswersAgainWithoutALoad() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.stopAnsweringUntilNextPulse();
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertNotNull(synchronizer.currentContents());
+        assertEquals(1, controllerHttp.getRequestCount());
+    }
+
+    @Test
+    @Timeout(10)
+    void pulseThatWasLoadingWhenTheInterruptionCameDoesNotAnswerAgain() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+
+        handlePulseDuringSlowLoad(buildPulse(1, 6), () ->
+                assertTimeoutPreemptively(Duration.ofSeconds(1), synchronizer::stopAnsweringUntilNextPulse));
+
+        assertNull(synchronizer.currentContents());
+        synchronizer.handlePulse(buildPulse(1, 6));
+        assertEquals(6, synchronizer.currentContents().revision());
     }
 
     @Test

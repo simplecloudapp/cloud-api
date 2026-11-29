@@ -43,6 +43,7 @@ final class SharedRuntime {
                 settings.networkId(),
                 settings.networkSecret()
         );
+        natsConnectionManager.onConnectionInterrupted(networkCopySynchronizer::stopAnsweringUntilNextPulse);
         networkCopySynchronizer.start(natsConnectionManager.getConnection());
     }
 
