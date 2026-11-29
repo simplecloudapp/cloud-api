@@ -7,6 +7,7 @@ import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import io.nats.client.Message;
+import io.nats.client.Subscription;
 import io.nats.client.impl.Headers;
 import io.nats.client.impl.NatsMessage;
 import okhttp3.OkHttpClient;
@@ -35,6 +36,7 @@ class StateEventDispatcherTest {
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
     private NetworkCopySynchronizer synchronizer;
     private final AtomicLong revisionReadByHandler = new AtomicLong(NO_READ);
+    private Subscription eventSubscription;
 
     @BeforeEach
     void startCopyAtRevisionFive() throws IOException, InterruptedException {
@@ -55,7 +57,7 @@ class StateEventDispatcherTest {
                 .build();
         deliver(NETWORK_ID + ".state.v1.pulse", pulse.toByteArray(), null);
         StateEventDispatcher dispatcher = new StateEventDispatcher(natsConnection.connection(), synchronizer);
-        dispatcher.subscribe(EVENT_SUBJECT, message -> recordRevisionTheHandlerReads());
+        eventSubscription = dispatcher.subscribe(EVENT_SUBJECT, message -> recordRevisionTheHandlerReads());
     }
 
     @AfterEach
@@ -71,16 +73,35 @@ class StateEventDispatcherTest {
                 .put("X-SC-State-Revision", "6");
         Thread eventThread = Thread.ofPlatform().start(() -> deliverQuietly(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
         awaitSleepingOrDone(eventThread);
-        StateBatch batch = StateBatch.newBuilder()
+
+        deliver(NETWORK_ID + ".state.v1.batch", buildBatchToRevisionSix().toByteArray(), null);
+        eventThread.join();
+
+        assertEquals(6, revisionReadByHandler.get());
+    }
+
+    @Test
+    @Timeout(10)
+    void eventWhoseSubscriptionEndsDuringTheWaitNeverReachesItsHandler() throws InterruptedException {
+        Headers publishedAtRevisionSix = new Headers()
+                .put("X-SC-State-Epoch", "1")
+                .put("X-SC-State-Revision", "6");
+        Thread eventThread = Thread.ofPlatform().start(() -> deliverQuietly(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
+        awaitSleepingOrDone(eventThread);
+
+        eventSubscription.unsubscribe();
+        deliver(NETWORK_ID + ".state.v1.batch", buildBatchToRevisionSix().toByteArray(), null);
+        eventThread.join();
+
+        assertEquals(NO_READ, revisionReadByHandler.get());
+    }
+
+    private static StateBatch buildBatchToRevisionSix() {
+        return StateBatch.newBuilder()
                 .setEpoch(1)
                 .setBaseRevision(5)
                 .setRevision(6)
                 .build();
-
-        deliver(NETWORK_ID + ".state.v1.batch", batch.toByteArray(), null);
-        eventThread.join();
-
-        assertEquals(6, revisionReadByHandler.get());
     }
 
     @Test

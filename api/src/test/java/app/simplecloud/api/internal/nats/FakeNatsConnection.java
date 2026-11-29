@@ -4,6 +4,7 @@ import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import io.nats.client.MessageHandler;
+import io.nats.client.Subscription;
 import io.nats.client.impl.NatsMessage;
 
 import java.lang.reflect.Proxy;
@@ -125,8 +126,9 @@ public final class FakeNatsConnection {
 
     private Object handleDispatcherCall(Object dispatcher, String methodName, Object[] args) {
         if (methodName.equals("subscribe") && args.length == 2 && args[1] instanceof MessageHandler handler) {
-            subscriptions.put((String) args[0], handler);
-            return null;
+            String subject = (String) args[0];
+            subscriptions.put(subject, handler);
+            return createSubscription(subject, handler);
         }
         if (methodName.equals("unsubscribe") && args.length == 1 && args[0] instanceof String subject) {
             subscriptions.remove(subject);
@@ -135,4 +137,23 @@ public final class FakeNatsConnection {
         throw new AssertionError("Unexpected dispatcher call: " + methodName);
     }
 
+    // Active until unsubscribed or until its dispatcher closes.
+    private Subscription createSubscription(String subject, MessageHandler handler) {
+        return (Subscription) Proxy.newProxyInstance(
+                Subscription.class.getClassLoader(),
+                new Class<?>[]{Subscription.class},
+                (subscription, method, args) -> handleSubscriptionCall(subject, handler, method.getName())
+        );
+    }
+
+    private Object handleSubscriptionCall(String subject, MessageHandler handler, String methodName) {
+        if (methodName.equals("isActive")) {
+            return subscriptions.get(subject) == handler;
+        }
+        if (methodName.equals("unsubscribe")) {
+            subscriptions.remove(subject, handler);
+            return null;
+        }
+        throw new AssertionError("Unexpected subscription call: " + methodName);
+    }
 }
