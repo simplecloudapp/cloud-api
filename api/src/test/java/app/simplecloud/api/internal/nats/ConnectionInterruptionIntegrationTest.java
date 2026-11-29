@@ -15,21 +15,21 @@ class ConnectionInterruptionIntegrationTest {
 
     // Run against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
     @Test
-    void disconnectAndReconnectOfTheCurrentConnectionEachRunTheInterruptionListener() throws Exception {
+    void disconnectReconnectAndResubscribeOfTheCurrentConnectionEachRunTheInterruptionListener() throws Exception {
         String url = System.getenv("NATS_TEST_URL");
         assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
         NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
                 url, "network-1", "secret", Duration.ofSeconds(30)
         );
-        CountDownLatch disconnectAndReconnect = new CountDownLatch(2);
-        manager.onConnectionInterrupted(disconnectAndReconnect::countDown);
+        CountDownLatch disconnectReconnectAndResubscribe = new CountDownLatch(3);
+        manager.onConnectionInterrupted(disconnectReconnectAndResubscribe::countDown);
         try {
             Connection connection = manager.getConnection();
             awaitConnected(connection);
 
             connection.forceReconnect();
 
-            assertTrue(disconnectAndReconnect.await(10, TimeUnit.SECONDS), "interruption listener did not run twice");
+            assertTrue(disconnectReconnectAndResubscribe.await(10, TimeUnit.SECONDS), "interruption listener did not run three times");
         } finally {
             manager.shutdown();
         }

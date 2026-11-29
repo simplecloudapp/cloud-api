@@ -73,7 +73,7 @@ public final class NatsFailoverConnectionManager {
         this.networkSecret = networkSecret;
         this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
         this.natsThreads = natsThreads;
-        this.natsListener = new SimpleCloudNatsListener(this::handleDisconnectOrReconnect);
+        this.natsListener = new SimpleCloudNatsListener(this::handleInterruption);
 
         this.connectionRef = new AtomicReference<>(null);
         this.connectionProxy = createConnectionProxy();
@@ -104,9 +104,9 @@ public final class NatsFailoverConnectionManager {
     }
 
     /**
-     * Runs the listener on each disconnect and each reconnect of the current connection, the start and the end of a
-     * time in which messages may be lost, and after each forced failover. It runs on a NATS callback thread or the
-     * reconnect thread, so it must not block.
+     * Runs the listener on each disconnect, reconnect and resubscribe of the current connection, and after each forced
+     * failover. A disconnect starts a time in which messages may be lost, and the resubscribe ends it. It runs on a
+     * NATS callback thread or the reconnect thread, so it must not block.
      */
     public void onConnectionInterrupted(Runnable listener) {
         interruptionListeners.add(listener);
@@ -271,7 +271,7 @@ public final class NatsFailoverConnectionManager {
         }
     }
 
-    private void handleDisconnectOrReconnect(Connection connection) {
+    private void handleInterruption(Connection connection) {
         // A connection that a failover replaced is closed afterwards, which jnats also reports as a disconnect.
         boolean isCurrentConnection = connection == connectionRef.get();
         if (isCurrentConnection) {
