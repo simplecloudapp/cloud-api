@@ -185,7 +185,7 @@ public final class NetworkCopySynchronizer {
                 networkCopy = loadNetworkCopy();
                 lastLoadNanos = nanoClock.getAsLong();
             } else {
-                networkCopy.setMetrics(pulse.getMetricsList());
+                networkCopy.replaceMetrics(pulse.getMetricsList());
             }
             latestContents = networkCopy.buildContents();
             lastPulseNanos = nanoClock.getAsLong();

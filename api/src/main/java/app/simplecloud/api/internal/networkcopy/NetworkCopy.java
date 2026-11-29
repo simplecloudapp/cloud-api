@@ -75,7 +75,7 @@ final class NetworkCopy {
     }
 
     /**
-     * What a full snapshot holds.
+     * Builds a copy that holds what the snapshot holds.
      */
     static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId) {
         NetworkCopy networkCopy = new NetworkCopy(networkId, snapshot.getEpoch(), snapshot.getRevision());
@@ -88,7 +88,7 @@ final class NetworkCopy {
         for (StatePersistentServer statePersistentServer : snapshot.getPersistentServersList()) {
             networkCopy.putPersistentServer(statePersistentServer);
         }
-        networkCopy.setMetrics(snapshot.getMetricsList());
+        networkCopy.replaceMetrics(snapshot.getMetricsList());
         return networkCopy;
     }
 
@@ -125,10 +125,7 @@ final class NetworkCopy {
         revision = batch.getRevision();
     }
 
-    /**
-     * Replaces all server metrics.
-     */
-    void setMetrics(List<StateServerMetrics> metrics) {
+    void replaceMetrics(List<StateServerMetrics> metrics) {
         Map<String, StateServerMetrics> newMetricsByServerId = new HashMap<>();
         for (StateServerMetrics serverMetrics : metrics) {
             newMetricsByServerId.put(toUuidText(serverMetrics.getServerId()), serverMetrics);

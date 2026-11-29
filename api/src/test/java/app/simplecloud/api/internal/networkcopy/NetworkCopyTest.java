@@ -235,7 +235,7 @@ class NetworkCopyTest {
                 .build();
         NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
 
-        networkCopy.setMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
+        networkCopy.replaceMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
         List<ModelsServerSummary> serverSummaries = networkCopy.buildContents().listServerSummaries(null);
 
         assertEquals(0, serverSummaries.get(0).getPlayerCount());
