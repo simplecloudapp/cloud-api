@@ -10,8 +10,9 @@ import io.nats.client.Subscription;
 
 /**
  * The dispatcher for server, group and persistent server events. It hands an event to its handler once the network
- * copy holds the revision the controller published the event at, or after 3 seconds, so a handler that reads sees
- * the change. An event without revision headers is handed over at once.
+ * copy holds the revision the controller published the event at, or after 3 seconds. So a read in the handler sees
+ * the change while the copy answers. While it does not, the read goes over HTTP through the query cache, as without
+ * the copy, and can return an entry cached before the event. An event without revision headers is handed over at once.
  * The wait blocks this dispatcher's thread only; the network copy gets its batches on a dispatcher of its own.
  */
 public final class StateEventDispatcher {
