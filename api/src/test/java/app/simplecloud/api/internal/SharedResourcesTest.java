@@ -192,6 +192,19 @@ class SharedResourcesTest {
     }
 
     @Test
+    void instancesOnTheSharedHttpPoolKeepTheirOwnReadTimeouts() throws Exception {
+        Duration shortReadTimeout = Duration.ofSeconds(7);
+        Duration longReadTimeout = Duration.ofSeconds(9);
+
+        try (CloudApi shortRead = CloudApi.create(options(builder -> builder.httpReadTimeout(shortReadTimeout)));
+             CloudApi longRead = CloudApi.create(options(builder -> builder.httpReadTimeout(longReadTimeout)))) {
+            assertSame(httpClient(shortRead).connectionPool(), httpClient(longRead).connectionPool());
+            assertEquals(shortReadTimeout.toMillis(), httpClient(shortRead).readTimeoutMillis());
+            assertEquals(longReadTimeout.toMillis(), httpClient(longRead).readTimeoutMillis());
+        }
+    }
+
+    @Test
     void theLastCloseShutsDownTheSharedHttpClient() throws Exception {
         CloudApi first = CloudApi.create(options(UnaryOperator.identity()));
         CloudApi last = CloudApi.create(options(UnaryOperator.identity()));
