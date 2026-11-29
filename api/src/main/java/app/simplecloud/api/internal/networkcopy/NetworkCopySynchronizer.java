@@ -45,6 +45,7 @@ public final class NetworkCopySynchronizer {
     private @Nullable NetworkCopy networkCopy;
     private boolean loadRefused;
     private long lastLoadNanos;
+    private long interruptionCountBeforeLastLoad;
 
     // Read by any thread.
     private volatile @Nullable NetworkContents latestContents;
@@ -162,10 +163,11 @@ public final class NetworkCopySynchronizer {
     }
 
     /**
-     * For each interruption of the NATS connection: the copy may have missed batches during it, so it answers
-     * again only after a pulse that began after this call. Does not wait for a pulse that is being handled.
+     * Call at the start and at the end of each interruption of the NATS connection. Batches may be lost until it
+     * ends, also after a load during it. So the next pulse whose handling begins after this call loads, and only
+     * such a pulse lets the copy answer again. Does not wait for a pulse that is being handled.
      */
-    public void stopAnsweringUntilNextPulse() {
+    public void stopAnsweringUntilNextPulseLoads() {
         interruptionCount.incrementAndGet();
     }
 
@@ -204,10 +206,10 @@ public final class NetworkCopySynchronizer {
                 return;
             }
             try {
-                switch (choosePulseAction(pulse)) {
+                switch (choosePulseAction(pulse, interruptionCountAtStart)) {
                     case TAKE_METRICS -> networkCopy.replaceMetrics(pulse.getMetricsList());
-                    case LOAD_WHILE_ANSWERING -> replaceCopyFromSnapshot();
-                    case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndReplaceCopy();
+                    case LOAD_WHILE_ANSWERING -> replaceCopyFromSnapshot(interruptionCountAtStart);
+                    case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndReplaceCopy(interruptionCountAtStart);
                 }
                 latestContents = networkCopy.buildContents();
                 betweenPulseAndContents.run();
@@ -248,14 +250,17 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private PulseAction choosePulseAction(StatePulse pulse) {
+    private PulseAction choosePulseAction(StatePulse pulse, long interruptionCountAtStart) {
         if (networkCopy == null) {
             return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
         boolean otherEpoch = networkCopy.epoch() != pulse.getEpoch();
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());
         boolean pulseIsAheadOfCopy = pulseComparedToCopy > 0;
-        if (otherEpoch || pulseIsAheadOfCopy) {
+        // jnats keeps a pulse queued before an interruption and hands it over after it, at the copy's revision
+        // although batches were lost. A load fetched after the interruption holds them.
+        boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
+        if (otherEpoch || pulseIsAheadOfCopy || interruptedSinceLoad) {
             return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
         // A fresh load limits how long a change that never reached the copy can stay wrong.
@@ -267,15 +272,17 @@ public final class NetworkCopySynchronizer {
         return PulseAction.TAKE_METRICS;
     }
 
-    // Answers stop before the load, which can take up to 10 seconds, because the copy is known to be wrong.
-    private void stopAnsweringAndReplaceCopy() throws IOException {
+    // Answers stop before the load, which can take up to 10 seconds, because the copy is wrong or, after an
+    // interruption, may be.
+    private void stopAnsweringAndReplaceCopy(long interruptionCountBeforeLoad) throws IOException {
         latestContents = null;
-        replaceCopyFromSnapshot();
+        replaceCopyFromSnapshot(interruptionCountBeforeLoad);
     }
 
-    private void replaceCopyFromSnapshot() throws IOException {
+    private void replaceCopyFromSnapshot(long interruptionCountBeforeLoad) throws IOException {
         networkCopy = fetchSnapshotCopy();
         lastLoadNanos = nanoClock.getAsLong();
+        interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
     }
 
     private NetworkCopy fetchSnapshotCopy() throws IOException {

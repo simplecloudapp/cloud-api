@@ -12,7 +12,7 @@ import java.util.logging.Logger;
 
 /**
  * Presents recoverable NATS connection changes without making them look like
- * application failures, and hands each disconnect to the connection manager.
+ * application failures, and hands each disconnect and reconnect to the connection manager.
  * All other asynchronous client errors retain jnats' default logging behavior.
  */
 final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements ConnectionListener {
@@ -21,10 +21,10 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
     private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
     private static final String CONNECTION_RESET = "Connection reset";
 
-    private final Consumer<Connection> disconnectHandler;
+    private final Consumer<Connection> disconnectOrReconnectHandler;
 
-    SimpleCloudNatsListener(Consumer<Connection> disconnectHandler) {
-        this.disconnectHandler = disconnectHandler;
+    SimpleCloudNatsListener(Consumer<Connection> disconnectOrReconnectHandler) {
+        this.disconnectOrReconnectHandler = disconnectOrReconnectHandler;
     }
 
     @Override
@@ -42,9 +42,12 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
         switch (event) {
             case DISCONNECTED -> {
                 LOGGER.fine("NATS connection interrupted; reconnecting automatically");
-                disconnectHandler.accept(connection);
+                disconnectOrReconnectHandler.accept(connection);
             }
-            case RECONNECTED -> LOGGER.fine("NATS connection restored");
+            case RECONNECTED -> {
+                LOGGER.fine("NATS connection restored");
+                disconnectOrReconnectHandler.accept(connection);
+            }
             default -> {
                 // The connection manager already reports initial connections,
                 // permanent closures, and subscription rebinding.

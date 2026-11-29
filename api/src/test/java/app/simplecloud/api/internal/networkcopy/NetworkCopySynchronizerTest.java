@@ -365,20 +365,38 @@ class NetworkCopySynchronizerTest {
     void interruptionStopsAnswersAtOnce() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        synchronizer.stopAnsweringUntilNextPulse();
+        synchronizer.stopAnsweringUntilNextPulseLoads();
 
         assertNull(synchronizer.currentContents());
     }
 
     @Test
-    void firstPulseAfterAnInterruptionAtTheCopysRevisionAnswersAgainWithoutALoad() {
+    void pulseAtTheCopysRevisionQueuedBeforeAnInterruptionLoadsTheChangeTheInterruptionLost() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        synchronizer.stopAnsweringUntilNextPulse();
+        StatePulse pulseQueuedBeforeTheInterruption = buildPulse(1, 5);
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
+        synchronizer.stopAnsweringUntilNextPulseLoads();
 
+        synchronizer.handlePulse(pulseQueuedBeforeTheInterruption);
+
+        assertEquals(2, controllerHttp.getRequestCount());
+        assertNotNull(synchronizer.currentContents().findServerSummaryById(SECOND_SERVER_ID));
+    }
+
+    @Test
+    void pulseAfterTheReconnectLoadsAgainAfterALoadDuringTheInterruption() {
         synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse firstQueuedPulse = buildPulse(1, 5);
+        StatePulse secondQueuedPulse = buildPulse(1, 5);
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.handlePulse(firstQueuedPulse);
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
 
-        assertNotNull(synchronizer.currentContents());
-        assertEquals(1, controllerHttp.getRequestCount());
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.handlePulse(secondQueuedPulse);
+
+        assertEquals(3, controllerHttp.getRequestCount());
+        assertNotNull(synchronizer.currentContents().findServerSummaryById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -388,7 +406,7 @@ class NetworkCopySynchronizerTest {
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
 
         handlePulseDuringSlowLoad(buildPulse(1, 6), () ->
-                assertTimeoutPreemptively(Duration.ofSeconds(1), synchronizer::stopAnsweringUntilNextPulse));
+                assertTimeoutPreemptively(Duration.ofSeconds(1), synchronizer::stopAnsweringUntilNextPulseLoads));
 
         assertNull(synchronizer.currentContents());
         synchronizer.handlePulse(buildPulse(1, 6));
