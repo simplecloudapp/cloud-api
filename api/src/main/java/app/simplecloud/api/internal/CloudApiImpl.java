@@ -152,7 +152,7 @@ public class CloudApiImpl implements CloudApi {
         closeResources(cacheEventListener, queryCache, natsConnection);
     }
 
-    // Takes the resources as arguments, because a failed constructor has not assigned the fields.
+    // Takes the resources as arguments, because a failed constructor may not have assigned the fields.
     private void closeResources(
             CacheEventListener cacheEventListener,
             QueryCache queryCache,
