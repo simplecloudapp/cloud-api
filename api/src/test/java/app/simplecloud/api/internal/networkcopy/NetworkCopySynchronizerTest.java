@@ -348,17 +348,38 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void knownRevisionOfAnotherEpochDoesNotStopAnswers() {
-        synchronizer.handlePulse(buildPulse(1, 5));
-        StateRevision revisionOfAnotherEpoch = new StateRevision(2, 9);
+    void knownRevisionOfAnOlderEpochDoesNotStopAnswers() {
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 5));
+        StateRevision revisionOfAnOlderEpoch = new StateRevision(1, 9);
 
-        // Ends the wait at its first sleep.
-        Thread.currentThread().interrupt();
-        synchronizer.waitUntilCopyHolds(revisionOfAnotherEpoch);
-        boolean interruptKept = Thread.interrupted();
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitUntilCopyHolds(revisionOfAnOlderEpoch));
 
-        assertTrue(interruptKept);
         assertNotNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void knownRevisionOfANewerEpochStopsAnswersUntilTheCopyLoadsThatEpoch() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StateRevision writeAfterTheSwitchover = new StateRevision(2, 3);
+
+        waitUntilTheInterruptEndsTheWait(writeAfterTheSwitchover);
+        assertNull(synchronizer.currentContents());
+
+        servedSnapshot = buildSnapshot(2, 3, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 3));
+        assertEquals(2, synchronizer.currentContents().epoch());
+    }
+
+    @Test
+    void revisionOfAnOlderEpochDoesNotLowerTheKnownRevision() {
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 5));
+        waitUntilTheInterruptEndsTheWait(new StateRevision(2, 7));
+
+        synchronizer.waitUntilCopyHolds(new StateRevision(1, 9));
+
+        assertNull(synchronizer.currentContents());
     }
 
     @Test
@@ -514,6 +535,14 @@ class NetworkCopySynchronizerTest {
             pulseThread.join();
             slowLoad = null;
         }
+    }
+
+    // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds.
+    private void waitUntilTheInterruptEndsTheWait(StateRevision stateRevision) {
+        Thread.currentThread().interrupt();
+        synchronizer.waitUntilCopyHolds(stateRevision);
+        boolean interruptKept = Thread.interrupted();
+        assertTrue(interruptKept, "the wait returned before its first sleep");
     }
 
     private void applyLater(StateBatch batch) {

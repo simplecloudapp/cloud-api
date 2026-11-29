@@ -10,10 +10,20 @@ import java.util.Map;
 /**
  * A point in the controller's history of one network: the revision counts its changes within the epoch.
  * The controller names it in the headers of write responses and of server, group and persistent server events.
+ * Ordered by epoch, then by revision, both as unsigned numbers.
  */
-public record StateRevision(long epoch, long revision) {
+public record StateRevision(long epoch, long revision) implements Comparable<StateRevision> {
     private static final String EPOCH_HEADER = "X-SC-State-Epoch";
     private static final String REVISION_HEADER = "X-SC-State-Revision";
+
+    @Override
+    public int compareTo(StateRevision other) {
+        int epochComparedToOther = Long.compareUnsigned(epoch, other.epoch);
+        if (epochComparedToOther != 0) {
+            return epochComparedToOther;
+        }
+        return Long.compareUnsigned(revision, other.revision);
+    }
 
     /**
      * The revision a write response names, or null when a header is missing or not a number.

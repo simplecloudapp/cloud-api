@@ -150,8 +150,9 @@ public final class NetworkCopySynchronizer {
     }
 
     /**
-     * Returns when the copy holds this revision, or after 3 seconds. From then on, a copy of its epoch answers only
-     * while it holds it. Returns at once for null, or while reads go to the controller.
+     * Returns when the copy holds this revision, which means its own revision is the same or higher, or after
+     * 3 seconds. From then on, the copy answers only while it holds it. Returns at once for null, or while reads go
+     * to the controller.
      */
     public void waitUntilCopyHolds(@Nullable StateRevision stateRevision) {
         if (stateRevision == null) {
@@ -338,13 +339,12 @@ public final class NetworkCopySynchronizer {
         highestKnownRevision.accumulateAndGet(stateRevision, NetworkCopySynchronizer::pickHigherRevision);
     }
 
-    // Epochs are compared only for equality, so a revision of another epoch replaces the known one.
     private static StateRevision pickHigherRevision(@Nullable StateRevision known, StateRevision told) {
-        if (known == null || known.epoch() != told.epoch()) {
+        if (known == null) {
             return told;
         }
-        int toldComparedToKnown = Long.compareUnsigned(told.revision(), known.revision());
-        return toldComparedToKnown > 0 ? told : known;
+        boolean toldIsHigher = told.compareTo(known) > 0;
+        return toldIsHigher ? told : known;
     }
 
     private boolean lacksKnownRevision(NetworkContents contents) {
@@ -352,15 +352,14 @@ public final class NetworkCopySynchronizer {
         if (knownRevision == null) {
             return false;
         }
-        // A known revision of another epoch does not count: pulses handle a change of epoch.
-        boolean sameEpoch = knownRevision.epoch() == contents.epoch();
-        return sameEpoch && !holdsRevision(contents, knownRevision);
+        return !holdsRevision(contents, knownRevision);
     }
 
+    // Relies on the controller's promise that epochs only grow. Were one to go down, a copy of the lower epoch would
+    // never hold a revision known from the higher one, so reads would go to the controller.
     private static boolean holdsRevision(NetworkContents contents, StateRevision stateRevision) {
-        boolean sameEpoch = contents.epoch() == stateRevision.epoch();
-        int contentsComparedToRevision = Long.compareUnsigned(contents.revision(), stateRevision.revision());
-        return sameEpoch && contentsComparedToRevision >= 0;
+        StateRevision contentsRevision = new StateRevision(contents.epoch(), contents.revision());
+        return contentsRevision.compareTo(stateRevision) >= 0;
     }
 
     // The interrupt stays set for the caller.
