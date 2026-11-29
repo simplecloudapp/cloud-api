@@ -2,12 +2,14 @@ package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.group.CreateGroupRequest;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
@@ -172,6 +174,26 @@ class GroupApiImplCopyTest {
         assertEquals(LOBBY_GROUP_ID, groupFoundByName.orElseThrow().getServerGroupId());
         assertEquals(List.of(LOBBY_GROUP_ID), listGroupIds(allGroups));
         assertEquals(List.of(GROUP_LIST_READ, GROUP_LIST_READ, GROUP_LIST_READ), controllerRequests);
+    }
+
+    @Test
+    void readAfterTheCopyStopsAnsweringDoesNotReturnAGroupListCachedBeforeTheCopyAnswered() throws InterruptedException {
+        GroupApiImpl cachingApi = new GroupApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        cachingApi.getAllGroups(null).join();
+        receive("pulse", buildPulse());
+        cachingApi.getAllGroups(null).join();
+        groupListJson = EVENT_GROUP_LIST_JSON;
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+
+        List<Group> groups = cachingApi.getAllGroups(null).join();
+
+        assertEquals(List.of(EVENT_GROUP_ID), listGroupIds(groups));
     }
 
     @Test

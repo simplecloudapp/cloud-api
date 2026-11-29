@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
@@ -39,6 +40,7 @@ public class GroupApiImpl implements GroupApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpGroupReadApi httpReadApi;
+    private volatile boolean copyAnsweredSinceCacheCleared;
 
     public GroupApiImpl(CloudApiOptions options, QueryCache cache) {
         this(options, cache, ApiClients.create(options));
@@ -215,9 +217,20 @@ public class GroupApiImpl implements GroupApi {
     private InternalGroupReadApi selectGroupReadApi() {
         NetworkContents contents = networkCopySynchronizer.currentContents();
         if (contents == null) {
+            clearCacheIfCopyAnswered();
             return httpReadApi;
         }
+        copyAnsweredSinceCacheCleared = true;
         return new NetworkCopyGroupReadApi(contents, httpReadApi);
+    }
+
+    // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off
+    // only after the cache is cleared, so a read that runs meanwhile clears it too instead of reading an old entry.
+    private void clearCacheIfCopyAnswered() {
+        if (copyAnsweredSinceCacheCleared) {
+            cache.invalidateByType(EntityType.GROUP);
+            copyAnsweredSinceCacheCleared = false;
+        }
     }
 
     private boolean groupExistsWithBlueprint(String name, @Nullable String blueprintId) {

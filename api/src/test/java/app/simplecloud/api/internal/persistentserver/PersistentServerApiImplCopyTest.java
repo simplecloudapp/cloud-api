@@ -2,8 +2,10 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
@@ -176,6 +178,26 @@ class PersistentServerApiImplCopyTest {
         assertEquals(List.of(SURVIVAL_ID), listPersistentServerIds(allPersistentServers));
         List<String> expectedRequests = List.of(PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_READ);
         assertEquals(expectedRequests, controllerRequests);
+    }
+
+    @Test
+    void readAfterTheCopyStopsAnsweringDoesNotReturnAPersistentServerListCachedBeforeTheCopyAnswered() throws InterruptedException {
+        PersistentServerApiImpl cachingApi = new PersistentServerApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        cachingApi.getAllPersistentServers(null).join();
+        receive("pulse", buildPulse());
+        cachingApi.getAllPersistentServers(null).join();
+        persistentServerListJson = SKYBLOCK_LIST_JSON;
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+
+        List<PersistentServer> persistentServers = cachingApi.getAllPersistentServers(null).join();
+
+        assertEquals(List.of(SKYBLOCK_ID), listPersistentServerIds(persistentServers));
     }
 
     @Test

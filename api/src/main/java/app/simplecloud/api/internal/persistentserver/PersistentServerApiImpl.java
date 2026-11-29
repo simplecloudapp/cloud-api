@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
+import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
@@ -42,6 +43,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpPersistentServerReadApi httpReadApi;
+    private volatile boolean copyAnsweredSinceCacheCleared;
 
     public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache) {
         this(options, cache, ApiClients.create(options));
@@ -150,9 +152,20 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private InternalPersistentServerReadApi selectPersistentServerReadApi() {
         NetworkContents contents = networkCopySynchronizer.currentContents();
         if (contents == null) {
+            clearCacheIfCopyAnswered();
             return httpReadApi;
         }
+        copyAnsweredSinceCacheCleared = true;
         return new NetworkCopyPersistentServerReadApi(contents, httpReadApi);
+    }
+
+    // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off
+    // only after the cache is cleared, so a read that runs meanwhile clears it too instead of reading an old entry.
+    private void clearCacheIfCopyAnswered() {
+        if (copyAnsweredSinceCacheCleared) {
+            cache.invalidateByType(EntityType.PERSISTENT_SERVER);
+            copyAnsweredSinceCacheCleared = false;
+        }
     }
 
     private boolean persistentServerExistsWithBlueprint(String name, @Nullable String blueprintId) {

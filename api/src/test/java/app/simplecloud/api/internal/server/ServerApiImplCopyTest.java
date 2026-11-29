@@ -2,7 +2,9 @@ package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
@@ -181,6 +183,26 @@ class ServerApiImplCopyTest {
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(serversOfGroup));
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(allServers));
         assertEquals(List.of(SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ), controllerRequests);
+    }
+
+    @Test
+    void readAfterTheCopyStopsAnsweringDoesNotReturnAServerListCachedBeforeTheCopyAnswered() throws InterruptedException {
+        ServerApiImpl cachingApi = new ServerApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        cachingApi.getAllServers(null).join();
+        receive("pulse", buildPulse());
+        cachingApi.getAllServers(null).join();
+        serverListJson = THIRD_SERVER_LIST_JSON;
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+
+        List<Server> servers = cachingApi.getAllServers(null).join();
+
+        assertEquals(List.of(THIRD_SERVER_ID), listServerIds(servers));
     }
 
     @Test

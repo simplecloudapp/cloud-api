@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
@@ -40,6 +41,7 @@ public class ServerApiImpl implements ServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpServerReadApi httpReadApi;
+    private volatile boolean copyAnsweredSinceCacheCleared;
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache) {
         this(options, cache, ApiClients.create(options));
@@ -114,9 +116,20 @@ public class ServerApiImpl implements ServerApi {
     private InternalServerReadApi selectServerReadApi() {
         NetworkContents contents = networkCopySynchronizer.currentContents();
         if (contents == null) {
+            clearCacheIfCopyAnswered();
             return httpReadApi;
         }
+        copyAnsweredSinceCacheCleared = true;
         return new NetworkCopyServerReadApi(contents, httpReadApi);
+    }
+
+    // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off
+    // only after the cache is cleared, so a read that runs meanwhile clears it too instead of reading an old entry.
+    private void clearCacheIfCopyAnswered() {
+        if (copyAnsweredSinceCacheCleared) {
+            cache.invalidateByType(EntityType.SERVER);
+            copyAnsweredSinceCacheCleared = false;
+        }
     }
 
     private static ServersApi createServersApi(CloudApiOptions options, ApiClient httpClient) {
