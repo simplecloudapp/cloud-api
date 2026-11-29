@@ -50,6 +50,12 @@ public final class NetworkCopySynchronizer {
     private volatile @Nullable NetworkContents latestContents;
     private volatile long lastPulseNanos;
 
+    private enum PulseAction {
+        TAKE_METRICS,
+        LOAD_WHILE_ANSWERING,
+        STOP_ANSWERING_AND_LOAD
+    }
+
     /**
      * A synchronizer that is not started yet.
      */
@@ -181,11 +187,10 @@ public final class NetworkCopySynchronizer {
             return;
         }
         try {
-            if (mustLoad(pulse)) {
-                networkCopy = loadNetworkCopy();
-                lastLoadNanos = nanoClock.getAsLong();
-            } else {
-                networkCopy.replaceMetrics(pulse.getMetricsList());
+            switch (choosePulseAction(pulse)) {
+                case TAKE_METRICS -> networkCopy.replaceMetrics(pulse.getMetricsList());
+                case LOAD_WHILE_ANSWERING -> loadCopy();
+                case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndLoadCopy();
             }
             latestContents = networkCopy.buildContents();
             lastPulseNanos = nanoClock.getAsLong();
@@ -224,23 +229,34 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private boolean mustLoad(StatePulse pulse) {
+    private PulseAction choosePulseAction(StatePulse pulse) {
         if (networkCopy == null) {
-            return true;
+            return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
         boolean otherEpoch = networkCopy.epoch() != pulse.getEpoch();
-        if (otherEpoch) {
-            return true;
-        }
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());
         boolean pulseIsAheadOfCopy = pulseComparedToCopy > 0;
-        if (pulseIsAheadOfCopy) {
-            return true;
+        if (otherEpoch || pulseIsAheadOfCopy) {
+            return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
         // A fresh load limits how long a change that never reached the copy can stay wrong.
         long nanosSinceLoad = nanoClock.getAsLong() - lastLoadNanos;
         boolean lastLoadIsOld = nanosSinceLoad >= FRESH_LOAD_INTERVAL.toNanos();
-        return lastLoadIsOld;
+        if (lastLoadIsOld) {
+            return PulseAction.LOAD_WHILE_ANSWERING;
+        }
+        return PulseAction.TAKE_METRICS;
+    }
+
+    // Answers stop before the load, which can take up to 10 seconds, because the copy is known to be wrong.
+    private void stopAnsweringAndLoadCopy() throws IOException {
+        latestContents = null;
+        loadCopy();
+    }
+
+    private void loadCopy() throws IOException {
+        networkCopy = loadNetworkCopy();
+        lastLoadNanos = nanoClock.getAsLong();
     }
 
     private NetworkCopy loadNetworkCopy() throws IOException {
@@ -260,7 +276,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private void forgetCopy(String reason) {
-        if (latestContents != null) {
+        if (networkCopy != null) {
             LOGGER.info("Network copy dropped, reads go to the controller: " + reason);
         }
         networkCopy = null;

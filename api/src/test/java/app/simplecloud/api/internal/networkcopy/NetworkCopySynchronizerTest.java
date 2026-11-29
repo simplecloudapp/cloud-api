@@ -16,6 +16,7 @@ import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import okio.Buffer;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -39,6 +42,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkCopySynchronizerTest {
 
+    private record SlowLoad(CountDownLatch started, CountDownLatch released) {
+    }
+
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final String FIRST_SERVER_ID = "00000000-0000-4000-8000-000000000201";
     private static final String SECOND_SERVER_ID = "00000000-0000-4000-8000-000000000202";
@@ -48,6 +54,7 @@ class NetworkCopySynchronizerTest {
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
     private volatile int responseCode = 200;
+    private volatile @Nullable SlowLoad slowLoad;
     private NetworkCopySynchronizer synchronizer;
 
     @BeforeEach
@@ -55,7 +62,12 @@ class NetworkCopySynchronizerTest {
         controllerHttp = new MockWebServer();
         controllerHttp.setDispatcher(new Dispatcher() {
             @Override
-            public MockResponse dispatch(RecordedRequest request) {
+            public MockResponse dispatch(RecordedRequest request) throws InterruptedException {
+                SlowLoad load = slowLoad;
+                if (load != null) {
+                    load.started().countDown();
+                    load.released().await(5, TimeUnit.SECONDS);
+                }
                 Buffer snapshotBody = new Buffer().write(servedSnapshot.toByteArray());
                 return new MockResponse()
                         .setResponseCode(responseCode)
@@ -345,6 +357,41 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    @Timeout(10)
+    void pulseAheadOfTheCopyStopsAnswersBeforeItsLoad() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+
+        handlePulseDuringSlowLoad(buildPulse(1, 6), () -> assertNull(synchronizer.currentContents()));
+
+        assertEquals(6, synchronizer.currentContents().revision());
+    }
+
+    @Test
+    @Timeout(10)
+    void pulseOfAnotherEpochStopsAnswersBeforeItsLoad() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+
+        handlePulseDuringSlowLoad(buildPulse(2, 5), () -> assertNull(synchronizer.currentContents()));
+
+        assertEquals(2, synchronizer.currentContents().epoch());
+    }
+
+    @Test
+    @Timeout(10)
+    void freshLoadAfterThirtyMinutesKeepsAnsweringWhileItLoads() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofMinutes(30).minusMillis(1));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofMillis(1));
+
+        handlePulseDuringSlowLoad(buildPulse(1, 5), () -> assertNotNull(synchronizer.currentContents()));
+
+        assertEquals(2, controllerHttp.getRequestCount());
+    }
+
+    @Test
     void closeReturnsNormallyWhenTheNatsConnectionIsAlreadyClosed() {
         FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
         synchronizer.start(natsConnection.connection());
@@ -356,6 +403,21 @@ class NetworkCopySynchronizerTest {
     @Test
     void neverStartedSynchronizerNeverHasContents() {
         assertNull(NetworkCopySynchronizer.createNeverStarted().currentContents());
+    }
+
+    // Holds the snapshot load of this pulse open while duringLoad runs on this thread.
+    private void handlePulseDuringSlowLoad(StatePulse pulse, Runnable duringLoad) throws InterruptedException {
+        SlowLoad load = new SlowLoad(new CountDownLatch(1), new CountDownLatch(1));
+        slowLoad = load;
+        Thread pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(pulse));
+        try {
+            assertTrue(load.started().await(5, TimeUnit.SECONDS), "the pulse did not load");
+            duringLoad.run();
+        } finally {
+            load.released().countDown();
+            pulseThread.join();
+            slowLoad = null;
+        }
     }
 
     private void applyLater(StateBatch batch) {
