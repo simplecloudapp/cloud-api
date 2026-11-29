@@ -25,6 +25,17 @@ import java.util.logging.Logger;
 /**
  * Keeps the network copy in step with the controller: loads it over HTTP, applies the change messages from NATS,
  * and hands out the current contents to reads.
+ *
+ * <p>The copy answers only while all of these hold, which {@link #currentContents()} checks in this order:
+ * <ol>
+ *   <li>It has contents: a pulse loaded it, and nothing made it forget itself since.</li>
+ *   <li>The last pulse was handled at most 15 seconds ago.</li>
+ *   <li>The NATS connection had no interruption since that pulse began. The first pulse to begin after an
+ *       interruption loads.</li>
+ *   <li>The NATS connection was CONNECTED when that pulse ended. If not, the next pulse loads.</li>
+ *   <li>The NATS connection is CONNECTED now.</li>
+ *   <li>The copy holds the highest revision that {@link #awaitAndRequireRevision} was given.</li>
+ * </ol>
  */
 public final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
@@ -38,7 +49,6 @@ public final class NetworkCopySynchronizer {
     private final Request snapshotRequest;
     private final String networkId;
     private final LongSupplier nanoClock;
-    private @Nullable Connection natsConnection;
     private @Nullable Dispatcher natsDispatcher;
 
     // Changed only inside handlePulse and handleBatch.
@@ -48,6 +58,7 @@ public final class NetworkCopySynchronizer {
     private long interruptionCountBeforeLastLoad;
 
     // Read by any thread.
+    private volatile @Nullable Connection natsConnection;
     private volatile @Nullable NetworkContents latestContents;
     private volatile @Nullable HandledPulse lastHandledPulse;
     private final AtomicLong interruptionCount = new AtomicLong();
@@ -57,7 +68,7 @@ public final class NetworkCopySynchronizer {
     Runnable betweenPulseAndContents = () -> {
     };
 
-    private record HandledPulse(long handledAtNanos, long interruptionCountAtStart) {
+    private record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean connectedAtEnd) {
     }
 
     private enum PulseAction {
@@ -101,12 +112,13 @@ public final class NetworkCopySynchronizer {
             // The controller publishes under the network's UUID. An instance set up with another id gets no messages.
             return;
         }
+        // Before the subscriptions, so the first pulse already sees whether the connection is up.
+        this.natsConnection = natsConnection;
         String subjectRoot = networkId + ".state.v1.";
         // One dispatcher for both subjects, so batches and pulses arrive in the order the controller sent them.
         natsDispatcher = natsConnection.createDispatcher();
         natsDispatcher.subscribe(subjectRoot + "batch", this::handleBatchMessage);
         natsDispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
-        this.natsConnection = natsConnection;
     }
 
     /**
@@ -131,7 +143,10 @@ public final class NetworkCopySynchronizer {
         HandledPulse pulse = lastHandledPulse;
         betweenPulseAndContents.run();
         NetworkContents contents = latestContents;
-        if (pulse == null || contents == null) {
+        if (contents == null) {
+            return null;
+        }
+        if (pulse == null) {
             return null;
         }
         long nanosSincePulse = nanoClock.getAsLong() - pulse.handledAtNanos();
@@ -141,6 +156,12 @@ public final class NetworkCopySynchronizer {
         }
         boolean interruptedSincePulseBegan = interruptionCount.get() != pulse.interruptionCountAtStart();
         if (interruptedSincePulseBegan) {
+            return null;
+        }
+        if (!pulse.connectedAtEnd()) {
+            return null;
+        }
+        if (!isNatsConnected()) {
             return null;
         }
         if (lacksKnownRevision(contents)) {
@@ -214,7 +235,8 @@ public final class NetworkCopySynchronizer {
                 }
                 latestContents = networkCopy.buildContents();
                 betweenPulseAndContents.run();
-                lastHandledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart);
+                boolean connectedAtEnd = isNatsConnected();
+                lastHandledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd);
             } catch (SnapshotRefusedException e) {
                 // The controller gives the full state only to the network password. A JWT never gets it.
                 loadRefused = true;
@@ -261,7 +283,10 @@ public final class NetworkCopySynchronizer {
         // jnats keeps a pulse queued before an interruption and hands it over after it. Its revision can then match
         // the copy's although batches were lost; a load fetched after the interruption holds them.
         boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
-        if (otherEpoch || pulseIsAheadOfCopy || interruptedSinceLoad) {
+        // A load while disconnected misses the batches lost after it, and the interruption that ends the outage
+        // may be reported only after this pulse. There is a copy, so a pulse was handled.
+        boolean lastPulseEndedDisconnected = !lastHandledPulse.connectedAtEnd();
+        if (otherEpoch || pulseIsAheadOfCopy || interruptedSinceLoad || lastPulseEndedDisconnected) {
             return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
         // A fresh load limits how long a change that never reached the copy can stay wrong.
@@ -300,6 +325,14 @@ public final class NetworkCopySynchronizer {
     }
 
     private static final class SnapshotRefusedException extends IOException {
+    }
+
+    private boolean isNatsConnected() {
+        Connection connection = natsConnection;
+        if (connection == null) {
+            return false;
+        }
+        return connection.getStatus() == Connection.Status.CONNECTED;
     }
 
     private void forgetCopy(String reason) {

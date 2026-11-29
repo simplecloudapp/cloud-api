@@ -29,6 +29,7 @@ public final class FakeNatsConnection {
     private final List<Message> published = new CopyOnWriteArrayList<>();
     private final Connection connection;
     private volatile boolean closed;
+    private volatile Connection.Status status = Connection.Status.CONNECTED;
 
     private FakeNatsConnection(RequestHandler requestHandler) {
         this.requestHandler = requestHandler;
@@ -72,6 +73,10 @@ public final class FakeNatsConnection {
         closed = true;
     }
 
+    public void setStatus(Connection.Status status) {
+        this.status = status;
+    }
+
     public List<Message> published() {
         return published;
     }
@@ -97,7 +102,7 @@ public final class FakeNatsConnection {
             return null;
         }
         if (methodName.equals("getStatus")) {
-            return Connection.Status.CONNECTED;
+            return status;
         }
         throw new AssertionError("Unexpected connection call: " + methodName);
     }
@@ -129,4 +134,5 @@ public final class FakeNatsConnection {
         }
         throw new AssertionError("Unexpected dispatcher call: " + methodName);
     }
+
 }

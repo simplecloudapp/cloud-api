@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
@@ -8,6 +9,8 @@ import build.buf.gen.simplecloud.controller.v2.StateServer;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
+import com.google.protobuf.MessageLite;
+import io.nats.client.Connection;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
@@ -17,29 +20,35 @@ import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A network changes at random. Its batches reach the synchronizer dropped, doubled or swapped.
- * After a last pulse, the synchronizer's contents must equal contents built from a fresh snapshot.
+ * A network changes at random, and the synchronizer gets its batches and pulses in random ways. In both tests, after
+ * a last pulse, the synchronizer's contents must equal contents built from a fresh snapshot.
  */
 class NetworkCopySynchronizerRandomTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final int STEPS = 300;
+    private static final int OUTAGE_STEPS = 400;
 
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = NetworkState.getDefaultInstance();
@@ -62,14 +71,15 @@ class NetworkCopySynchronizerRandomTest {
         controllerHttp.close();
     }
 
+    /**
+     * Batches reach the synchronizer dropped, doubled or swapped.
+     */
     @ParameterizedTest(name = "seed {0}")
     @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20})
     void copyEqualsAFreshSnapshotAfterTheLastPulse(long seed) {
         Random random = new Random(seed);
         FakeController controller = new FakeController(random);
-        String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-        LongSupplier stoppedNanoClock = () -> 0L;
-        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", stoppedNanoClock);
+        NetworkCopySynchronizer synchronizer = createStartedSynchronizer(FakeNatsConnection.withoutRequests());
         List<StateBatch> heldBatches = new ArrayList<>();
 
         for (int step = 0; step < STEPS; step++) {
@@ -88,6 +98,69 @@ class NetworkCopySynchronizerRandomTest {
         }
         sendPulse(synchronizer, controller);
 
+        assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+    }
+
+    /**
+     * The NATS connection drops and comes back, and the batches published meanwhile are lost. Batches and pulses
+     * wait in the dispatcher's queue, also across an outage, as jnats keeps them. jnats reports each drop and each
+     * return on another thread, so the synchronizer may handle messages between a status change and its report.
+     * A report always comes before the next status change, because an outage lasts longer than a report takes.
+     * Whenever the copy answers, the connection must be up and the copy must hold every batch an outage lost.
+     */
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("listOutageSeeds")
+    void copyAnswersOnlyWhileConnectedAndHoldingEveryBatchAnOutageLost(long seed) {
+        Random random = new Random(seed);
+        FakeController controller = new FakeController(random);
+        FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
+        NetworkCopySynchronizer synchronizer = createStartedSynchronizer(natsConnection);
+        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, natsConnection);
+
+        for (int step = 0; step < OUTAGE_STEPS; step++) {
+            int roll = random.nextInt(100);
+            if (roll < 30) {
+                StateBatch batch = controller.changeAtRandom();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishBatch(batch);
+            } else if (roll < 40) {
+                StatePulse pulse = controller.buildPulse();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishPulse(pulse);
+            } else if (roll < 85) {
+                natsDelivery.handleNextQueuedMessage();
+            } else if (roll < 89) {
+                natsDelivery.dropOrRestoreConnection();
+            } else if (roll < 99) {
+                natsDelivery.reportStatusChange();
+            } else {
+                controller.startNewEpoch();
+            }
+            natsDelivery.assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch();
+        }
+        natsDelivery.reconnectAndHandleEveryQueuedMessage();
+        StatePulse lastPulse = controller.buildPulse();
+        servedSnapshot = controller.buildSnapshot();
+        natsDelivery.publishPulse(lastPulse);
+        natsDelivery.handleEveryQueuedMessage();
+
+        assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+    }
+
+    // Many seeds, because some faults show only when several queued pulses meet one outage.
+    static LongStream listOutageSeeds() {
+        return LongStream.rangeClosed(1, 200);
+    }
+
+    private NetworkCopySynchronizer createStartedSynchronizer(FakeNatsConnection natsConnection) {
+        String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
+        LongSupplier stoppedNanoClock = () -> 0L;
+        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", stoppedNanoClock);
+        synchronizer.start(natsConnection.connection());
+        return synchronizer;
+    }
+
+    private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
         NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
         NetworkContents copiedContents = synchronizer.currentContents();
         assertNotNull(copiedContents);
@@ -121,6 +194,90 @@ class NetworkCopySynchronizerRandomTest {
             synchronizer.handleBatch(held);
         }
         heldBatches.clear();
+    }
+
+    /**
+     * Delivers the controller's messages as jnats does: through the dispatcher's queue while the connection is up,
+     * not at all while it is down, and with each status change reported a little later.
+     */
+    private static final class NatsDelivery {
+        private final NetworkCopySynchronizer synchronizer;
+        private final FakeNatsConnection natsConnection;
+        private final Deque<MessageLite> queuedMessages = new ArrayDeque<>();
+        private final List<StateRevision> lostBatchRevisions = new ArrayList<>();
+        private boolean connected = true;
+        private boolean statusChangeUnreported;
+
+        NatsDelivery(NetworkCopySynchronizer synchronizer, FakeNatsConnection natsConnection) {
+            this.synchronizer = synchronizer;
+            this.natsConnection = natsConnection;
+        }
+
+        void publishBatch(StateBatch batch) {
+            if (connected) {
+                queuedMessages.add(batch);
+                return;
+            }
+            StateRevision lostRevision = new StateRevision(batch.getEpoch(), batch.getRevision());
+            lostBatchRevisions.add(lostRevision);
+        }
+
+        void publishPulse(StatePulse pulse) {
+            if (connected) {
+                queuedMessages.add(pulse);
+            }
+        }
+
+        void handleNextQueuedMessage() {
+            MessageLite message = queuedMessages.poll();
+            if (message instanceof StateBatch batch) {
+                synchronizer.handleBatch(batch);
+            } else if (message instanceof StatePulse pulse) {
+                synchronizer.handlePulse(pulse);
+            }
+        }
+
+        void handleEveryQueuedMessage() {
+            while (!queuedMessages.isEmpty()) {
+                handleNextQueuedMessage();
+            }
+        }
+
+        void dropOrRestoreConnection() {
+            reportStatusChange();
+            connected = !connected;
+            Connection.Status status = connected ? Connection.Status.CONNECTED : Connection.Status.RECONNECTING;
+            natsConnection.setStatus(status);
+            statusChangeUnreported = true;
+        }
+
+        void reportStatusChange() {
+            if (statusChangeUnreported) {
+                synchronizer.stopAnsweringUntilNextPulseLoads();
+                statusChangeUnreported = false;
+            }
+        }
+
+        void reconnectAndHandleEveryQueuedMessage() {
+            if (!connected) {
+                dropOrRestoreConnection();
+            }
+            reportStatusChange();
+            handleEveryQueuedMessage();
+        }
+
+        void assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch() {
+            NetworkContents contents = synchronizer.currentContents();
+            if (contents == null) {
+                return;
+            }
+            assertTrue(connected, "the copy answered while disconnected");
+            StateRevision copyRevision = new StateRevision(contents.epoch(), contents.revision());
+            for (StateRevision lostRevision : lostBatchRevisions) {
+                boolean holdsLostBatch = copyRevision.compareTo(lostRevision) >= 0;
+                assertTrue(holdsLostBatch, "the copy at " + copyRevision + " answered without the lost batch " + lostRevision);
+            }
+        }
     }
 
     /**

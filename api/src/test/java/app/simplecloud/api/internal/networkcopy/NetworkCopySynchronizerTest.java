@@ -9,6 +9,7 @@ import build.buf.gen.simplecloud.controller.v2.StateServer;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
+import io.nats.client.Connection;
 import io.nats.client.impl.NatsMessage;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.Dispatcher;
@@ -56,6 +57,7 @@ class NetworkCopySynchronizerTest {
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
     private volatile int responseCode = 200;
     private volatile @Nullable SlowLoad slowLoad;
+    private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
     private NetworkCopySynchronizer synchronizer;
 
     @BeforeEach
@@ -77,6 +79,7 @@ class NetworkCopySynchronizerTest {
         });
         controllerHttp.start();
         synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", nanoTime::get);
+        synchronizer.start(natsConnection.connection());
     }
 
     @AfterEach
@@ -291,6 +294,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void serversOfACopyOfAnUpperCaseNetworkIdShowTheLowerCaseId() {
         NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get);
+        upperCaseSynchronizer.start(FakeNatsConnection.withoutRequests().connection());
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
 
@@ -380,6 +384,44 @@ class NetworkCopySynchronizerTest {
         synchronizer.awaitAndRequireRevision(new StateRevision(1, 9));
 
         assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void readsGoToTheControllerWhileTheConnectionIsDown() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        natsConnection.setStatus(Connection.Status.RECONNECTING);
+
+        assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void loadDuringAnOutageDoesNotAnswerOnceTheConnectionIsBack() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse pulseQueuedBeforeTheOutage = buildPulse(1, 5);
+        disconnect();
+        synchronizer.handlePulse(pulseQueuedBeforeTheOutage);
+        assertEquals(2, controllerHttp.getRequestCount());
+
+        natsConnection.setStatus(Connection.Status.CONNECTED);
+
+        assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void pulseAfterALoadDuringAnOutageLoadsAgainBeforeTheReconnectIsReported() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse firstPulseQueuedBeforeTheOutage = buildPulse(1, 5);
+        StatePulse secondPulseQueuedBeforeTheOutage = buildPulse(1, 5);
+        disconnect();
+        synchronizer.handlePulse(firstPulseQueuedBeforeTheOutage);
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
+        natsConnection.setStatus(Connection.Status.CONNECTED);
+
+        synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
+
+        assertEquals(3, controllerHttp.getRequestCount());
+        assertNotNull(synchronizer.currentContents().findServerSummaryById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -530,8 +572,6 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void closeReturnsNormallyWhenTheNatsConnectionIsAlreadyClosed() {
-        FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
-        synchronizer.start(natsConnection.connection());
         natsConnection.close();
 
         assertDoesNotThrow(synchronizer::close);
@@ -540,6 +580,12 @@ class NetworkCopySynchronizerTest {
     @Test
     void neverStartedSynchronizerNeverHasContents() {
         assertNull(NetworkCopySynchronizer.createNeverStarted().currentContents());
+    }
+
+    // The interruption jnats reports when the connection drops.
+    private void disconnect() {
+        natsConnection.setStatus(Connection.Status.RECONNECTING);
+        synchronizer.stopAnsweringUntilNextPulseLoads();
     }
 
     // Holds the snapshot load of this pulse open while duringLoad runs on this thread.
