@@ -53,7 +53,6 @@ public class CloudApiImpl implements CloudApi {
         this.options = options;
 
         this.sharedResources = SharedResources.acquire(options);
-        // Released again if a later step fails, or the shared resources would stay open after their last user closed.
         InstanceNatsConnection natsConnection = null;
         QueryCache queryCache = null;
         CacheEventListener cacheEventListener = null;
@@ -84,6 +83,7 @@ public class CloudApiImpl implements CloudApi {
             }
             this.cacheEventListener = cacheEventListener;
         } catch (RuntimeException | Error e) {
+            // Also releases the shared resources, which would otherwise stay open after their last user closed.
             closeResources(cacheEventListener, queryCache, natsConnection);
             throw e;
         }
