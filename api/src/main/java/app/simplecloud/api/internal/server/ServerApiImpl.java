@@ -116,7 +116,7 @@ public class ServerApiImpl implements ServerApi {
         if (contents == null) {
             return httpReadApi;
         }
-        return new NetworkCopyServerReadApi(contents);
+        return new NetworkCopyServerReadApi(contents, httpReadApi);
     }
 
     private static ServersApi createServersApi(CloudApiOptions options, ApiClient httpClient) {

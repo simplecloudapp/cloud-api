@@ -217,7 +217,7 @@ public class GroupApiImpl implements GroupApi {
         if (contents == null) {
             return httpReadApi;
         }
-        return new NetworkCopyGroupReadApi(contents);
+        return new NetworkCopyGroupReadApi(contents, httpReadApi);
     }
 
     private boolean groupExistsWithBlueprint(String name, @Nullable String blueprintId) {

@@ -13,18 +13,24 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * Answers from the network copy. A lookup of a single server that the copy lacks goes to the controller, because an id,
+ * or a group name and number, learned outside this client, such as from another server, can be ahead of the copy.
+ */
 final class NetworkCopyServerReadApi implements InternalServerReadApi {
     private final NetworkContents contents;
+    private final HttpServerReadApi httpReadApi;
 
-    NetworkCopyServerReadApi(NetworkContents contents) {
+    NetworkCopyServerReadApi(NetworkContents contents, HttpServerReadApi httpReadApi) {
         this.contents = contents;
+        this.httpReadApi = httpReadApi;
     }
 
     @Override
     public CompletableFuture<Optional<Server>> findServerById(String id) {
         ModelsServerSummary summary = contents.findServerSummaryById(id);
         if (summary == null) {
-            return CompletableFuture.completedFuture(Optional.empty());
+            return httpReadApi.findServerById(id);
         }
         return CompletableFuture.completedFuture(Optional.of(new ServerImpl(summary)));
     }
@@ -36,7 +42,7 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
                 .filterByNumericalId(numericalId);
         List<ModelsServerSummary> matching = contents.listServerSummaries(query);
         if (matching.isEmpty()) {
-            return CompletableFuture.completedFuture(Optional.empty());
+            return httpReadApi.findServerByNumericalId(groupName, numericalId);
         }
         return CompletableFuture.completedFuture(Optional.of(new ServerImpl(matching.getFirst())));
     }

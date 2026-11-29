@@ -152,7 +152,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         if (contents == null) {
             return httpReadApi;
         }
-        return new NetworkCopyPersistentServerReadApi(contents);
+        return new NetworkCopyPersistentServerReadApi(contents, httpReadApi);
     }
 
     private boolean persistentServerExistsWithBlueprint(String name, @Nullable String blueprintId) {

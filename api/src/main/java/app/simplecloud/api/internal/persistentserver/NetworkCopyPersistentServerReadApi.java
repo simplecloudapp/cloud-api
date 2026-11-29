@@ -13,18 +13,24 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * Answers from the network copy. A lookup of a single persistent server that the copy lacks goes to the controller,
+ * because an id or a name learned outside this client, such as from another server, can be ahead of the copy.
+ */
 final class NetworkCopyPersistentServerReadApi implements InternalPersistentServerReadApi {
     private final NetworkContents contents;
+    private final HttpPersistentServerReadApi httpReadApi;
 
-    NetworkCopyPersistentServerReadApi(NetworkContents contents) {
+    NetworkCopyPersistentServerReadApi(NetworkContents contents, HttpPersistentServerReadApi httpReadApi) {
         this.contents = contents;
+        this.httpReadApi = httpReadApi;
     }
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
         ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryById(id);
         if (summary == null) {
-            return CompletableFuture.completedFuture(Optional.empty());
+            return httpReadApi.findPersistentServerById(id);
         }
         return CompletableFuture.completedFuture(Optional.of(new PersistentServerImpl(summary)));
     }
@@ -33,7 +39,7 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
         ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryByName(name);
         if (summary == null) {
-            return CompletableFuture.completedFuture(Optional.empty());
+            return httpReadApi.findPersistentServerByName(name);
         }
         return CompletableFuture.completedFuture(Optional.of(new PersistentServerImpl(summary)));
     }

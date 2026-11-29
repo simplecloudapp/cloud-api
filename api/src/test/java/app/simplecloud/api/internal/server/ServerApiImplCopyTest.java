@@ -57,13 +57,17 @@ class ServerApiImplCopyTest {
     private static final String SECOND_SERVER_ID = "00000000-0000-4000-8000-000000000202";
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
     private static final String SERVER_LIST_READ = "GET /v0/servers";
+    private static final String THIRD_SERVER_ID = "00000000-0000-4000-8000-000000000203";
     private static final String SERVER_LIST_JSON = "{\"servers\":[{\"server_id\":\"" + FIRST_SERVER_ID + "\","
             + "\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"numerical_id\":1,\"state\":\"AVAILABLE\"}]}";
+    private static final String THIRD_SERVER_LIST_JSON = "{\"servers\":[{\"server_id\":\"" + THIRD_SERVER_ID + "\","
+            + "\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"numerical_id\":3,\"state\":\"STARTING\"}]}";
     private static final String WRITE_RESPONSE_JSON = "{\"server\":{\"server_id\":\"" + FIRST_SERVER_ID + "\",\"state\":\"AVAILABLE\"},"
             + "\"properties\":{\"motd\":\"hello\"}}";
 
     private final List<String> controllerRequests = new CopyOnWriteArrayList<>();
     private volatile boolean sendsRevisionHeaders = true;
+    private volatile String serverListJson = SERVER_LIST_JSON;
     private volatile String writeResponseJson = WRITE_RESPONSE_JSON;
     private MockWebServer controllerHttp;
     private FakeNatsConnection natsConnection;
@@ -142,6 +146,19 @@ class ServerApiImplCopyTest {
         CompletionException failure = assertThrows(CompletionException.class, serversFuture::join);
         CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
         assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+    }
+
+    @Test
+    void lookupOfAServerTheCopyLacksAsksTheController() throws InterruptedException {
+        receive("pulse", buildPulse());
+        serverListJson = THIRD_SERVER_LIST_JSON;
+
+        Optional<Server> serverFoundById = api.findServerById(THIRD_SERVER_ID).join();
+        Optional<Server> serverFoundByNumericalId = api.findServerByNumericalId("lobby", 3).join();
+
+        assertEquals(THIRD_SERVER_ID, serverFoundById.orElseThrow().getServerId());
+        assertEquals(THIRD_SERVER_ID, serverFoundByNumericalId.orElseThrow().getServerId());
+        assertEquals(List.of(SNAPSHOT_LOAD, SERVER_LIST_READ, SERVER_LIST_READ), controllerRequests);
     }
 
     @Test
@@ -244,7 +261,7 @@ class ServerApiImplCopyTest {
             return new MockResponse().setBody(snapshotBody);
         }
         if (route.equals(SERVER_LIST_READ)) {
-            return buildJsonResponse(SERVER_LIST_JSON);
+            return buildJsonResponse(serverListJson);
         }
         MockResponse writeResponse = buildJsonResponse(writeResponseJson);
         if (sendsRevisionHeaders) {

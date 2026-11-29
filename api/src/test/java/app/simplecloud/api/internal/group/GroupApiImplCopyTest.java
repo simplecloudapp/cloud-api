@@ -58,9 +58,12 @@ class GroupApiImplCopyTest {
     private static final String GAME_GROUP_ID = "0a000000-0000-4000-8000-000000000302";
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
     private static final String GROUP_LIST_READ = "GET /v0/server-groups";
+    private static final String EVENT_GROUP_ID = "0a000000-0000-4000-8000-000000000303";
     private static final String BLUEPRINT_DELETE = "DELETE /v0/blueprints";
     private static final String GROUP_LIST_JSON = "{\"server_groups\":[{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\","
             + "\"name\":\"lobby\",\"created_at\":\"2026-11-17T09:00:00Z\"}]}";
+    private static final String EVENT_GROUP_LIST_JSON = "{\"server_groups\":[{\"server_group_id\":\"" + EVENT_GROUP_ID + "\","
+            + "\"name\":\"event\",\"created_at\":\"2026-11-17T11:00:00Z\"}]}";
     private static final String LOBBY_WITH_BLUEPRINT_LIST_JSON = "{\"server_groups\":[{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\","
             + "\"name\":\"lobby\",\"source\":{\"type\":\"blueprint\",\"blueprint\":\"lobby-blueprint\"}}]}";
     private static final String WRITE_RESPONSE_JSON = "{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"name\":\"lobby\","
@@ -136,6 +139,19 @@ class GroupApiImplCopyTest {
         CompletionException failure = assertThrows(CompletionException.class, groupsFuture::join);
         CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
         assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+    }
+
+    @Test
+    void lookupOfAGroupTheCopyLacksAsksTheController() throws InterruptedException {
+        receive("pulse", buildPulse());
+        groupListJson = EVENT_GROUP_LIST_JSON;
+
+        Optional<Group> groupFoundById = api.findGroupById(EVENT_GROUP_ID).join();
+        Optional<Group> groupFoundByName = api.findGroupByName("event").join();
+
+        assertEquals(EVENT_GROUP_ID, groupFoundById.orElseThrow().getServerGroupId());
+        assertEquals(EVENT_GROUP_ID, groupFoundByName.orElseThrow().getServerGroupId());
+        assertEquals(List.of(SNAPSHOT_LOAD, GROUP_LIST_READ, GROUP_LIST_READ), controllerRequests);
     }
 
     @Test

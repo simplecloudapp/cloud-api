@@ -59,9 +59,12 @@ class PersistentServerApiImplCopyTest {
     private static final String CREATIVE_ID = "0c000000-0000-4000-8000-000000000402";
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
     private static final String PERSISTENT_SERVER_LIST_READ = "GET /v0/persistent-servers";
+    private static final String SKYBLOCK_ID = "0c000000-0000-4000-8000-000000000403";
     private static final String BLUEPRINT_DELETE = "DELETE /v0/blueprints";
     private static final String PERSISTENT_SERVER_LIST_JSON = "{\"persistent_servers\":[{\"persistent_server_id\":\"" + SURVIVAL_ID + "\","
             + "\"name\":\"survival\",\"created_at\":\"2026-11-17T09:00:00Z\"}]}";
+    private static final String SKYBLOCK_LIST_JSON = "{\"persistent_servers\":[{\"persistent_server_id\":\"" + SKYBLOCK_ID + "\","
+            + "\"name\":\"skyblock\",\"created_at\":\"2026-11-17T11:00:00Z\"}]}";
     private static final String SURVIVAL_WITH_BLUEPRINT_LIST_JSON = "{\"persistent_servers\":[{\"persistent_server_id\":\"" + SURVIVAL_ID + "\","
             + "\"name\":\"survival\",\"source\":{\"type\":\"blueprint\",\"blueprint\":\"survival-blueprint\"}}]}";
     private static final String WRITE_RESPONSE_JSON = "{\"persistent_server_id\":\"" + SURVIVAL_ID + "\",\"name\":\"survival\","
@@ -138,6 +141,20 @@ class PersistentServerApiImplCopyTest {
         CompletionException failure = assertThrows(CompletionException.class, persistentServersFuture::join);
         CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
         assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+    }
+
+    @Test
+    void lookupOfAPersistentServerTheCopyLacksAsksTheController() throws InterruptedException {
+        receive("pulse", buildPulse());
+        persistentServerListJson = SKYBLOCK_LIST_JSON;
+
+        Optional<PersistentServer> persistentServerFoundById = api.findPersistentServerById(SKYBLOCK_ID).join();
+        Optional<PersistentServer> persistentServerFoundByName = api.findPersistentServerByName("skyblock").join();
+
+        assertEquals(SKYBLOCK_ID, persistentServerFoundById.orElseThrow().getPersistentServerId());
+        assertEquals(SKYBLOCK_ID, persistentServerFoundByName.orElseThrow().getPersistentServerId());
+        List<String> expectedRequests = List.of(SNAPSHOT_LOAD, PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_READ);
+        assertEquals(expectedRequests, controllerRequests);
     }
 
     @Test
