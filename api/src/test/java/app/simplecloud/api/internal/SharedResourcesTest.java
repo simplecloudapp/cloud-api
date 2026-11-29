@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.InetAddress;
@@ -24,6 +25,8 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -50,6 +53,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class SharedResourcesTest {
 
     private static final String SUBJECT = "shared-test";
+    private static final String NATS_SERVER = "nats-server";
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
     // Long enough for the failover manager to close the replaced connection after draining each of its dispatchers.
@@ -81,18 +85,34 @@ class SharedResourcesTest {
     }
 
     @Test
-    void instancesWithEqualSettingsShareOneConnectionAndOthersGetTheirOwn() throws Exception {
+    void instancesWithEqualSettingsShareOneConnection() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
-        CloudApiOptions otherDelayOptions = options(builder -> builder.natsFailoverReconnectAfter(Duration.ofSeconds(31)));
 
         try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(sharedOptions);
-             CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions);
-             CloudApiImpl otherDelay = (CloudApiImpl) CloudApi.create(otherDelayOptions)) {
+             CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions)) {
             assertSame(natsConnectionManager(first), natsConnectionManager(second));
             assertSame(httpClient(first).connectionPool(), httpClient(second).connectionPool());
-            assertNotSame(natsConnectionManager(first), natsConnectionManager(otherDelay));
-            assertNotSame(httpClient(first).connectionPool(), httpClient(otherDelay).connectionPool());
         }
+    }
+
+    @Test
+    void anInstanceOnAnotherNetworkGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.networkId(networkId + "-other")));
+    }
+
+    @Test
+    void anInstanceWithAnotherSecretGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.networkSecret("other-secret")));
+    }
+
+    @Test
+    void anInstanceWithAnotherNatsUrlGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.natsUrl("nats://127.0.0.1:2")));
+    }
+
+    @Test
+    void anInstanceWithAnotherFailoverDelayGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.natsFailoverReconnectAfter(Duration.ofSeconds(31))));
     }
 
     @Test
@@ -177,6 +197,19 @@ class SharedResourcesTest {
     }
 
     @Test
+    void instancesOnTheSharedHttpPoolKeepTheirOwnReadTimeouts() throws Exception {
+        Duration shortReadTimeout = Duration.ofSeconds(7);
+        Duration longReadTimeout = Duration.ofSeconds(9);
+
+        try (CloudApi shortRead = CloudApi.create(options(builder -> builder.httpReadTimeout(shortReadTimeout)));
+             CloudApi longRead = CloudApi.create(options(builder -> builder.httpReadTimeout(longReadTimeout)))) {
+            assertSame(httpClient(shortRead).connectionPool(), httpClient(longRead).connectionPool());
+            assertEquals(shortReadTimeout.toMillis(), httpClient(shortRead).readTimeoutMillis());
+            assertEquals(longReadTimeout.toMillis(), httpClient(longRead).readTimeoutMillis());
+        }
+    }
+
+    @Test
     void theLastCloseShutsDownTheSharedHttpClient() throws Exception {
         CloudApi first = CloudApi.create(options(UnaryOperator.identity()));
         CloudApi last = CloudApi.create(options(UnaryOperator.identity()));
@@ -224,7 +257,7 @@ class SharedResourcesTest {
     }
 
     @Test
-    void instancesWithAnotherControllerUrlGetTheirOwnNetworkCopy() throws Exception {
+    void anInstanceWithAnotherControllerUrlGetsItsOwnNetworkCopy() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
         CloudApiOptions otherControllerOptions = options(builder -> builder.controllerUrl("http://127.0.0.1:1"));
 
@@ -251,7 +284,8 @@ class SharedResourcesTest {
         assertEquals(0, dispatchersAfterRelease);
     }
 
-    // Run the tests below against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
+    // The tests below run only with NATS_TEST_URL set to an isolated broker, such as nats://127.0.0.1:4222.
+    // The forced-reconnect test starts and kills a broker of its own, so it also needs nats-server on the PATH.
     @Test
     void instancesWithEqualNatsSettingsUseOneBrokerConnection() throws Exception {
         CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()));
@@ -307,10 +341,10 @@ class SharedResourcesTest {
     @Test
     void aForcedReconnectResubscribesOnlyOpenInstances() throws Exception {
         assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-reconnect test");
         BlockingQueue<String> remainingMessages = new ArrayBlockingQueue<>(10);
         BlockingQueue<String> closedInstanceMessages = new ArrayBlockingQueue<>(10);
 
-        // A server of its own, because the test kills it.
         try (NatsServerProcess natsServer = NatsServerProcess.startOnFreePort()) {
             CloudApiOptions brokerOptions = options(builder -> builder
                     .natsUrl(natsServer.url())
@@ -352,6 +386,14 @@ class SharedResourcesTest {
         }
     }
 
+    private void assertGetsItsOwnConnection(CloudApiOptions otherOptions) throws Exception {
+        try (CloudApiImpl base = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()));
+             CloudApiImpl other = (CloudApiImpl) CloudApi.create(otherOptions)) {
+            assertNotSame(natsConnectionManager(base), natsConnectionManager(other));
+            assertNotSame(httpClient(base).connectionPool(), httpClient(other).connectionPool());
+        }
+    }
+
     // With the handler on the subscription, because the failover manager resubscribes only those after a reconnect.
     private static void subscribeThroughDispatcher(Connection connection, BlockingQueue<String> received) {
         MessageHandler handler = message -> received.add(new String(message.getData(), StandardCharsets.UTF_8));
@@ -371,6 +413,19 @@ class SharedResourcesTest {
     private static void assumeBrokerTestsEnabled() {
         String url = System.getenv("NATS_TEST_URL");
         assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
+    }
+
+    private static boolean isOnPath(String executable) {
+        String path = System.getenv("PATH");
+        if (path == null) {
+            return false;
+        }
+        for (String directory : path.split(File.pathSeparator)) {
+            if (Files.isExecutable(Path.of(directory, executable))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int awaitClientId(CloudApiImpl api) throws Exception {
@@ -476,7 +531,7 @@ class SharedResourcesTest {
         }
 
         void start() throws Exception {
-            process = new ProcessBuilder("nats-server", "-a", HOST, "-p", String.valueOf(port))
+            process = new ProcessBuilder(NATS_SERVER, "-a", HOST, "-p", String.valueOf(port))
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .start();

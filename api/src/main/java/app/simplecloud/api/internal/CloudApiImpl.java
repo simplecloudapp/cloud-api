@@ -54,9 +54,9 @@ public class CloudApiImpl implements CloudApi {
         this.options = options;
 
         this.sharedResources = SharedResources.acquire(options);
-        // Released again if a later step fails, or the shared resources would stay open after their last user closed.
         InstanceNatsConnection natsConnection = null;
         QueryCache queryCache = null;
+        CacheEventListener cacheEventListener = null;
         try {
             natsConnection = new InstanceNatsConnection(sharedResources.getNatsConnection());
             this.natsConnection = natsConnection;
@@ -81,19 +81,12 @@ public class CloudApiImpl implements CloudApi {
 
             if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
                 long batchWindowMs = cacheConfig.getEventBatchWindow().toMillis();
-                this.cacheEventListener = new CacheEventListener(queryCache, eventApi, batchWindowMs);
-            } else {
-                this.cacheEventListener = null;
+                cacheEventListener = new CacheEventListener(queryCache, eventApi, batchWindowMs);
             }
+            this.cacheEventListener = cacheEventListener;
         } catch (RuntimeException | Error e) {
-            if (natsConnection != null) {
-                natsConnection.close();
-            }
-            releaseSharedResources();
-            if (queryCache instanceof QueryCacheImpl queryCacheImpl) {
-                queryCacheImpl.shutdown();
-            }
-            executor.shutdown();
+            // Also releases the shared resources, which would otherwise stay open after their last user closed.
+            closeResources(cacheEventListener, queryCache, natsConnection);
             throw e;
         }
     }
@@ -158,7 +151,15 @@ public class CloudApiImpl implements CloudApi {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        closeResources(cacheEventListener, queryCache, natsConnection);
+    }
 
+    // Takes the resources as arguments, because a failed constructor may not have assigned the fields.
+    private void closeResources(
+            CacheEventListener cacheEventListener,
+            QueryCache queryCache,
+            InstanceNatsConnection natsConnection
+    ) {
         if (cacheEventListener != null) {
             try {
                 cacheEventListener.shutdown();
@@ -184,7 +185,9 @@ public class CloudApiImpl implements CloudApi {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        natsConnection.close();
+        if (natsConnection != null) {
+            natsConnection.close();
+        }
         releaseSharedResources();
     }
 
