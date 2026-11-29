@@ -116,6 +116,21 @@ class SharedResourcesTest {
     }
 
     @Test
+    void closingAnInstanceTwiceReleasesTheSharedConnectionOnce() throws Exception {
+        CloudApiOptions sharedOptions = options(UnaryOperator.identity());
+
+        try (CloudApiImpl remaining = (CloudApiImpl) CloudApi.create(sharedOptions)) {
+            NatsFailoverConnectionManager sharedManager = natsConnectionManager(remaining);
+            CloudApiImpl closingTwice = (CloudApiImpl) CloudApi.create(sharedOptions);
+
+            closingTwice.close();
+            closingTwice.close();
+
+            assertFalse(isShutDown(sharedManager));
+        }
+    }
+
+    @Test
     void closingAnInstanceClosesOnlyItsOwnEventDispatchers() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
 
