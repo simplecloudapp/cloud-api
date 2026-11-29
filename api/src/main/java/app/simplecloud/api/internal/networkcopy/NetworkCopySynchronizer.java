@@ -258,8 +258,8 @@ public final class NetworkCopySynchronizer {
         boolean otherEpoch = networkCopy.epoch() != pulse.getEpoch();
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());
         boolean pulseIsAheadOfCopy = pulseComparedToCopy > 0;
-        // jnats keeps a pulse queued before an interruption and hands it over after it, at the copy's revision
-        // although batches were lost. A load fetched after the interruption holds them.
+        // jnats keeps a pulse queued before an interruption and hands it over after it. Its revision can then match
+        // the copy's although batches were lost; a load fetched after the interruption holds them.
         boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
         if (otherEpoch || pulseIsAheadOfCopy || interruptedSinceLoad) {
             return PulseAction.STOP_ANSWERING_AND_LOAD;
