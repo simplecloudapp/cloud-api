@@ -6,6 +6,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -138,7 +139,8 @@ public class ServerApiImpl implements ServerApi {
                 cache.invalidateAll(QueryKey.of("servers"));
                 cache.invalidateAll(QueryKey.of("server", "numerical"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -172,7 +174,8 @@ public class ServerApiImpl implements ServerApi {
                 cache.invalidateAll(QueryKey.of("servers"));
                 cache.invalidateAll(QueryKey.of("server", "numerical"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
                 return server;
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -223,7 +226,8 @@ public class ServerApiImpl implements ServerApi {
                 cache.invalidateAll(QueryKey.of("servers"));
                 cache.invalidateAll(QueryKey.of("server", "numerical"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {
@@ -251,7 +255,8 @@ public class ServerApiImpl implements ServerApi {
                 cache.invalidateAll(QueryKey.of("servers"));
                 cache.invalidateAll(QueryKey.of("server", "numerical"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {

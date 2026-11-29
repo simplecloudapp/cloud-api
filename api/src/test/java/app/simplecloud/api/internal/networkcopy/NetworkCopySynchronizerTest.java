@@ -25,8 +25,6 @@ import org.junit.jupiter.api.Timeout;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -304,53 +302,42 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void ownWriteWaitsUntilABatchBringsTheWrite() {
+    void waitForARevisionReturnsOnceABatchBringsIt() {
         synchronizer.handlePulse(buildPulse(1, 5));
         StateBatch writeBatch = createBatchBuilder(1, 5, 6)
                 .addServers(buildStateServer(SECOND_SERVER_ID))
                 .build();
         Thread.ofVirtual().start(() -> applyLater(writeBatch));
-        Map<String, List<String>> headers = Map.of(
-                "x-sc-state-epoch", List.of("1"),
-                "x-sc-state-revision", List.of("6")
-        );
 
-        synchronizer.waitForOwnWrite(headers);
+        synchronizer.waitUntilCopyHolds(new StateRevision(1, 6));
 
         assertEquals(6, synchronizer.currentContents().revision());
     }
 
     @Test
-    void ownWriteWithoutRevisionHeadersDoesNotWait() {
+    void waitForNoRevisionReturnsAtOnce() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        Map<String, List<String>> noHeaders = Map.of();
 
-        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitForOwnWrite(noHeaders));
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitUntilCopyHolds(null));
     }
 
     @Test
-    void ownWriteDoesNotWaitWhileReadsGoToTheController() {
-        Map<String, List<String>> headers = Map.of(
-                "x-sc-state-epoch", List.of("1"),
-                "x-sc-state-revision", List.of("6")
-        );
+    void waitForARevisionReturnsAtOnceWhileReadsGoToTheController() {
+        StateRevision revision = new StateRevision(1, 6);
 
-        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitForOwnWrite(headers));
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitUntilCopyHolds(revision));
     }
 
     @Test
     @Timeout(10)
-    void ownWriteGivesUpAfterThreeSecondsWhenTheCopyNeverGetsTheWrite() {
+    void waitGivesUpAfterThreeSecondsWhenTheCopyNeverGetsTheRevision() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        Map<String, List<String>> headers = Map.of(
-                "x-sc-state-epoch", List.of("1"),
-                "x-sc-state-revision", List.of("6")
-        );
+        StateRevision missingRevision = new StateRevision(1, 6);
         Duration shortestWait = Duration.ofSeconds(3);
         Duration longestWait = Duration.ofSeconds(5);
         long startNanos = System.nanoTime();
 
-        synchronizer.waitForOwnWrite(headers);
+        synchronizer.waitUntilCopyHolds(missingRevision);
 
         Duration waited = Duration.ofNanos(System.nanoTime() - startNanos);
         assertTrue(waited.compareTo(shortestWait) >= 0, "waited " + waited);

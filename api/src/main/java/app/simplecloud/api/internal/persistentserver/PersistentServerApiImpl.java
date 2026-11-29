@@ -11,6 +11,7 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -233,7 +234,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServers"));
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
                 return new PersistentServerImpl(toSummary(response));
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -277,7 +279,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServers"));
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
                 return new PersistentServerImpl(toSummary(response));
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -302,7 +305,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
                 inlineBlueprintSupport.deleteBlueprint(blueprintId);
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -328,7 +332,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServers"));
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {
@@ -356,7 +361,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServers"));
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
-                networkCopySynchronizer.waitForOwnWrite(httpResponse.getHeaders());
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {

@@ -16,9 +16,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.time.Duration;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
@@ -30,8 +28,8 @@ import java.util.logging.Logger;
 public final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration PULSE_SILENCE_LIMIT = Duration.ofSeconds(15);
-    private static final Duration OWN_WRITE_WAIT_LIMIT = Duration.ofSeconds(3);
-    private static final Duration OWN_WRITE_POLL_INTERVAL = Duration.ofMillis(20);
+    private static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
+    private static final Duration REVISION_POLL_INTERVAL = Duration.ofMillis(20);
     private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final Duration FRESH_LOAD_INTERVAL = Duration.ofMinutes(30);
 
@@ -141,24 +139,22 @@ public final class NetworkCopySynchronizer {
     }
 
     /**
-     * Returns when the copy holds the write these response headers belong to, or after 3 seconds.
-     * Returns at once when the controller sent no revision headers, or while reads go to the controller.
+     * Returns when the copy holds this revision, or after 3 seconds.
+     * Returns at once for null, or while reads go to the controller.
      */
-    public void waitForOwnWrite(Map<String, List<String>> responseHeaders) {
-        Long epoch = parseHeaderNumber(responseHeaders, "x-sc-state-epoch");
-        Long revision = parseHeaderNumber(responseHeaders, "x-sc-state-revision");
-        if (epoch == null || revision == null) {
+    public void waitUntilCopyHolds(@Nullable StateRevision stateRevision) {
+        if (stateRevision == null) {
             return;
         }
         // The real time, not the synchronizer's clock: the loop sleeps in real time.
         long waitStartNanos = System.nanoTime();
-        while (usableCopyLacksWrite(epoch, revision)) {
+        while (answeringCopyLacks(stateRevision)) {
             long waitedNanos = System.nanoTime() - waitStartNanos;
-            boolean waitedLongEnough = waitedNanos >= OWN_WRITE_WAIT_LIMIT.toNanos();
+            boolean waitedLongEnough = waitedNanos >= REVISION_WAIT_LIMIT.toNanos();
             if (waitedLongEnough) {
                 return;
             }
-            boolean interrupted = sleepAndCheckInterrupted(OWN_WRITE_POLL_INTERVAL);
+            boolean interrupted = sleepAndCheckInterrupted(REVISION_POLL_INTERVAL);
             if (interrupted) {
                 return;
             }
@@ -305,27 +301,19 @@ public final class NetworkCopySynchronizer {
         latestContents = null;
     }
 
-    private boolean usableCopyLacksWrite(long epoch, long revision) {
+    private boolean answeringCopyLacks(StateRevision stateRevision) {
         NetworkContents contents = currentContents();
         if (contents == null) {
             // Reads go to the controller then, so there is nothing to wait for.
             return false;
         }
-        int copyComparedToWrite = Long.compareUnsigned(contents.revision(), revision);
-        return contents.epoch() != epoch || copyComparedToWrite < 0;
+        return !holdsRevision(contents, stateRevision);
     }
 
-    // A header that is missing or not a number counts as no header: the write itself already succeeded.
-    private static @Nullable Long parseHeaderNumber(Map<String, List<String>> headers, String name) {
-        List<String> values = headers.get(name);
-        if (values == null || values.isEmpty()) {
-            return null;
-        }
-        try {
-            return Long.parseUnsignedLong(values.getFirst());
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private static boolean holdsRevision(NetworkContents contents, StateRevision stateRevision) {
+        boolean sameEpoch = contents.epoch() == stateRevision.epoch();
+        int contentsComparedToRevision = Long.compareUnsigned(contents.revision(), stateRevision.revision());
+        return sameEpoch && contentsComparedToRevision >= 0;
     }
 
     // The interrupt stays set for the caller.
