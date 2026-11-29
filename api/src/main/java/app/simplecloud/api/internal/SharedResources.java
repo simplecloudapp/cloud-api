@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * The NATS connection and the HTTP client that the {@code CloudApi} instances of one class loader with equal
- * settings share. No instance owns them. The first instance opens them, and the last one to release them
+ * NATS settings share. No instance owns them. The first instance opens them, and the last one to release them
  * closes them, so the order in which plugins stop does not matter. An instance created after that opens new
  * ones.
  */
