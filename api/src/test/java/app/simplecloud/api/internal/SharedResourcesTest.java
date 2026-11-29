@@ -2,6 +2,7 @@ package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.web.ApiClient;
 import com.sun.net.httpserver.HttpServer;
@@ -177,6 +178,24 @@ class SharedResourcesTest {
         assertTrue(httpDispatcher.isShutdown());
         try (CloudApiImpl next = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()))) {
             assertNotSame(natsManager, natsConnectionManager(next));
+        }
+    }
+
+    @Test
+    void constructionThatFailsAfterCreatingEventDispatchersClosesThem() throws Exception {
+        try (CloudApiImpl open = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()))) {
+            NatsFailoverConnectionManager sharedManager = natsConnectionManager(open);
+            int openDispatchers = dispatcherCount(sharedManager);
+            CacheConfig missingBatchWindow = CacheConfig.builder()
+                    .enabled(true)
+                    .autoInvalidateOnEvents(true)
+                    .eventBatchWindow(null)
+                    .build();
+            CloudApiOptions failingOptions = options(builder -> builder.cache(missingBatchWindow));
+
+            assertThrows(NullPointerException.class, () -> CloudApi.create(failingOptions));
+
+            assertEquals(openDispatchers, dispatcherCount(sharedManager));
         }
     }
 
