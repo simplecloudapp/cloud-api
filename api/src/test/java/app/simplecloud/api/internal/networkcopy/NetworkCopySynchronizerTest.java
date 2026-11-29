@@ -344,6 +344,77 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void failedFreshLoadKeepsTheCopyAnswering() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofMinutes(30));
+        responseCode = 500;
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(2, controllerHttp.getRequestCount());
+        assertNotNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void freshSnapshotWhoseContentsCannotBeBuiltKeepsTheCopyAsItWas() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofMinutes(30));
+        StateServer serverInAnUnknownState = buildStateServer(SECOND_SERVER_ID).toBuilder()
+                .setState("HIBERNATING")
+                .build();
+        servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID).toBuilder()
+                .addServers(serverInAnUnknownState)
+                .build();
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
+
+        assertEquals(2, controllerHttp.getRequestCount());
+        assertEquals(6, synchronizer.currentContents().revision());
+    }
+
+    @Test
+    void pulseWhileAFailedFreshLoadWaitsTakesItsMetrics() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofMinutes(30));
+        responseCode = 500;
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse pulseWithMetrics = buildPulse(1, 5).toBuilder()
+                .addMetrics(buildMetrics(FIRST_SERVER_ID, 6))
+                .build();
+        advanceTime(Duration.ofSeconds(1));
+
+        synchronizer.handlePulse(pulseWithMetrics);
+
+        assertEquals(2, controllerHttp.getRequestCount());
+        ModelsServerSummary serverSummary = synchronizer.currentContents().findServerSummaryById(FIRST_SERVER_ID);
+        assertEquals(6, serverSummary.getPlayerCount());
+    }
+
+    @Test
+    void failedFreshLoadIsTriedAgainAfterFiveSecondsAndThenAfterTenSeconds() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofMinutes(30));
+        responseCode = 500;
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
+        assertLoadsAgainOnlyAfter(Duration.ofSeconds(10));
+        assertNotNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void failedLoadForAPulseAheadOfTheCopyStopsAnswersAndIsTriedAgainAfterFiveSeconds() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        responseCode = 500;
+
+        synchronizer.handlePulse(buildPulse(1, 6));
+        assertNull(synchronizer.currentContents());
+
+        assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
+    }
+
+    @Test
     void refusedLoadIsNeverTriedAgain() {
         responseCode = 403;
 

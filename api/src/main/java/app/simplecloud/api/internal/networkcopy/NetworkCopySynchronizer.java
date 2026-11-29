@@ -242,17 +242,17 @@ public final class NetworkCopySynchronizer {
                 forgetCopy("the controller turned copy answers off");
                 return;
             }
-            if (isWaitingToRetryLoad()) {
+            // Without a copy the pulse would load. A copy kept after a failed fresh load goes on taking pulses: only
+            // its fresh load waits, and a pulse that shows the copy wrong loads at once.
+            if (networkCopy == null && isWaitingToRetryLoad()) {
                 return;
             }
             try {
                 switch (choosePulseAction(pulse, interruptionCountAtStart)) {
-                    case TAKE_METRICS -> networkCopy.replaceMetrics(pulse.getMetricsList());
-                    case LOAD_WHILE_ANSWERING -> replaceCopyFromSnapshot(interruptionCountAtStart);
+                    case TAKE_METRICS -> takeMetrics(pulse);
+                    case LOAD_WHILE_ANSWERING -> replaceCopyOrKeepIt(pulse, interruptionCountAtStart);
                     case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndReplaceCopy(interruptionCountAtStart);
                 }
-                latestContents = networkCopy.buildContents();
-                delayBeforeNextLoad = Duration.ZERO;
                 betweenPulseAndContents.run();
                 boolean connectedAtEnd = isNatsConnected();
                 lastHandledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd);
@@ -312,10 +312,31 @@ public final class NetworkCopySynchronizer {
         // A fresh load limits how long a change that never reached the copy can stay wrong.
         long nanosSinceLoad = nanoClock.getAsLong() - lastLoadNanos;
         boolean lastLoadIsOld = nanosSinceLoad >= freshLoadIntervalNanos;
-        if (lastLoadIsOld) {
+        if (lastLoadIsOld && !isWaitingToRetryLoad()) {
             return PulseAction.LOAD_WHILE_ANSWERING;
         }
         return PulseAction.TAKE_METRICS;
+    }
+
+    private void takeMetrics(StatePulse pulse) {
+        networkCopy.replaceMetrics(pulse.getMetricsList());
+        latestContents = networkCopy.buildContents();
+    }
+
+    // A failed fresh load keeps the copy, which nothing showed to be wrong. Dropping it would turn the copies of all
+    // clients off at once when the controller fails for a moment.
+    private void replaceCopyOrKeepIt(StatePulse pulse, long interruptionCountBeforeLoad) throws SnapshotRefusedException {
+        try {
+            replaceCopyFromSnapshot(interruptionCountBeforeLoad);
+        } catch (SnapshotRefusedException e) {
+            // Turns the copy off for good, as on any other load.
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            LOGGER.info("Network copy kept, its fresh load failed: " + e);
+            takeMetrics(pulse);
+            // After the metrics, so a pulse whose metrics fail too postpones the next load only once.
+            postponeNextLoad();
+        }
     }
 
     // Answers stop before the load, which can take up to 10 seconds, because the copy is wrong or, after an
@@ -325,12 +346,17 @@ public final class NetworkCopySynchronizer {
         replaceCopyFromSnapshot(interruptionCountBeforeLoad);
     }
 
+    // Changes nothing when it fails, so a failed fresh load leaves the copy as it was.
     private void replaceCopyFromSnapshot(long interruptionCountBeforeLoad) throws IOException {
-        networkCopy = fetchSnapshotCopy();
+        NetworkCopy freshCopy = fetchSnapshotCopy();
+        NetworkContents freshContents = freshCopy.buildContents();
+        networkCopy = freshCopy;
+        latestContents = freshContents;
         lastLoadNanos = nanoClock.getAsLong();
         // Drawn for each load, so the clients that loaded together after an epoch change do not load together again.
         freshLoadIntervalNanos = random.nextLong(SHORTEST_FRESH_LOAD_INTERVAL.toNanos(), LONGEST_FRESH_LOAD_INTERVAL.toNanos());
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
+        delayBeforeNextLoad = Duration.ZERO;
     }
 
     private NetworkCopy fetchSnapshotCopy() throws IOException {
