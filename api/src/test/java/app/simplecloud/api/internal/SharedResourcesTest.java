@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.InetAddress;
@@ -24,6 +25,8 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -49,6 +52,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class SharedResourcesTest {
 
     private static final String SUBJECT = "shared-test";
+    private static final String NATS_SERVER = "nats-server";
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
     // Long enough for the failover manager to close the replaced connection after draining each of its dispatchers.
@@ -251,7 +255,8 @@ class SharedResourcesTest {
         }
     }
 
-    // Run the tests below against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
+    // The tests below run only with NATS_TEST_URL set to an isolated broker, such as nats://127.0.0.1:4222.
+    // The forced-reconnect test starts and kills a broker of its own, so it also needs nats-server on the PATH.
     @Test
     void instancesWithEqualNatsSettingsUseOneBrokerConnection() throws Exception {
         CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()));
@@ -307,10 +312,10 @@ class SharedResourcesTest {
     @Test
     void aForcedReconnectResubscribesOnlyOpenInstances() throws Exception {
         assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-reconnect test");
         BlockingQueue<String> remainingMessages = new ArrayBlockingQueue<>(10);
         BlockingQueue<String> closedInstanceMessages = new ArrayBlockingQueue<>(10);
 
-        // A server of its own, because the test kills it.
         try (NatsServerProcess natsServer = NatsServerProcess.startOnFreePort()) {
             CloudApiOptions brokerOptions = options(builder -> builder
                     .natsUrl(natsServer.url())
@@ -379,6 +384,19 @@ class SharedResourcesTest {
     private static void assumeBrokerTestsEnabled() {
         String url = System.getenv("NATS_TEST_URL");
         assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
+    }
+
+    private static boolean isOnPath(String executable) {
+        String path = System.getenv("PATH");
+        if (path == null) {
+            return false;
+        }
+        for (String directory : path.split(File.pathSeparator)) {
+            if (Files.isExecutable(Path.of(directory, executable))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int awaitClientId(CloudApiImpl api) throws Exception {
@@ -477,7 +495,7 @@ class SharedResourcesTest {
         }
 
         void start() throws Exception {
-            process = new ProcessBuilder("nats-server", "-a", HOST, "-p", String.valueOf(port))
+            process = new ProcessBuilder(NATS_SERVER, "-a", HOST, "-p", String.valueOf(port))
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .start();
