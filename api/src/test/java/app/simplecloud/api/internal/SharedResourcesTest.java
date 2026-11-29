@@ -74,16 +74,14 @@ class SharedResourcesTest {
     void instancesWithEqualSettingsShareOneConnectionAndOthersGetTheirOwn() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
         CloudApiOptions otherDelayOptions = options(builder -> builder.natsFailoverReconnectAfter(Duration.ofSeconds(31)));
-        CloudApiOptions otherControllerOptions = options(builder -> builder.controllerUrl("http://127.0.0.1:1"));
 
         try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(sharedOptions);
              CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions);
-             CloudApiImpl otherDelay = (CloudApiImpl) CloudApi.create(otherDelayOptions);
-             CloudApiImpl otherController = (CloudApiImpl) CloudApi.create(otherControllerOptions)) {
+             CloudApiImpl otherDelay = (CloudApiImpl) CloudApi.create(otherDelayOptions)) {
             assertSame(natsConnectionManager(first), natsConnectionManager(second));
             assertSame(httpClient(first).connectionPool(), httpClient(second).connectionPool());
             assertNotSame(natsConnectionManager(first), natsConnectionManager(otherDelay));
-            assertNotSame(httpClient(first).connectionPool(), httpClient(otherController).connectionPool());
+            assertNotSame(httpClient(first).connectionPool(), httpClient(otherDelay).connectionPool());
         }
     }
 

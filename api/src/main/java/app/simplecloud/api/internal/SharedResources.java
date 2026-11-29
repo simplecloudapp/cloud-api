@@ -77,8 +77,7 @@ final class SharedResources {
             String natsUrl,
             String networkId,
             String networkSecret,
-            Duration natsFailoverReconnectAfter,
-            String controllerUrl
+            Duration natsFailoverReconnectAfter
     ) {
 
         static Settings of(CloudApiOptions options) {
@@ -86,8 +85,7 @@ final class SharedResources {
                     options.getNatsUrl(),
                     options.getNetworkId(),
                     options.getNetworkSecret(),
-                    options.getNatsFailoverReconnectAfter(),
-                    options.getControllerUrl()
+                    options.getNatsFailoverReconnectAfter()
             );
         }
     }
