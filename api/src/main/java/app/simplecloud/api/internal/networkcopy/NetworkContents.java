@@ -21,7 +21,7 @@ import java.util.Set;
 
 /**
  * The servers, groups and persistent servers of one network at one revision,
- * as the controller's list routes return them. Never changes.
+ * as the controller's list routes return them, except that servers show no heap usage. Never changes.
  */
 public final class NetworkContents {
     private static final Set<String> SERVER_SORT_FIELDS = Set.of("created_at", "updated_at", "numerical_id", "state");
@@ -173,14 +173,28 @@ public final class NetworkContents {
 
     // A name, type or tag filter matches the group or the persistent server the server was started from.
     private static boolean matches(ModelsServerSummary serverSummary, ServerQuery query) {
-        return passesIdListFilter(serverSummary.getServerGroupId(), query.getServerGroupIds())
-                && passesValueFilter(getStateName(serverSummary), toStateNames(query.getStates()))
-                && passesIdFilter(serverSummary.getServerhostId(), query.getServerhostId())
-                && passesIdFilter(serverSummary.getPersistentServerId(), query.getPersistentServerId())
-                && passesValueFilter(findGroupOrPersistentServerType(serverSummary), toTypeNames(query.getServerGroupTypes()))
-                && passesValueFilter(findGroupOrPersistentServerName(serverSummary), query.getServerGroupNames())
-                && passesTagFilter(findGroupOrPersistentServerTags(serverSummary), query.getServerGroupTags())
-                && passesValueFilter(serverSummary.getNumericalId(), query.getNumericalIds());
+        boolean groupIdMatches = passesIdListFilter(serverSummary.getServerGroupId(), query.getServerGroupIds());
+        String stateName = getStateName(serverSummary);
+        List<String> askedStateNames = toStateNames(query.getStates());
+        boolean stateMatches = passesValueFilter(stateName, askedStateNames);
+        boolean serverhostMatches = passesIdFilter(serverSummary.getServerhostId(), query.getServerhostId());
+        boolean persistentServerMatches = passesIdFilter(serverSummary.getPersistentServerId(), query.getPersistentServerId());
+        String groupOrPersistentServerType = findGroupOrPersistentServerType(serverSummary);
+        List<String> askedTypeNames = toTypeNames(query.getServerGroupTypes());
+        boolean typeMatches = passesValueFilter(groupOrPersistentServerType, askedTypeNames);
+        String groupOrPersistentServerName = findGroupOrPersistentServerName(serverSummary);
+        boolean nameMatches = passesValueFilter(groupOrPersistentServerName, query.getServerGroupNames());
+        List<String> groupOrPersistentServerTags = findGroupOrPersistentServerTags(serverSummary);
+        boolean tagMatches = passesTagFilter(groupOrPersistentServerTags, query.getServerGroupTags());
+        boolean numericalIdMatches = passesValueFilter(serverSummary.getNumericalId(), query.getNumericalIds());
+        return groupIdMatches
+                && stateMatches
+                && serverhostMatches
+                && persistentServerMatches
+                && typeMatches
+                && nameMatches
+                && tagMatches
+                && numericalIdMatches;
     }
 
     private static boolean matches(ModelsServerGroupSummary groupSummary, GroupQuery query) {
@@ -194,9 +208,9 @@ public final class NetworkContents {
     private static boolean matches(ModelsPersistentServerSummary persistentServerSummary, PersistentServerQuery query) {
         Boolean askedActive = query.getActive();
         boolean activeMatches = askedActive == null || askedActive.equals(persistentServerSummary.getActive());
-        return activeMatches
-                && passesTagFilter(persistentServerSummary.getTags(), query.getTags())
-                && passesIdFilter(persistentServerSummary.getServerhostId(), query.getServerhostId());
+        boolean tagMatches = passesTagFilter(persistentServerSummary.getTags(), query.getTags());
+        boolean serverhostMatches = passesIdFilter(persistentServerSummary.getServerhostId(), query.getServerhostId());
+        return activeMatches && tagMatches && serverhostMatches;
     }
 
     private static void refuseUnknownSort(String sortField, String sortOrder) {
