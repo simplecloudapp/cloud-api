@@ -264,7 +264,12 @@ public final class NetworkCopySynchronizer {
                 LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
             } catch (IOException | RuntimeException e) {
                 postponeNextLoad();
-                forgetCopy("the network state could not be loaded or read: " + e);
+                String reason = "the network state could not be loaded or read: " + e;
+                // forgetCopy logs only when it drops a copy; without this line a copy that never loads has no trace.
+                if (networkCopy == null) {
+                    LOGGER.info("Network copy not loaded, reads go to the controller: " + reason);
+                }
+                forgetCopy(reason);
             }
         }
     }
