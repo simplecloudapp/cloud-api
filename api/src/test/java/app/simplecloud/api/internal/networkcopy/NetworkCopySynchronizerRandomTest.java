@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -155,7 +156,9 @@ class NetworkCopySynchronizerRandomTest {
     private NetworkCopySynchronizer createStartedSynchronizer(FakeNatsConnection natsConnection) {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         LongSupplier stoppedNanoClock = () -> 0L;
-        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", stoppedNanoClock);
+        // The stopped clock never makes a load old enough for a fresh load, so the drawn time to it does not matter.
+        RandomGenerator anyRandom = new Random();
+        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", stoppedNanoClock, anyRandom);
         synchronizer.start(natsConnection.connection());
         return synchronizer;
     }

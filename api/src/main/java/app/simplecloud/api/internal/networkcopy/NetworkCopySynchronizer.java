@@ -17,10 +17,12 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
+import java.util.random.RandomGenerator;
 
 /**
  * Keeps the network copy in step with the controller: loads it over HTTP, applies the change messages from NATS,
@@ -43,7 +45,8 @@ public final class NetworkCopySynchronizer {
     private static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
     private static final Duration REVISION_POLL_INTERVAL = Duration.ofMillis(20);
     private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
-    private static final Duration FRESH_LOAD_INTERVAL = Duration.ofMinutes(30);
+    private static final Duration SHORTEST_FRESH_LOAD_INTERVAL = Duration.ofMinutes(25);
+    private static final Duration LONGEST_FRESH_LOAD_INTERVAL = Duration.ofMinutes(35);
     private static final Duration FIRST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
     private static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
 
@@ -51,12 +54,14 @@ public final class NetworkCopySynchronizer {
     private final Request snapshotRequest;
     private final String networkId;
     private final LongSupplier nanoClock;
+    private final RandomGenerator random;
     private @Nullable Dispatcher natsDispatcher;
 
     // Changed only inside handlePulse and handleBatch.
     private @Nullable NetworkCopy networkCopy;
     private boolean loadRefused;
     private long lastLoadNanos;
+    private long freshLoadIntervalNanos;
     private long interruptionCountBeforeLastLoad;
     private Duration delayBeforeNextLoad = Duration.ZERO;
     private long lastFailedPulseNanos;
@@ -85,10 +90,15 @@ public final class NetworkCopySynchronizer {
      * A synchronizer that is not started yet.
      */
     public NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
-        this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime);
+        this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime, new Random());
     }
 
-    NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret, LongSupplier nanoClock) {
+    NetworkCopySynchronizer(OkHttpClient httpClient,
+                            String controllerUrl,
+                            String networkId,
+                            String networkSecret,
+                            LongSupplier nanoClock,
+                            RandomGenerator random) {
         this.httpClient = httpClient.newBuilder().callTimeout(LOAD_TIME_LIMIT).build();
         this.snapshotRequest = new Request.Builder()
                 .url(controllerUrl + "/v0/network-state")
@@ -99,6 +109,7 @@ public final class NetworkCopySynchronizer {
         // Lower case, as the controller writes it in its subjects and lists.
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.nanoClock = nanoClock;
+        this.random = random;
     }
 
     /**
@@ -300,7 +311,7 @@ public final class NetworkCopySynchronizer {
         }
         // A fresh load limits how long a change that never reached the copy can stay wrong.
         long nanosSinceLoad = nanoClock.getAsLong() - lastLoadNanos;
-        boolean lastLoadIsOld = nanosSinceLoad >= FRESH_LOAD_INTERVAL.toNanos();
+        boolean lastLoadIsOld = nanosSinceLoad >= freshLoadIntervalNanos;
         if (lastLoadIsOld) {
             return PulseAction.LOAD_WHILE_ANSWERING;
         }
@@ -317,6 +328,8 @@ public final class NetworkCopySynchronizer {
     private void replaceCopyFromSnapshot(long interruptionCountBeforeLoad) throws IOException {
         networkCopy = fetchSnapshotCopy();
         lastLoadNanos = nanoClock.getAsLong();
+        // Drawn for each load, so the clients that loaded together after an epoch change do not load together again.
+        freshLoadIntervalNanos = random.nextLong(SHORTEST_FRESH_LOAD_INTERVAL.toNanos(), LONGEST_FRESH_LOAD_INTERVAL.toNanos());
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
     }
 

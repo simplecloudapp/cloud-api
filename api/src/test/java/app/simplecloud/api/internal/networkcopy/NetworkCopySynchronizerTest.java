@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Timeout;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +35,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,12 +51,40 @@ class NetworkCopySynchronizerTest {
     private record SlowLoad(CountDownLatch started, CountDownLatch released) {
     }
 
+    private enum Draw {
+        LOWEST,
+        MIDDLE,
+        HIGHEST
+    }
+
+    // Draws the middle of the range unless a test queued other draws, so by default the fresh load comes after
+    // 30 minutes.
+    private static final class QueuedRandom implements RandomGenerator {
+        private final Deque<Draw> queuedDraws = new ArrayDeque<>();
+
+        @Override
+        public long nextLong() {
+            throw new UnsupportedOperationException("the synchronizer draws only from a range");
+        }
+
+        @Override
+        public long nextLong(long origin, long bound) {
+            Draw draw = queuedDraws.isEmpty() ? Draw.MIDDLE : queuedDraws.poll();
+            return switch (draw) {
+                case LOWEST -> origin;
+                case MIDDLE -> origin + (bound - origin) / 2;
+                case HIGHEST -> bound - 1;
+            };
+        }
+    }
+
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final String FIRST_SERVER_ID = "00000000-0000-4000-8000-000000000201";
     private static final String SECOND_SERVER_ID = "00000000-0000-4000-8000-000000000202";
 
     // Close to the end of the long range, so the tests of both limits cross the wrap, as System.nanoTime may.
     private final AtomicLong nanoTime = new AtomicLong(Long.MAX_VALUE - Duration.ofSeconds(10).toNanos());
+    private final QueuedRandom random = new QueuedRandom();
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
     private volatile int responseCode = 200;
@@ -79,7 +110,7 @@ class NetworkCopySynchronizerTest {
             }
         });
         controllerHttp.start();
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", nanoTime::get);
+        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", nanoTime::get, random);
         synchronizer.start(natsConnection.connection());
     }
 
@@ -149,6 +180,16 @@ class NetworkCopySynchronizerTest {
         advanceTime(Duration.ofMillis(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(2, controllerHttp.getRequestCount());
+    }
+
+    @Test
+    void eachLoadDrawsTheTimeToItsFreshLoadBetween25And35Minutes() {
+        random.queuedDraws.add(Draw.LOWEST);
+        random.queuedDraws.add(Draw.HIGHEST);
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertLoadsAgainOnlyAfter(Duration.ofMinutes(25));
+        assertLoadsAgainOnlyAfter(Duration.ofMinutes(35));
     }
 
     @Test
@@ -316,7 +357,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void networkIdThatIsNoUuidNeverSubscribes() {
         FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer synchronizerWithNonUuidId = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), "lobby-network", "", nanoTime::get);
+        NetworkCopySynchronizer synchronizerWithNonUuidId = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), "lobby-network", "", nanoTime::get, random);
 
         synchronizerWithNonUuidId.start(natsConnection.connection());
 
@@ -326,7 +367,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void pulseOnTheLowerCaseSubjectReachesASynchronizerOfAnUpperCaseNetworkId() throws InterruptedException {
         FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get);
+        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random);
         upperCaseSynchronizer.start(natsConnection.connection());
         String subject = NETWORK_ID + ".state.v1.pulse";
         byte[] pulseBytes = buildPulse(1, 5).toByteArray();
@@ -342,7 +383,7 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void serversOfACopyOfAnUpperCaseNetworkIdShowTheLowerCaseId() {
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get);
+        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random);
         upperCaseSynchronizer.start(FakeNatsConnection.withoutRequests().connection());
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
