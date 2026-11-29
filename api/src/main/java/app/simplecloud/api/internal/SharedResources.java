@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiClient;
+import io.nats.client.Connection;
 import okhttp3.OkHttpClient;
 
 import java.time.Duration;
@@ -11,22 +12,22 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * What the {@code CloudApi} instances of one class loader with equal settings share: one NATS connection,
- * one HTTP client and one network copy. No instance owns it. The first instance opens it, and the last one to
- * release it closes it, so the order in which plugins stop does not matter. An instance created after that opens
- * a new one.
+ * The NATS connection, the HTTP client and the network copy that the {@code CloudApi} instances of one class
+ * loader with equal NATS settings and controller URL share. No instance owns them. The first instance opens them,
+ * and the last one to release them closes them, so the order in which plugins stop does not matter. An instance
+ * created after that opens new ones.
  */
-final class SharedRuntime {
+final class SharedResources {
 
-    private static final Map<Settings, SharedRuntime> OPEN = new HashMap<>();
+    private static final Map<Settings, SharedResources> OPEN_RESOURCES = new HashMap<>();
 
     private final Settings settings;
     private final NatsFailoverConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
     private final NetworkCopySynchronizer networkCopySynchronizer;
-    private int users;
+    private int instanceCount;
 
-    private SharedRuntime(Settings settings) {
+    private SharedResources(Settings settings) {
         this.settings = settings;
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
         this.httpClient = new ApiClient().getHttpClient();
@@ -47,23 +48,23 @@ final class SharedRuntime {
         networkCopySynchronizer.start(natsConnectionManager.getConnection());
     }
 
-    static SharedRuntime acquire(CloudApiOptions options) {
-        synchronized (OPEN) {
-            SharedRuntime runtime = OPEN.computeIfAbsent(Settings.of(options), SharedRuntime::new);
-            runtime.users++;
-            return runtime;
+    static SharedResources acquire(CloudApiOptions options) {
+        synchronized (OPEN_RESOURCES) {
+            SharedResources resources = OPEN_RESOURCES.computeIfAbsent(Settings.of(options), SharedResources::new);
+            resources.instanceCount++;
+            return resources;
         }
     }
 
-    NatsFailoverConnectionManager natsConnectionManager() {
-        return natsConnectionManager;
+    Connection getNatsConnection() {
+        return natsConnectionManager.getConnection();
     }
 
-    OkHttpClient httpClient() {
+    OkHttpClient getHttpClient() {
         return httpClient;
     }
 
-    NetworkCopySynchronizer networkCopySynchronizer() {
+    NetworkCopySynchronizer getNetworkCopySynchronizer() {
         return networkCopySynchronizer;
     }
 
@@ -72,11 +73,11 @@ final class SharedRuntime {
      * and the HTTP client.
      */
     void release() {
-        synchronized (OPEN) {
-            if (--users > 0) {
+        synchronized (OPEN_RESOURCES) {
+            if (--instanceCount > 0) {
                 return;
             }
-            OPEN.remove(settings);
+            OPEN_RESOURCES.remove(settings);
         }
         // Outside the lock, because the NATS close can block for about a second while it flushes.
         try {
@@ -93,6 +94,7 @@ final class SharedRuntime {
             String networkId,
             String networkSecret,
             Duration natsFailoverReconnectAfter,
+            // The network copy loads its state from this controller.
             String controllerUrl
     ) {
 

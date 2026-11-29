@@ -11,6 +11,7 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.event.EventApiImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
@@ -36,7 +37,7 @@ public class CloudApiImpl implements CloudApi {
     private static final Duration EXECUTOR_SHUTDOWN_TIMEOUT = Duration.ofSeconds(1);
 
     private final CloudApiOptions options;
-    private final SharedRuntime runtime;
+    private final SharedResources sharedResources;
     private final InstanceNatsConnection natsConnection;
     private final ApiClient apiClient;
     private final QueryCache queryCache;
@@ -52,12 +53,12 @@ public class CloudApiImpl implements CloudApi {
     public CloudApiImpl(CloudApiOptions options) {
         this.options = options;
 
-        this.runtime = SharedRuntime.acquire(options);
-        // Released again if a later step fails, or the shared runtime would stay open after its last user closed.
+        this.sharedResources = SharedResources.acquire(options);
+        // Released again if a later step fails, or the shared resources would stay open after their last user closed.
         InstanceNatsConnection natsConnection = null;
         QueryCache queryCache = null;
         try {
-            natsConnection = new InstanceNatsConnection(runtime.natsConnectionManager().getConnection());
+            natsConnection = new InstanceNatsConnection(sharedResources.getNatsConnection());
             this.natsConnection = natsConnection;
 
             // Initialize cache
@@ -70,12 +71,13 @@ public class CloudApiImpl implements CloudApi {
             this.queryCache = queryCache;
 
             // Initialize APIs with cache
-            this.apiClient = ApiClients.create(options, runtime.httpClient());
+            this.apiClient = ApiClients.create(options, sharedResources.getHttpClient());
+            NetworkCopySynchronizer networkCopySynchronizer = sharedResources.getNetworkCopySynchronizer();
             this.playerApi = new PlayerApiImpl(options, natsConnection.asConnection(), apiClient, executor);
-            this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi, runtime.networkCopySynchronizer());
-            this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor, runtime.networkCopySynchronizer());
-            this.groupApi = new GroupApiImpl(options, queryCache, apiClient, executor, runtime.networkCopySynchronizer());
-            this.persistentServerApi = new PersistentServerApiImpl(options, queryCache, apiClient, executor, runtime.networkCopySynchronizer());
+            this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi, networkCopySynchronizer);
+            this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor, networkCopySynchronizer);
+            this.groupApi = new GroupApiImpl(options, queryCache, apiClient, executor, networkCopySynchronizer);
+            this.persistentServerApi = new PersistentServerApiImpl(options, queryCache, apiClient, executor, networkCopySynchronizer);
 
             if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
                 long batchWindowMs = cacheConfig.getEventBatchWindow().toMillis();
@@ -87,7 +89,7 @@ public class CloudApiImpl implements CloudApi {
             if (natsConnection != null) {
                 natsConnection.close();
             }
-            releaseRuntime();
+            releaseSharedResources();
             if (queryCache instanceof QueryCacheImpl queryCacheImpl) {
                 queryCacheImpl.shutdown();
             }
@@ -183,12 +185,12 @@ public class CloudApiImpl implements CloudApi {
             Thread.currentThread().interrupt();
         }
         natsConnection.close();
-        releaseRuntime();
+        releaseSharedResources();
     }
 
-    private void releaseRuntime() {
+    private void releaseSharedResources() {
         try {
-            runtime.release();
+            sharedResources.release();
         } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "Failed to close the connections this instance shared", e);
         }
