@@ -262,10 +262,12 @@ class SharedResourcesTest {
     }
 
     private static NatsFailoverConnectionManager natsConnectionManager(CloudApiImpl api) throws ReflectiveOperationException {
-        Field field = CloudApiImpl.class.getDeclaredField("sharedResources");
-        field.setAccessible(true);
-        SharedResources sharedResources = (SharedResources) field.get(api);
-        return sharedResources.natsConnectionManager();
+        Field sharedResourcesField = CloudApiImpl.class.getDeclaredField("sharedResources");
+        sharedResourcesField.setAccessible(true);
+        SharedResources sharedResources = (SharedResources) sharedResourcesField.get(api);
+        Field managerField = SharedResources.class.getDeclaredField("natsConnectionManager");
+        managerField.setAccessible(true);
+        return (NatsFailoverConnectionManager) managerField.get(sharedResources);
     }
 
     private static boolean isShutDown(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {

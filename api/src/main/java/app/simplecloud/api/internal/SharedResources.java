@@ -3,6 +3,7 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.web.ApiClient;
+import io.nats.client.Connection;
 import okhttp3.OkHttpClient;
 
 import java.time.Duration;
@@ -45,11 +46,11 @@ final class SharedResources {
         }
     }
 
-    NatsFailoverConnectionManager natsConnectionManager() {
-        return natsConnectionManager;
+    Connection getNatsConnection() {
+        return natsConnectionManager.getConnection();
     }
 
-    OkHttpClient httpClient() {
+    OkHttpClient getHttpClient() {
         return httpClient;
     }
 

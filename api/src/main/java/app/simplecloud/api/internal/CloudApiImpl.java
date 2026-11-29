@@ -57,7 +57,7 @@ public class CloudApiImpl implements CloudApi {
         InstanceNatsConnection natsConnection = null;
         QueryCache queryCache = null;
         try {
-            natsConnection = new InstanceNatsConnection(sharedResources.natsConnectionManager().getConnection());
+            natsConnection = new InstanceNatsConnection(sharedResources.getNatsConnection());
             this.natsConnection = natsConnection;
 
             // Initialize cache
@@ -70,7 +70,7 @@ public class CloudApiImpl implements CloudApi {
             this.queryCache = queryCache;
 
             // Initialize APIs with cache
-            this.apiClient = ApiClients.create(options, sharedResources.httpClient());
+            this.apiClient = ApiClients.create(options, sharedResources.getHttpClient());
             this.playerApi = new PlayerApiImpl(options, natsConnection.asConnection(), apiClient, executor);
             this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi);
             this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor);
