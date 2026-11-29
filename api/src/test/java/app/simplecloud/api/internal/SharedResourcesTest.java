@@ -17,8 +17,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -27,7 +31,9 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,6 +51,8 @@ class SharedResourcesTest {
     private static final String SUBJECT = "shared-test";
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
+    // Long enough for the failover manager to close the replaced connection after draining each of its dispatchers.
+    private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(30);
 
     // Each test gets its own network, so an instance a failed test leaves open shares nothing with the next test.
     private final String networkId = "network-" + TEST_NETWORKS.incrementAndGet();
@@ -252,10 +260,59 @@ class SharedResourcesTest {
         assertEquals(Connection.Status.CLOSED, sharedConnection.getStatus());
     }
 
+    @Test
+    void aForcedReconnectResubscribesOnlyOpenInstances() throws Exception {
+        assumeBrokerTestsEnabled();
+        BlockingQueue<String> remainingMessages = new ArrayBlockingQueue<>(10);
+        BlockingQueue<String> closedInstanceMessages = new ArrayBlockingQueue<>(10);
+
+        // A server of its own, because the test kills it.
+        try (NatsServerProcess natsServer = NatsServerProcess.startOnFreePort()) {
+            CloudApiOptions brokerOptions = options(builder -> builder
+                    .natsUrl(natsServer.url())
+                    .natsFailoverReconnectAfter(Duration.ofSeconds(1)));
+            CloudApiImpl closedBeforeReconnect = (CloudApiImpl) CloudApi.create(brokerOptions);
+            CloudApiImpl remaining = (CloudApiImpl) CloudApi.create(brokerOptions);
+            CloudApiImpl closedAfterReconnect = (CloudApiImpl) CloudApi.create(brokerOptions);
+            awaitClientId(remaining);
+            NatsFailoverConnectionManager sharedManager = natsConnectionManager(remaining);
+            Connection firstBrokerConnection = currentBrokerConnection(sharedManager);
+            subscribeThroughDispatcher(closedBeforeReconnect.getNatsConnection(), closedInstanceMessages);
+            subscribeThroughDispatcher(remaining.getNatsConnection(), remainingMessages);
+            subscribeThroughDispatcher(closedAfterReconnect.getNatsConnection(), closedInstanceMessages);
+
+            closedBeforeReconnect.close();
+            natsServer.kill();
+            awaitCondition(() -> isForcingReconnect(sharedManager));
+            natsServer.start();
+            awaitCondition(() -> currentBrokerConnection(sharedManager) != firstBrokerConnection);
+            // jnats reconnects the first connection itself and resubscribes there, so it gets messages until closed.
+            awaitCondition(() -> firstBrokerConnection.getStatus() == Connection.Status.CLOSED);
+            Connection newBrokerConnection = currentBrokerConnection(sharedManager);
+            closedAfterReconnect.close();
+            newBrokerConnection.flush(Duration.ofSeconds(5));
+
+            try (Connection publisher = Nats.connect(natsServer.url())) {
+                publish(publisher, "after-reconnect");
+                publisher.flush(Duration.ofSeconds(5));
+            }
+            newBrokerConnection.flush(Duration.ofSeconds(5));
+
+            assertEquals("after-reconnect", remainingMessages.poll(5, TimeUnit.SECONDS));
+            // After both flushes the connection has read every delivery, so one means no other subscription matched.
+            assertEquals(1, newBrokerConnection.getStatistics().getInMsgs());
+            assertTrue(closedInstanceMessages.isEmpty());
+
+            remaining.close();
+            assertEquals(Connection.Status.CLOSED, newBrokerConnection.getStatus());
+        }
+    }
+
+    // With the handler on the subscription, because the failover manager resubscribes only those after a reconnect.
     private static void subscribeThroughDispatcher(Connection connection, BlockingQueue<String> received) {
         MessageHandler handler = message -> received.add(new String(message.getData(), StandardCharsets.UTF_8));
-        Dispatcher dispatcher = connection.createDispatcher(handler);
-        dispatcher.subscribe(SUBJECT);
+        Dispatcher dispatcher = connection.createDispatcher();
+        dispatcher.subscribe(SUBJECT, handler);
     }
 
     private static void publish(Connection publisher, String message) {
@@ -263,19 +320,31 @@ class SharedResourcesTest {
     }
 
     private static String natsTestUrl() {
-        String url = System.getenv("NATS_TEST_URL");
-        assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
-        return url;
+        assumeBrokerTestsEnabled();
+        return System.getenv("NATS_TEST_URL");
     }
 
-    private static int awaitClientId(CloudApiImpl api) throws InterruptedException {
+    private static void assumeBrokerTestsEnabled() {
+        String url = System.getenv("NATS_TEST_URL");
+        assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
+    }
+
+    private static int awaitClientId(CloudApiImpl api) throws Exception {
         Connection connection = api.getNatsConnection();
-        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (connection.getStatus() != Connection.Status.CONNECTED && System.nanoTime() < deadline) {
+        awaitCondition(() -> connection.getStatus() == Connection.Status.CONNECTED);
+        return connection.getServerInfo().getClientId();
+    }
+
+    private static void awaitCondition(Condition condition) throws Exception {
+        long deadline = System.nanoTime() + AWAIT_TIMEOUT.toNanos();
+        while (!condition.holds()) {
+            assertTrue(System.nanoTime() < deadline, "condition did not hold within " + AWAIT_TIMEOUT);
             Thread.sleep(10);
         }
-        assertEquals(Connection.Status.CONNECTED, connection.getStatus());
-        return connection.getServerInfo().getClientId();
+    }
+
+    private interface Condition {
+        boolean holds() throws Exception;
     }
 
     private static NatsFailoverConnectionManager natsConnectionManager(CloudApiImpl api) throws ReflectiveOperationException {
@@ -292,6 +361,20 @@ class SharedResourcesTest {
         field.setAccessible(true);
         ExecutorService monitorExecutor = (ExecutorService) field.get(manager);
         return monitorExecutor.isShutdown();
+    }
+
+    private static boolean isForcingReconnect(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+        Field field = NatsFailoverConnectionManager.class.getDeclaredField("reconnecting");
+        field.setAccessible(true);
+        AtomicBoolean reconnecting = (AtomicBoolean) field.get(manager);
+        return reconnecting.get();
+    }
+
+    private static Connection currentBrokerConnection(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+        Field field = NatsFailoverConnectionManager.class.getDeclaredField("connectionRef");
+        field.setAccessible(true);
+        AtomicReference<?> connectionRef = (AtomicReference<?>) field.get(manager);
+        return (Connection) connectionRef.get();
     }
 
     private static int dispatcherCount(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
@@ -315,5 +398,63 @@ class SharedResourcesTest {
                 .networkId(networkId)
                 .networkSecret("secret");
         return customizer.apply(builder).build();
+    }
+
+    /**
+     * A nats-server process that the test can kill and start again on the same port.
+     */
+    private static final class NatsServerProcess implements AutoCloseable {
+
+        private static final String HOST = "127.0.0.1";
+
+        private final int port;
+        private Process process;
+
+        private NatsServerProcess(int port) {
+            this.port = port;
+        }
+
+        static NatsServerProcess startOnFreePort() throws Exception {
+            NatsServerProcess natsServer = new NatsServerProcess(findFreePort());
+            natsServer.start();
+            return natsServer;
+        }
+
+        String url() {
+            return "nats://" + HOST + ":" + port;
+        }
+
+        void start() throws Exception {
+            process = new ProcessBuilder("nats-server", "-a", HOST, "-p", String.valueOf(port))
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            awaitCondition(this::acceptsConnections);
+        }
+
+        void kill() throws InterruptedException {
+            process.destroyForcibly();
+            process.waitFor();
+        }
+
+        @Override
+        public void close() throws InterruptedException {
+            kill();
+        }
+
+        private boolean acceptsConnections() {
+            assertTrue(process.isAlive(), "nats-server exited");
+            try (Socket ignored = new Socket(HOST, port)) {
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
+        private static int findFreePort() throws IOException {
+            try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getByName(HOST))) {
+                return socket.getLocalPort();
+            }
+        }
     }
 }
