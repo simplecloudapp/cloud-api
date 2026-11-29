@@ -566,7 +566,7 @@ class NetworkCopySynchronizerTest {
         Thread.currentThread().interrupt();
         synchronizer.waitUntilCopyHolds(stateRevision);
         boolean interruptKept = Thread.interrupted();
-        assertTrue(interruptKept, "the wait returned before its first sleep");
+        assertTrue(interruptKept, "the wait cleared the interrupt");
     }
 
     private void applyLater(StateBatch batch) {
