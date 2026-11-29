@@ -7,6 +7,7 @@ import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
+import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
@@ -40,6 +41,8 @@ public class GroupApiImpl implements GroupApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpGroupReadApi httpReadApi;
+    // For a miss in the copy: the cache may still hold what the copy already removed.
+    private final HttpGroupReadApi uncachedHttpReadApi;
     private volatile boolean copyAnsweredSinceCacheCleared;
 
     public GroupApiImpl(CloudApiOptions options, QueryCache cache) {
@@ -112,6 +115,7 @@ public class GroupApiImpl implements GroupApi {
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
         this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
+        this.uncachedHttpReadApi = new HttpGroupReadApi(options, serverGroupsApi, new NoOpQueryCache(), executor);
     }
 
     @Override
@@ -221,7 +225,7 @@ public class GroupApiImpl implements GroupApi {
             return httpReadApi;
         }
         copyAnsweredSinceCacheCleared = true;
-        return new NetworkCopyGroupReadApi(contents, httpReadApi);
+        return new NetworkCopyGroupReadApi(contents, uncachedHttpReadApi);
     }
 
     // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off

@@ -157,6 +157,25 @@ class GroupApiImplCopyTest {
     }
 
     @Test
+    void lookupThatMissesInTheCopyIgnoresAnEntryCachedBeforeTheCopyAnswered() throws InterruptedException {
+        GroupApiImpl cachingApi = new GroupApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        groupListJson = EVENT_GROUP_LIST_JSON;
+        cachingApi.findGroupById(EVENT_GROUP_ID).join();
+        receive("pulse", buildPulse());
+        groupListJson = "{\"server_groups\":[]}";
+
+        Optional<Group> found = cachingApi.findGroupById(EVENT_GROUP_ID).join();
+
+        assertEquals(Optional.empty(), found);
+    }
+
+    @Test
     void withoutACopyEachReadAsksTheController() {
         GroupApiImpl apiWithoutCopy = new GroupApiImpl(
                 buildOptions(),

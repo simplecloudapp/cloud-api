@@ -160,6 +160,25 @@ class PersistentServerApiImplCopyTest {
     }
 
     @Test
+    void lookupThatMissesInTheCopyIgnoresAnEntryCachedBeforeTheCopyAnswered() throws InterruptedException {
+        PersistentServerApiImpl cachingApi = new PersistentServerApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        persistentServerListJson = SKYBLOCK_LIST_JSON;
+        cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
+        receive("pulse", buildPulse());
+        persistentServerListJson = "{\"persistent_servers\":[]}";
+
+        Optional<PersistentServer> found = cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
+
+        assertEquals(Optional.empty(), found);
+    }
+
+    @Test
     void withoutACopyEachReadAsksTheController() {
         PersistentServerApiImpl apiWithoutCopy = new PersistentServerApiImpl(
                 buildOptions(),

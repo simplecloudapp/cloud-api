@@ -9,6 +9,7 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
+import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
@@ -43,6 +44,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpPersistentServerReadApi httpReadApi;
+    // For a miss in the copy: the cache may still hold what the copy already removed.
+    private final HttpPersistentServerReadApi uncachedHttpReadApi;
     private volatile boolean copyAnsweredSinceCacheCleared;
 
     public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache) {
@@ -115,6 +118,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
         this.httpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, cache, executor);
+        this.uncachedHttpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, new NoOpQueryCache(), executor);
     }
 
     @Override
@@ -156,7 +160,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             return httpReadApi;
         }
         copyAnsweredSinceCacheCleared = true;
-        return new NetworkCopyPersistentServerReadApi(contents, httpReadApi);
+        return new NetworkCopyPersistentServerReadApi(contents, uncachedHttpReadApi);
     }
 
     // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off

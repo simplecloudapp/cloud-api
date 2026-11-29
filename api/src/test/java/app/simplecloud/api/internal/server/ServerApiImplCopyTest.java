@@ -164,6 +164,25 @@ class ServerApiImplCopyTest {
     }
 
     @Test
+    void lookupThatMissesInTheCopyIgnoresAnEntryCachedBeforeTheCopyAnswered() throws InterruptedException {
+        ServerApiImpl cachingApi = new ServerApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        serverListJson = THIRD_SERVER_LIST_JSON;
+        cachingApi.findServerById(THIRD_SERVER_ID).join();
+        receive("pulse", buildPulse());
+        serverListJson = "{\"servers\":[]}";
+
+        Optional<Server> found = cachingApi.findServerById(THIRD_SERVER_ID).join();
+
+        assertEquals(Optional.empty(), found);
+    }
+
+    @Test
     void withoutACopyEachReadAsksTheController() {
         ServerApiImpl apiWithoutCopy = new ServerApiImpl(
                 buildOptions(),
