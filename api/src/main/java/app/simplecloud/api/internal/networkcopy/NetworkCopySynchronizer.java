@@ -102,7 +102,7 @@ public final class NetworkCopySynchronizer {
     }
 
     /**
-     * A synchronizer that never has contents, for API objects built without a shared runtime.
+     * A synchronizer that never has contents, for API objects built without {@code SharedResources}.
      */
     public static NetworkCopySynchronizer createNeverStarted() {
         return new NetworkCopySynchronizer(new OkHttpClient(), "http://localhost", "", "");

@@ -21,7 +21,9 @@ import java.util.Set;
 
 /**
  * The servers, groups and persistent servers of one network at one revision,
- * as the controller's list routes return them, except that servers show no heap usage. Never changes.
+ * as the controller's list routes return them, except that servers show no heap usage. Its lists never change.
+ * The summaries in them, and the maps inside the summaries, are not copied: every caller, and contents built later,
+ * can get the same objects.
  */
 public final class NetworkContents {
     private static final Set<String> SERVER_SORT_FIELDS = Set.of("created_at", "updated_at", "numerical_id", "state");
