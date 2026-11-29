@@ -18,6 +18,7 @@ import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 
@@ -49,6 +50,7 @@ public final class NetworkCopySynchronizer {
     private volatile @Nullable NetworkContents latestContents;
     private volatile @Nullable HandledPulse lastHandledPulse;
     private final AtomicLong interruptionCount = new AtomicLong();
+    private final AtomicReference<StateRevision> highestKnownRevision = new AtomicReference<>();
 
     private record HandledPulse(long handledAtNanos, long interruptionCountAtStart) {
     }
@@ -135,30 +137,23 @@ public final class NetworkCopySynchronizer {
         if (interruptedSincePulseBegan) {
             return null;
         }
+        if (lacksKnownRevision(contents)) {
+            return null;
+        }
         return contents;
     }
 
     /**
-     * Returns when the copy holds this revision, or after 3 seconds.
-     * Returns at once for null, or while reads go to the controller.
+     * Returns when the copy holds this revision, or after 3 seconds. From then on, a copy of its epoch answers only
+     * while it holds it. Returns at once for null, or while reads go to the controller.
      */
     public void waitUntilCopyHolds(@Nullable StateRevision stateRevision) {
         if (stateRevision == null) {
             return;
         }
-        // The real time, not the synchronizer's clock: the loop sleeps in real time.
-        long waitStartNanos = System.nanoTime();
-        while (answeringCopyLacks(stateRevision)) {
-            long waitedNanos = System.nanoTime() - waitStartNanos;
-            boolean waitedLongEnough = waitedNanos >= REVISION_WAIT_LIMIT.toNanos();
-            if (waitedLongEnough) {
-                return;
-            }
-            boolean interrupted = sleepAndCheckInterrupted(REVISION_POLL_INTERVAL);
-            if (interrupted) {
-                return;
-            }
-        }
+        waitUpToLimitUntilCopyHolds(stateRevision);
+        // After the wait: a copy that lacks a known revision stops answering, which would end the wait at once.
+        rememberKnownRevision(stateRevision);
     }
 
     /**
@@ -301,6 +296,22 @@ public final class NetworkCopySynchronizer {
         latestContents = null;
     }
 
+    private void waitUpToLimitUntilCopyHolds(StateRevision stateRevision) {
+        // The real time, not the synchronizer's clock: the loop sleeps in real time.
+        long waitStartNanos = System.nanoTime();
+        while (answeringCopyLacks(stateRevision)) {
+            long waitedNanos = System.nanoTime() - waitStartNanos;
+            boolean waitedLongEnough = waitedNanos >= REVISION_WAIT_LIMIT.toNanos();
+            if (waitedLongEnough) {
+                return;
+            }
+            boolean interrupted = sleepAndCheckInterrupted(REVISION_POLL_INTERVAL);
+            if (interrupted) {
+                return;
+            }
+        }
+    }
+
     private boolean answeringCopyLacks(StateRevision stateRevision) {
         NetworkContents contents = currentContents();
         if (contents == null) {
@@ -308,6 +319,29 @@ public final class NetworkCopySynchronizer {
             return false;
         }
         return !holdsRevision(contents, stateRevision);
+    }
+
+    private void rememberKnownRevision(StateRevision stateRevision) {
+        highestKnownRevision.accumulateAndGet(stateRevision, NetworkCopySynchronizer::pickHigherRevision);
+    }
+
+    // Epochs are compared only for equality, so a revision of another epoch replaces the known one.
+    private static StateRevision pickHigherRevision(@Nullable StateRevision known, StateRevision told) {
+        if (known == null || known.epoch() != told.epoch()) {
+            return told;
+        }
+        int toldComparedToKnown = Long.compareUnsigned(told.revision(), known.revision());
+        return toldComparedToKnown > 0 ? told : known;
+    }
+
+    private boolean lacksKnownRevision(NetworkContents contents) {
+        StateRevision knownRevision = highestKnownRevision.get();
+        if (knownRevision == null) {
+            return false;
+        }
+        // A known revision of another epoch does not count: pulses handle a change of epoch.
+        boolean sameEpoch = knownRevision.epoch() == contents.epoch();
+        return sameEpoch && !holdsRevision(contents, knownRevision);
     }
 
     private static boolean holdsRevision(NetworkContents contents, StateRevision stateRevision) {
