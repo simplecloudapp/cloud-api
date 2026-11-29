@@ -409,11 +409,13 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         StatePulse firstQueuedPulse = buildPulse(1, 5);
         StatePulse secondQueuedPulse = buildPulse(1, 5);
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        Runnable disconnect = synchronizer::stopAnsweringUntilNextPulseLoads;
+        Runnable reconnect = synchronizer::stopAnsweringUntilNextPulseLoads;
+        disconnect.run();
         synchronizer.handlePulse(firstQueuedPulse);
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
 
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        reconnect.run();
         synchronizer.handlePulse(secondQueuedPulse);
 
         assertEquals(3, controllerHttp.getRequestCount());
