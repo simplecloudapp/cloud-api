@@ -80,18 +80,34 @@ class SharedResourcesTest {
     }
 
     @Test
-    void instancesWithEqualSettingsShareOneConnectionAndOthersGetTheirOwn() throws Exception {
+    void instancesWithEqualSettingsShareOneConnection() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
-        CloudApiOptions otherDelayOptions = options(builder -> builder.natsFailoverReconnectAfter(Duration.ofSeconds(31)));
 
         try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(sharedOptions);
-             CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions);
-             CloudApiImpl otherDelay = (CloudApiImpl) CloudApi.create(otherDelayOptions)) {
+             CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions)) {
             assertSame(natsConnectionManager(first), natsConnectionManager(second));
             assertSame(httpClient(first).connectionPool(), httpClient(second).connectionPool());
-            assertNotSame(natsConnectionManager(first), natsConnectionManager(otherDelay));
-            assertNotSame(httpClient(first).connectionPool(), httpClient(otherDelay).connectionPool());
         }
+    }
+
+    @Test
+    void anInstanceOnAnotherNetworkGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.networkId(networkId + "-other")));
+    }
+
+    @Test
+    void anInstanceWithAnotherSecretGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.networkSecret("other-secret")));
+    }
+
+    @Test
+    void anInstanceWithAnotherNatsUrlGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.natsUrl("nats://127.0.0.1:2")));
+    }
+
+    @Test
+    void anInstanceWithAnotherFailoverDelayGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.natsFailoverReconnectAfter(Duration.ofSeconds(31))));
     }
 
     @Test
@@ -320,6 +336,14 @@ class SharedResourcesTest {
 
             remaining.close();
             assertEquals(Connection.Status.CLOSED, newBrokerConnection.getStatus());
+        }
+    }
+
+    private void assertGetsItsOwnConnection(CloudApiOptions otherOptions) throws Exception {
+        try (CloudApiImpl base = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()));
+             CloudApiImpl other = (CloudApiImpl) CloudApi.create(otherOptions)) {
+            assertNotSame(natsConnectionManager(base), natsConnectionManager(other));
+            assertNotSame(httpClient(base).connectionPool(), httpClient(other).connectionPool());
         }
     }
 
