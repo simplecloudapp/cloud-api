@@ -280,7 +280,7 @@ class ServerApiImplCopyTest {
         return StatePulse.newBuilder()
                 .setEpoch(1)
                 .setRevision(5)
-                .setViewsMayAnswer(true)
+                .setCopiesMayAnswer(true)
                 .build();
     }
 

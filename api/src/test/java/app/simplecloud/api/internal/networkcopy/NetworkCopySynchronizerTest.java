@@ -226,7 +226,7 @@ class NetworkCopySynchronizerTest {
     void pulseThatTurnsAnswersOffForgetsTheCopyAndNeverLoads() {
         synchronizer.handlePulse(buildPulse(1, 5));
         StatePulse answersOffPulse = buildPulse(1, 5).toBuilder()
-                .setViewsMayAnswer(false)
+                .setCopiesMayAnswer(false)
                 .build();
 
         synchronizer.handlePulse(answersOffPulse);
@@ -515,7 +515,7 @@ class NetworkCopySynchronizerTest {
         return StatePulse.newBuilder()
                 .setEpoch(epoch)
                 .setRevision(revision)
-                .setViewsMayAnswer(true)
+                .setCopiesMayAnswer(true)
                 .build();
     }
 

@@ -51,7 +51,7 @@ class StateEventDispatcherTest {
         StatePulse pulse = StatePulse.newBuilder()
                 .setEpoch(1)
                 .setRevision(5)
-                .setViewsMayAnswer(true)
+                .setCopiesMayAnswer(true)
                 .build();
         deliver(NETWORK_ID + ".state.v1.pulse", pulse.toByteArray(), null);
         StateEventDispatcher dispatcher = new StateEventDispatcher(natsConnection.connection(), synchronizer);

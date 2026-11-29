@@ -178,7 +178,7 @@ class NetworkCopySynchronizerRandomTest {
                     .setEpoch(epoch)
                     .setRevision(revision)
                     .addAllMetrics(metrics)
-                    .setViewsMayAnswer(true)
+                    .setCopiesMayAnswer(true)
                     .build();
         }
 

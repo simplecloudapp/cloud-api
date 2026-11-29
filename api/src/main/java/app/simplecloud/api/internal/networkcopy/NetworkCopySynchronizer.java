@@ -199,7 +199,7 @@ public final class NetworkCopySynchronizer {
             if (loadRefused) {
                 return;
             }
-            if (!pulse.getViewsMayAnswer()) {
+            if (!pulse.getCopiesMayAnswer()) {
                 forgetCopy("the controller turned copy answers off");
                 return;
             }
