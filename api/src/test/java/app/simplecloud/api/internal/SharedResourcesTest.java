@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class SharedCloudApiResourcesTest {
+class SharedResourcesTest {
 
     private static final String SUBJECT = "shared-test";
 
@@ -262,10 +262,10 @@ class SharedCloudApiResourcesTest {
     }
 
     private static NatsFailoverConnectionManager natsConnectionManager(CloudApiImpl api) throws ReflectiveOperationException {
-        Field field = CloudApiImpl.class.getDeclaredField("runtime");
+        Field field = CloudApiImpl.class.getDeclaredField("sharedResources");
         field.setAccessible(true);
-        SharedRuntime runtime = (SharedRuntime) field.get(api);
-        return runtime.natsConnectionManager();
+        SharedResources sharedResources = (SharedResources) field.get(api);
+        return sharedResources.natsConnectionManager();
     }
 
     private static boolean isShutDown(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
