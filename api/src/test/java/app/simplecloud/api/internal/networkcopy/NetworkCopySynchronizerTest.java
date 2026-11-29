@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Timeout;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -240,7 +241,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void snapshotThatCannotBeReadIsForgottenAndLoadedAgainOnTheNextPulse() {
+    void snapshotThatCannotBeReadIsForgottenAndLoadedAgainFiveSecondsLater() {
         servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID).toBuilder()
                 .addServerGroups(buildUnreadableStateServerGroup())
                 .build();
@@ -249,8 +250,56 @@ class NetworkCopySynchronizerTest {
         assertNull(synchronizer.currentContents());
 
         servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
+        advanceTime(Duration.ofSeconds(5));
         synchronizer.handlePulse(buildPulse(1, 5));
         assertNotNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void failedLoadIsTriedAgainAfterFiveSecondsAndThenAfterTenSeconds() {
+        responseCode = 500;
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+        assertEquals(1, controllerHttp.getRequestCount());
+
+        assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
+        assertLoadsAgainOnlyAfter(Duration.ofSeconds(10));
+    }
+
+    @Test
+    void delayBetweenFailedLoadsDoublesUpToFiveMinutes() {
+        responseCode = 500;
+        synchronizer.handlePulse(buildPulse(1, 5));
+        List<Duration> expectedDelays = List.of(
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(10),
+                Duration.ofSeconds(20),
+                Duration.ofSeconds(40),
+                Duration.ofSeconds(80),
+                Duration.ofSeconds(160),
+                Duration.ofMinutes(5),
+                Duration.ofMinutes(5)
+        );
+
+        for (Duration expectedDelay : expectedDelays) {
+            assertLoadsAgainOnlyAfter(expectedDelay);
+        }
+    }
+
+    @Test
+    void successfulLoadResetsTheDelayBetweenFailedLoads() {
+        responseCode = 500;
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofSeconds(5));
+        responseCode = 200;
+        synchronizer.handlePulse(buildPulse(1, 5));
+        assertNotNull(synchronizer.currentContents());
+
+        responseCode = 500;
+        synchronizer.handlePulse(buildPulse(1, 6));
+
+        assertEquals(3, controllerHttp.getRequestCount());
+        assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
     }
 
     @Test
@@ -580,6 +629,17 @@ class NetworkCopySynchronizerTest {
     @Test
     void neverStartedSynchronizerNeverHasContents() {
         assertNull(NetworkCopySynchronizer.createNeverStarted().currentContents());
+    }
+
+    private void assertLoadsAgainOnlyAfter(Duration delay) {
+        int requestCountBefore = controllerHttp.getRequestCount();
+        advanceTime(delay.minusMillis(1));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        assertEquals(requestCountBefore, controllerHttp.getRequestCount(), "loaded before " + delay);
+
+        advanceTime(Duration.ofMillis(1));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        assertEquals(requestCountBefore + 1, controllerHttp.getRequestCount(), "did not load after " + delay);
     }
 
     // The interruption jnats reports when the connection drops.

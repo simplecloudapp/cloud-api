@@ -44,6 +44,8 @@ public final class NetworkCopySynchronizer {
     private static final Duration REVISION_POLL_INTERVAL = Duration.ofMillis(20);
     private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final Duration FRESH_LOAD_INTERVAL = Duration.ofMinutes(30);
+    private static final Duration FIRST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
+    private static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
 
     private final OkHttpClient httpClient;
     private final Request snapshotRequest;
@@ -56,6 +58,8 @@ public final class NetworkCopySynchronizer {
     private boolean loadRefused;
     private long lastLoadNanos;
     private long interruptionCountBeforeLastLoad;
+    private Duration delayBeforeNextLoad = Duration.ZERO;
+    private long lastFailedPulseNanos;
 
     // Read by any thread.
     private volatile @Nullable Connection natsConnection;
@@ -227,6 +231,9 @@ public final class NetworkCopySynchronizer {
                 forgetCopy("the controller turned copy answers off");
                 return;
             }
+            if (isWaitingToRetryLoad()) {
+                return;
+            }
             try {
                 switch (choosePulseAction(pulse, interruptionCountAtStart)) {
                     case TAKE_METRICS -> networkCopy.replaceMetrics(pulse.getMetricsList());
@@ -234,6 +241,7 @@ public final class NetworkCopySynchronizer {
                     case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndReplaceCopy(interruptionCountAtStart);
                 }
                 latestContents = networkCopy.buildContents();
+                delayBeforeNextLoad = Duration.ZERO;
                 betweenPulseAndContents.run();
                 boolean connectedAtEnd = isNatsConnected();
                 lastHandledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd);
@@ -244,6 +252,7 @@ public final class NetworkCopySynchronizer {
                 latestContents = null;
                 LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
             } catch (IOException | RuntimeException e) {
+                postponeNextLoad();
                 forgetCopy("the network state could not be loaded or read: " + e);
             }
         }
@@ -325,6 +334,24 @@ public final class NetworkCopySynchronizer {
     }
 
     private static final class SnapshotRefusedException extends IOException {
+    }
+
+    // Keeps a load or a read of the network state that always fails from asking the controller on every pulse,
+    // from every client.
+    private boolean isWaitingToRetryLoad() {
+        if (delayBeforeNextLoad.isZero()) {
+            return false;
+        }
+        long nanosSinceFailedPulse = nanoClock.getAsLong() - lastFailedPulseNanos;
+        return nanosSinceFailedPulse < delayBeforeNextLoad.toNanos();
+    }
+
+    private void postponeNextLoad() {
+        Duration doubledDelay = delayBeforeNextLoad.multipliedBy(2);
+        Duration nextDelay = delayBeforeNextLoad.isZero() ? FIRST_LOAD_RETRY_DELAY : doubledDelay;
+        boolean nextDelayIsTooLong = nextDelay.compareTo(LONGEST_LOAD_RETRY_DELAY) > 0;
+        delayBeforeNextLoad = nextDelayIsTooLong ? LONGEST_LOAD_RETRY_DELAY : nextDelay;
+        lastFailedPulseNanos = nanoClock.getAsLong();
     }
 
     private boolean isNatsConnected() {
