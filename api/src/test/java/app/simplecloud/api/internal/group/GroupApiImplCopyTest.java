@@ -45,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The synchronizer gets its messages through a fake NATS connection and loads the copy from a local
@@ -57,13 +58,17 @@ class GroupApiImplCopyTest {
     private static final String GAME_GROUP_ID = "0a000000-0000-4000-8000-000000000302";
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
     private static final String GROUP_LIST_READ = "GET /v0/server-groups";
+    private static final String BLUEPRINT_DELETE = "DELETE /v0/blueprints";
     private static final String GROUP_LIST_JSON = "{\"server_groups\":[{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\","
             + "\"name\":\"lobby\",\"created_at\":\"2026-11-17T09:00:00Z\"}]}";
+    private static final String LOBBY_WITH_BLUEPRINT_LIST_JSON = "{\"server_groups\":[{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\","
+            + "\"name\":\"lobby\",\"source\":{\"type\":\"blueprint\",\"blueprint\":\"lobby-blueprint\"}}]}";
     private static final String WRITE_RESPONSE_JSON = "{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"name\":\"lobby\","
             + "\"type\":\"SERVER\",\"properties\":{\"motd\":\"hello\"}}";
 
     private final List<String> controllerRequests = new CopyOnWriteArrayList<>();
     private volatile boolean sendsRevisionHeaders = true;
+    private volatile String groupListJson = GROUP_LIST_JSON;
     private MockWebServer controllerHttp;
     private FakeNatsConnection natsConnection;
     private NetworkCopySynchronizer synchronizer;
@@ -184,6 +189,19 @@ class GroupApiImplCopyTest {
     }
 
     @Test
+    void deleteGroupWaitsForItsRevisionAlsoWhenItsBlueprintCannotBeDeleted() throws InterruptedException {
+        receive("pulse", buildPulse());
+        groupListJson = LOBBY_WITH_BLUEPRINT_LIST_JSON;
+        receiveLater(buildBatchToRevision6());
+
+        CompletableFuture<Void> deletion = api.deleteGroup(LOBBY_GROUP_ID);
+
+        assertThrows(CompletionException.class, deletion::join);
+        assertEquals(6, synchronizer.currentContents().revision());
+        assertTrue(controllerRequests.contains(BLUEPRINT_DELETE));
+    }
+
+    @Test
     void updateGroupPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
         receive("pulse", buildPulse());
         receiveLater(buildBatchToRevision6());
@@ -230,7 +248,10 @@ class GroupApiImplCopyTest {
             return new MockResponse().setBody(snapshotBody);
         }
         if (route.equals(GROUP_LIST_READ)) {
-            return buildJsonResponse(GROUP_LIST_JSON);
+            return buildJsonResponse(groupListJson);
+        }
+        if (route.equals(BLUEPRINT_DELETE)) {
+            return buildJsonResponse("{}").setResponseCode(400);
         }
         MockResponse writeResponse = buildJsonResponse(WRITE_RESPONSE_JSON);
         if (sendsRevisionHeaders) {

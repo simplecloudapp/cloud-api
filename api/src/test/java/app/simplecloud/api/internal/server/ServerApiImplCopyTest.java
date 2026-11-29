@@ -64,6 +64,7 @@ class ServerApiImplCopyTest {
 
     private final List<String> controllerRequests = new CopyOnWriteArrayList<>();
     private volatile boolean sendsRevisionHeaders = true;
+    private volatile String writeResponseJson = WRITE_RESPONSE_JSON;
     private MockWebServer controllerHttp;
     private FakeNatsConnection natsConnection;
     private NetworkCopySynchronizer synchronizer;
@@ -186,6 +187,18 @@ class ServerApiImplCopyTest {
     }
 
     @Test
+    void updateServerWaitsForItsRevisionAlsoWhenTheResponseHasNoServer() throws InterruptedException {
+        receive("pulse", buildPulse());
+        writeResponseJson = "{}";
+        receiveLater(buildBatchToRevision6());
+
+        CompletableFuture<Server> update = api.updateServer(FIRST_SERVER_ID, buildUpdateRequest());
+
+        assertThrows(CompletionException.class, update::join);
+        assertEquals(6, synchronizer.currentContents().revision());
+    }
+
+    @Test
     void updateServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
         receive("pulse", buildPulse());
         receiveLater(buildBatchToRevision6());
@@ -233,7 +246,7 @@ class ServerApiImplCopyTest {
         if (route.equals(SERVER_LIST_READ)) {
             return buildJsonResponse(SERVER_LIST_JSON);
         }
-        MockResponse writeResponse = buildJsonResponse(WRITE_RESPONSE_JSON);
+        MockResponse writeResponse = buildJsonResponse(writeResponseJson);
         if (sendsRevisionHeaders) {
             // The case the controller's Go server sends.
             writeResponse.setHeader("X-Sc-State-Epoch", "1");

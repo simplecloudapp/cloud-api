@@ -296,6 +296,9 @@ public class GroupApiImpl implements GroupApi {
                             () -> groupExistsWithBlueprint(request.getName(), blueprintId)
                     );
                 }
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+
                 ModelsCreateServerGroupResponse response = httpResponse.getData();
 
                 // Invalidate group list caches (new group created)
@@ -320,8 +323,6 @@ public class GroupApiImpl implements GroupApi {
                 summary.setCreatedAt(response.getCreatedAt());
                 summary.setUpdatedAt(response.getUpdatedAt());
 
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 return new GroupImpl(summary);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -364,6 +365,9 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         apiRequest
                 );
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+
                 ModelsUpdateServerGroupResponse response = httpResponse.getData();
 
                 ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
@@ -391,8 +395,6 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 return group;
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -513,6 +515,8 @@ public class GroupApiImpl implements GroupApi {
                         this.options.getNetworkId(),
                         id
                 );
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
 
                 // Invalidate this group and list caches
                 cache.invalidate(QueryKey.of("group", id));
@@ -520,8 +524,6 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
                 inlineBlueprintSupport.deleteBlueprint(blueprintId);
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -540,6 +542,9 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
                 // Invalidate group cache (properties changed)
@@ -547,8 +552,6 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {
@@ -569,6 +572,9 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
+                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 
                 // Invalidate group cache (properties changed)
@@ -576,8 +582,6 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {

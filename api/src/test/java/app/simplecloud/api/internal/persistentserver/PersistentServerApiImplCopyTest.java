@@ -59,13 +59,17 @@ class PersistentServerApiImplCopyTest {
     private static final String CREATIVE_ID = "0c000000-0000-4000-8000-000000000402";
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
     private static final String PERSISTENT_SERVER_LIST_READ = "GET /v0/persistent-servers";
+    private static final String BLUEPRINT_DELETE = "DELETE /v0/blueprints";
     private static final String PERSISTENT_SERVER_LIST_JSON = "{\"persistent_servers\":[{\"persistent_server_id\":\"" + SURVIVAL_ID + "\","
             + "\"name\":\"survival\",\"created_at\":\"2026-11-17T09:00:00Z\"}]}";
+    private static final String SURVIVAL_WITH_BLUEPRINT_LIST_JSON = "{\"persistent_servers\":[{\"persistent_server_id\":\"" + SURVIVAL_ID + "\","
+            + "\"name\":\"survival\",\"source\":{\"type\":\"blueprint\",\"blueprint\":\"survival-blueprint\"}}]}";
     private static final String WRITE_RESPONSE_JSON = "{\"persistent_server_id\":\"" + SURVIVAL_ID + "\",\"name\":\"survival\","
             + "\"type\":\"SERVER\",\"max_players\":30,\"properties\":{\"motd\":\"hello\"}}";
 
     private final List<String> controllerRequests = new CopyOnWriteArrayList<>();
     private volatile boolean sendsRevisionHeaders = true;
+    private volatile String persistentServerListJson = PERSISTENT_SERVER_LIST_JSON;
     private MockWebServer controllerHttp;
     private FakeNatsConnection natsConnection;
     private NetworkCopySynchronizer synchronizer;
@@ -204,6 +208,19 @@ class PersistentServerApiImplCopyTest {
     }
 
     @Test
+    void deletePersistentServerWaitsForItsRevisionAlsoWhenItsBlueprintCannotBeDeleted() throws InterruptedException {
+        receive("pulse", buildPulse());
+        persistentServerListJson = SURVIVAL_WITH_BLUEPRINT_LIST_JSON;
+        receiveLater(buildBatchToRevision6());
+
+        CompletableFuture<Void> deletion = api.deletePersistentServer(SURVIVAL_ID);
+
+        assertThrows(CompletionException.class, deletion::join);
+        assertEquals(6, synchronizer.currentContents().revision());
+        assertTrue(controllerRequests.contains(BLUEPRINT_DELETE));
+    }
+
+    @Test
     void updatePersistentServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
         receive("pulse", buildPulse());
         receiveLater(buildBatchToRevision6());
@@ -250,7 +267,10 @@ class PersistentServerApiImplCopyTest {
             return new MockResponse().setBody(snapshotBody);
         }
         if (route.equals(PERSISTENT_SERVER_LIST_READ)) {
-            return buildJsonResponse(PERSISTENT_SERVER_LIST_JSON);
+            return buildJsonResponse(persistentServerListJson);
+        }
+        if (route.equals(BLUEPRINT_DELETE)) {
+            return buildJsonResponse("{}").setResponseCode(400);
         }
         MockResponse writeResponse = buildJsonResponse(WRITE_RESPONSE_JSON);
         if (sendsRevisionHeaders) {
