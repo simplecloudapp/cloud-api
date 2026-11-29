@@ -464,7 +464,7 @@ class SharedResourcesTest {
                 awaitCondition(() -> currentBrokerConnection(manager) != firstBrokerConnection);
                 Connection newBrokerConnection = currentBrokerConnection(manager);
 
-                // Only the failover reports one while the new connection is current; its own connect is no interruption.
+                // The new connection's own connect reports nothing, so this interruption comes from the failover.
                 awaitCondition(() -> currentConnectionsAtInterruptions.contains(newBrokerConnection));
             } finally {
                 manager.shutdown();
