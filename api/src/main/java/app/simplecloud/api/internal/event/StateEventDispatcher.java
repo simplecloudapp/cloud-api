@@ -32,7 +32,7 @@ public final class StateEventDispatcher {
 
     private void waitForCopyThenHandle(Message message, MessageHandler handler) throws InterruptedException {
         StateRevision publishedRevision = StateRevision.fromNatsHeaders(message.getHeaders());
-        networkCopySynchronizer.waitUntilCopyHolds(publishedRevision);
+        networkCopySynchronizer.awaitAndRequireRevision(publishedRevision);
         handler.onMessage(message);
     }
 }

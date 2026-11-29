@@ -321,7 +321,7 @@ public class GroupApiImpl implements GroupApi {
                 summary.setUpdatedAt(response.getUpdatedAt());
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 return new GroupImpl(summary);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -392,7 +392,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 return group;
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -521,7 +521,7 @@ public class GroupApiImpl implements GroupApi {
 
                 inlineBlueprintSupport.deleteBlueprint(blueprintId);
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -548,7 +548,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {
@@ -577,7 +577,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {

@@ -307,7 +307,7 @@ class NetworkCopySynchronizerTest {
                 .build();
         Thread.ofVirtual().start(() -> applyLater(writeBatch));
 
-        synchronizer.waitUntilCopyHolds(new StateRevision(1, 6));
+        synchronizer.awaitAndRequireRevision(new StateRevision(1, 6));
 
         assertEquals(6, synchronizer.currentContents().revision());
     }
@@ -316,14 +316,14 @@ class NetworkCopySynchronizerTest {
     void waitForNoRevisionReturnsAtOnce() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitUntilCopyHolds(null));
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(null));
     }
 
     @Test
     void waitForARevisionReturnsAtOnceWhileReadsGoToTheController() {
         StateRevision revision = new StateRevision(1, 6);
 
-        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitUntilCopyHolds(revision));
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(revision));
     }
 
     @Test
@@ -335,13 +335,13 @@ class NetworkCopySynchronizerTest {
         Duration longestWait = Duration.ofSeconds(5);
         long startNanos = System.nanoTime();
 
-        synchronizer.waitUntilCopyHolds(missingRevision);
+        synchronizer.awaitAndRequireRevision(missingRevision);
 
         Duration waited = Duration.ofNanos(System.nanoTime() - startNanos);
         assertTrue(waited.compareTo(shortestWait) >= 0, "waited " + waited);
         assertTrue(waited.compareTo(longestWait) <= 0, "waited " + waited);
         assertNull(synchronizer.currentContents());
-        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitUntilCopyHolds(missingRevision));
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(missingRevision));
 
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
         assertEquals(6, synchronizer.currentContents().revision());
@@ -353,7 +353,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(2, 5));
         StateRevision revisionOfAnOlderEpoch = new StateRevision(1, 9);
 
-        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.waitUntilCopyHolds(revisionOfAnOlderEpoch));
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(revisionOfAnOlderEpoch));
 
         assertNotNull(synchronizer.currentContents());
     }
@@ -377,7 +377,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(2, 5));
         waitUntilTheInterruptEndsTheWait(new StateRevision(2, 7));
 
-        synchronizer.waitUntilCopyHolds(new StateRevision(1, 9));
+        synchronizer.awaitAndRequireRevision(new StateRevision(1, 9));
 
         assertNull(synchronizer.currentContents());
     }
@@ -566,7 +566,7 @@ class NetworkCopySynchronizerTest {
     // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds.
     private void waitUntilTheInterruptEndsTheWait(StateRevision stateRevision) {
         Thread.currentThread().interrupt();
-        synchronizer.waitUntilCopyHolds(stateRevision);
+        synchronizer.awaitAndRequireRevision(stateRevision);
         boolean interruptKept = Thread.interrupted();
         assertTrue(interruptKept, "the wait cleared the interrupt");
     }

@@ -235,7 +235,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 return new PersistentServerImpl(toSummary(response));
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -280,7 +280,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 return new PersistentServerImpl(toSummary(response));
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -306,7 +306,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
                 inlineBlueprintSupport.deleteBlueprint(blueprintId);
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -333,7 +333,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {
@@ -362,7 +362,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.waitUntilCopyHolds(writeRevision);
+                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
                 Map<String, Object> result = response.getProperties();
                 return result != null ? result : new HashMap<>();
             } catch (ApiException e) {

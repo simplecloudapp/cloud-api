@@ -150,15 +150,15 @@ public final class NetworkCopySynchronizer {
     }
 
     /**
-     * Returns when the copy holds this revision, which means its own revision is the same or higher, or after
-     * 3 seconds. From then on, the copy answers only while it holds it. Returns at once for null, or while reads go
-     * to the controller.
+     * Waits until the copy holds this revision, which means its own revision is the same or higher, for up to
+     * 3 seconds. Then it requires the revision: from then on the copy answers no reader until it holds it.
+     * Returns at once for null, or while reads go to the controller.
      */
-    public void waitUntilCopyHolds(@Nullable StateRevision stateRevision) {
+    public void awaitAndRequireRevision(@Nullable StateRevision stateRevision) {
         if (stateRevision == null) {
             return;
         }
-        waitUpToLimitUntilCopyHolds(stateRevision);
+        awaitRevisionUpToLimit(stateRevision);
         // After the wait: a copy that lacks a known revision stops answering, which would end the wait at once.
         rememberKnownRevision(stateRevision);
     }
@@ -310,7 +310,7 @@ public final class NetworkCopySynchronizer {
         latestContents = null;
     }
 
-    private void waitUpToLimitUntilCopyHolds(StateRevision stateRevision) {
+    private void awaitRevisionUpToLimit(StateRevision stateRevision) {
         // The real time, not the synchronizer's clock: the loop sleeps in real time.
         long waitStartNanos = System.nanoTime();
         while (answeringCopyLacks(stateRevision)) {
