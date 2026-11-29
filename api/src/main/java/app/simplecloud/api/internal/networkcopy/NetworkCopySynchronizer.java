@@ -206,8 +206,8 @@ public final class NetworkCopySynchronizer {
             try {
                 switch (choosePulseAction(pulse)) {
                     case TAKE_METRICS -> networkCopy.replaceMetrics(pulse.getMetricsList());
-                    case LOAD_WHILE_ANSWERING -> loadCopy();
-                    case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndLoadCopy();
+                    case LOAD_WHILE_ANSWERING -> replaceCopyFromSnapshot();
+                    case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndReplaceCopy();
                 }
                 latestContents = networkCopy.buildContents();
                 betweenPulseAndContents.run();
@@ -268,17 +268,17 @@ public final class NetworkCopySynchronizer {
     }
 
     // Answers stop before the load, which can take up to 10 seconds, because the copy is known to be wrong.
-    private void stopAnsweringAndLoadCopy() throws IOException {
+    private void stopAnsweringAndReplaceCopy() throws IOException {
         latestContents = null;
-        loadCopy();
+        replaceCopyFromSnapshot();
     }
 
-    private void loadCopy() throws IOException {
-        networkCopy = loadNetworkCopy();
+    private void replaceCopyFromSnapshot() throws IOException {
+        networkCopy = fetchSnapshotCopy();
         lastLoadNanos = nanoClock.getAsLong();
     }
 
-    private NetworkCopy loadNetworkCopy() throws IOException {
+    private NetworkCopy fetchSnapshotCopy() throws IOException {
         try (Response response = httpClient.newCall(snapshotRequest).execute()) {
             if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
                 throw new SnapshotRefusedException();
