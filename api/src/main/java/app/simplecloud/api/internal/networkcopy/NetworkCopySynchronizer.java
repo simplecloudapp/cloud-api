@@ -52,6 +52,10 @@ public final class NetworkCopySynchronizer {
     private final AtomicLong interruptionCount = new AtomicLong();
     private final AtomicReference<StateRevision> highestKnownRevision = new AtomicReference<>();
 
+    // Lets a test run a pulse, or a read, between the two accesses whose order currentContents relies on.
+    Runnable betweenPulseAndContents = () -> {
+    };
+
     private record HandledPulse(long handledAtNanos, long interruptionCountAtStart) {
     }
 
@@ -124,6 +128,7 @@ public final class NetworkCopySynchronizer {
     public @Nullable NetworkContents currentContents() {
         // The handled pulse first: handlePulse writes the contents before it, so contents read after it are at least as new.
         HandledPulse pulse = lastHandledPulse;
+        betweenPulseAndContents.run();
         NetworkContents contents = latestContents;
         if (pulse == null || contents == null) {
             return null;
@@ -205,6 +210,7 @@ public final class NetworkCopySynchronizer {
                     case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndLoadCopy();
                 }
                 latestContents = networkCopy.buildContents();
+                betweenPulseAndContents.run();
                 lastHandledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart);
             } catch (SnapshotRefusedException e) {
                 // The controller gives the full state only to the network password. A JWT never gets it.

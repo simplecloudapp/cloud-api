@@ -30,9 +30,11 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -99,12 +101,8 @@ class NetworkCopySynchronizerTest {
     @Test
     void pulseAtTheCopysRevisionOnlyTakesItsMetrics() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        StateServerMetrics metrics = StateServerMetrics.newBuilder()
-                .setServerId(toUuidBytes(FIRST_SERVER_ID))
-                .setPlayerCount(6)
-                .build();
         StatePulse pulseWithMetrics = buildPulse(1, 5).toBuilder()
-                .addMetrics(metrics)
+                .addMetrics(buildMetrics(FIRST_SERVER_ID, 6))
                 .build();
 
         synchronizer.handlePulse(pulseWithMetrics);
@@ -433,6 +431,45 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void readThatAPulseOvertakesDoesNotJudgeOlderContentsByThatPulse() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofSeconds(16));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        synchronizer.betweenPulseAndContents = () -> {
+            synchronizer.betweenPulseAndContents = () -> {
+            };
+            synchronizer.handlePulse(buildPulse(1, 6));
+        };
+
+        NetworkContents contents = synchronizer.currentContents();
+
+        boolean answeredFromBeforeThePulse = contents != null && contents.revision() == 5;
+        assertFalse(answeredFromBeforeThePulse);
+    }
+
+    @Test
+    void readDuringAPulseDoesNotJudgeTheContentsBeforeItByThatPulse() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofSeconds(16));
+        StatePulse pulseWithMetrics = buildPulse(1, 5).toBuilder()
+                .addMetrics(buildMetrics(FIRST_SERVER_ID, 6))
+                .build();
+        AtomicReference<NetworkContents> contentsReadDuringPulse = new AtomicReference<>();
+        synchronizer.betweenPulseAndContents = () -> {
+            synchronizer.betweenPulseAndContents = () -> {
+            };
+            contentsReadDuringPulse.set(synchronizer.currentContents());
+        };
+
+        synchronizer.handlePulse(pulseWithMetrics);
+
+        NetworkContents contents = contentsReadDuringPulse.get();
+        boolean answeredFromBeforeThePulse = contents != null
+                && contents.findServerSummaryById(FIRST_SERVER_ID).getPlayerCount() == 0;
+        assertFalse(answeredFromBeforeThePulse);
+    }
+
+    @Test
     void closeReturnsNormallyWhenTheNatsConnectionIsAlreadyClosed() {
         FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
         synchronizer.start(natsConnection.connection());
@@ -479,6 +516,13 @@ class NetworkCopySynchronizerTest {
                 .setEpoch(epoch)
                 .setRevision(revision)
                 .setViewsMayAnswer(true)
+                .build();
+    }
+
+    private static StateServerMetrics buildMetrics(String serverId, int playerCount) {
+        return StateServerMetrics.newBuilder()
+                .setServerId(toUuidBytes(serverId))
+                .setPlayerCount(playerCount)
                 .build();
     }
 
