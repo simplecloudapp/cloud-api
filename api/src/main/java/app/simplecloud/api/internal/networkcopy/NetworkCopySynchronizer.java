@@ -18,6 +18,7 @@ import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
@@ -43,7 +44,6 @@ public final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration PULSE_SILENCE_LIMIT = Duration.ofSeconds(15);
     private static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
-    private static final Duration REVISION_POLL_INTERVAL = Duration.ofMillis(20);
     private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final Duration SHORTEST_FRESH_LOAD_INTERVAL = Duration.ofMinutes(25);
     private static final Duration LONGEST_FRESH_LOAD_INTERVAL = Duration.ofMinutes(35);
@@ -68,16 +68,20 @@ public final class NetworkCopySynchronizer {
 
     // Read by any thread.
     private volatile @Nullable Connection natsConnection;
-    private volatile @Nullable NetworkContents latestContents;
-    private volatile @Nullable HandledPulse lastHandledPulse;
+    // Replaced only inside handlePulse and handleBatch. A handled pulse is written only together with its contents.
+    private volatile ContentsAndPulse contentsAndPulse = new ContentsAndPulse(null, null);
     private final AtomicLong interruptionCount = new AtomicLong();
     private final AtomicReference<StateRevision> highestKnownRevision = new AtomicReference<>();
 
-    // Lets a test run a pulse, or a read, between the two accesses whose order currentContents relies on.
-    Runnable betweenPulseAndContents = () -> {
-    };
+    // A wait for a revision sleeps on this. It is notified when the contents or the handled pulse change and when
+    // the connection is interrupted. Nothing notifies it when the last pulse grows old; such a wait ends at its limit.
+    private final Object revisionWaitMonitor = new Object();
 
     private record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean connectedAtEnd) {
+    }
+
+    // One object, so a read never judges contents by a pulse handled after them.
+    private record ContentsAndPulse(@Nullable NetworkContents contents, @Nullable HandledPulse lastHandledPulse) {
     }
 
     private enum PulseAction {
@@ -154,10 +158,9 @@ public final class NetworkCopySynchronizer {
      * The current contents, or null while reads must go to the controller.
      */
     public @Nullable NetworkContents currentContents() {
-        // The handled pulse first: handlePulse writes the contents before it, so contents read after it are at least as new.
-        HandledPulse pulse = lastHandledPulse;
-        betweenPulseAndContents.run();
-        NetworkContents contents = latestContents;
+        ContentsAndPulse current = contentsAndPulse;
+        NetworkContents contents = current.contents();
+        HandledPulse pulse = current.lastHandledPulse();
         if (contents == null) {
             return null;
         }
@@ -206,6 +209,7 @@ public final class NetworkCopySynchronizer {
      */
     public void stopAnsweringUntilNextPulseLoads() {
         interruptionCount.incrementAndGet();
+        endRevisionWaitsThatAreOver();
     }
 
     private void handlePulseMessage(Message message) {
@@ -248,19 +252,19 @@ public final class NetworkCopySynchronizer {
                 return;
             }
             try {
-                switch (choosePulseAction(pulse, interruptionCountAtStart)) {
-                    case TAKE_METRICS -> takeMetrics(pulse);
-                    case LOAD_WHILE_ANSWERING -> replaceCopyOrKeepIt(pulse, interruptionCountAtStart);
-                    case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndReplaceCopy(interruptionCountAtStart);
-                }
-                betweenPulseAndContents.run();
+                NetworkContents contents = switch (choosePulseAction(pulse, interruptionCountAtStart)) {
+                    case TAKE_METRICS -> buildContentsWithMetrics(pulse);
+                    case LOAD_WHILE_ANSWERING -> loadContentsOrKeepCopy(pulse, interruptionCountAtStart);
+                    case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndLoadContents(interruptionCountAtStart);
+                };
                 boolean connectedAtEnd = isNatsConnected();
-                lastHandledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd);
+                HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd);
+                replaceContentsAndPulse(contents, handledPulse);
             } catch (SnapshotRefusedException e) {
                 // The controller gives the full state only to the network password. A JWT never gets it.
                 loadRefused = true;
                 networkCopy = null;
-                latestContents = null;
+                replaceContents(null);
                 LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
             } catch (IOException | RuntimeException e) {
                 postponeNextLoad();
@@ -292,7 +296,7 @@ public final class NetworkCopySynchronizer {
         }
         try {
             networkCopy.applyBatch(batch);
-            latestContents = networkCopy.buildContents();
+            replaceContents(networkCopy.buildContents());
         } catch (RuntimeException e) {
             forgetCopy("a change message could not be read: " + e);
         }
@@ -310,7 +314,7 @@ public final class NetworkCopySynchronizer {
         boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
         // A load while disconnected misses the batches lost after it, and the interruption that ends the outage
         // may be reported only after this pulse. There is a copy, so a pulse was handled.
-        boolean lastPulseEndedDisconnected = !lastHandledPulse.connectedAtEnd();
+        boolean lastPulseEndedDisconnected = !contentsAndPulse.lastHandledPulse().connectedAtEnd();
         if (otherEpoch || pulseIsAheadOfCopy || interruptedSinceLoad || lastPulseEndedDisconnected) {
             return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
@@ -323,45 +327,46 @@ public final class NetworkCopySynchronizer {
         return PulseAction.TAKE_METRICS;
     }
 
-    private void takeMetrics(StatePulse pulse) {
+    private NetworkContents buildContentsWithMetrics(StatePulse pulse) {
         networkCopy.replaceMetrics(pulse.getMetricsList());
-        latestContents = networkCopy.buildContents();
+        return networkCopy.buildContents();
     }
 
     // A failed fresh load keeps the copy, which nothing showed to be wrong. Dropping it would turn the copies of all
     // clients off at once when the controller fails for a moment.
-    private void replaceCopyOrKeepIt(StatePulse pulse, long interruptionCountBeforeLoad) throws SnapshotRefusedException {
+    private NetworkContents loadContentsOrKeepCopy(StatePulse pulse, long interruptionCountBeforeLoad) throws SnapshotRefusedException {
         try {
-            replaceCopyFromSnapshot(interruptionCountBeforeLoad);
+            return loadFreshCopyAndBuildContents(interruptionCountBeforeLoad);
         } catch (SnapshotRefusedException e) {
             // Turns the copy off for good, as on any other load.
             throw e;
         } catch (IOException | RuntimeException e) {
             LOGGER.info("Network copy kept, its fresh load failed: " + e);
-            takeMetrics(pulse);
+            NetworkContents keptContents = buildContentsWithMetrics(pulse);
             // After the metrics, so a pulse whose metrics fail too postpones the next load only once.
             postponeNextLoad();
+            return keptContents;
         }
     }
 
     // Answers stop before the load, which can take up to 10 seconds, because the copy is wrong or, after an
     // interruption, may be.
-    private void stopAnsweringAndReplaceCopy(long interruptionCountBeforeLoad) throws IOException {
-        latestContents = null;
-        replaceCopyFromSnapshot(interruptionCountBeforeLoad);
+    private NetworkContents stopAnsweringAndLoadContents(long interruptionCountBeforeLoad) throws IOException {
+        replaceContents(null);
+        return loadFreshCopyAndBuildContents(interruptionCountBeforeLoad);
     }
 
     // Changes nothing when it fails, so a failed fresh load leaves the copy as it was.
-    private void replaceCopyFromSnapshot(long interruptionCountBeforeLoad) throws IOException {
+    private NetworkContents loadFreshCopyAndBuildContents(long interruptionCountBeforeLoad) throws IOException {
         NetworkCopy freshCopy = fetchSnapshotCopy();
         NetworkContents freshContents = freshCopy.buildContents();
         networkCopy = freshCopy;
-        latestContents = freshContents;
         lastLoadNanos = nanoClock.getAsLong();
         // Drawn for each load, so the clients that loaded together after an epoch change do not load together again.
         freshLoadIntervalNanos = random.nextLong(SHORTEST_FRESH_LOAD_INTERVAL.toNanos(), LONGEST_FRESH_LOAD_INTERVAL.toNanos());
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
         delayBeforeNextLoad = Duration.ZERO;
+        return freshContents;
     }
 
     private NetworkCopy fetchSnapshotCopy() throws IOException {
@@ -411,21 +416,39 @@ public final class NetworkCopySynchronizer {
             LOGGER.info("Network copy dropped, reads go to the controller: " + reason);
         }
         networkCopy = null;
-        latestContents = null;
+        replaceContents(null);
+    }
+
+    private void replaceContents(@Nullable NetworkContents contents) {
+        contentsAndPulse = new ContentsAndPulse(contents, contentsAndPulse.lastHandledPulse());
+        endRevisionWaitsThatAreOver();
+    }
+
+    private void replaceContentsAndPulse(NetworkContents contents, HandledPulse handledPulse) {
+        contentsAndPulse = new ContentsAndPulse(contents, handledPulse);
+        endRevisionWaitsThatAreOver();
+    }
+
+    private void endRevisionWaitsThatAreOver() {
+        synchronized (revisionWaitMonitor) {
+            revisionWaitMonitor.notifyAll();
+        }
     }
 
     private void awaitRevisionUpToLimit(StateRevision stateRevision) {
-        // The real time, not the synchronizer's clock: the loop sleeps in real time.
-        long waitStartNanos = System.nanoTime();
-        while (answeringCopyLacks(stateRevision)) {
-            long waitedNanos = System.nanoTime() - waitStartNanos;
-            boolean waitedLongEnough = waitedNanos >= REVISION_WAIT_LIMIT.toNanos();
-            if (waitedLongEnough) {
-                return;
-            }
-            boolean interrupted = sleepAndCheckInterrupted(REVISION_POLL_INTERVAL);
-            if (interrupted) {
-                return;
+        // The real time, not the synchronizer's clock: the wait sleeps in real time.
+        long waitEndNanos = System.nanoTime() + REVISION_WAIT_LIMIT.toNanos();
+        // The check and the sleep hold the monitor, so no change between them is missed.
+        synchronized (revisionWaitMonitor) {
+            while (answeringCopyLacks(stateRevision)) {
+                long nanosLeft = waitEndNanos - System.nanoTime();
+                if (nanosLeft <= 0) {
+                    return;
+                }
+                boolean interrupted = waitAndCheckInterrupted(nanosLeft);
+                if (interrupted) {
+                    return;
+                }
             }
         }
     }
@@ -467,9 +490,12 @@ public final class NetworkCopySynchronizer {
     }
 
     // The interrupt stays set for the caller.
-    private static boolean sleepAndCheckInterrupted(Duration duration) {
+    private boolean waitAndCheckInterrupted(long nanos) {
+        long wholeMillis = TimeUnit.NANOSECONDS.toMillis(nanos);
+        // Rounded up, because a wait of 0 milliseconds would wait without a limit.
+        long millis = wholeMillis + 1;
         try {
-            Thread.sleep(duration);
+            revisionWaitMonitor.wait(millis);
             return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
