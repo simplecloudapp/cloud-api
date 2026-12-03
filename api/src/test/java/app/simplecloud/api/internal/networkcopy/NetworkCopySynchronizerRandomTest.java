@@ -24,7 +24,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -32,11 +31,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -77,7 +76,7 @@ class NetworkCopySynchronizerRandomTest {
      */
     @ParameterizedTest(name = "seed {0}")
     @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20})
-    void copyEqualsAFreshSnapshotAfterTheLastPulse(long seed) {
+    void copyEqualsAFreshSnapshotAfterBatchesWereDroppedDoubledAndSwapped(long seed) {
         Random random = new Random(seed);
         FakeController controller = new FakeController(random);
         NetworkCopySynchronizer synchronizer = createStartedSynchronizer(FakeNatsConnection.withoutRequests());
@@ -419,13 +418,5 @@ class NetworkCopySynchronizerRandomTest {
             playerCountsByServerId.remove(id);
             return id;
         }
-    }
-
-    private static ByteString toUuidBytes(String id) {
-        UUID uuid = UUID.fromString(id);
-        ByteBuffer bytes = ByteBuffer.allocate(16);
-        bytes.putLong(uuid.getMostSignificantBits());
-        bytes.putLong(uuid.getLeastSignificantBits());
-        return ByteString.copyFrom(bytes.array());
     }
 }

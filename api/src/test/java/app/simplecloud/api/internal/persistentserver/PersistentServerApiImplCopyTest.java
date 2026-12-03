@@ -6,7 +6,7 @@ import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
@@ -14,46 +14,36 @@ import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
-import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
-import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.MessageLite;
-import io.nats.client.impl.NatsMessage;
-import okhttp3.OkHttpClient;
-import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.mockwebserver.RecordedRequest;
-import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.FutureTask;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildBatchToRevision6;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
-/**
- * The synchronizer gets its messages through a fake NATS connection and loads the copy from a local
- * controller, which also answers the HTTP reads and writes of the API.
- */
 class PersistentServerApiImplCopyTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
@@ -61,6 +51,11 @@ class PersistentServerApiImplCopyTest {
     private static final String CREATIVE_ID = "0c000000-0000-4000-8000-000000000402";
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
     private static final String PERSISTENT_SERVER_LIST_READ = "GET /v0/persistent-servers";
+    private static final String PERSISTENT_SERVER_CREATE = "POST /v0/persistent-servers";
+    private static final String PERSISTENT_SERVER_UPDATE = "PATCH /v0/persistent-servers";
+    private static final String PERSISTENT_SERVER_DELETE = "DELETE /v0/persistent-servers";
+    private static final String PERSISTENT_SERVER_PROPERTIES_UPDATE = "PATCH /v0/persistent-servers/properties";
+    private static final String PERSISTENT_SERVER_PROPERTIES_DELETE = "DELETE /v0/persistent-servers/properties";
     private static final String SKYBLOCK_ID = "0c000000-0000-4000-8000-000000000403";
     private static final String BLUEPRINT_DELETE = "DELETE /v0/blueprints";
     private static final String PERSISTENT_SERVER_LIST_JSON = "{\"persistent_servers\":[{\"persistent_server_id\":\"" + SURVIVAL_ID + "\","
@@ -72,69 +67,76 @@ class PersistentServerApiImplCopyTest {
     private static final String WRITE_RESPONSE_JSON = "{\"persistent_server_id\":\"" + SURVIVAL_ID + "\",\"name\":\"survival\","
             + "\"type\":\"SERVER\",\"max_players\":30,\"properties\":{\"motd\":\"hello\"}}";
 
-    private final List<String> controllerRequests = new CopyOnWriteArrayList<>();
     private volatile boolean sendsRevisionHeaders = true;
     private volatile String persistentServerListJson = PERSISTENT_SERVER_LIST_JSON;
-    private MockWebServer controllerHttp;
-    private FakeNatsConnection natsConnection;
+    private LocalControllerWithCopy localController;
     private NetworkCopySynchronizer synchronizer;
     private PersistentServerApiImpl api;
 
     @BeforeEach
     void startControllerAndSynchronizer() throws IOException {
-        controllerHttp = new MockWebServer();
-        controllerHttp.setDispatcher(new Dispatcher() {
-            @Override
-            public MockResponse dispatch(RecordedRequest request) {
-                return respondTo(request);
-            }
-        });
-        controllerHttp.start();
-        natsConnection = FakeNatsConnection.withoutRequests();
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password");
-        synchronizer.start(natsConnection.connection());
+        localController = new LocalControllerWithCopy(NETWORK_ID, PersistentServerApiImplCopyTest::buildSnapshot, this::respondToApiRoute);
+        synchronizer = localController.getSynchronizer();
         api = new PersistentServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, synchronizer);
     }
 
     @AfterEach
     void stopController() throws IOException {
-        controllerHttp.close();
+        localController.close();
     }
 
     @Test
     void findPersistentServerByIdAnswersFromTheCopy() throws InterruptedException {
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
 
         Optional<PersistentServer> persistentServer = api.findPersistentServerById(CREATIVE_ID).join();
 
         assertEquals(CREATIVE_ID, persistentServer.orElseThrow().getPersistentServerId());
-        assertEquals(List.of(SNAPSHOT_LOAD), controllerRequests);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test
     void findPersistentServerByNameAnswersFromTheCopy() throws InterruptedException {
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
 
         Optional<PersistentServer> persistentServer = api.findPersistentServerByName("survival").join();
 
         assertEquals(SURVIVAL_ID, persistentServer.orElseThrow().getPersistentServerId());
-        assertEquals(List.of(SNAPSHOT_LOAD), controllerRequests);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test
     void getAllPersistentServersAnswersFromTheCopy() throws InterruptedException {
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
         PersistentServerQuery newestOnlyQuery = PersistentServerQuery.create().limit(1);
 
         List<PersistentServer> persistentServers = api.getAllPersistentServers(newestOnlyQuery).join();
 
         assertEquals(List.of(CREATIVE_ID), listPersistentServerIds(persistentServers));
-        assertEquals(List.of(SNAPSHOT_LOAD), controllerRequests);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void readAnsweredByTheCopyNeverUsesTheExecutor() throws InterruptedException {
+        Executor executorThatFailsTheTest = command -> fail("the read used the executor");
+        PersistentServerApiImpl apiWithFailingExecutor = new PersistentServerApiImpl(
+                buildOptions(),
+                new NoOpQueryCache(),
+                ApiClients.create(buildOptions()),
+                executorThatFailsTheTest,
+                synchronizer
+        );
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        CompletableFuture<List<PersistentServer>> persistentServers = apiWithFailingExecutor.getAllPersistentServers(null);
+
+        assertTrue(persistentServers.isDone());
+        assertEquals(List.of(CREATIVE_ID, SURVIVAL_ID), listPersistentServerIds(persistentServers.join()));
     }
 
     @Test
     void getAllPersistentServersWithALimitBelowOneFailsItsFuture() throws InterruptedException {
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
         PersistentServerQuery zeroLimitQuery = PersistentServerQuery.create().limit(0);
 
         CompletableFuture<List<PersistentServer>> persistentServersFuture =
@@ -147,7 +149,7 @@ class PersistentServerApiImplCopyTest {
 
     @Test
     void lookupOfAPersistentServerTheCopyLacksAsksTheController() throws InterruptedException {
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
         persistentServerListJson = SKYBLOCK_LIST_JSON;
 
         Optional<PersistentServer> persistentServerFoundById = api.findPersistentServerById(SKYBLOCK_ID).join();
@@ -156,7 +158,7 @@ class PersistentServerApiImplCopyTest {
         assertEquals(SKYBLOCK_ID, persistentServerFoundById.orElseThrow().getPersistentServerId());
         assertEquals(SKYBLOCK_ID, persistentServerFoundByName.orElseThrow().getPersistentServerId());
         List<String> expectedRequests = List.of(SNAPSHOT_LOAD, PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_READ);
-        assertEquals(expectedRequests, controllerRequests);
+        assertEquals(expectedRequests, localController.getRequests());
     }
 
     @Test
@@ -170,7 +172,7 @@ class PersistentServerApiImplCopyTest {
         );
         persistentServerListJson = SKYBLOCK_LIST_JSON;
         cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
         persistentServerListJson = "{\"persistent_servers\":[]}";
 
         Optional<PersistentServer> found = cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
@@ -196,7 +198,7 @@ class PersistentServerApiImplCopyTest {
         assertEquals(SURVIVAL_ID, persistentServerFoundByName.orElseThrow().getPersistentServerId());
         assertEquals(List.of(SURVIVAL_ID), listPersistentServerIds(allPersistentServers));
         List<String> expectedRequests = List.of(PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_READ);
-        assertEquals(expectedRequests, controllerRequests);
+        assertEquals(expectedRequests, localController.getRequests());
     }
 
     @Test
@@ -209,7 +211,7 @@ class PersistentServerApiImplCopyTest {
                 synchronizer
         );
         cachingApi.getAllPersistentServers(null).join();
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
         cachingApi.getAllPersistentServers(null).join();
         persistentServerListJson = SKYBLOCK_LIST_JSON;
         synchronizer.stopAnsweringUntilNextPulseLoads();
@@ -221,86 +223,88 @@ class PersistentServerApiImplCopyTest {
 
     @Test
     void createPersistentServerReturnsOnceABatchBringsItsRevision() throws InterruptedException {
-        receive("pulse", buildPulse());
-        receiveLater(buildBatchToRevision6());
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<PersistentServer> creation = new FutureTask<>(() -> api.createPersistentServer(buildCreateRequest()).join());
+        Thread writer = Thread.ofPlatform().start(creation);
 
-        api.createPersistentServer(buildCreateRequest()).join();
+        localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_CREATE, buildBatchToRevision6());
 
+        PersistentServer createdPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> creation.get());
+        assertEquals(SURVIVAL_ID, createdPersistentServer.getPersistentServerId());
         assertEquals(6, synchronizer.currentContents().revision());
     }
 
     @Test
     void updatePersistentServerReturnsOnceABatchBringsItsRevision() throws InterruptedException {
-        receive("pulse", buildPulse());
-        receiveLater(buildBatchToRevision6());
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<PersistentServer> update = new FutureTask<>(() ->
+                api.updatePersistentServer(SURVIVAL_ID, buildUpdateRequest()).join());
+        Thread writer = Thread.ofPlatform().start(update);
 
-        api.updatePersistentServer(SURVIVAL_ID, buildUpdateRequest()).join();
+        localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_UPDATE, buildBatchToRevision6());
 
+        PersistentServer updatedPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
+        assertEquals(Integer.valueOf(30), updatedPersistentServer.getMaxPlayers());
         assertEquals(6, synchronizer.currentContents().revision());
     }
 
     @Test
-    @Timeout(10)
-    void updatePersistentServerWhoseBatchNeverComesReturnsTheNewValuesAfterThreeSeconds() throws InterruptedException {
-        receive("pulse", buildPulse());
-        Duration shortestWait = Duration.ofSeconds(3);
-        Duration longestWait = Duration.ofSeconds(5);
-        long startNanos = System.nanoTime();
-
-        PersistentServer updatedPersistentServer = api.updatePersistentServer(SURVIVAL_ID, buildUpdateRequest()).join();
-
-        Duration waited = Duration.ofNanos(System.nanoTime() - startNanos);
-        assertEquals(Integer.valueOf(30), updatedPersistentServer.getMaxPlayers());
-        assertTrue(waited.compareTo(shortestWait) >= 0, "waited " + waited);
-        assertTrue(waited.compareTo(longestWait) <= 0, "waited " + waited);
-    }
-
-    @Test
     void deletePersistentServerReturnsOnceABatchBringsItsRevision() throws InterruptedException {
-        receive("pulse", buildPulse());
-        receiveLater(buildBatchToRevision6());
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<Void> deletion = new FutureTask<>(() -> api.deletePersistentServer(SURVIVAL_ID).join());
+        Thread writer = Thread.ofPlatform().start(deletion);
 
-        api.deletePersistentServer(SURVIVAL_ID).join();
+        localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_DELETE, buildBatchToRevision6());
 
+        assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
         assertEquals(6, synchronizer.currentContents().revision());
     }
 
     @Test
     void deletePersistentServerWaitsForItsRevisionAlsoWhenItsBlueprintCannotBeDeleted() throws InterruptedException {
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
         persistentServerListJson = SURVIVAL_WITH_BLUEPRINT_LIST_JSON;
-        receiveLater(buildBatchToRevision6());
+        FutureTask<Void> deletion = new FutureTask<>(() -> api.deletePersistentServer(SURVIVAL_ID).join());
+        Thread writer = Thread.ofPlatform().start(deletion);
 
-        CompletableFuture<Void> deletion = api.deletePersistentServer(SURVIVAL_ID);
+        localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_DELETE, buildBatchToRevision6());
 
-        assertThrows(CompletionException.class, deletion::join);
+        assertTimeout(Duration.ofSeconds(2), () -> writer.join());
+        assertThrows(ExecutionException.class, deletion::get);
         assertEquals(6, synchronizer.currentContents().revision());
-        assertTrue(controllerRequests.contains(BLUEPRINT_DELETE));
+        assertTrue(localController.getRequests().contains(BLUEPRINT_DELETE));
     }
 
     @Test
     void updatePersistentServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
-        receive("pulse", buildPulse());
-        receiveLater(buildBatchToRevision6());
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<Map<String, Object>> update = new FutureTask<>(() ->
+                api.updatePersistentServerProperties(SURVIVAL_ID, Map.of("motd", "hello")).join());
+        Thread writer = Thread.ofPlatform().start(update);
 
-        api.updatePersistentServerProperties(SURVIVAL_ID, Map.of("motd", "hello")).join();
+        localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_PROPERTIES_UPDATE, buildBatchToRevision6());
 
+        Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
+        assertEquals(Map.of("motd", "hello"), properties);
         assertEquals(6, synchronizer.currentContents().revision());
     }
 
     @Test
     void deletePersistentServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
-        receive("pulse", buildPulse());
-        receiveLater(buildBatchToRevision6());
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<Map<String, Object>> deletion = new FutureTask<>(() ->
+                api.deletePersistentServerProperties(SURVIVAL_ID, List.of("motd")).join());
+        Thread writer = Thread.ofPlatform().start(deletion);
 
-        api.deletePersistentServerProperties(SURVIVAL_ID, List.of("motd")).join();
+        localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
+        assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
         assertEquals(6, synchronizer.currentContents().revision());
     }
 
     @Test
     void writesWithoutRevisionHeadersDoNotWait() throws InterruptedException {
-        receive("pulse", buildPulse());
+        localController.receive("pulse", buildPulseAtRevision5());
         sendsRevisionHeaders = false;
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
@@ -316,14 +320,7 @@ class PersistentServerApiImplCopyTest {
         api.deletePersistentServerProperties(SURVIVAL_ID, List.of("motd")).join();
     }
 
-    private MockResponse respondTo(RecordedRequest request) {
-        String route = request.getMethod() + " " + request.getRequestUrl().encodedPath();
-        controllerRequests.add(route);
-        if (route.equals(SNAPSHOT_LOAD)) {
-            byte[] snapshotBytes = buildSnapshot().toByteArray();
-            Buffer snapshotBody = new Buffer().write(snapshotBytes);
-            return new MockResponse().setBody(snapshotBody);
-        }
+    private MockResponse respondToApiRoute(String route) {
         if (route.equals(PERSISTENT_SERVER_LIST_READ)) {
             return buildJsonResponse(persistentServerListJson);
         }
@@ -337,28 +334,6 @@ class PersistentServerApiImplCopyTest {
             writeResponse.setHeader("X-Sc-State-Revision", "6");
         }
         return writeResponse;
-    }
-
-    private void receive(String kind, MessageLite message) throws InterruptedException {
-        String subject = NETWORK_ID + ".state.v1." + kind;
-        NatsMessage natsMessage = NatsMessage.builder()
-                .subject(subject)
-                .data(message.toByteArray())
-                .build();
-        natsConnection.deliver(subject, natsMessage);
-    }
-
-    private void receiveLater(StateBatch batch) {
-        Thread.ofVirtual().start(() -> receiveAfter100Milliseconds(batch));
-    }
-
-    private void receiveAfter100Milliseconds(StateBatch batch) {
-        try {
-            Thread.sleep(100);
-            receive("batch", batch);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private static CreatePersistentServerRequest buildCreateRequest() {
@@ -380,22 +355,6 @@ class PersistentServerApiImplCopyTest {
                 .setBody(body);
     }
 
-    private static StatePulse buildPulse() {
-        return StatePulse.newBuilder()
-                .setEpoch(1)
-                .setRevision(5)
-                .setCopiesMayAnswer(true)
-                .build();
-    }
-
-    private static StateBatch buildBatchToRevision6() {
-        return StateBatch.newBuilder()
-                .setEpoch(1)
-                .setBaseRevision(5)
-                .setRevision(6)
-                .build();
-    }
-
     private static NetworkState buildSnapshot() {
         return NetworkState.newBuilder()
                 .setEpoch(1)
@@ -415,14 +374,6 @@ class PersistentServerApiImplCopyTest {
                 .build();
     }
 
-    private static ByteString toUuidBytes(String id) {
-        UUID uuid = UUID.fromString(id);
-        ByteBuffer bytes = ByteBuffer.allocate(16);
-        bytes.putLong(uuid.getMostSignificantBits());
-        bytes.putLong(uuid.getLeastSignificantBits());
-        return ByteString.copyFrom(bytes.array());
-    }
-
     private static List<String> listPersistentServerIds(List<PersistentServer> persistentServers) {
         List<String> ids = new ArrayList<>();
         for (PersistentServer persistentServer : persistentServers) {
@@ -431,13 +382,9 @@ class PersistentServerApiImplCopyTest {
         return ids;
     }
 
-    private String getControllerUrl() {
-        return "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-    }
-
     private CloudApiOptions buildOptions() {
         return CloudApiOptions.builder()
-                .controllerUrl(getControllerUrl())
+                .controllerUrl(localController.getControllerUrl())
                 .networkId(NETWORK_ID)
                 .networkSecret("network-password")
                 .disableCache()

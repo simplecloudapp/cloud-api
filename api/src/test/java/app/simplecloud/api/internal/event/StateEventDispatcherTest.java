@@ -4,8 +4,6 @@ import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
-import build.buf.gen.simplecloud.controller.v2.StateBatch;
-import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import io.nats.client.Message;
 import io.nats.client.Subscription;
 import io.nats.client.impl.Headers;
@@ -21,8 +19,11 @@ import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildBatchToRevision6;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
@@ -35,6 +36,7 @@ class StateEventDispatcherTest {
     private MockWebServer controllerHttp;
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
     private NetworkCopySynchronizer synchronizer;
+    private final AtomicInteger handlerCallCount = new AtomicInteger();
     private final AtomicLong revisionReadByHandler = new AtomicLong(NO_READ);
     private Subscription eventSubscription;
 
@@ -50,14 +52,9 @@ class StateEventDispatcherTest {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         synchronizer.start(natsConnection.connection());
-        StatePulse pulse = StatePulse.newBuilder()
-                .setEpoch(1)
-                .setRevision(5)
-                .setCopiesMayAnswer(true)
-                .build();
-        deliver(NETWORK_ID + ".state.v1.pulse", pulse.toByteArray(), null);
+        deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);
         StateEventDispatcher dispatcher = new StateEventDispatcher(natsConnection.connection(), synchronizer);
-        eventSubscription = dispatcher.subscribe(EVENT_SUBJECT, message -> recordRevisionTheHandlerReads());
+        eventSubscription = dispatcher.subscribe(EVENT_SUBJECT, message -> countCallAndRecordRevisionTheHandlerReads());
     }
 
     @AfterEach
@@ -74,7 +71,7 @@ class StateEventDispatcherTest {
         Thread eventThread = Thread.ofPlatform().start(() -> deliverQuietly(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
         awaitSleepingOrDone(eventThread);
 
-        deliver(NETWORK_ID + ".state.v1.batch", buildBatchToRevisionSix().toByteArray(), null);
+        deliver(NETWORK_ID + ".state.v1.batch", buildBatchToRevision6().toByteArray(), null);
         eventThread.join();
 
         assertEquals(6, revisionReadByHandler.get());
@@ -90,18 +87,10 @@ class StateEventDispatcherTest {
         awaitSleepingOrDone(eventThread);
 
         eventSubscription.unsubscribe();
-        deliver(NETWORK_ID + ".state.v1.batch", buildBatchToRevisionSix().toByteArray(), null);
+        deliver(NETWORK_ID + ".state.v1.batch", buildBatchToRevision6().toByteArray(), null);
         eventThread.join();
 
-        assertEquals(NO_READ, revisionReadByHandler.get());
-    }
-
-    private static StateBatch buildBatchToRevisionSix() {
-        return StateBatch.newBuilder()
-                .setEpoch(1)
-                .setBaseRevision(5)
-                .setRevision(6)
-                .build();
+        assertEquals(0, handlerCallCount.get());
     }
 
     @Test
@@ -111,7 +100,8 @@ class StateEventDispatcherTest {
         assertEquals(5, revisionReadByHandler.get());
     }
 
-    private void recordRevisionTheHandlerReads() {
+    private void countCallAndRecordRevisionTheHandlerReads() {
+        handlerCallCount.incrementAndGet();
         NetworkContents contents = synchronizer.currentContents();
         revisionReadByHandler.set(contents == null ? NO_READ : contents.revision());
     }

@@ -23,12 +23,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -300,16 +300,6 @@ class NetworkCopyTest {
                 .build();
     }
 
-    private static StateServerGroup buildStateServerGroup(String id, String name, String createdAt) {
-        String summaryJson = "{\"server_group_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"" + createdAt + "\"}";
-        String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
-        return StateServerGroup.newBuilder()
-                .setId(toUuidBytes(id))
-                .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                .setInfoJson(ByteString.copyFromUtf8(infoJson))
-                .build();
-    }
-
     private static StatePersistentServer buildStatePersistentServer(String id, String name) {
         String summaryJson = "{\"persistent_server_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
         String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
@@ -371,14 +361,6 @@ class NetworkCopyTest {
             ids.add(serverSummary.getServerId());
         }
         return ids;
-    }
-
-    private static ByteString toUuidBytes(String id) {
-        UUID uuid = UUID.fromString(id);
-        ByteBuffer bytes = ByteBuffer.allocate(16);
-        bytes.putLong(uuid.getMostSignificantBits());
-        bytes.putLong(uuid.getLeastSignificantBits());
-        return ByteString.copyFrom(bytes.array());
     }
 
     private static String readFixtureText(String fixtureCase, String fileName) throws IOException {

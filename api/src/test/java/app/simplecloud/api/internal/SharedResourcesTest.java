@@ -32,7 +32,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -406,7 +406,7 @@ class SharedResourcesTest {
     }
 
     @Test
-    void readsAnswerFromTheCopyAfterAPulseAndGoToTheControllerOnceTheBrokerDrops() throws Exception {
+    void readsAnswerFromTheCopyAfterAPulseAndGoToTheControllerFromABrokerDropUntilTheNextPulse() throws Exception {
         assumeBrokerTestsEnabled();
         assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the broker drop test");
         String copyNetworkId = UUID.randomUUID().toString();
@@ -537,14 +537,6 @@ class SharedResourcesTest {
                 .addServerGroups(stateServerGroup)
                 .addPersistentServers(statePersistentServer)
                 .build();
-    }
-
-    private static ByteString toUuidBytes(String id) {
-        UUID uuid = UUID.fromString(id);
-        ByteBuffer bytes = ByteBuffer.allocate(16);
-        bytes.putLong(uuid.getMostSignificantBits());
-        bytes.putLong(uuid.getLeastSignificantBits());
-        return ByteString.copyFrom(bytes.array());
     }
 
     private void assertGetsItsOwnConnection(CloudApiOptions otherOptions) throws Exception {
