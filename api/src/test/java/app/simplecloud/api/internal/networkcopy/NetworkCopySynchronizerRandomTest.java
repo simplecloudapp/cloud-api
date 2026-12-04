@@ -159,6 +159,69 @@ class NetworkCopySynchronizerRandomTest {
         assertNoCopyDifferedFromAPulsesChecksum();
     }
 
+    /**
+     * Writes interleave with batches, pulses, outages and history changes. A write's response names the revision of
+     * its change before its batch is handled, and an event names the revision of an earlier change of the current
+     * history, late. Whenever the copy answers, it must hold every change it was told of.
+     */
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("listOutageSeeds")
+    void copyAnswersOnlyWithEveryChangeAWriteOrAnEventToldOf(long seed) {
+        Random random = new Random(seed);
+        FakeController controller = new FakeController(random);
+        FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
+        NetworkCopySynchronizer synchronizer = createStartedSynchronizer(natsConnection);
+        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, natsConnection, controller);
+        RevisionTeller revisionTeller = new RevisionTeller(synchronizer, controller);
+
+        for (int step = 0; step < OUTAGE_STEPS; step++) {
+            int roll = random.nextInt(100);
+            if (roll < 15) {
+                StateBatch batch = controller.changeAtRandom();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishBatch(batch);
+                revisionTeller.rememberChange(batch);
+            } else if (roll < 30) {
+                StateBatch batch = controller.changeAtRandom();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishBatch(batch);
+                revisionTeller.rememberChange(batch);
+                revisionTeller.tellRevisionOf(batch);
+            } else if (roll < 35) {
+                revisionTeller.tellRevisionOfAnEarlierChange(controller.historyId, random);
+            } else if (roll < 45) {
+                StatePulse pulse = controller.buildPulse();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishPulse(pulse);
+            } else if (roll < 85) {
+                natsDelivery.handleNextQueuedMessage();
+            } else if (roll < 89) {
+                natsDelivery.dropOrRestoreConnection();
+            } else if (roll < 98) {
+                natsDelivery.reportStatusChange();
+            } else {
+                controller.startNewHistory();
+            }
+            natsDelivery.assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch();
+            revisionTeller.assertAnswersOnlyHoldingEveryToldChange();
+        }
+        natsDelivery.reconnectAndHandleEveryQueuedMessage();
+        // A last write of the current history replaces a told revision of an ended history, which no copy holds.
+        StateBatch lastBatch = controller.changeAtRandom();
+        servedSnapshot = controller.buildSnapshot();
+        natsDelivery.publishBatch(lastBatch);
+        natsDelivery.handleEveryQueuedMessage();
+        revisionTeller.tellRevisionOf(lastBatch);
+        StatePulse lastPulse = controller.buildPulse();
+        servedSnapshot = controller.buildSnapshot();
+        natsDelivery.publishPulse(lastPulse);
+        natsDelivery.handleEveryQueuedMessage();
+
+        revisionTeller.assertAnswersOnlyHoldingEveryToldChange();
+        assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+        assertNoCopyDifferedFromAPulsesChecksum();
+    }
+
     // Many seeds, because some faults show only when several queued pulses meet one outage.
     static LongStream listOutageSeeds() {
         return LongStream.rangeClosed(1, 200);
@@ -299,6 +362,65 @@ class NetworkCopySynchronizerRandomTest {
             long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
             boolean holdsLostBatches = copyCommitNumber >= lastLostCommitNumber;
             assertTrue(holdsLostBatches, "the copy at commit " + copyCommitNumber + " answered without the lost commit " + lastLostCommitNumber);
+        }
+    }
+
+    /**
+     * Tells the synchronizer revisions as the write paths and the event dispatcher do, and checks that the copy
+     * answers only while it holds every change told of.
+     */
+    private static final class RevisionTeller {
+        private final NetworkCopySynchronizer synchronizer;
+        private final FakeController controller;
+        private final List<StateRevision> changeRevisions = new ArrayList<>();
+        private long lastToldCommitNumber;
+
+        RevisionTeller(NetworkCopySynchronizer synchronizer, FakeController controller) {
+            this.synchronizer = synchronizer;
+            this.controller = controller;
+        }
+
+        void rememberChange(StateBatch batch) {
+            changeRevisions.add(new StateRevision(batch.getHistoryId(), batch.getRevision()));
+        }
+
+        void tellRevisionOf(StateBatch batch) {
+            tell(new StateRevision(batch.getHistoryId(), batch.getRevision()));
+        }
+
+        // Not of an ended history: such a revision replaces the required one, so a copy still in that history would
+        // answer without a write of the current history it was told of before.
+        void tellRevisionOfAnEarlierChange(long currentHistoryId, Random random) {
+            List<StateRevision> currentHistoryRevisions = new ArrayList<>();
+            for (StateRevision changeRevision : changeRevisions) {
+                if (changeRevision.historyId() == currentHistoryId) {
+                    currentHistoryRevisions.add(changeRevision);
+                }
+            }
+            if (currentHistoryRevisions.isEmpty()) {
+                return;
+            }
+            tell(currentHistoryRevisions.get(random.nextInt(currentHistoryRevisions.size())));
+        }
+
+        void assertAnswersOnlyHoldingEveryToldChange() {
+            NetworkContents contents = synchronizer.currentContents();
+            if (contents == null) {
+                return;
+            }
+            long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
+            boolean holdsToldChanges = copyCommitNumber >= lastToldCommitNumber;
+            assertTrue(holdsToldChanges, "the copy at commit " + copyCommitNumber + " answered without the told commit " + lastToldCommitNumber);
+        }
+
+        // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds a copy that lacks
+        // the revision would wait.
+        private void tell(StateRevision stateRevision) {
+            Thread.currentThread().interrupt();
+            synchronizer.awaitAndRequireRevision(stateRevision);
+            Thread.interrupted();
+            long toldCommitNumber = controller.findCommitNumber(stateRevision.historyId(), stateRevision.revision());
+            lastToldCommitNumber = Math.max(lastToldCommitNumber, toldCommitNumber);
         }
     }
 
