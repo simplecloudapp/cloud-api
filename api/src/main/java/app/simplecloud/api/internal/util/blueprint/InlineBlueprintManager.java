@@ -4,9 +4,9 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
+import app.simplecloud.api.internal.cache.CacheKeys;
 import app.simplecloud.api.internal.web.ApiExceptions;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.BlueprintsApi;
@@ -116,10 +116,10 @@ public final class InlineBlueprintManager {
 
     public static void invalidateCache(QueryCache cache, @Nullable String blueprintId) {
         if (blueprintId != null) {
-            cache.invalidate(QueryKey.of("blueprint", blueprintId));
+            cache.invalidate(CacheKeys.blueprint(blueprintId));
         }
-        cache.invalidateAll(QueryKey.of("blueprints"));
-        cache.invalidateAll(QueryKey.of("blueprint", "name"));
+        cache.invalidateAll(CacheKeys.blueprintLists());
+        cache.invalidateAll(CacheKeys.blueprintsByName());
     }
 
     private void deleteBlueprint(@Nullable String blueprintId) throws ApiException {
