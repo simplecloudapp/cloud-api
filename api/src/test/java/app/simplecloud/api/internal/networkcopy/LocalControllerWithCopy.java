@@ -14,6 +14,7 @@ import okio.Buffer;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -56,7 +57,11 @@ public final class LocalControllerWithCopy {
             }
         });
         controllerHttp.start();
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), networkId, "network-password");
+        // No pause before a load, so a test that loses the copy does not wait for the next one.
+        LoadPause noLoadPause = duration -> {
+        };
+        synchronizer = new NetworkCopySynchronizer(
+                new OkHttpClient(), getControllerUrl(), networkId, "network-password", System::nanoTime, new Random(), noLoadPause);
         synchronizer.start(natsConnection.connection());
     }
 

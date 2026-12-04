@@ -15,6 +15,7 @@ import okhttp3.Response;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
@@ -51,6 +52,7 @@ public final class NetworkCopySynchronizer {
     private static final Duration FIRST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
     private static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
     private static final Duration CHECKSUM_LOAD_INTERVAL = Duration.ofMinutes(10);
+    private static final Duration LONGEST_LOAD_PAUSE = Duration.ofSeconds(3);
     private static final String LOAD_REASON_HEADER = "X-SC-State-Load-Reason";
 
     private final OkHttpClient httpClient;
@@ -58,6 +60,7 @@ public final class NetworkCopySynchronizer {
     private final String networkId;
     private final LongSupplier nanoClock;
     private final RandomGenerator random;
+    private final LoadPause loadPause;
     private @Nullable Dispatcher natsDispatcher;
 
     // Changed only inside handlePulse and handleBatch.
@@ -97,7 +100,7 @@ public final class NetworkCopySynchronizer {
      * A synchronizer that is not started yet.
      */
     public NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
-        this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime, new Random());
+        this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime, new Random(), Thread::sleep);
     }
 
     NetworkCopySynchronizer(OkHttpClient httpClient,
@@ -105,7 +108,8 @@ public final class NetworkCopySynchronizer {
                             String networkId,
                             String networkSecret,
                             LongSupplier nanoClock,
-                            RandomGenerator random) {
+                            RandomGenerator random,
+                            LoadPause loadPause) {
         this.httpClient = httpClient.newBuilder().callTimeout(LOAD_TIME_LIMIT).build();
         this.snapshotRequest = new Request.Builder()
                 .url(controllerUrl + "/v0/network-state")
@@ -117,6 +121,7 @@ public final class NetworkCopySynchronizer {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.nanoClock = nanoClock;
         this.random = random;
+        this.loadPause = loadPause;
     }
 
     /**
@@ -415,6 +420,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private NetworkCopy fetchSnapshotCopy(LoadReason loadReason) throws IOException {
+        pauseBeforeLoad(loadReason);
         Request request = snapshotRequest.newBuilder()
                 .header(LOAD_REASON_HEADER, loadReason.getHeaderValue())
                 .build();
@@ -435,6 +441,22 @@ public final class NetworkCopySynchronizer {
     }
 
     private static final class SnapshotRefusedException extends IOException {
+    }
+
+    // Clients that lose their copies together, as after a failover, would otherwise load together. Starts and fresh
+    // loads are spread already: clients start at different times, and each draws its time to the fresh load.
+    private void pauseBeforeLoad(LoadReason loadReason) throws InterruptedIOException {
+        if (loadReason == LoadReason.START || loadReason == LoadReason.REFRESH) {
+            return;
+        }
+        Duration pause = Duration.ofNanos(random.nextLong(LONGEST_LOAD_PAUSE.toNanos()));
+        try {
+            loadPause.pauseFor(pause);
+        } catch (InterruptedException e) {
+            // The interrupt stays set for the caller.
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("the pause before the network state load was interrupted");
+        }
     }
 
     // An unknown mode, from a newer controller, turns the copy off: in doubt, reads go to the controller.

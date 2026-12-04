@@ -34,6 +34,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -71,6 +72,11 @@ class NetworkCopySynchronizerTest {
         }
 
         @Override
+        public long nextLong(long bound) {
+            return nextLong(0, bound);
+        }
+
+        @Override
         public long nextLong(long origin, long bound) {
             Draw draw = queuedDraws.isEmpty() ? Draw.MIDDLE : queuedDraws.poll();
             return switch (draw) {
@@ -88,6 +94,8 @@ class NetworkCopySynchronizerTest {
     // Close to the end of the long range, so the tests of both limits cross the wrap, as System.nanoTime may.
     private final AtomicLong nanoTime = new AtomicLong(Long.MAX_VALUE - Duration.ofSeconds(10).toNanos());
     private final QueuedRandom random = new QueuedRandom();
+    private final List<Duration> loadPauses = new CopyOnWriteArrayList<>();
+    private volatile boolean loadPauseInterrupted;
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
     private volatile int responseCode = 200;
@@ -113,7 +121,7 @@ class NetworkCopySynchronizerTest {
             }
         });
         controllerHttp.start();
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", nanoTime::get, random);
+        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", nanoTime::get, random, this::pauseForLoad);
         synchronizer.start(natsConnection.connection());
     }
 
@@ -268,6 +276,48 @@ class NetworkCopySynchronizerTest {
 
         assertLoadsAgainOnlyAfter(Duration.ofMinutes(25));
         assertLoadsAgainOnlyAfter(Duration.ofMinutes(35));
+    }
+
+    @Test
+    void onlyLoadsAfterALostCopyPauseFirst() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(1, 6));
+        servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 6));
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.handlePulse(buildPulse(2, 6));
+        advanceTime(Duration.ofMinutes(30));
+        synchronizer.handlePulse(buildPulse(2, 6));
+
+        assertEquals(5, controllerHttp.getRequestCount());
+        assertEquals(3, loadPauses.size());
+    }
+
+    @Test
+    void pauseBeforeALoadIsDrawnBetweenNothingAndThreeSeconds() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        random.queuedDraws.add(Draw.LOWEST);
+        synchronizer.handlePulse(buildPulse(1, 6));
+        random.queuedDraws.add(Draw.HIGHEST);
+        synchronizer.handlePulse(buildPulse(1, 7));
+
+        assertEquals(List.of(Duration.ZERO, Duration.ofSeconds(3).minusNanos(1)), loadPauses);
+    }
+
+    @Test
+    void interruptDuringTheLoadPauseFailsTheLoadAndKeepsTheInterrupt() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        loadPauseInterrupted = true;
+
+        synchronizer.handlePulse(buildPulse(1, 6));
+
+        boolean interruptKept = Thread.interrupted();
+        assertTrue(interruptKept, "the load cleared the interrupt");
+        assertEquals(1, controllerHttp.getRequestCount());
+        assertNull(synchronizer.currentContents());
+        loadPauseInterrupted = false;
+        assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
     }
 
     @Test
@@ -592,7 +642,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void networkIdThatIsNoUuidNeverSubscribes() {
         FakeNatsConnection nonUuidSynchronizerNatsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer synchronizerWithNonUuidId = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), "lobby-network", "", nanoTime::get, random);
+        NetworkCopySynchronizer synchronizerWithNonUuidId = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), "lobby-network", "", nanoTime::get, random, this::pauseForLoad);
 
         synchronizerWithNonUuidId.start(nonUuidSynchronizerNatsConnection.connection());
 
@@ -602,7 +652,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void pulseOnTheLowerCaseSubjectReachesASynchronizerOfAnUpperCaseNetworkId() throws InterruptedException {
         FakeNatsConnection upperCaseSynchronizerNatsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random);
+        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random, this::pauseForLoad);
         upperCaseSynchronizer.start(upperCaseSynchronizerNatsConnection.connection());
         String subject = NETWORK_ID + ".state.v1.pulse";
         byte[] pulseBytes = buildPulse(1, 5).toByteArray();
@@ -618,7 +668,7 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void serversOfACopyOfAnUpperCaseNetworkIdShowTheLowerCaseId() {
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random);
+        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random, this::pauseForLoad);
         upperCaseSynchronizer.start(FakeNatsConnection.withoutRequests().connection());
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
@@ -889,6 +939,13 @@ class NetworkCopySynchronizerTest {
     @Test
     void neverStartedSynchronizerNeverHasContents() {
         assertNull(NetworkCopySynchronizer.createNeverStarted().currentContents());
+    }
+
+    private void pauseForLoad(Duration duration) throws InterruptedException {
+        loadPauses.add(duration);
+        if (loadPauseInterrupted) {
+            throw new InterruptedException();
+        }
     }
 
     // The reason header of each request since the last call, in order.
