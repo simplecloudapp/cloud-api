@@ -10,7 +10,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class RequiredRevisionsTest {
+class CopyRequirementsTest {
 
     private sealed interface Step permits LearnedRevision, EndedLoad, WriteWithoutRevision {
     }
@@ -101,46 +101,46 @@ class RequiredRevisionsTest {
             boolean unheldOfAnotherHistory,
             boolean unheldWriteWithoutRevision,
             List<Long> endedHistoryIds) {
-        RequiredRevisions requiredRevisions = applyAll(steps);
+        CopyRequirements copyRequirements = applyAll(steps);
 
-        assertEquals(held, requiredRevisions.isHeldBy(copy.historyId(), copy.revision(), copy.loadNumber()), "held");
-        assertEquals(unheldOfAnotherHistory, requiredRevisions.hasUnheldRevisionOfAnotherHistory(copy.historyId(), copy.loadNumber()),
+        assertEquals(held, copyRequirements.isHeldBy(copy.historyId(), copy.revision(), copy.loadNumber()), "held");
+        assertEquals(unheldOfAnotherHistory, copyRequirements.hasUnheldRevisionOfAnotherHistory(copy.historyId(), copy.loadNumber()),
                 "unheld revision of another history");
-        assertEquals(unheldWriteWithoutRevision, requiredRevisions.hasUnheldWriteWithoutRevision(copy.loadNumber()),
+        assertEquals(unheldWriteWithoutRevision, copyRequirements.hasUnheldWriteWithoutRevision(copy.loadNumber()),
                 "unheld write without a revision");
-        assertEquals(endedHistoryIds, requiredRevisions.endedHistoryIds(), "ended history ids");
+        assertEquals(endedHistoryIds, copyRequirements.endedHistoryIds(), "ended history ids");
     }
 
     @Test
     void learningKeepsOneRevisionPerHistoryId() {
-        RequiredRevisions requiredRevisions = applyAll(List.of(learned(1, 6, 1), learned(2, 4, 2), learned(1, 7, 3), learned(2, 3, 4)));
+        CopyRequirements copyRequirements = applyAll(List.of(learned(1, 6, 1), learned(2, 4, 2), learned(1, 7, 3), learned(2, 3, 4)));
 
         List<RequiredRevision> expectedRevisions = List.of(
                 new RequiredRevision(new StateRevision(1, 7), 3),
                 new RequiredRevision(new StateRevision(2, 4), 2));
-        assertEquals(expectedRevisions, requiredRevisions.revisions());
+        assertEquals(expectedRevisions, copyRequirements.revisions());
     }
 
     @Test
     void endedLoadRemovesOnlyRevisionsLearnedBeforeItBegan() {
-        RequiredRevisions requiredRevisions = applyAll(List.of(learned(1, 6, 1), learned(1, 7, 3), learned(2, 4, 3)));
+        CopyRequirements copyRequirements = applyAll(List.of(learned(1, 6, 1), learned(1, 7, 3), learned(2, 4, 3)));
 
         assertEquals(List.of(new RequiredRevision(new StateRevision(1, 7), 3), new RequiredRevision(new StateRevision(2, 4), 3)),
-                requiredRevisions.withLoadEnded(3, 1).revisions());
-        assertEquals(List.of(), requiredRevisions.withLoadEnded(4, 1).revisions());
+                copyRequirements.withLoadEnded(3, 1).revisions());
+        assertEquals(List.of(), copyRequirements.withLoadEnded(4, 1).revisions());
     }
 
-    private static RequiredRevisions applyAll(List<Step> steps) {
-        RequiredRevisions requiredRevisions = RequiredRevisions.NONE;
+    private static CopyRequirements applyAll(List<Step> steps) {
+        CopyRequirements copyRequirements = CopyRequirements.NONE;
         for (Step step : steps) {
-            requiredRevisions = switch (step) {
-                case LearnedRevision learned -> requiredRevisions.withLearned(
+            copyRequirements = switch (step) {
+                case LearnedRevision learned -> copyRequirements.withLearned(
                         new StateRevision(learned.historyId(), learned.revision()), learned.loadsBegun());
-                case EndedLoad endedLoad -> requiredRevisions.withLoadEnded(endedLoad.loadNumber(), endedLoad.loadedHistoryId());
-                case WriteWithoutRevision write -> requiredRevisions.withWriteWithoutRevision(write.loadsBegun());
+                case EndedLoad endedLoad -> copyRequirements.withLoadEnded(endedLoad.loadNumber(), endedLoad.loadedHistoryId());
+                case WriteWithoutRevision write -> copyRequirements.withWriteWithoutRevision(write.loadsBegun());
             };
         }
-        return requiredRevisions;
+        return copyRequirements;
     }
 
     private static LearnedRevision learned(long historyId, long revision, long loadsBegun) {

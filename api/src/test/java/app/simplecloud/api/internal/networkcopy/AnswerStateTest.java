@@ -24,7 +24,7 @@ class AnswerStateTest {
         AnswerState afterSecondLoad = learnedDuringFirstLoad.withLoadEnded(secondLoadContents, PULSE);
 
         assertSame(secondLoadContents, afterSecondLoad.contents());
-        assertEquals(List.of(), afterSecondLoad.requiredRevisions().revisions());
+        assertEquals(List.of(), afterSecondLoad.copyRequirements().revisions());
     }
 
     @Test

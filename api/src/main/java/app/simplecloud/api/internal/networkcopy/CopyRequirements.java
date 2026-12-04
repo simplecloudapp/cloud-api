@@ -20,15 +20,15 @@ import java.util.List;
  * @param loadsBegunAtLastWriteWithoutRevision the loads begun when the last write without a revision was learned.
  *                                             Every copy has a load number of at least 1, so 0 requires nothing.
  */
-record RequiredRevisions(List<RequiredRevision> revisions,
+record CopyRequirements(List<RequiredRevision> revisions,
                          List<Long> endedHistoryIds,
                          @Nullable Long lastLoadedHistoryId,
                          long loadsBegunAtLastWriteWithoutRevision) {
-    static final RequiredRevisions NONE = new RequiredRevisions(List.of(), List.of(), null, 0);
+    static final CopyRequirements NONE = new CopyRequirements(List.of(), List.of(), null, 0);
     // Enough for the switchovers whose late events can still arrive; an older id that is dropped costs one load.
     static final int ENDED_HISTORY_ID_LIMIT = 8;
 
-    RequiredRevisions {
+    CopyRequirements {
         revisions = List.copyOf(revisions);
         endedHistoryIds = List.copyOf(endedHistoryIds);
     }
@@ -38,7 +38,7 @@ record RequiredRevisions(List<RequiredRevision> revisions,
      * Within its history id the higher revision stays. An entry of another history id always stays: history ids have
      * no order, so neither entry makes the other obsolete. A revision of an ended history changes nothing.
      */
-    RequiredRevisions withLearned(StateRevision learnedRevision, long loadsBegun) {
+    CopyRequirements withLearned(StateRevision learnedRevision, long loadsBegun) {
         if (isHistoryEnded(learnedRevision.historyId())) {
             return this;
         }
@@ -57,15 +57,15 @@ record RequiredRevisions(List<RequiredRevision> revisions,
         if (!historyIdKnown) {
             learnedRevisions.add(new RequiredRevision(learnedRevision, loadsBegun));
         }
-        return new RequiredRevisions(learnedRevisions, endedHistoryIds, lastLoadedHistoryId, loadsBegunAtLastWriteWithoutRevision);
+        return new CopyRequirements(learnedRevisions, endedHistoryIds, lastLoadedHistoryId, loadsBegunAtLastWriteWithoutRevision);
     }
 
     /**
      * These revisions after the client learned of a write without a revision while {@code loadsBegun} loads had begun.
      */
-    RequiredRevisions withWriteWithoutRevision(long loadsBegun) {
+    CopyRequirements withWriteWithoutRevision(long loadsBegun) {
         long laterLoadsBegun = Math.max(loadsBegun, loadsBegunAtLastWriteWithoutRevision);
-        return new RequiredRevisions(revisions, endedHistoryIds, lastLoadedHistoryId, laterLoadsBegun);
+        return new CopyRequirements(revisions, endedHistoryIds, lastLoadedHistoryId, laterLoadsBegun);
     }
 
     /**
@@ -75,31 +75,33 @@ record RequiredRevisions(List<RequiredRevision> revisions,
      * history, so they are dropped. A revision of another history learned during the load stays, and its history
      * does not end: it may be newer than the copy.
      */
-    RequiredRevisions withLoadEnded(long loadNumber, long loadedHistoryId) {
+    CopyRequirements withLoadEnded(long loadNumber, long loadedHistoryId) {
         List<Long> nowEndedHistoryIds = new ArrayList<>(endedHistoryIds);
         if (lastLoadedHistoryId != null) {
             endHistory(nowEndedHistoryIds, lastLoadedHistoryId, loadedHistoryId);
         }
+        List<RequiredRevision> learnedDuringLoad = new ArrayList<>(revisions.size());
         for (RequiredRevision requiredRevision : revisions) {
             boolean learnedBeforeLoad = requiredRevision.loadsBegunWhenLearned() < loadNumber;
             if (learnedBeforeLoad) {
                 endHistory(nowEndedHistoryIds, requiredRevision.stateRevision().historyId(), loadedHistoryId);
+            } else {
+                learnedDuringLoad.add(requiredRevision);
             }
         }
         // Back to a history this client saw end happens only with two primaries, which nothing promises for.
         nowEndedHistoryIds.remove(Long.valueOf(loadedHistoryId));
-        List<RequiredRevision> remainingRevisions = new ArrayList<>(revisions.size());
-        for (RequiredRevision requiredRevision : revisions) {
-            boolean learnedBeforeLoad = requiredRevision.loadsBegunWhenLearned() < loadNumber;
+        List<RequiredRevision> remainingRevisions = new ArrayList<>(learnedDuringLoad.size());
+        for (RequiredRevision requiredRevision : learnedDuringLoad) {
             boolean ofEndedHistory = nowEndedHistoryIds.contains(requiredRevision.stateRevision().historyId());
-            if (!learnedBeforeLoad && !ofEndedHistory) {
+            if (!ofEndedHistory) {
                 remainingRevisions.add(requiredRevision);
             }
         }
         while (nowEndedHistoryIds.size() > ENDED_HISTORY_ID_LIMIT) {
             nowEndedHistoryIds.removeFirst();
         }
-        return new RequiredRevisions(remainingRevisions, nowEndedHistoryIds, loadedHistoryId, loadsBegunAtLastWriteWithoutRevision);
+        return new CopyRequirements(remainingRevisions, nowEndedHistoryIds, loadedHistoryId, loadsBegunAtLastWriteWithoutRevision);
     }
 
     boolean isHistoryEnded(long historyId) {

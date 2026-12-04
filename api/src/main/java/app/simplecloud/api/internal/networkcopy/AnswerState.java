@@ -3,26 +3,26 @@ package app.simplecloud.api.internal.networkcopy;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Everything a read uses to decide whether the copy answers: the contents, the last handled pulse and the required
+ * Everything a read uses to decide whether the copy answers: the contents, the last handled pulse and the copy
  * revisions, as one value, so a read never mixes two moments.
  *
- * <p>Only {@link #withLoadEnded} lets the required revisions forget what a load made obsolete, and it publishes the
+ * <p>Only {@link #withLoadEnded} lets the copy requirements forget what a load made obsolete, and it publishes the
  * loaded contents in the same step. Contents of an older load are refused after that. So the contents that answer
  * always hold what was forgotten. A record could not promise this: its constructor cannot be private.
  */
 final class AnswerState {
-    static final AnswerState NONE = new AnswerState(null, null, RequiredRevisions.NONE);
+    static final AnswerState NONE = new AnswerState(null, null, CopyRequirements.NONE);
 
     private final @Nullable NetworkContents contents;
     private final @Nullable HandledPulse lastHandledPulse;
-    private final RequiredRevisions requiredRevisions;
+    private final CopyRequirements copyRequirements;
 
     private AnswerState(@Nullable NetworkContents contents,
                         @Nullable HandledPulse lastHandledPulse,
-                        RequiredRevisions requiredRevisions) {
+                        CopyRequirements copyRequirements) {
         this.contents = contents;
         this.lastHandledPulse = lastHandledPulse;
-        this.requiredRevisions = requiredRevisions;
+        this.copyRequirements = copyRequirements;
     }
 
     @Nullable NetworkContents contents() {
@@ -33,42 +33,42 @@ final class AnswerState {
         return lastHandledPulse;
     }
 
-    RequiredRevisions requiredRevisions() {
-        return requiredRevisions;
+    CopyRequirements copyRequirements() {
+        return copyRequirements;
     }
 
     /**
-     * This state with other contents, as after a batch or a drop. The required revisions stay.
+     * This state with other contents, as after a batch or a drop. The copy requirements stay.
      */
     AnswerState withContents(@Nullable NetworkContents newContents) {
         refuseOlderLoad(newContents);
-        return new AnswerState(newContents, lastHandledPulse, requiredRevisions);
+        return new AnswerState(newContents, lastHandledPulse, copyRequirements);
     }
 
     /**
-     * This state after a pulse that loaded nothing. The required revisions stay.
+     * This state after a pulse that loaded nothing. The copy requirements stay.
      */
     AnswerState withPulseHandled(NetworkContents newContents, HandledPulse handledPulse) {
         refuseOlderLoad(newContents);
-        return new AnswerState(newContents, handledPulse, requiredRevisions);
+        return new AnswerState(newContents, handledPulse, copyRequirements);
     }
 
     /**
-     * This state after a pulse whose load ended well: the loaded contents answer from now on, and the required
+     * This state after a pulse whose load ended well: the loaded contents answer from now on, and the copy
      * revisions forget what that load made obsolete.
      */
     AnswerState withLoadEnded(NetworkContents loadedContents, HandledPulse handledPulse) {
         refuseOlderLoad(loadedContents);
-        RequiredRevisions remainingRevisions = requiredRevisions.withLoadEnded(loadedContents.loadNumber(), loadedContents.historyId());
-        return new AnswerState(loadedContents, handledPulse, remainingRevisions);
+        CopyRequirements remainingRequirements = copyRequirements.withLoadEnded(loadedContents.loadNumber(), loadedContents.historyId());
+        return new AnswerState(loadedContents, handledPulse, remainingRequirements);
     }
 
     AnswerState withLearned(StateRevision learnedRevision, long loadsBegun) {
-        return new AnswerState(contents, lastHandledPulse, requiredRevisions.withLearned(learnedRevision, loadsBegun));
+        return new AnswerState(contents, lastHandledPulse, copyRequirements.withLearned(learnedRevision, loadsBegun));
     }
 
     AnswerState withWriteWithoutRevision(long loadsBegun) {
-        return new AnswerState(contents, lastHandledPulse, requiredRevisions.withWriteWithoutRevision(loadsBegun));
+        return new AnswerState(contents, lastHandledPulse, copyRequirements.withWriteWithoutRevision(loadsBegun));
     }
 
     private void refuseOlderLoad(@Nullable NetworkContents newContents) {

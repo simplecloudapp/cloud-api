@@ -175,8 +175,8 @@ public final class NetworkCopySynchronizer {
         if (!isNatsConnected()) {
             return null;
         }
-        RequiredRevisions requiredRevisions = state.requiredRevisions();
-        if (!requiredRevisions.isHeldBy(contents.historyId(), contents.revision(), contents.loadNumber())) {
+        CopyRequirements copyRequirements = state.copyRequirements();
+        if (!copyRequirements.isHeldBy(contents.historyId(), contents.revision(), contents.loadNumber())) {
             return null;
         }
         return contents;
@@ -193,7 +193,7 @@ public final class NetworkCopySynchronizer {
             return;
         }
         // The copy holds every revision of an ended history, also when it is not answering yet.
-        if (answerState.get().requiredRevisions().isHistoryEnded(stateRevision.historyId())) {
+        if (answerState.get().copyRequirements().isHistoryEnded(stateRevision.historyId())) {
             return;
         }
         long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
@@ -372,12 +372,12 @@ public final class NetworkCopySynchronizer {
     private @Nullable LoadReason chooseLoadReason(StatePulse pulse, long interruptionCountAtStart, long copyChecksum) {
         boolean otherHistory = pulse.getHistoryId() != networkCopy.historyId();
         // Only a load begun after such a revision was learned holds it.
-        RequiredRevisions requiredRevisions = answerState.get().requiredRevisions();
-        boolean requiresAnotherHistory = requiredRevisions.hasUnheldRevisionOfAnotherHistory(networkCopy.historyId(), networkCopy.loadNumber());
+        CopyRequirements copyRequirements = answerState.get().copyRequirements();
+        boolean requiresAnotherHistory = copyRequirements.hasUnheldRevisionOfAnotherHistory(networkCopy.historyId(), networkCopy.loadNumber());
         if (otherHistory || requiresAnotherHistory) {
             return LoadReason.HISTORY;
         }
-        if (requiredRevisions.hasUnheldWriteWithoutRevision(networkCopy.loadNumber())) {
+        if (copyRequirements.hasUnheldWriteWithoutRevision(networkCopy.loadNumber())) {
             return LoadReason.NO_REVISION;
         }
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());

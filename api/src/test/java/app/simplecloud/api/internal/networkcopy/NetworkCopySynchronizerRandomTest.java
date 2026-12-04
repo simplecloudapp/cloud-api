@@ -454,7 +454,7 @@ class NetworkCopySynchronizerRandomTest {
         // The client keeps only its 8 newest ended history ids. History ids count up, and the client knows none
         // above the controller's.
         private boolean isEndedForTheClient(long historyId) {
-            boolean keptByTheClient = historyId > controller.historyId - RequiredRevisions.ENDED_HISTORY_ID_LIMIT;
+            boolean keptByTheClient = historyId > controller.historyId - CopyRequirements.ENDED_HISTORY_ID_LIMIT;
             return endedHistoryIds.contains(historyId) && keptByTheClient;
         }
     }
