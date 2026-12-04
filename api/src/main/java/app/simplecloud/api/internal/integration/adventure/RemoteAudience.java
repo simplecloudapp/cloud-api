@@ -5,8 +5,10 @@ import app.simplecloud.api.internal.CloudApiImpl;
 import build.buf.gen.simplecloud.adventure.v1.*;
 import io.nats.client.Connection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.kyori.adventure.audience.Audience;
@@ -27,6 +29,7 @@ import org.jspecify.annotations.NonNull;
 public final class RemoteAudience implements Audience {
 
     private static final Map<BossBar, String> BOSS_BAR_IDS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<BossBar, Map<String, BossBar.Listener>> BOSS_BAR_LISTENERS = new WeakHashMap<>();
 
     private final Connection nats;
     private final String subjectPrefix;
@@ -178,25 +181,88 @@ public final class RemoteAudience implements Audience {
 
     @Override
     public void showBossBar(@NonNull BossBar bar) {
-        AdventureBossBar protoBossBar = AdventureBossBar.newBuilder()
+        publishBossBar(bar);
+        synchronized (BOSS_BAR_LISTENERS) {
+            Map<String, BossBar.Listener> listeners = BOSS_BAR_LISTENERS.computeIfAbsent(bar, ignored -> new HashMap<>());
+            if (!listeners.containsKey(subjectPrefix)) {
+                BossBar.Listener listener = new BossBarUpdates();
+                listeners.put(subjectPrefix, listener);
+                bar.addListener(listener);
+            }
+        }
+    }
+
+    @Override
+    public void hideBossBar(@NonNull BossBar bar) {
+        synchronized (BOSS_BAR_LISTENERS) {
+            Map<String, BossBar.Listener> listeners = BOSS_BAR_LISTENERS.get(bar);
+            BossBar.Listener listener = listeners != null ? listeners.remove(subjectPrefix) : null;
+            if (listener != null) {
+                bar.removeListener(listener);
+            }
+            if (listeners != null && listeners.isEmpty()) {
+                BOSS_BAR_LISTENERS.remove(bar);
+            }
+        }
+        SendBossBarRemoveRequest request = SendBossBarRemoveRequest.newBuilder()
+                .setBossBarId(bossBarId(bar))
+                .build();
+        publish("bossbar-remove", request.toByteArray());
+    }
+
+    private void publishBossBar(BossBar bar) {
+        AdventureBossBar.Builder protoBossBar = AdventureBossBar.newBuilder()
                 .setId(bossBarId(bar))
                 .setTitle(serialize(bar.name()))
                 .setProgress(bar.progress())
                 .setColor(convertBossBarColor(bar.color()))
-                .setOverlay(convertBossBarOverlay(bar.overlay()))
-                .build();
+                .setOverlay(convertBossBarOverlay(bar.overlay()));
+        for (BossBar.Flag flag : bar.flags()) {
+            protoBossBar.addFlags(convertBossBarFlag(flag));
+        }
 
         SendBossBarRequest request =
                 SendBossBarRequest.newBuilder().setBossBar(protoBossBar).build();
         publish("bossbar", request.toByteArray());
     }
 
-    @Override
-    public void hideBossBar(@NonNull BossBar bar) {
-        SendBossBarRemoveRequest request = SendBossBarRemoveRequest.newBuilder()
-                .setBossBarId(bossBarId(bar))
-                .build();
-        publish("bossbar-remove", request.toByteArray());
+    private BossBarFlag convertBossBarFlag(BossBar.Flag flag) {
+        return switch (flag) {
+            case DARKEN_SCREEN -> BossBarFlag.BOSS_BAR_FLAG_DARKEN_SCREEN;
+            case PLAY_BOSS_MUSIC -> BossBarFlag.BOSS_BAR_FLAG_PLAY_BOSS_MUSIC;
+            case CREATE_WORLD_FOG -> BossBarFlag.BOSS_BAR_FLAG_CREATE_WORLD_FOG;
+        };
+    }
+
+    private final class BossBarUpdates implements BossBar.Listener {
+
+        @Override
+        public void bossBarNameChanged(@NonNull BossBar bar, @NonNull Component oldName, @NonNull Component newName) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarProgressChanged(@NonNull BossBar bar, float oldProgress, float newProgress) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarColorChanged(
+                @NonNull BossBar bar, BossBar.@NonNull Color oldColor, BossBar.@NonNull Color newColor) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarOverlayChanged(
+                @NonNull BossBar bar, BossBar.@NonNull Overlay oldOverlay, BossBar.@NonNull Overlay newOverlay) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarFlagsChanged(
+                @NonNull BossBar bar, @NonNull Set<BossBar.Flag> flagsAdded, @NonNull Set<BossBar.Flag> flagsRemoved) {
+            publishBossBar(bar);
+        }
     }
 
     @Override

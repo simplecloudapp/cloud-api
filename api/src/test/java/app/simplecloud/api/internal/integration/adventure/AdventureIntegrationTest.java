@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.integration.adventure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.simplecloud.api.support.Await;
 import app.simplecloud.api.support.NatsTest;
 import app.simplecloud.api.support.TestNats;
 import io.nats.client.Connection;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,7 @@ class AdventureIntegrationTest {
 
     private final String networkId = TestNats.randomNetworkId();
     private final BlockingQueue<Component> messages = new LinkedBlockingQueue<>();
+    private final BlockingQueue<BossBar> shownBossBars = new LinkedBlockingQueue<>();
     private Connection serverConnection;
     private Connection senderConnection;
     private AdventureIntegration integration;
@@ -34,6 +37,11 @@ class AdventureIntegrationTest {
             @Override
             public void sendMessage(Component message) {
                 messages.add(message);
+            }
+
+            @Override
+            public void showBossBar(BossBar bar) {
+                shownBossBars.add(bar);
             }
         };
         PlayerAudiences players = new PlayerAudiences() {
@@ -84,6 +92,19 @@ class AdventureIntegrationTest {
 
         assertEquals(Component.text("own server"), TestNats.next(messages));
         assertTrue(messages.isEmpty());
+    }
+
+    @Test
+    void changingAShownBossBarUpdatesItForThePlayer() throws InterruptedException {
+        BossBar bar = BossBar.bossBar(Component.text("boss"), 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+        audiences().forPlayer(ONLINE_PLAYER).showBossBar(bar);
+        BossBar shown = TestNats.next(shownBossBars);
+
+        bar.progress(0.5f).addFlag(BossBar.Flag.DARKEN_SCREEN);
+
+        Await.until(
+                () -> shown.progress() == 0.5f && shown.hasFlag(BossBar.Flag.DARKEN_SCREEN), "the boss bar was updated");
+        assertTrue(shownBossBars.isEmpty());
     }
 
     private RemoteAudience.Builder audiences() {

@@ -9,8 +9,8 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Creates a persistent server. The name follows the same rules as a group name and must not be used by a group
- * or another persistent server.
+ * Creates a persistent server. The name follows the same rules as a group name and must not be used by another
+ * persistent server.
  *
  * <p>Set a serverhost, the controller can't start the server without one. Other fields left null get the
  * dashboard defaults: {@link GroupServerType#SERVER}, 50 max players, active, the name as tag and the default

@@ -7,6 +7,7 @@ import build.buf.gen.simplecloud.adventure.v1.AdventureBossBar;
 import build.buf.gen.simplecloud.adventure.v1.AdventureComponent;
 import build.buf.gen.simplecloud.adventure.v1.AdventureSound;
 import build.buf.gen.simplecloud.adventure.v1.BossBarColor;
+import build.buf.gen.simplecloud.adventure.v1.BossBarFlag;
 import build.buf.gen.simplecloud.adventure.v1.BossBarOverlay;
 import build.buf.gen.simplecloud.adventure.v1.SendActionbarRequest;
 import build.buf.gen.simplecloud.adventure.v1.SendBossBarRemoveRequest;
@@ -28,9 +29,10 @@ import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import io.nats.client.MessageHandler;
 import java.time.Duration;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -44,6 +46,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.kyori.adventure.title.TitlePart;
+import org.jetbrains.annotations.Nullable;
 
 public final class AdventureIntegration {
 
@@ -242,17 +245,19 @@ public final class AdventureIntegration {
 
     private PlayerAction prepareBossBar(SendBossBarRequest request) {
         AdventureBossBar config = request.getBossBar();
-        BossBar bossBar = BossBar.bossBar(
-                deserialize(config.getTitle()),
-                config.getProgress(),
-                convertBossBarColor(config.getColor()),
-                convertBossBarOverlay(config.getOverlay()));
+        Component name = deserialize(config.getTitle());
+        BossBar.Color color = convertBossBarColor(config.getColor());
+        BossBar.Overlay overlay = convertBossBarOverlay(config.getOverlay());
+        Set<BossBar.Flag> flags = convertBossBarFlags(config.getFlagsList());
+        BossBar bossBar = BossBar.bossBar(name, config.getProgress(), color, overlay, flags);
 
         return (playerId, player) -> {
-            BossBar oldBar = trackBossBar(config.getId(), playerId, bossBar);
-            if (oldBar != null) {
-                player.hideBossBar(oldBar);
+            BossBar shownBar = trackedBossBar(config.getId(), playerId);
+            if (shownBar != null) {
+                shownBar.name(name).progress(config.getProgress()).color(color).overlay(overlay).flags(flags);
+                return;
             }
+            trackBossBar(config.getId(), playerId, bossBar);
             player.showBossBar(bossBar);
         };
     }
@@ -267,14 +272,37 @@ public final class AdventureIntegration {
         };
     }
 
-    private BossBar trackBossBar(String bossBarId, UUID playerId, BossBar bossBar) {
-        AtomicReference<BossBar> previous = new AtomicReference<>();
+    private BossBar trackedBossBar(String bossBarId, UUID playerId) {
+        Map<UUID, BossBar> perPlayerBossBars = activeBossBars.get(bossBarId);
+        return perPlayerBossBars != null ? perPlayerBossBars.get(playerId) : null;
+    }
+
+    private void trackBossBar(String bossBarId, UUID playerId, BossBar bossBar) {
         activeBossBars.compute(bossBarId, (ignored, perPlayerBossBars) -> {
-            Map<UUID, BossBar> tracked = perPlayerBossBars != null ? perPlayerBossBars : new HashMap<>();
-            previous.set(tracked.put(playerId, bossBar));
+            Map<UUID, BossBar> tracked = perPlayerBossBars != null ? perPlayerBossBars : new ConcurrentHashMap<>();
+            tracked.put(playerId, bossBar);
             return tracked;
         });
-        return previous.get();
+    }
+
+    private Set<BossBar.Flag> convertBossBarFlags(List<BossBarFlag> flags) {
+        Set<BossBar.Flag> converted = new HashSet<>();
+        for (BossBarFlag flag : flags) {
+            BossBar.Flag convertedFlag = convertBossBarFlag(flag);
+            if (convertedFlag != null) {
+                converted.add(convertedFlag);
+            }
+        }
+        return converted;
+    }
+
+    @Nullable private BossBar.Flag convertBossBarFlag(BossBarFlag flag) {
+        return switch (flag) {
+            case BOSS_BAR_FLAG_DARKEN_SCREEN -> BossBar.Flag.DARKEN_SCREEN;
+            case BOSS_BAR_FLAG_PLAY_BOSS_MUSIC -> BossBar.Flag.PLAY_BOSS_MUSIC;
+            case BOSS_BAR_FLAG_CREATE_WORLD_FOG -> BossBar.Flag.CREATE_WORLD_FOG;
+            default -> null;
+        };
     }
 
     private BossBar untrackBossBar(String bossBarId, UUID playerId) {
