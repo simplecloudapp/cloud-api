@@ -43,7 +43,7 @@ final class SnapshotLoader {
                 .header("X-Network-Credential", networkSecret)
                 .header("Accept", "application/x-protobuf")
                 .build();
-        // Lower case, as the controller writes it in its subjects and lists.
+        // Lower case, as the controller writes it in its lists.
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.random = random;
         this.loadPause = loadPause;
