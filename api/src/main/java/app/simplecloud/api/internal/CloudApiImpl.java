@@ -87,8 +87,8 @@ public class CloudApiImpl implements CloudApi {
         this.statsApi = new StatsApiImpl(context);
 
         if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
-            long debounceMs = cacheConfig.getEventDebounceTime().toMillis();
-            this.cacheEventListener = new CacheEventListener(queryCache, eventApi, debounceMs);
+            long batchWindowMs = cacheConfig.getEventBatchWindow().toMillis();
+            this.cacheEventListener = new CacheEventListener(queryCache, eventApi, batchWindowMs);
         } else {
             this.cacheEventListener = null;
         }

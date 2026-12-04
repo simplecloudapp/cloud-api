@@ -4,177 +4,159 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.event.EventApi;
 import app.simplecloud.api.event.Subscription;
+import app.simplecloud.api.event.blueprint.BlueprintEventApi;
+import app.simplecloud.api.event.group.GroupEventApi;
+import app.simplecloud.api.event.persistentserver.PersistentServerEventApi;
+import app.simplecloud.api.event.server.ServerEventApi;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Invalidates cache entries when NATS events arrive.
+ *
+ * <p>Invalidations are batched: the first event opens a window of {@code batchWindowMs}, events
+ * arriving inside it join the batch, and the batch is applied when the window closes. Later
+ * events never postpone a pending batch, so every event is applied at most one window after it
+ * arrives, even while events keep coming, such as during a rolling restart.
+ */
 public class CacheEventListener {
 
     private final QueryCache cache;
+    private final long batchWindowMs;
     private final List<Subscription> subscriptions = new ArrayList<>();
-    private final ScheduledExecutorService scheduler;
-    private final long debounceMs;
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "CacheEventListener-Flush");
+        thread.setDaemon(true);
+        return thread;
+    });
 
-    private final Set<QueryKey> pendingInvalidations = ConcurrentHashMap.newKeySet();
-    private final Set<QueryKey> pendingPatternInvalidations = ConcurrentHashMap.newKeySet();
-    private volatile ScheduledFuture<?> pendingFlush;
+    private final Set<QueryKey> pendingKeys = new HashSet<>();
+    private final Set<QueryKey> pendingPatterns = new HashSet<>();
+    private ScheduledFuture<?> pendingFlush;
     private boolean shutdown;
 
-    public CacheEventListener(QueryCache cache, EventApi eventApi, long debounceMs) {
+    public CacheEventListener(QueryCache cache, EventApi eventApi, long batchWindowMs) {
         this.cache = cache;
-        this.debounceMs = debounceMs;
-        this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "CacheEventListener-Debounce");
-            t.setDaemon(true);
-            return t;
-        });
-        setupListeners(eventApi);
+        this.batchWindowMs = batchWindowMs;
+        subscribeToServerEvents(eventApi.server());
+        subscribeToGroupEvents(eventApi.group());
+        subscribeToBlueprintEvents(eventApi.blueprint());
+        subscribeToPersistentServerEvents(eventApi.persistentServer());
     }
 
-    private synchronized void scheduleInvalidation(QueryKey key) {
+    private void subscribeToServerEvents(ServerEventApi events) {
+        subscriptions.add(events.onStarted(event -> queueServerInvalidation(event.getServerId())));
+        subscriptions.add(events.onStopped(event -> queueServerInvalidation(event.getServerId())));
+        subscriptions.add(events.onStateChanged(event -> queueServerInvalidation(event.getServerId())));
+        subscriptions.add(events.onDeleted(event -> queueServerInvalidation(event.getServerId())));
+        subscriptions.add(events.onUpdated(event -> queueServerInvalidation(event.getServerId())));
+    }
+
+    private void subscribeToGroupEvents(GroupEventApi events) {
+        subscriptions.add(events.onCreated(event -> queueGroupInvalidation(event.getServerGroupId())));
+        subscriptions.add(events.onUpdated(event -> {
+            queueGroupInvalidation(event.getServerGroupId());
+            queueAllServersInvalidation();
+        }));
+        subscriptions.add(events.onDeleted(event -> queueGroupInvalidation(event.getServerGroupId())));
+    }
+
+    private void subscribeToBlueprintEvents(BlueprintEventApi events) {
+        subscriptions.add(events.onCreated(event -> queueBlueprintInvalidation(event.getBlueprintId())));
+        subscriptions.add(events.onUpdated(event -> {
+            queueBlueprintInvalidation(event.getBlueprintId());
+            queueAllServersInvalidation();
+        }));
+        subscriptions.add(events.onDeleted(event -> queueBlueprintInvalidation(event.getBlueprintId())));
+    }
+
+    private void subscribeToPersistentServerEvents(PersistentServerEventApi events) {
+        subscriptions.add(events.onCreated(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
+        subscriptions.add(events.onStarted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
+        subscriptions.add(events.onStopped(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
+        subscriptions.add(events.onUpdated(event -> {
+            queuePersistentServerInvalidation(event.getPersistentServerId());
+            queueAllServersInvalidation();
+        }));
+        subscriptions.add(events.onDeleted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
+    }
+
+    private void queueServerInvalidation(String serverId) {
+        queueKey(QueryKey.of("server", serverId));
+        queuePattern(QueryKey.of("servers"));
+        queuePattern(QueryKey.of("server", "numerical"));
+    }
+
+    private void queueAllServersInvalidation() {
+        queuePattern(QueryKey.of("servers"));
+        queuePattern(QueryKey.of("server"));
+    }
+
+    private void queueGroupInvalidation(String groupId) {
+        queueKey(QueryKey.of("group", groupId));
+        queuePattern(QueryKey.of("groups"));
+        queuePattern(QueryKey.of("group", "name"));
+    }
+
+    private void queueBlueprintInvalidation(String blueprintId) {
+        queueKey(QueryKey.of("blueprint", blueprintId));
+        queuePattern(QueryKey.of("blueprints"));
+        queuePattern(QueryKey.of("blueprint", "name"));
+    }
+
+    private void queuePersistentServerInvalidation(String persistentServerId) {
+        queueKey(QueryKey.of("persistentServer", persistentServerId));
+        queuePattern(QueryKey.of("persistentServers"));
+        queuePattern(QueryKey.of("persistentServer", "name"));
+    }
+
+    private synchronized void queueKey(QueryKey key) {
         if (shutdown) {
             return;
         }
-        pendingInvalidations.add(key);
-        scheduleFlush();
+        pendingKeys.add(key);
+        scheduleFlushIfNoneScheduled();
     }
 
-    private synchronized void schedulePatternInvalidation(QueryKey pattern) {
+    private synchronized void queuePattern(QueryKey pattern) {
         if (shutdown) {
             return;
         }
-        pendingPatternInvalidations.add(pattern);
-        scheduleFlush();
+        pendingPatterns.add(pattern);
+        scheduleFlushIfNoneScheduled();
     }
 
-    private void scheduleFlush() {
-        if (pendingFlush != null && !pendingFlush.isDone()) {
-            pendingFlush.cancel(false);
+    private void scheduleFlushIfNoneScheduled() {
+        if (pendingFlush != null) {
+            return;
         }
-        pendingFlush = scheduler.schedule(this::flush, debounceMs, TimeUnit.MILLISECONDS);
+        pendingFlush = scheduler.schedule(this::flush, batchWindowMs, TimeUnit.MILLISECONDS);
     }
 
     private synchronized void flush() {
-        for (QueryKey pattern : pendingPatternInvalidations) {
+        pendingFlush = null;
+
+        for (QueryKey pattern : pendingPatterns) {
             cache.invalidateAll(pattern);
         }
-        pendingPatternInvalidations.clear();
+        pendingPatterns.clear();
 
-        for (QueryKey key : pendingInvalidations) {
+        for (QueryKey key : pendingKeys) {
             cache.invalidate(key);
         }
-        pendingInvalidations.clear();
+        pendingKeys.clear();
     }
 
-    private void setupListeners(EventApi eventApi) {
-        // Server events
-        subscriptions.add(eventApi.server().onStarted(event -> {
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server", "numerical"));
-        }));
-
-        subscriptions.add(eventApi.server().onStopped(event -> {
-            scheduleInvalidation(QueryKey.of("server", event.getServerId()));
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server", "numerical"));
-        }));
-
-        subscriptions.add(eventApi.server().onStateChanged(event -> {
-            scheduleInvalidation(QueryKey.of("server", event.getServerId()));
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server", "numerical"));
-        }));
-
-        subscriptions.add(eventApi.server().onDeleted(event -> {
-            scheduleInvalidation(QueryKey.of("server", event.getServerId()));
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server", "numerical"));
-        }));
-
-        subscriptions.add(eventApi.server().onUpdated(event -> {
-            scheduleInvalidation(QueryKey.of("server", event.getServerId()));
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server", "numerical"));
-        }));
-
-        // Group events
-        subscriptions.add(eventApi.group().onCreated(event -> {
-            schedulePatternInvalidation(QueryKey.of("groups"));
-            schedulePatternInvalidation(QueryKey.of("group", "name"));
-        }));
-
-        subscriptions.add(eventApi.group().onUpdated(event -> {
-            scheduleInvalidation(QueryKey.of("group", event.getServerGroupId()));
-            schedulePatternInvalidation(QueryKey.of("groups"));
-            schedulePatternInvalidation(QueryKey.of("group", "name"));
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server"));
-        }));
-
-        subscriptions.add(eventApi.group().onDeleted(event -> {
-            scheduleInvalidation(QueryKey.of("group", event.getServerGroupId()));
-            schedulePatternInvalidation(QueryKey.of("groups"));
-            schedulePatternInvalidation(QueryKey.of("group", "name"));
-        }));
-
-        // Blueprint events
-        subscriptions.add(eventApi.blueprint().onCreated(event -> {
-            schedulePatternInvalidation(QueryKey.of("blueprints"));
-            schedulePatternInvalidation(QueryKey.of("blueprint", "name"));
-        }));
-
-        subscriptions.add(eventApi.blueprint().onUpdated(event -> {
-            scheduleInvalidation(QueryKey.of("blueprint", event.getBlueprintId()));
-            schedulePatternInvalidation(QueryKey.of("blueprints"));
-            schedulePatternInvalidation(QueryKey.of("blueprint", "name"));
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server"));
-        }));
-
-        subscriptions.add(eventApi.blueprint().onDeleted(event -> {
-            scheduleInvalidation(QueryKey.of("blueprint", event.getBlueprintId()));
-            schedulePatternInvalidation(QueryKey.of("blueprints"));
-            schedulePatternInvalidation(QueryKey.of("blueprint", "name"));
-        }));
-
-        // Persistent server events
-        subscriptions.add(eventApi.persistentServer().onCreated(event -> {
-            schedulePatternInvalidation(QueryKey.of("persistentServers"));
-            schedulePatternInvalidation(QueryKey.of("persistentServer", "name"));
-        }));
-
-        subscriptions.add(eventApi.persistentServer().onStarted(event -> {
-            scheduleInvalidation(QueryKey.of("persistentServer", event.getPersistentServerId()));
-            schedulePatternInvalidation(QueryKey.of("persistentServers"));
-            schedulePatternInvalidation(QueryKey.of("persistentServer", "name"));
-        }));
-
-        subscriptions.add(eventApi.persistentServer().onStopped(event -> {
-            scheduleInvalidation(QueryKey.of("persistentServer", event.getPersistentServerId()));
-            schedulePatternInvalidation(QueryKey.of("persistentServers"));
-            schedulePatternInvalidation(QueryKey.of("persistentServer", "name"));
-        }));
-
-        subscriptions.add(eventApi.persistentServer().onUpdated(event -> {
-            scheduleInvalidation(QueryKey.of("persistentServer", event.getPersistentServerId()));
-            schedulePatternInvalidation(QueryKey.of("persistentServers"));
-            schedulePatternInvalidation(QueryKey.of("persistentServer", "name"));
-            schedulePatternInvalidation(QueryKey.of("servers"));
-            schedulePatternInvalidation(QueryKey.of("server"));
-        }));
-
-        subscriptions.add(eventApi.persistentServer().onDeleted(event -> {
-            scheduleInvalidation(QueryKey.of("persistentServer", event.getPersistentServerId()));
-            schedulePatternInvalidation(QueryKey.of("persistentServers"));
-            schedulePatternInvalidation(QueryKey.of("persistentServer", "name"));
-        }));
-    }
-
+    /**
+     * Unsubscribes from all events, stops the batch scheduler and applies the invalidations
+     * that were still waiting for their window to close.
+     */
     public void shutdown() {
         synchronized (this) {
             if (shutdown) {
@@ -184,7 +166,6 @@ public class CacheEventListener {
 
             if (pendingFlush != null) {
                 pendingFlush.cancel(false);
-                pendingFlush = null;
             }
         }
 

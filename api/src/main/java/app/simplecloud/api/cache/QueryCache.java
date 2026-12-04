@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -34,17 +35,17 @@ public interface QueryCache {
     <T> CompletableFuture<T> fetch(QueryKey key, Supplier<CompletableFuture<T>> fetcher);
 
     /**
-     * Fetches data and retries direct source fetches when the result matches a transient-miss predicate.
+     * Fetches data and retries the lookup when the result matches a transient-miss predicate.
      *
      * <p>This is intended for exact lookups where eventual consistency can briefly return
      * "not found" even though the resource exists a moment later. If all retries still match
-     * the transient-miss predicate, the cache entry is invalidated to avoid negative caching.
+     * the transient-miss predicate, the cached miss is dropped to avoid negative caching.
      *
      * @param key the query key
      * @param fetcher the function to fetch fresh data from the source
-     * @param isTransientMiss returns true when the result should trigger a direct retry
+     * @param isTransientMiss returns true when the result should trigger a retry
      * @param retryDelay delay between retries
-     * @param maxRetries maximum number of direct retries after the initial fetch
+     * @param maxRetries maximum number of retries after the initial fetch
      * @param <T> the data type
      * @return a CompletableFuture with the resolved data
      */
@@ -149,21 +150,27 @@ public interface QueryCache {
         }
 
         if (retriesRemaining == 0) {
-            invalidate(key);
+            dropCachedMiss(key, isTransientMiss);
             return CompletableFuture.completedFuture(result);
         }
 
-        return CompletableFuture.supplyAsync(
-                        () -> null, CompletableFuture.delayedExecutor(retryDelay.toMillis(), TimeUnit.MILLISECONDS))
-                .thenCompose(ignored -> fetcher.get())
-                .thenCompose(retriedResult -> {
-                    if (!isTransientMiss.test(retriedResult)) {
-                        set(key, retriedResult);
-                        return CompletableFuture.completedFuture(retriedResult);
-                    }
+        Executor afterRetryDelay = CompletableFuture.delayedExecutor(retryDelay.toMillis(), TimeUnit.MILLISECONDS);
+        return CompletableFuture.runAsync(() -> {}, afterRetryDelay)
+                .thenCompose(ignored -> dropMissAndFetch(key, fetcher, isTransientMiss))
+                .thenCompose(retriedResult -> recoverTransientMiss(
+                        key, fetcher, isTransientMiss, retryDelay, retriesRemaining - 1, retriedResult));
+    }
 
-                    return recoverTransientMiss(
-                            key, fetcher, isTransientMiss, retryDelay, retriesRemaining - 1, retriedResult);
-                });
+    private <T> CompletableFuture<T> dropMissAndFetch(
+            QueryKey key, Supplier<CompletableFuture<T>> fetcher, Predicate<T> isTransientMiss) {
+        dropCachedMiss(key, isTransientMiss);
+        return fetch(key, fetcher);
+    }
+
+    private <T> void dropCachedMiss(QueryKey key, Predicate<T> isTransientMiss) {
+        CacheEntry<T> entry = get(key);
+        if (entry != null && isTransientMiss.test(entry.getData())) {
+            invalidate(key);
+        }
     }
 }

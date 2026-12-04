@@ -47,6 +47,8 @@ jobs:
             :platform:bungeecord:check \
             :platform:velocity:check \
             :platform:minestom:check \
+            :platform:fabric:check \
+            :platform:neoforge:check \
             --configure-on-demand \
             --parallel \
             --build-cache

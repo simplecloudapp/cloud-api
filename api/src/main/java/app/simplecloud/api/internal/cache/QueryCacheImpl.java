@@ -13,10 +13,12 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -25,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
 
 public class QueryCacheImpl implements QueryCache {
@@ -35,14 +38,18 @@ public class QueryCacheImpl implements QueryCache {
     private final CacheConfig config;
     private final Duration inFlightTimeout;
     private final Cache<QueryKey, CacheEntry<?>> cache;
-    private final ConcurrentMap<QueryKey, CompletableFuture<?>> inFlightRequests;
+    private final ConcurrentMap<QueryKey, CompletableFuture<?>> inFlightRequests = new ConcurrentHashMap<>();
 
     private final AtomicLong hitCount = new AtomicLong();
     private final AtomicLong missCount = new AtomicLong();
     private final AtomicLong staleHitCount = new AtomicLong();
     private final AtomicLong evictionCount = new AtomicLong();
 
-    private final ExecutorService revalidationExecutor;
+    private final ExecutorService revalidationExecutor = Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "QueryCache-Revalidation");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     public QueryCacheImpl(CacheConfig config) {
         this(config, DEFAULT_IN_FLIGHT_TIMEOUT);
@@ -51,122 +58,120 @@ public class QueryCacheImpl implements QueryCache {
     public QueryCacheImpl(CacheConfig config, Duration inFlightTimeout) {
         this.config = config;
         this.inFlightTimeout = inFlightTimeout;
-        this.inFlightRequests = new ConcurrentHashMap<>();
-        this.revalidationExecutor = Executors.newCachedThreadPool(r -> {
-            Thread t = new Thread(r, "QueryCache-Revalidation");
-            t.setDaemon(true);
-            return t;
-        });
-
         this.cache = Caffeine.newBuilder()
                 .maximumSize(config.getMaxEntries())
-                .expireAfter(new Expiry<QueryKey, CacheEntry<?>>() {
-                    @Override
-                    public long expireAfterCreate(
-                            @NonNull QueryKey key, @NonNull CacheEntry<?> value, long currentTime) {
-                        return remainingNanos(value);
-                    }
-
-                    @Override
-                    public long expireAfterUpdate(
-                            @NonNull QueryKey key,
-                            @NonNull CacheEntry<?> value,
-                            long currentTime,
-                            long currentDuration) {
-                        return remainingNanos(value);
-                    }
-
-                    @Override
-                    public long expireAfterRead(
-                            @NonNull QueryKey key,
-                            @NonNull CacheEntry<?> value,
-                            long currentTime,
-                            long currentDuration) {
-                        return currentDuration;
-                    }
-                })
+                .expireAfter(new EntryExpiresAtExpiry())
                 .evictionListener((key, value, cause) -> evictionCount.incrementAndGet())
                 .build();
     }
 
-    private static long remainingNanos(CacheEntry<?> entry) {
-        return Math.max(0, Duration.between(Instant.now(), entry.getExpiresAt()).toNanos());
-    }
-
     @Override
-    @SuppressWarnings("unchecked")
     public <T> CompletableFuture<T> fetch(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {
-        if (!config.isEnabled()) {
+        if (!isCachingEnabledFor(key)) {
             return fetcher.get();
         }
 
-        // Check if caching is disabled for this entity type
-        EntityType entityType = key.getEntityType();
-        if (entityType != null && config.getEntityConfigs().containsKey(entityType)) {
-            EntityCacheConfig entityConfig = config.getEntityConfigs().get(entityType);
-            if (!entityConfig.enabled()) {
-                return fetcher.get();
-            }
+        CacheEntry<T> entry = get(key);
+        if (entry == null) {
+            missCount.incrementAndGet();
+            return fetchWithDeduplication(key, fetcher);
         }
 
-        CacheEntry<T> entry = (CacheEntry<T>) cache.getIfPresent(key);
-        Duration staleTime = getStaleTime(key);
-
-        if (entry != null) {
-            if (entry.isExpired()) {
-                cache.invalidate(key);
-            } else {
-                Instant staleThreshold = Instant.now().minus(staleTime);
-
-                if (!entry.isStale(staleThreshold)) {
-                    hitCount.incrementAndGet();
-                } else {
-                    staleHitCount.incrementAndGet();
-                    triggerBackgroundRevalidation(key, fetcher);
-                }
-                return CompletableFuture.completedFuture(entry.getData());
-            }
+        if (isStale(key, entry)) {
+            staleHitCount.incrementAndGet();
+            triggerBackgroundRevalidation(key, fetcher);
+        } else {
+            hitCount.incrementAndGet();
         }
-
-        missCount.incrementAndGet();
-        return fetchWithDeduplication(key, fetcher);
+        return CompletableFuture.completedFuture(entry.getData());
     }
 
+    /**
+     * Fetches from the source, sharing one source request among all callers for the same key.
+     * Each caller gets its own future, so a caller cancelling it leaves the shared request, the
+     * other callers and the cache write untouched.
+     *
+     * <p>The shared request fails after {@code inFlightTimeout} if the source has not answered by
+     * then, so a hanging request cannot block the key forever; a result arriving after that is not
+     * cached. A request still running when the key is invalidated or set returns its result to its
+     * callers but does not cache it.
+     */
     @SuppressWarnings("unchecked")
-    <T> CompletableFuture<T> fetchWithDeduplication(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {
-        CompletableFuture<T> result = new CompletableFuture<>();
-        CompletableFuture<?> existing = inFlightRequests.putIfAbsent(key, result);
-        if (existing != null) {
-            return (CompletableFuture<T>) existing;
+    private <T> CompletableFuture<T> fetchWithDeduplication(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {
+        CompletableFuture<T> request = new CompletableFuture<>();
+        CompletableFuture<?> existingRequest = inFlightRequests.putIfAbsent(key, request);
+        if (existingRequest != null) {
+            return newCallerFuture((CompletableFuture<T>) existingRequest);
         }
 
-        result.whenComplete((data, error) -> inFlightRequests.remove(key, result));
-        CompletableFuture.delayedExecutor(inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS)
-                .execute(() -> result.completeExceptionally(new CloudApiException(
-                        CloudApiException.Reason.UNAVAILABLE,
-                        "Controller did not respond within " + inFlightTimeout.toMillis() + " ms")));
+        startSharedRequest(key, request, fetcher);
+        return newCallerFuture(request);
+    }
 
-        CompletableFuture<T> source;
+    private <T> void startSharedRequest(
+            QueryKey key, CompletableFuture<T> request, Supplier<CompletableFuture<T>> fetcher) {
+        failAfterInFlightTimeout(key, request);
+
         try {
-            source = fetcher.get();
-        } catch (Throwable t) {
-            result.completeExceptionally(t);
-            return result;
+            CompletableFuture<T> sourceResponse = Objects.requireNonNull(fetcher.get(), "fetcher returned null");
+            sourceResponse.whenComplete((data, error) -> completeAndCacheIfOwner(key, request, data, error));
+        } catch (Throwable error) {
+            unregisterAndFail(key, request, error);
+        }
+    }
+
+    private static <T> CompletableFuture<T> newCallerFuture(CompletableFuture<T> request) {
+        CompletableFuture<T> callerFuture = new CompletableFuture<>();
+        request.whenComplete((data, error) -> completeLikeRequest(callerFuture, data, error));
+        return callerFuture;
+    }
+
+    private static <T> void completeLikeRequest(CompletableFuture<T> callerFuture, T data, Throwable error) {
+        if (error != null) {
+            callerFuture.completeExceptionally(error);
+            return;
+        }
+        callerFuture.complete(data);
+    }
+
+    private void failAfterInFlightTimeout(QueryKey key, CompletableFuture<?> request) {
+        Executor afterTimeout = CompletableFuture.delayedExecutor(inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        afterTimeout.execute(() -> unregisterAndFail(key, request, newTimeoutException()));
+    }
+
+    private void unregisterAndFail(QueryKey key, CompletableFuture<?> request, Throwable error) {
+        inFlightRequests.remove(key, request);
+        request.completeExceptionally(error);
+    }
+
+    private CloudApiException newTimeoutException() {
+        return new CloudApiException(
+                CloudApiException.Reason.UNAVAILABLE,
+                "Controller did not respond within " + inFlightTimeout.toMillis() + " ms");
+    }
+
+    private <T> void completeAndCacheIfOwner(QueryKey key, CompletableFuture<T> request, T data, Throwable error) {
+        if (error != null) {
+            unregisterAndFail(key, request, error);
+            return;
         }
 
-        source.whenComplete((data, error) -> {
-            if (error != null) {
-                result.completeExceptionally(error);
-                return;
-            }
-            if (inFlightRequests.remove(key, result)) {
-                Instant now = Instant.now();
-                cache.put(key, new CacheEntry<>(data, now, now.plus(getCacheTime(key))));
-            }
-            result.complete(data);
-        });
+        inFlightRequests.computeIfPresent(
+                key, (ignored, current) -> cacheAndUnregisterIfOwner(key, request, current, data));
+        request.complete(data);
+    }
 
-        return result;
+    /**
+     * Caches the data if {@code request} still owns the key, and returns the map's new value for
+     * the key: null to unregister the finished request, or the other owner unchanged.
+     */
+    private <T> CompletableFuture<?> cacheAndUnregisterIfOwner(
+            QueryKey key, CompletableFuture<T> request, CompletableFuture<?> currentOwner, T data) {
+        if (currentOwner != request) {
+            return currentOwner;
+        }
+        cache.put(key, newEntry(key, data));
+        return null;
     }
 
     private <T> void triggerBackgroundRevalidation(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {
@@ -175,36 +180,65 @@ public class QueryCacheImpl implements QueryCache {
         }
 
         try {
-            revalidationExecutor.execute(() -> fetchWithDeduplication(key, fetcher)
-                    .exceptionally(e -> {
-                        LOGGER.log(Level.WARNING, "Background revalidation failed for " + key, e);
-                        return null;
-                    }));
+            revalidationExecutor.execute(() -> revalidate(key, fetcher));
         } catch (RejectedExecutionException e) {
             LOGGER.log(Level.FINE, "Skipping background revalidation for " + key + " after shutdown", e);
         }
     }
 
-    private Duration getStaleTime(QueryKey key) {
-        EntityType type = key.getEntityType();
-        if (type != null && config.getEntityConfigs().containsKey(type)) {
-            EntityCacheConfig entityConfig = config.getEntityConfigs().get(type);
-            if (entityConfig.staleTime() != null) {
-                return entityConfig.staleTime();
-            }
-        }
-        return config.getDefaultStaleTime();
+    private <T> void revalidate(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {
+        CompletableFuture<T> revalidation = fetchWithDeduplication(key, fetcher);
+        revalidation.exceptionally(error -> {
+            LOGGER.log(Level.WARNING, "Background revalidation failed for " + key, error);
+            return null;
+        });
     }
 
-    private Duration getCacheTime(QueryKey key) {
-        EntityType type = key.getEntityType();
-        if (type != null && config.getEntityConfigs().containsKey(type)) {
-            EntityCacheConfig entityConfig = config.getEntityConfigs().get(type);
-            if (entityConfig.cacheTime() != null) {
-                return entityConfig.cacheTime();
-            }
+    private boolean isCachingEnabledFor(QueryKey key) {
+        if (!config.isEnabled()) {
+            return false;
         }
-        return config.getDefaultCacheTime();
+        EntityCacheConfig entityConfig = entityConfigFor(key);
+        return entityConfig == null || entityConfig.enabled();
+    }
+
+    private boolean isStale(QueryKey key, CacheEntry<?> entry) {
+        Instant staleThreshold = Instant.now().minus(staleTimeFor(key));
+        return entry.isStale(staleThreshold);
+    }
+
+    private <T> CacheEntry<T> newEntry(QueryKey key, T data) {
+        Instant now = Instant.now();
+        Instant expiresAt = now.plus(cacheTimeFor(key));
+        return new CacheEntry<>(data, now, expiresAt);
+    }
+
+    private Duration staleTimeFor(QueryKey key) {
+        EntityCacheConfig entityConfig = entityConfigFor(key);
+        if (entityConfig == null || entityConfig.staleTime() == null) {
+            return config.getDefaultStaleTime();
+        }
+        return entityConfig.staleTime();
+    }
+
+    private Duration cacheTimeFor(QueryKey key) {
+        EntityCacheConfig entityConfig = entityConfigFor(key);
+        if (entityConfig == null || entityConfig.cacheTime() == null) {
+            return config.getDefaultCacheTime();
+        }
+        return entityConfig.cacheTime();
+    }
+
+    /**
+     * Returns the overrides for the key's entity type, or null when the key has no known type
+     * or its type has no overrides.
+     */
+    private @Nullable EntityCacheConfig entityConfigFor(QueryKey key) {
+        EntityType type = key.getEntityType();
+        if (type == null) {
+            return null;
+        }
+        return config.getEntityConfigs().get(type);
     }
 
     @Override
@@ -239,10 +273,8 @@ public class QueryCacheImpl implements QueryCache {
 
     @Override
     public <T> void set(QueryKey key, T data) {
-        Duration cacheTime = getCacheTime(key);
-        Instant now = Instant.now();
         inFlightRequests.remove(key);
-        cache.put(key, new CacheEntry<>(data, now, now.plus(cacheTime)));
+        cache.put(key, newEntry(key, data));
     }
 
     @Override
@@ -250,8 +282,8 @@ public class QueryCacheImpl implements QueryCache {
         long hits = hitCount.get();
         long staleHits = staleHitCount.get();
         long misses = missCount.get();
-        long total = hits + staleHits + misses;
-        double hitRate = total > 0 ? (double) (hits + staleHits) / total : 0.0;
+        long lookups = hits + staleHits + misses;
+        double hitRate = lookups > 0 ? (double) (hits + staleHits) / lookups : 0.0;
 
         return new CacheStats(hits, misses, staleHits, evictionCount.get(), cache.estimatedSize(), hitRate);
     }
@@ -270,6 +302,35 @@ public class QueryCacheImpl implements QueryCache {
         } catch (InterruptedException e) {
             revalidationExecutor.shutdownNow();
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Makes Caffeine drop an entry at its {@link CacheEntry#getExpiresAt()}, which {@link #set}
+     * and a finished fetch reset on every write. Reads do not extend it.
+     */
+    private static final class EntryExpiresAtExpiry implements Expiry<QueryKey, CacheEntry<?>> {
+
+        @Override
+        public long expireAfterCreate(@NonNull QueryKey key, @NonNull CacheEntry<?> entry, long currentTime) {
+            return nanosUntilExpiry(entry);
+        }
+
+        @Override
+        public long expireAfterUpdate(
+                @NonNull QueryKey key, @NonNull CacheEntry<?> entry, long currentTime, long currentDuration) {
+            return nanosUntilExpiry(entry);
+        }
+
+        @Override
+        public long expireAfterRead(
+                @NonNull QueryKey key, @NonNull CacheEntry<?> entry, long currentTime, long currentDuration) {
+            return currentDuration;
+        }
+
+        private static long nanosUntilExpiry(CacheEntry<?> entry) {
+            Duration remaining = Duration.between(Instant.now(), entry.getExpiresAt());
+            return Math.max(0, remaining.toNanos());
         }
     }
 }
