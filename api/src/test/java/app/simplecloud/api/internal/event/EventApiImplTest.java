@@ -60,7 +60,7 @@ class EventApiImplTest {
         AtomicInteger handledEventCount = new AtomicInteger();
         eventApi.player().onProfileChanged(event -> handledEventCount.incrementAndGet());
         eventApi.blueprint().onCreated(event -> handledEventCount.incrementAndGet());
-        assertNotNull(synchronizer.currentContents());
+        assertNotNull(synchronizer.findAnsweringContents());
 
         assertTimeout(Duration.ofSeconds(1), () -> {
             deliverAtRevision6(NETWORK_ID + ".event.player.profile-changed");

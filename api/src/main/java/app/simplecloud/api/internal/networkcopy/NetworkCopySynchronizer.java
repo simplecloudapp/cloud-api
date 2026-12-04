@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.internal.web.Identifiers;
-import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
@@ -10,13 +9,9 @@ import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
-import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Random;
@@ -31,7 +26,7 @@ import java.util.random.RandomGenerator;
  * Keeps the network copy in step with the controller: loads it over HTTP, applies the change messages from NATS,
  * and hands out the current contents to reads.
  *
- * <p>The copy answers only while all of these hold, which {@link #currentContents()} checks in this order:
+ * <p>The copy answers only while all of these hold, which {@link #findAnsweringContents()} checks in this order:
  * <ol>
  *   <li>A copy exists.</li>
  *   <li>The last handled pulse had copy mode ANSWER.</li>
@@ -50,46 +45,29 @@ import java.util.random.RandomGenerator;
  * </ul>
  */
 public final class NetworkCopySynchronizer {
+    static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration PULSE_SILENCE_LIMIT = Duration.ofSeconds(15);
-    private static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
-    private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
-    private static final Duration SHORTEST_FRESH_LOAD_INTERVAL = Duration.ofMinutes(25);
-    private static final Duration LONGEST_FRESH_LOAD_INTERVAL = Duration.ofMinutes(35);
-    private static final Duration FIRST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
-    private static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
-    private static final Duration CHECKSUM_LOAD_INTERVAL = Duration.ofMinutes(10);
-    private static final Duration LONGEST_LOAD_PAUSE = Duration.ofSeconds(3);
-    private static final String LOAD_REASON_HEADER = "X-SC-State-Load-Reason";
 
-    private final OkHttpClient httpClient;
-    private final Request snapshotRequest;
+    private final SnapshotLoader snapshotLoader;
     private final String networkId;
     private final LongSupplier nanoClock;
-    private final RandomGenerator random;
-    private final LoadPause loadPause;
-    private @Nullable Dispatcher natsDispatcher;
+    private final Duration revisionWaitLimit;
+    private volatile @Nullable Dispatcher natsDispatcher;
 
     // Changed only inside handlePulse and handleBatch.
+    private final LoadSchedule loadSchedule;
     private @Nullable NetworkCopy networkCopy;
-    private boolean loadRefused;
+    private boolean snapshotRefused;
     // Why the copy was dropped. A retry after a failed load keeps the reason of the load that failed.
     private LoadReason nextLoadReason = LoadReason.START;
-    private long lastLoadNanos;
-    private long freshLoadIntervalNanos;
     private long interruptionCountBeforeLastLoad;
-    private @Nullable Long lastChecksumLoadNanos;
-    private Duration delayBeforeNextLoad = Duration.ZERO;
-    private long lastFailedPulseNanos;
 
     // Read by any thread.
     private volatile @Nullable Connection natsConnection;
     // Replaced only inside handlePulse and handleBatch. A handled pulse is written only together with its contents.
     private volatile ContentsAndPulse contentsAndPulse = new ContentsAndPulse(null, null);
     private final AtomicLong interruptionCount = new AtomicLong();
-    // Goes up right before each snapshot request is sent, so a copy whose load number is above a value read
-    // earlier was asked for after that read.
-    private final AtomicLong loadsBegun = new AtomicLong();
     private final AtomicReference<RequiredRevisions> requiredRevisions = new AtomicReference<>(RequiredRevisions.NONE);
 
     // A wait for a revision sleeps on this. It is notified when the contents or the handled pulse change and when
@@ -107,7 +85,7 @@ public final class NetworkCopySynchronizer {
      * A synchronizer that is not started yet.
      */
     public NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
-        this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime, new Random(), Thread::sleep);
+        this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime, new Random(), Thread::sleep, REVISION_WAIT_LIMIT);
     }
 
     NetworkCopySynchronizer(OkHttpClient httpClient,
@@ -116,19 +94,14 @@ public final class NetworkCopySynchronizer {
                             String networkSecret,
                             LongSupplier nanoClock,
                             RandomGenerator random,
-                            LoadPause loadPause) {
-        this.httpClient = httpClient.newBuilder().callTimeout(LOAD_TIME_LIMIT).build();
-        this.snapshotRequest = new Request.Builder()
-                .url(controllerUrl + "/v0/network-state")
-                .header("X-Network-ID", networkId)
-                .header("X-Network-Credential", networkSecret)
-                .header("Accept", "application/x-protobuf")
-                .build();
-        // Lower case, as the controller writes it in its subjects and lists.
+                            LoadPause loadPause,
+                            Duration revisionWaitLimit) {
+        this.snapshotLoader = new SnapshotLoader(httpClient, controllerUrl, networkId, networkSecret, random, loadPause);
+        this.loadSchedule = new LoadSchedule(nanoClock, random);
+        // Lower case, as the controller writes it in its subjects.
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.nanoClock = nanoClock;
-        this.random = random;
-        this.loadPause = loadPause;
+        this.revisionWaitLimit = revisionWaitLimit;
     }
 
     /**
@@ -141,38 +114,40 @@ public final class NetworkCopySynchronizer {
     /**
      * Subscribes to the network's batch and pulse subjects; does nothing if the network id is no UUID.
      */
-    public void start(Connection natsConnection) {
+    public void start(Connection connection) {
         if (!Identifiers.isUuid(networkId)) {
             // The controller publishes under the network's UUID. An instance set up with another id gets no messages.
             return;
         }
         // Before the subscriptions, so the first pulse already sees whether the connection is up.
-        this.natsConnection = natsConnection;
+        natsConnection = connection;
         String subjectRoot = networkId + ".state.v1.";
         // One dispatcher for both subjects, so batches and pulses arrive in the order the controller sent them.
-        natsDispatcher = natsConnection.createDispatcher();
-        natsDispatcher.subscribe(subjectRoot + "batch", this::handleBatchMessage);
-        natsDispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
+        Dispatcher dispatcher = connection.createDispatcher();
+        dispatcher.subscribe(subjectRoot + "batch", this::handleBatchMessage);
+        dispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
+        natsDispatcher = dispatcher;
     }
 
     /**
      * Ends the subscriptions; does nothing on a synchronizer that was never started.
      */
     public void close() {
-        if (natsDispatcher == null) {
+        Dispatcher dispatcher = natsDispatcher;
+        if (dispatcher == null) {
             return;
         }
         try {
-            natsConnection.closeDispatcher(natsDispatcher);
+            natsConnection.closeDispatcher(dispatcher);
         } catch (IllegalStateException connectionAlreadyClosed) {
             // A closed connection has no subscriptions left, so there is nothing to end.
         }
     }
 
     /**
-     * The current contents, or null while reads must go to the controller.
+     * The contents while the copy answers, or null while reads must go to the controller.
      */
-    public @Nullable NetworkContents currentContents() {
+    public @Nullable NetworkContents findAnsweringContents() {
         ContentsAndPulse current = contentsAndPulse;
         NetworkContents contents = current.contents();
         HandledPulse pulse = current.lastHandledPulse();
@@ -215,10 +190,10 @@ public final class NetworkCopySynchronizer {
         if (stateRevision == null) {
             return;
         }
-        long loadsBegunWhenTold = loadsBegun.get();
-        awaitRevisionUpToLimit(new RequiredRevision(stateRevision, loadsBegunWhenTold));
+        long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
+        awaitRevisionUpToLimit(new RequiredRevision(stateRevision, loadsBegunWhenLearned));
         // After the wait: a copy that lacks a required revision stops answering, which would end the wait at once.
-        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.learn(stateRevision, loadsBegunWhenTold));
+        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.withLearned(stateRevision, loadsBegunWhenLearned));
     }
 
     /**
@@ -228,7 +203,7 @@ public final class NetworkCopySynchronizer {
      */
     public void stopAnsweringUntilNextPulseLoads() {
         interruptionCount.incrementAndGet();
-        endRevisionWaitsThatAreOver();
+        wakeRevisionWaits();
     }
 
     private void handlePulseMessage(Message message) {
@@ -258,51 +233,33 @@ public final class NetworkCopySynchronizer {
         // Before the lock, which a pulse may wait for: an interruption while it waits or loads keeps answers off.
         long interruptionCountAtStart = interruptionCount.get();
         synchronized (this) {
-            if (loadRefused) {
+            if (snapshotRefused) {
                 return;
             }
-            if (!keepsCopy(pulse.getCopyMode())) {
+            if (!isCopyOn(pulse.getCopyMode())) {
                 // Turned on again, the copy loads as on a start: nothing about it was wrong.
                 forgetCopy(LoadReason.START, "the controller turned network copies off");
                 return;
             }
-            @Nullable LoadReason loadReason = chooseLoadReason(pulse, interruptionCountAtStart);
-            if (loadReason == LoadReason.CHECKSUM && networkCopy != null) {
-                forgetCopyWithOtherChecksum(pulse);
-            }
-            // Without a copy the pulse would load. A copy kept after a failed fresh load goes on taking pulses: only
-            // its fresh load waits, and a pulse that shows the copy wrong loads at once.
-            if (networkCopy == null && !isLoadWithoutCopyDue(loadReason)) {
-                return;
-            }
             try {
-                NetworkContents contents;
-                if (loadReason == null) {
-                    contents = buildContentsWithMetrics(pulse);
-                } else if (loadReason == LoadReason.REFRESH) {
-                    contents = loadContentsOrKeepCopy(pulse, interruptionCountAtStart);
-                } else {
-                    contents = stopAnsweringAndLoadContents(loadReason, interruptionCountAtStart);
+                NetworkContents contents = networkCopy == null
+                        ? loadContentsIfDue(nextLoadReason, interruptionCountAtStart)
+                        : buildContentsForPulse(pulse, interruptionCountAtStart);
+                if (contents == null) {
+                    return;
                 }
                 boolean connectedAtEnd = isNatsConnected();
                 HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd, pulse.getCopyMode());
                 replaceContentsAndPulse(contents, handledPulse);
-            } catch (SnapshotRefusedException e) {
-                // The controller gives the full state only to the network password. A JWT never gets it.
-                loadRefused = true;
+            } catch (SnapshotLoader.SnapshotRefusedException e) {
+                snapshotRefused = true;
                 networkCopy = null;
                 replaceContents(null);
                 LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
-            } catch (IOException | RuntimeException e) {
-                postponeNextLoad();
-                String failure = "the network state could not be loaded or read: " + e;
-                // forgetCopy logs only when it drops a copy; without this line a copy that never loads has no trace.
-                if (networkCopy == null) {
-                    LOGGER.info("Network copy not loaded, reads go to the controller: " + failure);
-                }
-                // A failed fresh load keeps the copy, so what failed here is reading the copy or the pulse's metrics.
-                boolean loadFailed = loadReason != null && loadReason != LoadReason.REFRESH;
-                forgetCopy(loadFailed ? loadReason : LoadReason.UNREADABLE, failure);
+            } catch (RuntimeException e) {
+                // A load catches its own failures, so what failed here is reading the copy or the pulse's metrics.
+                loadSchedule.recordFailedLoad();
+                forgetCopy(LoadReason.UNREADABLE, "the network copy or the pulse could not be read: " + e);
             }
         }
     }
@@ -335,11 +292,27 @@ public final class NetworkCopySynchronizer {
         }
     }
 
+    // Null when the pulse leaves no contents to publish.
+    private @Nullable NetworkContents buildContentsForPulse(StatePulse pulse, long interruptionCountAtStart) throws SnapshotLoader.SnapshotRefusedException {
+        LoadReason loadReason = chooseLoadReason(pulse, interruptionCountAtStart);
+        if (loadReason == null) {
+            return buildContentsWithMetrics(pulse);
+        }
+        if (loadReason == LoadReason.REFRESH) {
+            return loadContentsOrKeepCopy(pulse, interruptionCountAtStart);
+        }
+        if (loadReason == LoadReason.CHECKSUM) {
+            forgetCopyWithOtherChecksum(pulse);
+            return loadContentsIfDue(LoadReason.CHECKSUM, interruptionCountAtStart);
+        }
+        // Answers stop before the load, which can take up to 10 seconds, because the copy is wrong or, after an
+        // interruption, may be.
+        forgetCopy(loadReason, "a pulse called for a load, reason " + loadReason.getHeaderValue());
+        return loadContentsOrForgetCopy(loadReason, interruptionCountAtStart);
+    }
+
     // Null when the pulse brings only its metrics. Only a load for REFRESH keeps the copy answering meanwhile.
     private @Nullable LoadReason chooseLoadReason(StatePulse pulse, long interruptionCountAtStart) {
-        if (networkCopy == null) {
-            return nextLoadReason;
-        }
         boolean otherHistory = pulse.getHistoryId() != networkCopy.historyId();
         // Only a load begun after such a revision was learned holds it. Without this, a late event of an ended
         // history would keep answers off until the next refresh load.
@@ -371,10 +344,7 @@ public final class NetworkCopySynchronizer {
         if (checksumDiffers) {
             return LoadReason.CHECKSUM;
         }
-        // A fresh load limits how long a change that never reached the copy can stay wrong.
-        long nanosSinceLoad = nanoClock.getAsLong() - lastLoadNanos;
-        boolean lastLoadIsOld = nanosSinceLoad >= freshLoadIntervalNanos;
-        if (lastLoadIsOld && !isWaitingToRetryLoad()) {
+        if (loadSchedule.isRefreshDue()) {
             return LoadReason.REFRESH;
         }
         return null;
@@ -395,116 +365,70 @@ public final class NetworkCopySynchronizer {
 
     // A failed fresh load keeps the copy, which nothing showed to be wrong. Dropping it would turn the copies of all
     // clients off at once when the controller fails for a moment.
-    private NetworkContents loadContentsOrKeepCopy(StatePulse pulse, long interruptionCountBeforeLoad) throws SnapshotRefusedException {
+    private NetworkContents loadContentsOrKeepCopy(StatePulse pulse, long interruptionCountBeforeLoad) throws SnapshotLoader.SnapshotRefusedException {
         try {
             return loadFreshCopyAndBuildContents(LoadReason.REFRESH, interruptionCountBeforeLoad);
-        } catch (SnapshotRefusedException e) {
+        } catch (SnapshotLoader.SnapshotRefusedException e) {
             // Turns the copy off for good, as on any other load.
             throw e;
         } catch (IOException | RuntimeException e) {
             LOGGER.info("Network copy kept, its fresh load failed: " + e);
             NetworkContents keptContents = buildContentsWithMetrics(pulse);
-            // After the metrics, so a pulse whose metrics fail too postpones the next load only once.
-            postponeNextLoad();
+            // After the metrics, so a pulse whose metrics fail too records the failure only once.
+            loadSchedule.recordFailedLoad();
             return keptContents;
         }
     }
 
-    // Answers stop before the load, which can take up to 10 seconds, because the copy is wrong or, after an
-    // interruption, may be.
-    private NetworkContents stopAnsweringAndLoadContents(LoadReason loadReason, long interruptionCountBeforeLoad) throws IOException {
-        replaceContents(null);
-        return loadFreshCopyAndBuildContents(loadReason, interruptionCountBeforeLoad);
+    // Without a copy, a load waits for its retry delay and a load for a checksum for its spacing. A copy kept after a
+    // failed fresh load goes on taking pulses: only its fresh load waits, and a pulse that shows the copy wrong loads.
+    private @Nullable NetworkContents loadContentsIfDue(LoadReason loadReason, long interruptionCountBeforeLoad) throws SnapshotLoader.SnapshotRefusedException {
+        if (loadSchedule.isWaitingToRetry()) {
+            return null;
+        }
+        if (loadReason == LoadReason.CHECKSUM && !loadSchedule.isChecksumLoadAllowed()) {
+            return null;
+        }
+        return loadContentsOrForgetCopy(loadReason, interruptionCountBeforeLoad);
+    }
+
+    // A failed load keeps its reason for the retry.
+    private @Nullable NetworkContents loadContentsOrForgetCopy(LoadReason loadReason, long interruptionCountBeforeLoad) throws SnapshotLoader.SnapshotRefusedException {
+        try {
+            return loadFreshCopyAndBuildContents(loadReason, interruptionCountBeforeLoad);
+        } catch (SnapshotLoader.SnapshotRefusedException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            loadSchedule.recordFailedLoad();
+            LOGGER.info("Network copy not loaded, reads go to the controller: " + e);
+            forgetCopy(loadReason, "its load failed");
+            return null;
+        }
     }
 
     // Changes nothing when it fails, so a failed fresh load leaves the copy as it was.
     private NetworkContents loadFreshCopyAndBuildContents(LoadReason loadReason, long interruptionCountBeforeLoad) throws IOException {
-        NetworkCopy freshCopy = fetchSnapshotCopy(loadReason);
+        if (loadReason == LoadReason.CHECKSUM) {
+            loadSchedule.recordChecksumLoad();
+        }
+        NetworkCopy freshCopy = snapshotLoader.loadCopy(loadReason, isPausedBeforeLoad(loadReason));
         NetworkContents freshContents = freshCopy.buildContents();
         networkCopy = freshCopy;
         requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.forgetLearnedBefore(freshCopy.loadNumber()));
-        lastLoadNanos = nanoClock.getAsLong();
-        // Drawn for each load, so the clients that loaded together after a history change do not load together again.
-        freshLoadIntervalNanos = random.nextLong(SHORTEST_FRESH_LOAD_INTERVAL.toNanos(), LONGEST_FRESH_LOAD_INTERVAL.toNanos());
+        loadSchedule.recordLoadedCopy();
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
-        delayBeforeNextLoad = Duration.ZERO;
         return freshContents;
-    }
-
-    private NetworkCopy fetchSnapshotCopy(LoadReason loadReason) throws IOException {
-        pauseBeforeLoad(loadReason);
-        Request request = snapshotRequest.newBuilder()
-                .header(LOAD_REASON_HEADER, loadReason.getHeaderValue())
-                .build();
-        long loadNumber = loadsBegun.incrementAndGet();
-        if (loadReason == LoadReason.CHECKSUM) {
-            lastChecksumLoadNanos = nanoClock.getAsLong();
-        }
-        try (Response response = httpClient.newCall(request).execute()) {
-            if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
-                throw new SnapshotRefusedException();
-            }
-            if (!response.isSuccessful()) {
-                throw new IOException("GET /v0/network-state answered " + response.code());
-            }
-            NetworkState snapshot = NetworkState.parseFrom(response.body().bytes());
-            return NetworkCopy.createFromSnapshot(snapshot, networkId, loadNumber);
-        }
-    }
-
-    private static final class SnapshotRefusedException extends IOException {
     }
 
     // Clients that lose their copies together, as after a failover, would otherwise load together. Starts and fresh
     // loads are spread already: clients start at different times, and each draws its time to the fresh load.
-    private void pauseBeforeLoad(LoadReason loadReason) throws InterruptedIOException {
-        if (loadReason == LoadReason.START || loadReason == LoadReason.REFRESH) {
-            return;
-        }
-        Duration pause = Duration.ofNanos(random.nextLong(LONGEST_LOAD_PAUSE.toNanos()));
-        try {
-            loadPause.pauseFor(pause);
-        } catch (InterruptedException e) {
-            // The interrupt stays set for the caller.
-            Thread.currentThread().interrupt();
-            throw new InterruptedIOException("the pause before the network state load was interrupted");
-        }
+    private static boolean isPausedBeforeLoad(LoadReason loadReason) {
+        return loadReason != LoadReason.START && loadReason != LoadReason.REFRESH;
     }
 
     // An unknown mode, from a newer controller, turns the copy off: in doubt, reads go to the controller.
-    private static boolean keepsCopy(StateCopyMode copyMode) {
+    private static boolean isCopyOn(StateCopyMode copyMode) {
         return copyMode == StateCopyMode.STATE_COPY_MODE_SYNC || copyMode == StateCopyMode.STATE_COPY_MODE_ANSWER;
-    }
-
-    // During a rollout two controller versions can render one row differently, and then every pulse would show a
-    // checksum the loaded copy does not have. So a load for a checksum waits 10 minutes after the last one.
-    private boolean isLoadWithoutCopyDue(LoadReason loadReason) {
-        if (isWaitingToRetryLoad()) {
-            return false;
-        }
-        if (loadReason != LoadReason.CHECKSUM || lastChecksumLoadNanos == null) {
-            return true;
-        }
-        long nanosSinceChecksumLoad = nanoClock.getAsLong() - lastChecksumLoadNanos;
-        return nanosSinceChecksumLoad >= CHECKSUM_LOAD_INTERVAL.toNanos();
-    }
-
-    // Keeps a load or a read of the network state that always fails from asking the controller on every pulse,
-    // from every client.
-    private boolean isWaitingToRetryLoad() {
-        if (delayBeforeNextLoad.isZero()) {
-            return false;
-        }
-        long nanosSinceFailedPulse = nanoClock.getAsLong() - lastFailedPulseNanos;
-        return nanosSinceFailedPulse < delayBeforeNextLoad.toNanos();
-    }
-
-    private void postponeNextLoad() {
-        Duration doubledDelay = delayBeforeNextLoad.multipliedBy(2);
-        Duration nextDelay = delayBeforeNextLoad.isZero() ? FIRST_LOAD_RETRY_DELAY : doubledDelay;
-        boolean nextDelayIsTooLong = nextDelay.compareTo(LONGEST_LOAD_RETRY_DELAY) > 0;
-        delayBeforeNextLoad = nextDelayIsTooLong ? LONGEST_LOAD_RETRY_DELAY : nextDelay;
-        lastFailedPulseNanos = nanoClock.getAsLong();
     }
 
     private boolean isNatsConnected() {
@@ -515,37 +439,37 @@ public final class NetworkCopySynchronizer {
         return connection.getStatus() == Connection.Status.CONNECTED;
     }
 
-    private void forgetCopy(LoadReason nextLoadReason, String cause) {
+    private void forgetCopy(LoadReason reasonForNextLoad, String cause) {
         if (networkCopy != null) {
             LOGGER.info("Network copy dropped, reads go to the controller: " + cause);
         }
         networkCopy = null;
-        this.nextLoadReason = nextLoadReason;
+        nextLoadReason = reasonForNextLoad;
         replaceContents(null);
     }
 
     private void replaceContents(@Nullable NetworkContents contents) {
         contentsAndPulse = new ContentsAndPulse(contents, contentsAndPulse.lastHandledPulse());
-        endRevisionWaitsThatAreOver();
+        wakeRevisionWaits();
     }
 
     private void replaceContentsAndPulse(NetworkContents contents, HandledPulse handledPulse) {
         contentsAndPulse = new ContentsAndPulse(contents, handledPulse);
-        endRevisionWaitsThatAreOver();
+        wakeRevisionWaits();
     }
 
-    private void endRevisionWaitsThatAreOver() {
+    private void wakeRevisionWaits() {
         synchronized (revisionWaitMonitor) {
             revisionWaitMonitor.notifyAll();
         }
     }
 
-    private void awaitRevisionUpToLimit(RequiredRevision toldRevision) {
+    private void awaitRevisionUpToLimit(RequiredRevision learnedRevision) {
         // The real time, not the synchronizer's clock: the wait sleeps in real time.
-        long waitEndNanos = System.nanoTime() + REVISION_WAIT_LIMIT.toNanos();
+        long waitEndNanos = System.nanoTime() + revisionWaitLimit.toNanos();
         // The check and the sleep hold the monitor, so no change between them is missed.
         synchronized (revisionWaitMonitor) {
-            while (answeringCopyLacks(toldRevision)) {
+            while (answeringCopyLacks(learnedRevision)) {
                 long nanosLeft = waitEndNanos - System.nanoTime();
                 if (nanosLeft <= 0) {
                     return;
@@ -558,13 +482,13 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private boolean answeringCopyLacks(RequiredRevision toldRevision) {
-        NetworkContents contents = currentContents();
+    private boolean answeringCopyLacks(RequiredRevision learnedRevision) {
+        NetworkContents contents = findAnsweringContents();
         if (contents == null) {
             // Reads go to the controller then, so there is nothing to wait for.
             return false;
         }
-        return !toldRevision.isHeldBy(contents);
+        return !learnedRevision.isHeldBy(contents);
     }
 
     private boolean lacksRequiredRevisions(NetworkContents contents) {

@@ -231,7 +231,7 @@ class PersistentServerApiImplCopyTest {
 
         PersistentServer createdPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> creation.get());
         assertEquals(SURVIVAL_ID, createdPersistentServer.getPersistentServerId());
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -245,7 +245,7 @@ class PersistentServerApiImplCopyTest {
 
         PersistentServer updatedPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Integer.valueOf(30), updatedPersistentServer.getMaxPlayers());
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -257,7 +257,7 @@ class PersistentServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -271,7 +271,7 @@ class PersistentServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, deletion::get);
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
         assertTrue(localController.getRequests().contains(BLUEPRINT_DELETE));
     }
 
@@ -286,7 +286,7 @@ class PersistentServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -299,7 +299,7 @@ class PersistentServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -309,7 +309,7 @@ class PersistentServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertEquals(5, synchronizer.currentContents().revision());
+        assertEquals(5, synchronizer.findAnsweringContents().revision());
     }
 
     private void runEachWrite() {

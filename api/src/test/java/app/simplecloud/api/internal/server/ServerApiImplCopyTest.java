@@ -236,7 +236,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_STOP, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> stop.get());
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -249,7 +249,7 @@ class ServerApiImplCopyTest {
 
         Server updatedServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(FIRST_SERVER_ID, updatedServer.getServerId());
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -263,7 +263,7 @@ class ServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, update::get);
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -277,7 +277,7 @@ class ServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -290,7 +290,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.currentContents().revision());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test
@@ -300,7 +300,7 @@ class ServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertEquals(5, synchronizer.currentContents().revision());
+        assertEquals(5, synchronizer.findAnsweringContents().revision());
     }
 
     private void runEachWrite() {

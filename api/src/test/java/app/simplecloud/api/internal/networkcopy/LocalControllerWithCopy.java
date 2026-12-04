@@ -61,7 +61,7 @@ public final class LocalControllerWithCopy {
         LoadPause noLoadPause = duration -> {
         };
         synchronizer = new NetworkCopySynchronizer(
-                new OkHttpClient(), getControllerUrl(), networkId, "network-password", System::nanoTime, new Random(), noLoadPause);
+                new OkHttpClient(), getControllerUrl(), networkId, "network-password", System::nanoTime, new Random(), noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(natsConnection.connection());
     }
 
@@ -100,7 +100,7 @@ public final class LocalControllerWithCopy {
         Thread.State writerState = awaitWriteSentAndWriterSleepingOrDone(writer, writeRoute);
         assertTrue(requests.contains(writeRoute), "the writer ended without sending " + writeRoute + ", the controller got " + requests);
         assertEquals(Thread.State.TIMED_WAITING, writerState, "the write did not wait for its revision");
-        NetworkContents contents = synchronizer.currentContents();
+        NetworkContents contents = synchronizer.findAnsweringContents();
         boolean copyHeldTheRevision = contents != null && contents.revision() >= batch.getRevision();
         assertFalse(copyHeldTheRevision, "the copy held the revision before its batch came");
         receive("batch", batch);

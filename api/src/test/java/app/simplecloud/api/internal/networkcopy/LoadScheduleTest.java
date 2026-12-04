@@ -1,0 +1,67 @@
+package app.simplecloud.api.internal.networkcopy;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.random.RandomGenerator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class LoadScheduleTest {
+
+    // Draws the shortest fresh-load interval, 25 minutes.
+    private static final RandomGenerator LOWEST_RANDOM = new RandomGenerator() {
+        @Override
+        public long nextLong() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public long nextLong(long origin, long bound) {
+            return origin;
+        }
+    };
+
+    // Steps: load, fail and checksum record; +5s, +10m and -1ns move the clock.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            new schedule                                  |                                  | false | true  | true
+            loaded copy, just before its interval         | load +25m -1ns                   | false | false | true
+            loaded copy, at its interval                  | load +25m                        | false | true  | true
+            failed load, just before 5 seconds            | fail +5s -1ns                    | true  | false | true
+            failed load, at 5 seconds                     | fail +5s                         | false | true  | true
+            second failure doubles the delay              | fail +5s fail +10s -1ns          | true  | false | true
+            second failure, at 10 seconds                 | fail +5s fail +10s               | false | true  | true
+            delay stops at 5 minutes                      | fail fail fail fail fail fail fail +5m -1ns | true | false | true
+            delay of 5 minutes ends                       | fail fail fail fail fail fail fail +5m | false | true | true
+            loaded copy ends the retry delay              | fail load                        | false | false | true
+            refresh waits for the retry delay             | load +25m fail                   | true  | false | true
+            checksum load, just before 10 minutes         | checksum +10m -1ns               | false | true  | false
+            checksum load, at 10 minutes                  | checksum +10m                    | false | true  | true
+            """)
+    void answersAfterSteps(String caseName, String steps, boolean waitingToRetry, boolean refreshDue, boolean checksumLoadAllowed) {
+        AtomicLong nanoTime = new AtomicLong(Duration.ofHours(1).toNanos());
+        LoadSchedule loadSchedule = new LoadSchedule(nanoTime::get, LOWEST_RANDOM);
+
+        for (String step : steps == null ? new String[0] : steps.trim().split("\\s+")) {
+            switch (step) {
+                case "load" -> loadSchedule.recordLoadedCopy();
+                case "fail" -> loadSchedule.recordFailedLoad();
+                case "checksum" -> loadSchedule.recordChecksumLoad();
+                case "+5s" -> nanoTime.addAndGet(Duration.ofSeconds(5).toNanos());
+                case "+10s" -> nanoTime.addAndGet(Duration.ofSeconds(10).toNanos());
+                case "+5m" -> nanoTime.addAndGet(Duration.ofMinutes(5).toNanos());
+                case "+10m" -> nanoTime.addAndGet(Duration.ofMinutes(10).toNanos());
+                case "+25m" -> nanoTime.addAndGet(Duration.ofMinutes(25).toNanos());
+                case "-1ns" -> nanoTime.decrementAndGet();
+                default -> throw new IllegalArgumentException("unknown step " + step);
+            }
+        }
+
+        assertEquals(waitingToRetry, loadSchedule.isWaitingToRetry(), "waiting to retry");
+        assertEquals(refreshDue, loadSchedule.isRefreshDue(), "refresh due");
+        assertEquals(checksumLoadAllowed, loadSchedule.isChecksumLoadAllowed(), "checksum load allowed");
+    }
+}

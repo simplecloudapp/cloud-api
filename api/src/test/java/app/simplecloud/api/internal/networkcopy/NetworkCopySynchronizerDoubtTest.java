@@ -125,7 +125,7 @@ class NetworkCopySynchronizerDoubtTest {
         LoadPause noLoadPause = duration -> {
         };
         NetworkCopySynchronizer synchronizer =
-                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", nanoTime::get, new Random(1), noLoadPause);
+                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", nanoTime::get, new Random(1), noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(FakeNatsConnection.withoutRequests().connection());
         setup = new CaseSetup(synchronizer, controller, nanoTime);
         setup.deliver(controller.buildPulse());
@@ -147,7 +147,7 @@ class NetworkCopySynchronizerDoubtTest {
         steps.accept(setup);
 
         if (readsAfterSteps == Reads.HTTP) {
-            assertNull(setup.synchronizer.currentContents());
+            assertNull(setup.synchronizer.findAnsweringContents());
         } else {
             assertCopyEqualsTheControllersState();
         }
@@ -164,7 +164,7 @@ class NetworkCopySynchronizerDoubtTest {
 
     private void assertCopyEqualsTheControllersState() {
         NetworkContents controllerContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID, 1).buildContents();
-        NetworkContents copiedContents = setup.synchronizer.currentContents();
+        NetworkContents copiedContents = setup.synchronizer.findAnsweringContents();
         assertNotNull(copiedContents);
         assertEquals(controllerContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
     }

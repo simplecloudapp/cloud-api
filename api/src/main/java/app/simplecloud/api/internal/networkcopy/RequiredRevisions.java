@@ -15,25 +15,25 @@ record RequiredRevisions(List<RequiredRevision> revisions) {
     }
 
     /**
-     * These revisions after the client was told {@code toldRevision} while {@code loadsBegun} loads had begun.
+     * These revisions after the client learned {@code learnedRevision} while {@code loadsBegun} loads had begun.
      * Within its history id the higher revision stays. An entry of another history id always stays: history ids have
      * no order, so neither entry makes the other obsolete.
      */
-    RequiredRevisions learn(StateRevision toldRevision, long loadsBegun) {
+    RequiredRevisions withLearned(StateRevision learnedRevision, long loadsBegun) {
         List<RequiredRevision> learnedRevisions = new ArrayList<>(revisions.size() + 1);
         boolean historyIdKnown = false;
         for (RequiredRevision requiredRevision : revisions) {
             StateRevision storedRevision = requiredRevision.stateRevision();
-            if (storedRevision.historyId() != toldRevision.historyId()) {
+            if (storedRevision.historyId() != learnedRevision.historyId()) {
                 learnedRevisions.add(requiredRevision);
                 continue;
             }
             historyIdKnown = true;
-            boolean toldIsHigher = Long.compareUnsigned(toldRevision.revision(), storedRevision.revision()) > 0;
-            learnedRevisions.add(toldIsHigher ? new RequiredRevision(toldRevision, loadsBegun) : requiredRevision);
+            boolean learnedIsHigher = Long.compareUnsigned(learnedRevision.revision(), storedRevision.revision()) > 0;
+            learnedRevisions.add(learnedIsHigher ? new RequiredRevision(learnedRevision, loadsBegun) : requiredRevision);
         }
         if (!historyIdKnown) {
-            learnedRevisions.add(new RequiredRevision(toldRevision, loadsBegun));
+            learnedRevisions.add(new RequiredRevision(learnedRevision, loadsBegun));
         }
         return new RequiredRevisions(learnedRevisions);
     }

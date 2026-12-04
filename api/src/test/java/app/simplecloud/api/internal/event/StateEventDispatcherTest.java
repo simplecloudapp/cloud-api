@@ -120,7 +120,7 @@ class StateEventDispatcherTest {
 
     private void countCallAndRecordRevisionTheHandlerReads() {
         handlerCallCount.incrementAndGet();
-        NetworkContents contents = synchronizer.currentContents();
+        NetworkContents contents = synchronizer.findAnsweringContents();
         revisionReadByHandler.set(contents == null ? NO_READ : contents.revision());
     }
 

@@ -118,7 +118,7 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private InternalServerReadApi selectServerReadApi() {
-        NetworkContents contents = networkCopySynchronizer.currentContents();
+        NetworkContents contents = networkCopySynchronizer.findAnsweringContents();
         if (contents == null) {
             clearCacheIfCopyAnswered();
             return httpReadApi;

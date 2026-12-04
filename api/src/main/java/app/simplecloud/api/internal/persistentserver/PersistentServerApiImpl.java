@@ -154,7 +154,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private InternalPersistentServerReadApi selectPersistentServerReadApi() {
-        NetworkContents contents = networkCopySynchronizer.currentContents();
+        NetworkContents contents = networkCopySynchronizer.findAnsweringContents();
         if (contents == null) {
             clearCacheIfCopyAnswered();
             return httpReadApi;

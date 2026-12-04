@@ -219,7 +219,7 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private InternalGroupReadApi selectGroupReadApi() {
-        NetworkContents contents = networkCopySynchronizer.currentContents();
+        NetworkContents contents = networkCopySynchronizer.findAnsweringContents();
         if (contents == null) {
             clearCacheIfCopyAnswered();
             return httpReadApi;

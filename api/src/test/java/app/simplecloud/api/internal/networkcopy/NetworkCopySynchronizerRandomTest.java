@@ -236,14 +236,14 @@ class NetworkCopySynchronizerRandomTest {
         LoadPause noLoadPause = duration -> {
         };
         NetworkCopySynchronizer synchronizer =
-                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", stoppedNanoClock, anyRandom, noLoadPause);
+                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", stoppedNanoClock, anyRandom, noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(natsConnection.connection());
         return synchronizer;
     }
 
     private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
         NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID, 1).buildContents();
-        NetworkContents copiedContents = synchronizer.currentContents();
+        NetworkContents copiedContents = synchronizer.findAnsweringContents();
         assertNotNull(copiedContents);
         assertEquals(freshContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
         assertEquals(freshContents.listGroupSummaries(null), copiedContents.listGroupSummaries(null));
@@ -355,7 +355,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch() {
-            NetworkContents contents = synchronizer.currentContents();
+            NetworkContents contents = synchronizer.findAnsweringContents();
             if (contents == null) {
                 return;
             }
@@ -397,7 +397,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyHoldingEveryToldChange() {
-            NetworkContents contents = synchronizer.currentContents();
+            NetworkContents contents = synchronizer.findAnsweringContents();
             if (contents == null) {
                 return;
             }

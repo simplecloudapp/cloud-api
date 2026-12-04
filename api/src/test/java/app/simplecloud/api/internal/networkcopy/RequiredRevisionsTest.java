@@ -78,7 +78,7 @@ class RequiredRevisionsTest {
         RequiredRevisions requiredRevisions = RequiredRevisions.NONE;
         for (ToldRevision toldRevision : toldRevisions) {
             StateRevision stateRevision = new StateRevision(toldRevision.historyId(), toldRevision.revision());
-            requiredRevisions = requiredRevisions.learn(stateRevision, toldRevision.loadsBegun());
+            requiredRevisions = requiredRevisions.withLearned(stateRevision, toldRevision.loadsBegun());
         }
         return requiredRevisions;
     }
