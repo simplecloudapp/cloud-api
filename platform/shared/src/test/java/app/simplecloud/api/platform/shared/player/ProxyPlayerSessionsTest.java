@@ -270,6 +270,30 @@ class ProxyPlayerSessionsTest {
         verify(reporter).reportServerSwitch(playerId, "lobby-1");
     }
 
+    @Test
+    void serverSwitchIsReportedAfterThePendingLogin() {
+        sessions.login(player(Locale.GERMANY), CONNECTION, () -> null);
+
+        sessions.serverSwitched(playerId, "Player", "lobby-1");
+        verify(reporter, never()).reportServerSwitch(any(), anyString());
+        loginReport.complete(LoginResult.success("session-1"));
+
+        verify(reporter).reportServerSwitch(playerId, "lobby-1");
+    }
+
+    @Test
+    void serverSwitchesAreReportedInOrder() {
+        CompletableFuture<Void> firstSwitch = new CompletableFuture<>();
+        when(reporter.reportServerSwitch(playerId, "lobby-1")).thenReturn(firstSwitch);
+
+        sessions.serverSwitched(playerId, "Player", "lobby-1");
+        sessions.serverSwitched(playerId, "Player", "game-1");
+        verify(reporter, never()).reportServerSwitch(playerId, "game-1");
+        firstSwitch.complete(null);
+
+        verify(reporter).reportServerSwitch(playerId, "game-1");
+    }
+
     private ProxyPlayerSessions sessions(String proxyName, Duration loginWait) {
         return new ProxyPlayerSessions(reporter, presence, proxyName, luckPerms, loginWait);
     }

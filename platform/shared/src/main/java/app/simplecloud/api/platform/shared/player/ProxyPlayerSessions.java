@@ -98,10 +98,11 @@ public final class ProxyPlayerSessions {
     }
 
     public void serverSwitched(UUID playerId, String playerName, String serverName) {
-        sessionReporter.reportServerSwitch(playerId, serverName).exceptionally(failure -> {
-            LOGGER.log(Level.SEVERE, "Failed to send server switch event for " + playerName, failure);
-            return null;
-        });
+        afterPreviousReport(playerId, () -> sessionReporter.reportServerSwitch(playerId, serverName))
+                .exceptionally(failure -> {
+                    LOGGER.log(Level.SEVERE, "Failed to send server switch event for " + playerName, failure);
+                    return null;
+                });
     }
 
     /**
