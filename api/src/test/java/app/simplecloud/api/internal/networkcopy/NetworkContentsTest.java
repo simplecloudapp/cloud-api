@@ -266,6 +266,15 @@ class NetworkContentsTest {
     }
 
     @Test
+    void idWithANonAsciiCharacterWhereADashGoesIsRefused() {
+        String gameId = IDS_BY_KEY.get("game");
+        // 36 characters, but 37 bytes, as the controller counts.
+        String gameIdWithAnAccent = gameId.substring(0, 8) + "\u00E9" + gameId.substring(9);
+
+        assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByServerGroupId(gameIdWithAnAccent)));
+    }
+
+    @Test
     void statesAndTypesTheControllerDoesNotKnowAreRefused() {
         assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.UNKNOWN_STATE)));
         assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER)));

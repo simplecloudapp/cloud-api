@@ -9,6 +9,7 @@ import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -195,20 +196,24 @@ final class ListFilters {
         return List.copyOf(uuids);
     }
 
-    // As pgtype.UUID reads text: 36 characters with any character where the dashes go, or 32 hex digits.
+    // As pgtype.UUID reads text, byte by byte: 36 bytes with any byte where the dashes go, or 32 hex digits.
     private static @Nullable String readUuidHexDigits(String id) {
-        String hexDigits = switch (id.length()) {
-            case 36 -> id.substring(0, 8) + id.substring(9, 13) + id.substring(14, 18) + id.substring(19, 23) + id.substring(24);
-            case 32 -> id;
-            default -> null;
-        };
-        if (hexDigits == null || !isHex(hexDigits)) {
+        byte[] idBytes = id.getBytes(StandardCharsets.UTF_8);
+        StringBuilder hexDigits = new StringBuilder(32);
+        for (int i = 0; i < idBytes.length; i++) {
+            boolean dashPosition = idBytes.length == 36 && (i == 8 || i == 13 || i == 18 || i == 23);
+            if (!dashPosition) {
+                hexDigits.append((char) (idBytes[i] & 0xFF));
+            }
+        }
+        boolean knownLength = idBytes.length == 36 || idBytes.length == 32;
+        if (!knownLength || !isHex(hexDigits)) {
             return null;
         }
-        return hexDigits.toLowerCase(Locale.ROOT);
+        return hexDigits.toString().toLowerCase(Locale.ROOT);
     }
 
-    private static boolean isHex(String text) {
+    private static boolean isHex(CharSequence text) {
         for (int i = 0; i < text.length(); i++) {
             if (!HexFormat.isHexDigit(text.charAt(i))) {
                 return false;
