@@ -82,10 +82,12 @@ public final class CacheConfig {
     }
 
     /**
-     * Returns the batching window for event-based cache invalidation.
-     * The first event opens the window, and events arriving before it closes are applied together
-     * when it does. Later events do not extend the window.
+     * Returns the configured batching window for event-based cache invalidation.
+     *
+     * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public Duration getEventBatchWindow() {
         return eventBatchWindow;
     }
@@ -93,8 +95,7 @@ public final class CacheConfig {
     /**
      * Returns the batching window for event-based cache invalidation.
      *
-     * @deprecated Use {@link #getEventBatchWindow()} instead. The window is fixed; later events
-     *             do not extend it as a debounce would.
+     * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
@@ -202,14 +203,13 @@ public final class CacheConfig {
 
         /**
          * Sets the batching window for event-based cache invalidation.
-         * The first event opens the window, and events arriving before it closes are
-         * applied together when it does. Later events do not extend the window, so every
-         * event is applied at most one window after it arrives, even while events keep
-         * coming, such as during a rolling restart.
          *
-         * @param batchWindow the window length (default: 50ms)
+         * @param batchWindow the window length
          * @return this builder
+         * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
          */
+        @Deprecated(forRemoval = true)
+        @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
         public Builder eventBatchWindow(Duration batchWindow) {
             this.eventBatchWindow = batchWindow;
             return this;
@@ -220,8 +220,7 @@ public final class CacheConfig {
          *
          * @param debounceTime the window length (default: 50ms)
          * @return this builder
-         * @deprecated Use {@link #eventBatchWindow(Duration)} instead. The window is fixed; later
-         *             events do not extend it as a debounce would.
+         * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
          */
         @Deprecated(forRemoval = true)
         @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")

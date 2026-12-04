@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.cache;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import app.simplecloud.api.cache.CacheConfig;
@@ -10,6 +11,7 @@ import app.simplecloud.api.support.NatsTest;
 import app.simplecloud.api.support.TestNats;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
 import io.nats.client.Connection;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 @NatsTest
@@ -27,7 +29,7 @@ class CacheEventListenerTest {
         try (Connection apiConnection = TestNats.connect();
                 Connection controller = TestNats.connect()) {
             CacheEventListener listener =
-                    new CacheEventListener(cache, new EventApiImpl(apiConnection, networkId, null), 10);
+                    new CacheEventListener(cache, new EventApiImpl(apiConnection, networkId, null));
             apiConnection.flush(TestNats.TIMEOUT);
             cache.set(updatedGroup, "group-1");
             cache.set(otherGroup, "group-2");
@@ -48,24 +50,24 @@ class CacheEventListenerTest {
     }
 
     @Test
-    void steadyEventStreamStillInvalidatesWhileEventsKeepArriving() throws Exception {
+    void handlersSubscribedLaterAlreadySeeTheInvalidatedCache() throws Exception {
         String networkId = TestNats.randomNetworkId();
         QueryKey updatedGroup = QueryKey.of("group", "group-1");
         QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
+        AtomicReference<Boolean> cachedDuringHandler = new AtomicReference<>();
 
         try (Connection apiConnection = TestNats.connect();
                 Connection controller = TestNats.connect()) {
-            CacheEventListener listener =
-                    new CacheEventListener(cache, new EventApiImpl(apiConnection, networkId, null), 300);
+            EventApiImpl events = new EventApiImpl(apiConnection, networkId, null);
+            CacheEventListener listener = new CacheEventListener(cache, events);
+            events.group().onUpdated(event -> cachedDuringHandler.set(cache.get(updatedGroup) != null));
             apiConnection.flush(TestNats.TIMEOUT);
             cache.set(updatedGroup, "group-1");
 
-            Await.until(
-                    () -> {
-                        publishGroupUpdated(controller, networkId, "group-1");
-                        return cache.get(updatedGroup) == null;
-                    },
-                    "the group is invalidated while update events keep arriving");
+            publishGroupUpdated(controller, networkId, "group-1");
+
+            Await.until(() -> cachedDuringHandler.get() != null, "the handler ran");
+            assertFalse(cachedDuringHandler.get());
             listener.shutdown();
         } finally {
             cache.shutdown();

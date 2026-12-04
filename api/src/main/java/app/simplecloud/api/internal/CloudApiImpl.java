@@ -87,8 +87,7 @@ public class CloudApiImpl implements CloudApi {
         this.statsApi = new StatsApiImpl(context);
 
         if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
-            long batchWindowMs = cacheConfig.getEventBatchWindow().toMillis();
-            this.cacheEventListener = new CacheEventListener(queryCache, eventApi, batchWindowMs);
+            this.cacheEventListener = new CacheEventListener(queryCache, eventApi);
         } else {
             this.cacheEventListener = null;
         }
