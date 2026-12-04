@@ -106,6 +106,10 @@ final class NetworkCopy {
         return revision;
     }
 
+    long loadNumber() {
+        return loadNumber;
+    }
+
     /**
      * A batch that cannot be read makes this throw with a part of it already applied; the caller must then drop the copy.
      */

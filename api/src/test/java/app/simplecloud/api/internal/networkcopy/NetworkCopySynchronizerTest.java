@@ -764,14 +764,42 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void requiredRevisionOfTheCopysHistoryIdReplacesOneOfAnotherHistoryId() {
+    void requiredRevisionOfTheCopysHistoryIdDoesNotReplaceOneOfAnotherHistoryId() {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
         waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
 
         synchronizer.awaitAndRequireRevision(new StateRevision(2, 5));
 
+        assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void lateRevisionOfAnEndedHistoryIdCostsOneLoadAtTheNextPulse() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 5));
+        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
+        assertNull(synchronizer.currentContents());
+
+        synchronizer.handlePulse(buildPulse(2, 5));
+        synchronizer.handlePulse(buildPulse(2, 5));
+
+        assertEquals(List.of("start", "history", "history"), takeLoadReasons());
         assertNotNull(synchronizer.currentContents());
+    }
+
+    @Test
+    @Timeout(10)
+    void revisionToldDuringALoadStaysRequiredAfterIt() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+
+        handlePulseDuringSlowLoad(buildPulse(1, 6), () -> synchronizer.awaitAndRequireRevision(new StateRevision(1, 7)));
+
+        assertNull(synchronizer.currentContents());
+        synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
+        assertEquals(7, synchronizer.currentContents().revision());
     }
 
     @Test

@@ -39,7 +39,7 @@ import java.util.random.RandomGenerator;
  *   <li>The NATS connection had no interruption since that pulse began.</li>
  *   <li>The NATS connection was CONNECTED when that pulse ended.</li>
  *   <li>The NATS connection is CONNECTED now.</li>
- *   <li>The copy holds the revision that {@link #awaitAndRequireRevision} requires.</li>
+ *   <li>The copy holds every revision that {@link #awaitAndRequireRevision} requires.</li>
  * </ol>
  */
 public final class NetworkCopySynchronizer {
@@ -83,7 +83,7 @@ public final class NetworkCopySynchronizer {
     // Goes up right before each snapshot request is sent, so a copy whose load number is above a value read
     // earlier was asked for after that read.
     private final AtomicLong loadsBegun = new AtomicLong();
-    private final AtomicReference<RequiredRevision> requiredRevision = new AtomicReference<>();
+    private final AtomicReference<RequiredRevisions> requiredRevisions = new AtomicReference<>(RequiredRevisions.NONE);
 
     // A wait for a revision sleeps on this. It is notified when the contents or the handled pulse change and when
     // the connection is interrupted. Nothing notifies it when the last pulse grows old; such a wait ends at its limit.
@@ -193,7 +193,7 @@ public final class NetworkCopySynchronizer {
         if (!isNatsConnected()) {
             return null;
         }
-        if (lacksRequiredRevision(contents)) {
+        if (lacksRequiredRevisions(contents)) {
             return null;
         }
         return contents;
@@ -208,10 +208,10 @@ public final class NetworkCopySynchronizer {
         if (stateRevision == null) {
             return;
         }
-        RequiredRevision learnedRevision = new RequiredRevision(stateRevision, loadsBegun.get());
-        awaitRevisionUpToLimit(learnedRevision);
-        // After the wait: a copy that lacks the required revision stops answering, which would end the wait at once.
-        requiredRevision.accumulateAndGet(learnedRevision, RequiredRevision::chooseRevisionToRequire);
+        long loadsBegunWhenTold = loadsBegun.get();
+        awaitRevisionUpToLimit(new RequiredRevision(stateRevision, loadsBegunWhenTold));
+        // After the wait: a copy that lacks a required revision stops answering, which would end the wait at once.
+        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.learn(stateRevision, loadsBegunWhenTold));
     }
 
     /**
@@ -334,7 +334,11 @@ public final class NetworkCopySynchronizer {
             return nextLoadReason;
         }
         boolean otherHistory = pulse.getHistoryId() != networkCopy.historyId();
-        if (otherHistory) {
+        // Only a load begun after such a revision was learned holds it. Without this, a late event of an ended
+        // history would keep answers off until the next refresh load.
+        boolean requiresAnotherHistory = requiredRevisions.get()
+                .hasUnheldRevisionOfAnotherHistory(networkCopy.historyId(), networkCopy.loadNumber());
+        if (otherHistory || requiresAnotherHistory) {
             return LoadReason.HISTORY;
         }
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());
@@ -411,6 +415,7 @@ public final class NetworkCopySynchronizer {
         NetworkCopy freshCopy = fetchSnapshotCopy(loadReason);
         NetworkContents freshContents = freshCopy.buildContents();
         networkCopy = freshCopy;
+        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.forgetLearnedBefore(freshCopy.loadNumber()));
         lastLoadNanos = nanoClock.getAsLong();
         // Drawn for each load, so the clients that loaded together after a history change do not load together again.
         freshLoadIntervalNanos = random.nextLong(SHORTEST_FRESH_LOAD_INTERVAL.toNanos(), LONGEST_FRESH_LOAD_INTERVAL.toNanos());
@@ -528,12 +533,12 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private void awaitRevisionUpToLimit(RequiredRevision learnedRevision) {
+    private void awaitRevisionUpToLimit(RequiredRevision toldRevision) {
         // The real time, not the synchronizer's clock: the wait sleeps in real time.
         long waitEndNanos = System.nanoTime() + REVISION_WAIT_LIMIT.toNanos();
         // The check and the sleep hold the monitor, so no change between them is missed.
         synchronized (revisionWaitMonitor) {
-            while (answeringCopyLacks(learnedRevision)) {
+            while (answeringCopyLacks(toldRevision)) {
                 long nanosLeft = waitEndNanos - System.nanoTime();
                 if (nanosLeft <= 0) {
                     return;
@@ -546,21 +551,18 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private boolean answeringCopyLacks(RequiredRevision learnedRevision) {
+    private boolean answeringCopyLacks(RequiredRevision toldRevision) {
         NetworkContents contents = currentContents();
         if (contents == null) {
             // Reads go to the controller then, so there is nothing to wait for.
             return false;
         }
-        return !learnedRevision.isHeldBy(contents);
+        return !toldRevision.isHeldBy(contents);
     }
 
-    private boolean lacksRequiredRevision(NetworkContents contents) {
-        RequiredRevision storedRequiredRevision = requiredRevision.get();
-        if (storedRequiredRevision == null) {
-            return false;
-        }
-        return !storedRequiredRevision.isHeldBy(contents);
+    private boolean lacksRequiredRevisions(NetworkContents contents) {
+        RequiredRevisions storedRevisions = requiredRevisions.get();
+        return !storedRevisions.isHeldBy(contents.historyId(), contents.revision(), contents.loadNumber());
     }
 
     // The interrupt stays set for the caller.

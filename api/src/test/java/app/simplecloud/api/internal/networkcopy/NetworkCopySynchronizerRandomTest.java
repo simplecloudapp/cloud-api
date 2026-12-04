@@ -161,8 +161,8 @@ class NetworkCopySynchronizerRandomTest {
 
     /**
      * Writes interleave with batches, pulses, outages and history changes. A write's response names the revision of
-     * its change before its batch is handled, and an event names the revision of an earlier change of the current
-     * history, late. Whenever the copy answers, it must hold every change it was told of.
+     * its change before its batch is handled, and an event names the revision of an earlier change late, also one of an
+     * ended history. Whenever the copy answers, it must hold every change it was told of.
      */
     @ParameterizedTest(name = "seed {0}")
     @MethodSource("listOutageSeeds")
@@ -188,7 +188,7 @@ class NetworkCopySynchronizerRandomTest {
                 revisionTeller.rememberChange(batch);
                 revisionTeller.tellRevisionOf(batch);
             } else if (roll < 35) {
-                revisionTeller.tellRevisionOfAnEarlierChange(controller.historyId, random);
+                revisionTeller.tellRevisionOfAnEarlierChange(random);
             } else if (roll < 45) {
                 StatePulse pulse = controller.buildPulse();
                 servedSnapshot = controller.buildSnapshot();
@@ -206,12 +206,13 @@ class NetworkCopySynchronizerRandomTest {
             revisionTeller.assertAnswersOnlyHoldingEveryToldChange();
         }
         natsDelivery.reconnectAndHandleEveryQueuedMessage();
-        // A last write of the current history replaces a told revision of an ended history, which no copy holds.
         StateBatch lastBatch = controller.changeAtRandom();
         servedSnapshot = controller.buildSnapshot();
         natsDelivery.publishBatch(lastBatch);
         natsDelivery.handleEveryQueuedMessage();
+        revisionTeller.rememberChange(lastBatch);
         revisionTeller.tellRevisionOf(lastBatch);
+        revisionTeller.tellRevisionOfAnEarlierChange(random);
         StatePulse lastPulse = controller.buildPulse();
         servedSnapshot = controller.buildSnapshot();
         natsDelivery.publishPulse(lastPulse);
@@ -388,19 +389,11 @@ class NetworkCopySynchronizerRandomTest {
             tell(new StateRevision(batch.getHistoryId(), batch.getRevision()));
         }
 
-        // Not of an ended history: such a revision replaces the required one, so a copy still in that history would
-        // answer without a write of the current history it was told of before.
-        void tellRevisionOfAnEarlierChange(long currentHistoryId, Random random) {
-            List<StateRevision> currentHistoryRevisions = new ArrayList<>();
-            for (StateRevision changeRevision : changeRevisions) {
-                if (changeRevision.historyId() == currentHistoryId) {
-                    currentHistoryRevisions.add(changeRevision);
-                }
-            }
-            if (currentHistoryRevisions.isEmpty()) {
+        void tellRevisionOfAnEarlierChange(Random random) {
+            if (changeRevisions.isEmpty()) {
                 return;
             }
-            tell(currentHistoryRevisions.get(random.nextInt(currentHistoryRevisions.size())));
+            tell(changeRevisions.get(random.nextInt(changeRevisions.size())));
         }
 
         void assertAnswersOnlyHoldingEveryToldChange() {
