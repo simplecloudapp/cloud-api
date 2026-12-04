@@ -65,7 +65,7 @@ class NetworkCopySynchronizerTest {
         HIGHEST
     }
 
-    // Draws the middle of the range unless a test queued other draws, so by default the fresh load comes after
+    // Draws the middle of the range unless a test queued other draws, so by default the refresh comes after
     // 30 minutes.
     private static final class QueuedRandom implements RandomGenerator {
         private final Deque<Draw> queuedDraws = new ArrayDeque<>();
@@ -315,7 +315,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void pulseAtTheCopysRevisionLoadsAgainOnceTheDrawnFreshLoadIntervalIsOver() {
+    void pulseAtTheCopysRevisionLoadsAgainOnceTheDrawnRefreshIntervalIsOver() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
         advanceTime(Duration.ofMinutes(30).minusMillis(1));
@@ -328,7 +328,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void eachLoadDrawsTheTimeToItsFreshLoadBetween25And35Minutes() {
+    void eachLoadDrawsTheTimeToItsRefreshBetween25And35Minutes() {
         random.queuedDraws.add(Draw.LOWEST);
         random.queuedDraws.add(Draw.HIGHEST);
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -439,7 +439,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void pulseBehindTheCopyDoesNotLoadAgainOnceTheFreshLoadIntervalIsOver() {
+    void pulseBehindTheCopyDoesNotLoadAgainOnceTheRefreshIntervalIsOver() {
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(1, 5));
 
@@ -621,7 +621,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void failedFreshLoadKeepsTheCopyAnswering() {
+    void failedRefreshKeepsTheCopyAnswering() {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         responseCode = 500;
@@ -633,7 +633,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void freshSnapshotWhoseContentsCannotBeBuiltKeepsTheCopyAsItWas() {
+    void refreshSnapshotWhoseContentsCannotBeBuiltKeepsTheCopyAsItWas() {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         StateServer serverInAnUnknownState = buildStateServer(SECOND_SERVER_ID).toBuilder()
@@ -651,7 +651,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void pulseWhileAFailedFreshLoadWaitsTakesItsMetrics() {
+    void pulseWhileAFailedRefreshWaitsTakesItsMetrics() {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         responseCode = 500;
@@ -669,7 +669,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void failedFreshLoadIsTriedAgainAfterFiveSecondsAndThenAfterTenSeconds() {
+    void failedRefreshIsTriedAgainAfterFiveSecondsAndThenAfterTenSeconds() {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         responseCode = 500;
@@ -681,7 +681,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void failedFreshLoadsDoNotDelayTheLoadAfterAReconnect() throws InterruptedException {
+    void failedRefreshesDoNotDelayTheLoadAfterAReconnect() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         responseCode = 500;
@@ -910,15 +910,15 @@ class NetworkCopySynchronizerTest {
 
     @Test
     @Timeout(10)
-    void readDuringAFreshLoadNeverAnswersWithoutARevisionLearnedBeforeIt() throws InterruptedException {
+    void readDuringARefreshNeverAnswersWithoutARevisionLearnedBeforeIt() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
-        Duration freshLoadInterval = Duration.ofMinutes(30);
-        nanoTime.addAndGet(freshLoadInterval.minusSeconds(10).toNanos());
+        Duration refreshInterval = Duration.ofMinutes(30);
+        nanoTime.addAndGet(refreshInterval.minusSeconds(10).toNanos());
         synchronizer.handlePulse(buildPulse(1, 5));
         waitUntilTheInterruptEndsTheWait(new StateRevision(1, 6));
         nanoTime.addAndGet(Duration.ofSeconds(10).toNanos());
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
-        // The fresh-load interval is drawn after the load, before the fresh copy answers.
+        // The refresh interval is drawn after the load, before the loaded copy answers.
         SlowLoad draw = new SlowLoad(new CountDownLatch(1), new CountDownLatch(1));
         random.blockedDraw = draw;
 
@@ -1129,10 +1129,10 @@ class NetworkCopySynchronizerTest {
 
     @Test
     @Timeout(10)
-    void freshLoadAfterTheDrawnIntervalKeepsAnsweringWhileItLoads() throws InterruptedException {
+    void refreshAfterTheDrawnIntervalKeepsAnsweringWhileItLoads() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30).minusMillis(1));
-        // Keeps the last pulse younger than 15 seconds, so the copy may still answer during the fresh load.
+        // Keeps the last pulse younger than 15 seconds, so the copy may still answer during the refresh.
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMillis(1));
 

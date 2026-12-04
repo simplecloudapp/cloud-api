@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class LoadScheduleTest {
 
-    // Draws the shortest fresh-load interval, 25 minutes.
+    // Draws the shortest refresh interval, 25 minutes.
     private static final RandomGenerator LOWEST_RANDOM = new RandomGenerator() {
         @Override
         public long nextLong() {
@@ -43,7 +43,7 @@ class LoadScheduleTest {
             reloaded copy dropped before acceptance       | reload drop +5s -1ns             | true  | false | true
             second such drop doubles the delay            | reload drop +5s reload drop +10s -1ns | true | false | true
             reloaded copy dropped after acceptance        | reload accept drop               | false | false | true
-            later accepting pulse keeps a refresh failure | reload accept fail accept        | true  | false | true
+            later accepting pulse keeps a later failure   | reload accept fail accept        | true  | false | true
             failed load does not delay the refresh        | load +25m fail                   | true  | true  | true
             failed refresh, just before 5 seconds         | load +25m failrefresh +5s -1ns   | false | false | true
             failed refresh, at 5 seconds                  | load +25m failrefresh +5s        | false | true  | true

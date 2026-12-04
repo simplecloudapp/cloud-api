@@ -420,7 +420,7 @@ public final class NetworkCopySynchronizer {
         return networkCopy.buildContents();
     }
 
-    // A failed fresh load keeps the copy, which nothing showed to be wrong. Dropping it would turn the copies of all
+    // A failed refresh keeps the copy, which nothing showed to be wrong. Dropping it would turn the copies of all
     // clients off at once when the controller fails for a moment.
     private PulseContents loadContentsOrKeepCopy(StatePulse pulse, long interruptionCountBeforeLoad) throws SnapshotLoader.SnapshotRefusedException {
         try {
@@ -429,14 +429,14 @@ public final class NetworkCopySynchronizer {
             // Turns the copy off for good, as on any other load.
             throw e;
         } catch (IOException | RuntimeException e) {
-            LOGGER.info("Network copy kept, its fresh load failed: " + e);
+            LOGGER.info("Network copy kept, its refresh failed: " + e);
             NetworkContents keptContents = buildContentsWithMetrics(pulse);
             loadSchedule.recordFailedRefresh();
             return new PulseContents(keptContents, false);
         }
     }
 
-    // A load waits for its retry delay, and a load for a checksum for its spacing. A copy kept after a failed fresh
+    // A load waits for its retry delay, and a load for a checksum for its spacing. A copy kept after a failed refresh
     // load goes on taking pulses meanwhile.
     private @Nullable PulseContents loadContentsIfDue(LoadReason loadReason, long interruptionCountBeforeLoad) throws SnapshotLoader.SnapshotRefusedException {
         if (loadSchedule.isWaitingToRetry()) {
@@ -467,18 +467,18 @@ public final class NetworkCopySynchronizer {
         if (loadReason == LoadReason.CHECKSUM) {
             loadSchedule.recordChecksumLoad();
         }
-        NetworkCopy freshCopy = snapshotLoader.loadCopy(loadReason, isPauseBeforeLoadDue(loadReason));
-        NetworkContents freshContents = freshCopy.buildContents();
-        networkCopy = freshCopy;
+        NetworkCopy loadedCopy = snapshotLoader.loadCopy(loadReason, isPauseBeforeLoadDue(loadReason));
+        NetworkContents loadedContents = loadedCopy.buildContents();
+        networkCopy = loadedCopy;
         boolean replacesDroppedCopy = loadReason != LoadReason.START && loadReason != LoadReason.REFRESH;
         loadSchedule.recordLoadedCopy(replacesDroppedCopy);
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
-        return freshContents;
+        return loadedContents;
     }
 
     // Clients that lose their copies together, as after a failover or when copies are turned on again, would
-    // otherwise load together. The first loads of the processes and fresh loads are spread already: processes start
-    // at different times, and each draws its time to the fresh load.
+    // otherwise load together. The first loads of the processes and refreshes are spread already: processes start
+    // at different times, and each draws its time to the refresh.
     private boolean isPauseBeforeLoadDue(LoadReason loadReason) {
         boolean firstLoad = snapshotLoader.countLoadsBegun() == 0;
         return !firstLoad && loadReason != LoadReason.REFRESH;

@@ -232,7 +232,7 @@ class NetworkCopySynchronizerRandomTest {
     private NetworkCopySynchronizer createStartedSynchronizer(FakeNatsConnection natsConnection) {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         LongSupplier nanoClock = nanoTime::get;
-        // Seeded, so the fresh loads come at the same pulses in every run. No pause waits.
+        // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
         RandomGenerator loadRandom = new Random(0);
         LoadPause noLoadPause = duration -> {
         };
@@ -274,7 +274,7 @@ class NetworkCopySynchronizerRandomTest {
         handlePulseAfterAnyRetryDelay(synchronizer, pulse);
     }
 
-    // Copies dropped one after another make loads wait up to 5 minutes. Every fifth pulse or so then loads fresh.
+    // Copies dropped one after another make loads wait up to 5 minutes. Every fifth pulse or so then loads again.
     private static void handlePulseAfterAnyRetryDelay(NetworkCopySynchronizer synchronizer, StatePulse pulse) {
         nanoTime.addAndGet(LoadSchedule.LONGEST_LOAD_RETRY_DELAY.toNanos());
         synchronizer.handlePulse(pulse);
