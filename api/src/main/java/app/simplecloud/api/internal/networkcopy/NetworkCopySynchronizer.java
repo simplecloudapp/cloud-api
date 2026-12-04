@@ -41,6 +41,13 @@ import java.util.random.RandomGenerator;
  *   <li>The NATS connection is CONNECTED now.</li>
  *   <li>The copy holds every revision that {@link #awaitAndRequireRevision} requires.</li>
  * </ol>
+ *
+ * <p>Not promised:
+ * <ul>
+ *   <li>Commits the database lost after a failover or a restore may have been shown before.</li>
+ *   <li>While two primaries accept writes, nothing holds.</li>
+ *   <li>Metrics are up to one pulse, 5 seconds, old.</li>
+ * </ul>
  */
 public final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
