@@ -98,6 +98,19 @@ class ServerApiImplTest {
     }
 
     @Test
+    void unknownStateFilterIsRejectedWithoutAskingTheController() {
+        CompletionException failure = assertThrows(
+                CompletionException.class,
+                () -> new ServerApiImpl(TestContexts.create(controller))
+                        .getAllServers(ServerQuery.create().filterByState(ServerState.UNKNOWN_STATE))
+                        .join());
+
+        CloudApiException exception = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, exception.getReason());
+        assertEquals(0, controller.requests().size());
+    }
+
+    @Test
     void updateWithoutServerInResponseFails() {
         controller.on("PATCH", SERVERS, "{}");
 

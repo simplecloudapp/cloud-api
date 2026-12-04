@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.ApiContext;
 import app.simplecloud.api.internal.util.ValidationUtil;
 import app.simplecloud.api.internal.web.ApiCalls;
@@ -9,6 +10,7 @@ import app.simplecloud.api.internal.web.ApiExceptions;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServersApi;
@@ -172,6 +174,10 @@ public class ServerApiImpl implements ServerApi {
                     patchRequest.setMaxPlayers(request.getMaxPlayers());
                     patchRequest.setMinMemory(request.getMinMemory());
                     patchRequest.setProperties(request.getProperties());
+                    if (request.getState() == ServerState.UNKNOWN_STATE) {
+                        throw new CloudApiException(
+                                CloudApiException.Reason.INVALID_REQUEST, "UNKNOWN_STATE can't be set on a server");
+                    }
                     if (request.getState() != null) {
                         patchRequest.setState(ModelsPatchServerRequest.StateEnum.valueOf(
                                 request.getState().name()));
@@ -373,6 +379,10 @@ public class ServerApiImpl implements ServerApi {
     private static @Nullable String join(@Nullable List<?> values) {
         if (values == null || values.isEmpty()) {
             return null;
+        }
+        if (values.contains(ServerState.UNKNOWN_STATE) || values.contains(GroupServerType.UNKNOWN_SERVER)) {
+            throw new CloudApiException(
+                    CloudApiException.Reason.INVALID_REQUEST, "UNKNOWN_* values can't be used as filters");
         }
         return values.stream()
                 .map(value -> value instanceof Enum<?> constant ? constant.name() : String.valueOf(value))

@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.group;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.CreateGroupRequest;
@@ -438,6 +439,10 @@ public class GroupApiImpl implements GroupApi {
 
     private List<ModelsServerGroupSummary> listGroups(
             @Nullable GroupQuery query, @Nullable String serverGroupId, @Nullable String name) throws ApiException {
+        if (query != null && query.getType() == GroupServerType.UNKNOWN_SERVER) {
+            throw new CloudApiException(
+                    CloudApiException.Reason.INVALID_REQUEST, "UNKNOWN_SERVER can't be used as a filter");
+        }
         ModelsListServerGroupsResponse response = serverGroupsApi.listServerGroups(
                 context.networkId(),
                 serverGroupId,
