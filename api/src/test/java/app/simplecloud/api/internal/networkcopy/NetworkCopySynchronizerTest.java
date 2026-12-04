@@ -39,6 +39,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
@@ -791,6 +795,54 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void batchThatCannotBeParsedDropsTheCopy() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        deliverUnparsable(NETWORK_ID + ".state.v1.batch");
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(List.of("start", "unreadable"), takeLoadReasons());
+    }
+
+    @Test
+    void messagesThatCannotBeParsedAreReportedAtMostOnceAMinute() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        List<LogRecord> warnings = new CopyOnWriteArrayList<>();
+        Handler warningCollector = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                if (logRecord.getLevel() == Level.WARNING) {
+                    warnings.add(logRecord);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger synchronizerLogger = Logger.getLogger(NetworkCopySynchronizer.class.getName());
+        synchronizerLogger.addHandler(warningCollector);
+        try {
+            deliverUnparsable(NETWORK_ID + ".state.v1.pulse");
+            deliverUnparsable(NETWORK_ID + ".state.v1.batch");
+            nanoTime.addAndGet(Duration.ofMinutes(1).minusNanos(1).toNanos());
+            deliverUnparsable(NETWORK_ID + ".state.v1.pulse");
+            int warningsWithinAMinute = warnings.size();
+            nanoTime.incrementAndGet();
+            deliverUnparsable(NETWORK_ID + ".state.v1.batch");
+
+            assertEquals(1, warningsWithinAMinute);
+            assertEquals(2, warnings.size());
+        } finally {
+            synchronizerLogger.removeHandler(warningCollector);
+        }
+    }
+
+    @Test
     @Timeout(10)
     void readDuringAFreshLoadNeverAnswersWithoutARevisionLearnedBeforeIt() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -1078,6 +1130,12 @@ class NetworkCopySynchronizerTest {
     }
 
     // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds.
+    // Two bytes that start a field whose number is not valid in protobuf.
+    private void deliverUnparsable(String subject) throws InterruptedException {
+        byte[] unparsable = {(byte) 0xFF, (byte) 0xFF};
+        natsConnection.deliver(subject, NatsMessage.builder().subject(subject).data(unparsable).build());
+    }
+
     private void waitUntilTheInterruptEndsTheWait(StateRevision stateRevision) {
         Thread.currentThread().interrupt();
         synchronizer.awaitAndRequireRevision(stateRevision);

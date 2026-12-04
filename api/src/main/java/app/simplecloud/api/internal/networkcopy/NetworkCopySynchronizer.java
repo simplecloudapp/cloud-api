@@ -48,6 +48,7 @@ public final class NetworkCopySynchronizer {
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration PULSE_SILENCE_LIMIT = Duration.ofSeconds(15);
+    private static final Duration UNPARSABLE_MESSAGE_WARNING_INTERVAL = Duration.ofMinutes(1);
 
     private final SnapshotLoader snapshotLoader;
     private final String networkId;
@@ -62,6 +63,9 @@ public final class NetworkCopySynchronizer {
     // Why the copy was dropped. A retry after a failed load keeps the reason of the load that failed.
     private LoadReason nextLoadReason = LoadReason.START;
     private long interruptionCountBeforeLastLoad;
+
+    // Written only by the NATS dispatcher. While the connection is replaced, two dispatchers may both warn.
+    private volatile @Nullable Long lastUnparsableMessageWarningAtNanos;
 
     // Read by any thread.
     private volatile @Nullable Connection natsConnection;
@@ -211,7 +215,7 @@ public final class NetworkCopySynchronizer {
         try {
             pulse = StatePulse.parseFrom(message.getData());
         } catch (InvalidProtocolBufferException e) {
-            LOGGER.warning("Ignored a network state pulse that could not be read: " + e);
+            warnOfUnparsableMessage("Ignored a network state pulse that could not be parsed: " + e);
             return;
         }
         handlePulse(pulse);
@@ -222,10 +226,29 @@ public final class NetworkCopySynchronizer {
         try {
             batch = StateBatch.parseFrom(message.getData());
         } catch (InvalidProtocolBufferException e) {
-            LOGGER.warning("Ignored a network state batch that could not be read: " + e);
+            warnOfUnparsableMessage("A network state batch could not be parsed: " + e);
+            forgetCopyForUnparsableBatch();
             return;
         }
         handleBatch(batch);
+    }
+
+    // The copy misses whatever the batch changed.
+    private synchronized void forgetCopyForUnparsableBatch() {
+        forgetCopy(LoadReason.UNREADABLE, "a change message could not be parsed");
+    }
+
+    // A controller that sends what this client cannot parse sends it with every message.
+    private void warnOfUnparsableMessage(String warning) {
+        long nowNanos = nanoClock.getAsLong();
+        Long lastWarningAtNanos = lastUnparsableMessageWarningAtNanos;
+        boolean warnedRecently = lastWarningAtNanos != null
+                && nowNanos - lastWarningAtNanos < UNPARSABLE_MESSAGE_WARNING_INTERVAL.toNanos();
+        if (warnedRecently) {
+            return;
+        }
+        lastUnparsableMessageWarningAtNanos = nowNanos;
+        LOGGER.warning(warning);
     }
 
     // Locked like handleBatch: while the NATS connection is replaced, two NATS threads can deliver for a moment.
