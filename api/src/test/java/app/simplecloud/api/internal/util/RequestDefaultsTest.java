@@ -41,6 +41,15 @@ class RequestDefaultsTest {
         assertEquals(new ScalingConfig(0, 8, 2, 0.9, new ScaleDownConfig("3m", false), ScalingMode.PLAYERS), scaling);
     }
 
+    @Test
+    void partialGroupScalingKeepsTheDefaultMaxServers() {
+        ScalingConfig scaling = defaults.defaultGroupScaling(
+                ScalingConfig.builder().minServers(1).build());
+
+        assertEquals(1, scaling.maxServers());
+        assertEquals(1, scaling.minServers());
+    }
+
     @ParameterizedTest
     @ValueSource(doubles = {0, -0.5, 1.01})
     void rejectsPlayerThresholdOutsideOfRange(double playerThreshold) {
