@@ -147,7 +147,7 @@ public class ServerApiImpl implements ServerApi {
                         id
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 // Invalidate this server and list caches
                 cache.invalidate(QueryKey.of("server", id));
@@ -171,7 +171,7 @@ public class ServerApiImpl implements ServerApi {
                         patchRequest
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsPatchServerResponse response = httpResponse.getData();
 
@@ -233,7 +233,7 @@ public class ServerApiImpl implements ServerApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -263,7 +263,7 @@ public class ServerApiImpl implements ServerApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

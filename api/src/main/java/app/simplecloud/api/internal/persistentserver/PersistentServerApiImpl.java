@@ -242,7 +242,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                     );
                 }
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsCreatePersistentServerResponse response = httpResponse.getData();
 
@@ -288,7 +288,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         apiRequest
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsUpdatePersistentServerResponse response = httpResponse.getData();
 
@@ -314,7 +314,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 // Invalidate this persistent server and list caches
                 cache.invalidate(QueryKey.of("persistentServer", id));
@@ -341,7 +341,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -371,7 +371,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

@@ -13,10 +13,18 @@ import java.util.List;
  * one. A snapshot comes from the primary's current history, so everything known earlier under another id is older
  * than the copy. A revision of an ended history is not required.
  *
- * @param lastLoadedHistoryId the history id of the copy of the last load that ended, null before the first
+ * <p>A write whose response named no revision is required too: only a copy whose load began after it holds it.
+ *
+ * @param lastLoadedHistoryId                  the history id of the copy of the last load that ended, null before
+ *                                             the first
+ * @param loadsBegunAtLastWriteWithoutRevision the loads begun when the last write without a revision was learned.
+ *                                             Every copy has a load number of at least 1, so 0 requires nothing.
  */
-record RequiredRevisions(List<RequiredRevision> revisions, List<Long> endedHistoryIds, @Nullable Long lastLoadedHistoryId) {
-    static final RequiredRevisions NONE = new RequiredRevisions(List.of(), List.of(), null);
+record RequiredRevisions(List<RequiredRevision> revisions,
+                         List<Long> endedHistoryIds,
+                         @Nullable Long lastLoadedHistoryId,
+                         long loadsBegunAtLastWriteWithoutRevision) {
+    static final RequiredRevisions NONE = new RequiredRevisions(List.of(), List.of(), null, 0);
     // Enough for the switchovers whose late events can still arrive; an older id that is dropped costs one load.
     static final int ENDED_HISTORY_ID_LIMIT = 8;
 
@@ -49,7 +57,15 @@ record RequiredRevisions(List<RequiredRevision> revisions, List<Long> endedHisto
         if (!historyIdKnown) {
             learnedRevisions.add(new RequiredRevision(learnedRevision, loadsBegun));
         }
-        return new RequiredRevisions(learnedRevisions, endedHistoryIds, lastLoadedHistoryId);
+        return new RequiredRevisions(learnedRevisions, endedHistoryIds, lastLoadedHistoryId, loadsBegunAtLastWriteWithoutRevision);
+    }
+
+    /**
+     * These revisions after the client learned of a write without a revision while {@code loadsBegun} loads had begun.
+     */
+    RequiredRevisions withWriteWithoutRevision(long loadsBegun) {
+        long laterLoadsBegun = Math.max(loadsBegun, loadsBegunAtLastWriteWithoutRevision);
+        return new RequiredRevisions(revisions, endedHistoryIds, lastLoadedHistoryId, laterLoadsBegun);
     }
 
     /**
@@ -83,7 +99,7 @@ record RequiredRevisions(List<RequiredRevision> revisions, List<Long> endedHisto
         while (nowEndedHistoryIds.size() > ENDED_HISTORY_ID_LIMIT) {
             nowEndedHistoryIds.removeFirst();
         }
-        return new RequiredRevisions(remainingRevisions, nowEndedHistoryIds, loadedHistoryId);
+        return new RequiredRevisions(remainingRevisions, nowEndedHistoryIds, loadedHistoryId, loadsBegunAtLastWriteWithoutRevision);
     }
 
     boolean isHistoryEnded(long historyId) {
@@ -95,6 +111,9 @@ record RequiredRevisions(List<RequiredRevision> revisions, List<Long> endedHisto
      * revision.
      */
     boolean isHeldBy(long copyHistoryId, long copyRevision, long copyLoadNumber) {
+        if (hasUnheldWriteWithoutRevision(copyLoadNumber)) {
+            return false;
+        }
         for (RequiredRevision requiredRevision : revisions) {
             if (!requiredRevision.isHeldBy(copyHistoryId, copyRevision, copyLoadNumber)) {
                 return false;
@@ -116,6 +135,10 @@ record RequiredRevisions(List<RequiredRevision> revisions, List<Long> endedHisto
             }
         }
         return false;
+    }
+
+    boolean hasUnheldWriteWithoutRevision(long copyLoadNumber) {
+        return copyLoadNumber <= loadsBegunAtLastWriteWithoutRevision;
     }
 
     private static void endHistory(List<Long> endedHistoryIds, long historyId, long loadedHistoryId) {

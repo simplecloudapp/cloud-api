@@ -6,6 +6,7 @@ import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
+import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.server.Server;
@@ -38,6 +39,7 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -306,13 +308,27 @@ class ServerApiImplCopyTest {
     }
 
     @Test
-    void writesWithoutRevisionHeadersDoNotWait() throws InterruptedException {
+    void writesWithoutRevisionHeadersDoNotWaitAndKeepTheCopySilentUntilItLoadsAgain() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
         sendsRevisionHeaders = false;
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
+        NetworkContents contentsAfterWrites = synchronizer.findAnsweringContents();
+        localController.receive("pulse", buildPulseAtRevision5());
 
+        assertNull(contentsAfterWrites);
         assertEquals(5, synchronizer.findAnsweringContents().revision());
+        assertEquals(List.of(SNAPSHOT_LOAD, SNAPSHOT_LOAD), listSnapshotLoads());
+    }
+
+    private List<String> listSnapshotLoads() {
+        List<String> snapshotLoads = new ArrayList<>();
+        for (String request : localController.getRequests()) {
+            if (request.equals(SNAPSHOT_LOAD)) {
+                snapshotLoads.add(request);
+            }
+        }
+        return snapshotLoads;
     }
 
     private void runEachWrite() {

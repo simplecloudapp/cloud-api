@@ -10,7 +10,8 @@ enum LoadReason {
     INTERRUPTION("interruption"),
     CHECKSUM("checksum"),
     REFRESH("refresh"),
-    UNREADABLE("unreadable");
+    UNREADABLE("unreadable"),
+    NO_REVISION("no-revision");
 
     private final String headerValue;
 

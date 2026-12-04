@@ -310,7 +310,7 @@ public class GroupApiImpl implements GroupApi {
                     );
                 }
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsCreateServerGroupResponse response = httpResponse.getData();
 
@@ -379,7 +379,7 @@ public class GroupApiImpl implements GroupApi {
                         apiRequest
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsUpdateServerGroupResponse response = httpResponse.getData();
 
@@ -529,7 +529,7 @@ public class GroupApiImpl implements GroupApi {
                         id
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 // Invalidate this group and list caches
                 cache.invalidate(QueryKey.of("group", id));
@@ -556,7 +556,7 @@ public class GroupApiImpl implements GroupApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -586,7 +586,7 @@ public class GroupApiImpl implements GroupApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireRevision(writeRevision);
+                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

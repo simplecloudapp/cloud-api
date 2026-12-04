@@ -34,7 +34,8 @@ import java.util.random.RandomGenerator;
  *   <li>The NATS connection had no interruption since that pulse began.</li>
  *   <li>The NATS connection was CONNECTED when that pulse ended.</li>
  *   <li>The NATS connection is CONNECTED now.</li>
- *   <li>The copy holds every revision that {@link #awaitAndRequireRevision} requires.</li>
+ *   <li>The copy holds every revision that {@link #awaitAndRequireRevision} requires, and was loaded after every
+ *       write that {@link #awaitAndRequireWrite} got without a revision.</li>
  * </ol>
  *
  * <p>Not promised:
@@ -205,6 +206,21 @@ public final class NetworkCopySynchronizer {
     }
 
     /**
+     * Waits for and requires a write this client made: by the revision its response named, as
+     * {@link #awaitAndRequireRevision} does, or, when the response named none, by a load begun after this call. The
+     * controller names none when it could not read its head; the copy then answers no reader until the next pulse
+     * loads it again.
+     */
+    public void awaitAndRequireWrite(@Nullable StateRevision writeRevision) {
+        if (writeRevision != null) {
+            awaitAndRequireRevision(writeRevision);
+            return;
+        }
+        long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
+        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.withWriteWithoutRevision(loadsBegunWhenLearned));
+    }
+
+    /**
      * Call at the start and at the end of each interruption of the NATS connection. Batches may be lost until it
      * ends, also after a load during it. So the next pulse whose handling begins after this call loads, and only
      * such a pulse lets the copy answer again. Does not wait for a pulse that is being handled.
@@ -356,6 +372,9 @@ public final class NetworkCopySynchronizer {
                 .hasUnheldRevisionOfAnotherHistory(networkCopy.historyId(), networkCopy.loadNumber());
         if (otherHistory || requiresAnotherHistory) {
             return LoadReason.HISTORY;
+        }
+        if (requiredRevisions.get().hasUnheldWriteWithoutRevision(networkCopy.loadNumber())) {
+            return LoadReason.NO_REVISION;
         }
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());
         boolean pulseIsAheadOfCopy = pulseComparedToCopy > 0;

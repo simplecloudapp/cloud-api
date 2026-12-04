@@ -37,6 +37,7 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateS
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -297,13 +298,13 @@ class GroupApiImplCopyTest {
     }
 
     @Test
-    void writesWithoutRevisionHeadersDoNotWait() throws InterruptedException {
+    void writesWithoutRevisionHeadersDoNotWaitAndKeepTheCopySilent() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
         sendsRevisionHeaders = false;
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertEquals(5, synchronizer.findAnsweringContents().revision());
+        assertNull(synchronizer.findAnsweringContents());
     }
 
     private void runEachWrite() {

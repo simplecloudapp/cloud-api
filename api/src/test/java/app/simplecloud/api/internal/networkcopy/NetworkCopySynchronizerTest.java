@@ -881,6 +881,19 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void writeWithoutARevisionKeepsTheCopySilentUntilTheNextPulseLoads() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireWrite(null));
+        NetworkContents contentsAfterWrite = synchronizer.findAnsweringContents();
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertNull(contentsAfterWrite);
+        assertEquals(List.of("start", "no-revision"), takeLoadReasons());
+        assertNotNull(synchronizer.findAnsweringContents());
+    }
+
+    @Test
     void lateRevisionOfAHistoryIdNeverSeenCostsOneLoadAtTheNextPulse() throws InterruptedException {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
