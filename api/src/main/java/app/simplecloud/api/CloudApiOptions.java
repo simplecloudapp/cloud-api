@@ -2,11 +2,17 @@ package app.simplecloud.api;
 
 import app.simplecloud.api.cache.CacheConfig;
 import java.time.Duration;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jetbrains.annotations.Nullable;
 
 public final class CloudApiOptions {
 
+    private static final Logger LOGGER = Logger.getLogger(CloudApiOptions.class.getName());
     private static final Pattern DURATION_PATTERN = Pattern.compile("^(\\d+)(ms|s|m|h)$");
     public static final CloudApiOptions DEFAULT = new Builder().build();
 
@@ -189,37 +195,34 @@ public final class CloudApiOptions {
         public CloudApiOptions build() {
             return new CloudApiOptions(this);
         }
+    }
 
-        private Duration parseDuration(String raw, Duration defaultValue) {
-            if (raw == null || raw.isBlank()) {
-                return defaultValue;
-            }
-
-            String value = raw.trim().toLowerCase();
-            Matcher matcher = DURATION_PATTERN.matcher(value);
-            if (matcher.matches()) {
-                long amount = Long.parseLong(matcher.group(1));
-                return switch (matcher.group(2)) {
-                    case "ms" -> Duration.ofMillis(amount);
-                    case "s" -> Duration.ofSeconds(amount);
-                    case "m" -> Duration.ofMinutes(amount);
-                    case "h" -> Duration.ofHours(amount);
-                    default -> defaultValue;
-                };
-            }
-
-            try {
-                Duration duration = Duration.parse(raw);
-                if (duration.isNegative()) {
-                    throw new IllegalArgumentException("Duration must be >= 0");
-                }
-                return duration;
-            } catch (Exception e) {
-                throw new IllegalArgumentException(
-                        "Invalid SIMPLECLOUD_NATS_FAILOVER_RECONNECT_AFTER value '" + raw
-                                + "'. Use values like 30s, 2m, 1h, 500ms, or ISO-8601 (e.g. PT30S).",
-                        e);
-            }
+    static Duration parseDuration(@Nullable String raw, Duration defaultValue) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
         }
+        String value = raw.trim();
+        try {
+            Matcher matcher = DURATION_PATTERN.matcher(value.toLowerCase(Locale.ROOT));
+            Duration duration = matcher.matches()
+                    ? Duration.of(Long.parseLong(matcher.group(1)), unitOf(matcher.group(2)))
+                    : Duration.parse(value);
+            if (!duration.isNegative()) {
+                return duration;
+            }
+        } catch (DateTimeParseException | ArithmeticException | NumberFormatException ignored) {
+        }
+        LOGGER.warning("Invalid SIMPLECLOUD_NATS_FAILOVER_RECONNECT_AFTER value '" + raw + "', using "
+                + defaultValue + ". Use values like 30s, 2m, 1h, 500ms, or ISO-8601 (e.g. PT30S).");
+        return defaultValue;
+    }
+
+    private static ChronoUnit unitOf(String suffix) {
+        return switch (suffix) {
+            case "ms" -> ChronoUnit.MILLIS;
+            case "s" -> ChronoUnit.SECONDS;
+            case "m" -> ChronoUnit.MINUTES;
+            default -> ChronoUnit.HOURS;
+        };
     }
 }
