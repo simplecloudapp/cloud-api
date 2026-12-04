@@ -1,11 +1,12 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.group.GroupQuery;
-import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.networkcopy.ListFilters.GroupFilter;
+import app.simplecloud.api.internal.networkcopy.ListFilters.PersistentServerFilter;
+import app.simplecloud.api.internal.networkcopy.ListFilters.ServerFilter;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
-import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
@@ -88,19 +89,21 @@ public final class NetworkContents {
     /**
      * The servers that match, in the order the controller's list route returns them.
      *
-     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST}
-     *                                               for an unknown sort field or a sort order other than asc or desc
+     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a filter the controller's
+     *                                               list route refuses, an unknown sort field or a sort order other
+     *                                               than asc or desc
      */
     public List<ModelsServerSummary> listServerSummaries(@Nullable ServerQuery query) {
         if (query == null) {
             return serverSummaries;
         }
-        String sortField = stripOrEmpty(query.getSortBy());
-        String sortOrder = stripOrEmpty(query.getSortOrder());
+        ServerFilter filter = ServerFilter.read(query);
+        String sortField = trimOrEmpty(query.getSortBy());
+        String sortOrder = trimOrEmpty(query.getSortOrder());
         refuseUnknownSort(sortField, sortOrder);
         List<ModelsServerSummary> matching = new ArrayList<>();
         for (ModelsServerSummary serverSummary : serverSummaries) {
-            if (matches(serverSummary, query)) {
+            if (filter.matches(serverSummary)) {
                 matching.add(serverSummary);
             }
         }
@@ -127,20 +130,21 @@ public final class NetworkContents {
     /**
      * Filters by type, tag and limit. Sort field and sort order are ignored, as the HTTP path ignores them.
      *
-     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a limit below 1
+     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for an unknown type or a limit
+     *                                               outside 1 to 500
      */
     public List<ModelsServerGroupSummary> listGroupSummaries(@Nullable GroupQuery query) {
         if (query == null) {
             return groupSummaries;
         }
-        refuseLimitBelowOne(query.getLimit());
+        GroupFilter filter = GroupFilter.read(query);
         List<ModelsServerGroupSummary> matching = new ArrayList<>();
         for (ModelsServerGroupSummary groupSummary : groupSummaries) {
-            if (matches(groupSummary, query)) {
+            if (filter.matches(groupSummary)) {
                 matching.add(groupSummary);
             }
         }
-        int keptCount = countUpToLimit(matching.size(), query.getLimit());
+        int keptCount = countUpToLimit(matching.size(), filter.limit());
         List<ModelsServerGroupSummary> kept = matching.subList(0, keptCount);
         return List.copyOf(kept);
     }
@@ -164,64 +168,23 @@ public final class NetworkContents {
     /**
      * Filters by tags, active, serverhost id and limit.
      *
-     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a limit below 1
+     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a serverhost id that is no
+     *                                               UUID or a limit outside 1 to 500
      */
     public List<ModelsPersistentServerSummary> listPersistentServerSummaries(@Nullable PersistentServerQuery query) {
         if (query == null) {
             return persistentServerSummaries;
         }
-        refuseLimitBelowOne(query.getLimit());
+        PersistentServerFilter filter = PersistentServerFilter.read(query);
         List<ModelsPersistentServerSummary> matching = new ArrayList<>();
         for (ModelsPersistentServerSummary persistentServerSummary : persistentServerSummaries) {
-            if (matches(persistentServerSummary, query)) {
+            if (filter.matches(persistentServerSummary)) {
                 matching.add(persistentServerSummary);
             }
         }
-        int keptCount = countUpToLimit(matching.size(), query.getLimit());
+        int keptCount = countUpToLimit(matching.size(), filter.limit());
         List<ModelsPersistentServerSummary> kept = matching.subList(0, keptCount);
         return List.copyOf(kept);
-    }
-
-    // A name, type or tag filter matches the group or the persistent server the server was started from.
-    private static boolean matches(ModelsServerSummary serverSummary, ServerQuery query) {
-        boolean groupIdMatches = passesIdListFilter(serverSummary.getServerGroupId(), query.getServerGroupIds());
-        String stateName = getStateName(serverSummary);
-        List<String> askedStateNames = toStateNames(query.getStates());
-        boolean stateMatches = passesValueFilter(stateName, askedStateNames);
-        boolean serverhostMatches = passesIdFilter(serverSummary.getServerhostId(), query.getServerhostId());
-        boolean persistentServerMatches = passesIdFilter(serverSummary.getPersistentServerId(), query.getPersistentServerId());
-        String groupOrPersistentServerType = findGroupOrPersistentServerType(serverSummary);
-        List<String> askedTypeNames = toTypeNames(query.getServerGroupTypes());
-        boolean typeMatches = passesValueFilter(groupOrPersistentServerType, askedTypeNames);
-        String groupOrPersistentServerName = findGroupOrPersistentServerName(serverSummary);
-        boolean nameMatches = passesValueFilter(groupOrPersistentServerName, query.getServerGroupNames());
-        List<String> groupOrPersistentServerTags = findGroupOrPersistentServerTags(serverSummary);
-        boolean tagMatches = passesTagFilter(groupOrPersistentServerTags, query.getServerGroupTags());
-        boolean numericalIdMatches = passesValueFilter(serverSummary.getNumericalId(), query.getNumericalIds());
-        return groupIdMatches
-                && stateMatches
-                && serverhostMatches
-                && persistentServerMatches
-                && typeMatches
-                && nameMatches
-                && tagMatches
-                && numericalIdMatches;
-    }
-
-    private static boolean matches(ModelsServerGroupSummary groupSummary, GroupQuery query) {
-        GroupServerType askedType = query.getType();
-        boolean typeMatches = askedType == null || askedType.name().equals(groupSummary.getType());
-        String askedTag = query.getTag();
-        boolean tagMatches = askedTag == null || askedTag.isBlank() || hasTag(groupSummary.getTags(), askedTag);
-        return typeMatches && tagMatches;
-    }
-
-    private static boolean matches(ModelsPersistentServerSummary persistentServerSummary, PersistentServerQuery query) {
-        Boolean askedActive = query.getActive();
-        boolean activeMatches = askedActive == null || askedActive.equals(persistentServerSummary.getActive());
-        boolean tagMatches = passesTagFilter(persistentServerSummary.getTags(), query.getTags());
-        boolean serverhostMatches = passesIdFilter(persistentServerSummary.getServerhostId(), query.getServerhostId());
-        return activeMatches && tagMatches && serverhostMatches;
     }
 
     private static void refuseUnknownSort(String sortField, String sortOrder) {
@@ -232,12 +195,6 @@ public final class NetworkContents {
         boolean knownOrder = sortOrder.isEmpty() || sortOrder.equals("asc") || sortOrder.equals("desc");
         if (!knownOrder) {
             throw ApiErrors.invalidRequest("sort_order must be asc or desc");
-        }
-    }
-
-    private static void refuseLimitBelowOne(@Nullable Integer limit) {
-        if (limit != null && limit < 1) {
-            throw ApiErrors.invalidRequest("limit must be at least 1");
         }
     }
 
@@ -276,110 +233,14 @@ public final class NetworkContents {
         return Math.min(limit, matchingCount);
     }
 
-    private static String stripOrEmpty(@Nullable String value) {
+    private static String trimOrEmpty(@Nullable String value) {
         if (value == null) {
             return "";
         }
-        return value.strip();
+        return ListFilters.trimSpaceAsGo(value);
     }
 
     private static String getStateName(ModelsServerSummary serverSummary) {
         return serverSummary.getState().getValue();
-    }
-
-    private static @Nullable List<String> toStateNames(@Nullable List<ServerState> states) {
-        if (states == null) {
-            return null;
-        }
-        List<String> names = new ArrayList<>(states.size());
-        for (ServerState state : states) {
-            names.add(state.name());
-        }
-        return names;
-    }
-
-    private static @Nullable List<String> toTypeNames(@Nullable List<GroupServerType> types) {
-        if (types == null) {
-            return null;
-        }
-        List<String> names = new ArrayList<>(types.size());
-        for (GroupServerType type : types) {
-            names.add(type.name());
-        }
-        return names;
-    }
-
-    private static @Nullable String findGroupOrPersistentServerName(ModelsServerSummary serverSummary) {
-        if (serverSummary.getServerGroup() != null) {
-            return serverSummary.getServerGroup().getName();
-        }
-        if (serverSummary.getPersistentServer() != null) {
-            return serverSummary.getPersistentServer().getName();
-        }
-        return null;
-    }
-
-    private static @Nullable String findGroupOrPersistentServerType(ModelsServerSummary serverSummary) {
-        if (serverSummary.getServerGroup() != null) {
-            return serverSummary.getServerGroup().getType();
-        }
-        if (serverSummary.getPersistentServer() != null) {
-            return serverSummary.getPersistentServer().getType();
-        }
-        return null;
-    }
-
-    private static @Nullable List<String> findGroupOrPersistentServerTags(ModelsServerSummary serverSummary) {
-        if (serverSummary.getServerGroup() != null) {
-            return serverSummary.getServerGroup().getTags();
-        }
-        if (serverSummary.getPersistentServer() != null) {
-            return serverSummary.getPersistentServer().getTags();
-        }
-        return null;
-    }
-
-    // In each filter check below, a filter with nothing asked passes everything.
-    private static boolean passesValueFilter(@Nullable Object value, @Nullable List<?> asked) {
-        if (asked == null || asked.isEmpty()) {
-            return true;
-        }
-        return asked.contains(value);
-    }
-
-    // Id filters ignore case, as the controller's list route parses asked ids as UUIDs. Lookups by id compare text, as their HTTP path does.
-    private static boolean passesIdListFilter(@Nullable String id, @Nullable List<String> askedIds) {
-        if (askedIds == null || askedIds.isEmpty()) {
-            return true;
-        }
-        for (String askedId : askedIds) {
-            if (askedId.equalsIgnoreCase(id)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean passesIdFilter(@Nullable String id, @Nullable String askedId) {
-        if (askedId == null || askedId.isBlank()) {
-            return true;
-        }
-        return askedId.equalsIgnoreCase(id);
-    }
-
-    private static boolean passesTagFilter(@Nullable List<String> tags, @Nullable List<String> askedTags) {
-        if (askedTags == null || askedTags.isEmpty()) {
-            return true;
-        }
-        for (String askedTag : askedTags) {
-            if (hasTag(tags, askedTag)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasTag(@Nullable List<String> tags, String tag) {
-        return tags != null && tags.contains(tag);
     }
 }
