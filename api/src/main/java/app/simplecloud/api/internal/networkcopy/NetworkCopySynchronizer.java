@@ -468,7 +468,7 @@ public final class NetworkCopySynchronizer {
         if (loadReason == LoadReason.CHECKSUM) {
             loadSchedule.recordChecksumLoad();
         }
-        NetworkCopy freshCopy = snapshotLoader.loadCopy(loadReason, isPausedBeforeLoad(loadReason));
+        NetworkCopy freshCopy = snapshotLoader.loadCopy(loadReason, isPauseBeforeLoadDue(loadReason));
         NetworkContents freshContents = freshCopy.buildContents();
         networkCopy = freshCopy;
         boolean replacesDroppedCopy = loadReason != LoadReason.START && loadReason != LoadReason.REFRESH;
@@ -477,10 +477,12 @@ public final class NetworkCopySynchronizer {
         return freshContents;
     }
 
-    // Clients that lose their copies together, as after a failover, would otherwise load together. Starts and fresh
-    // loads are spread already: clients start at different times, and each draws its time to the fresh load.
-    private static boolean isPausedBeforeLoad(LoadReason loadReason) {
-        return loadReason != LoadReason.START && loadReason != LoadReason.REFRESH;
+    // Clients that lose their copies together, as after a failover or when copies are turned on again, would
+    // otherwise load together. The first loads of the processes and fresh loads are spread already: processes start
+    // at different times, and each draws its time to the fresh load.
+    private boolean isPauseBeforeLoadDue(LoadReason loadReason) {
+        boolean firstLoad = snapshotLoader.countLoadsBegun() == 0;
+        return !firstLoad && loadReason != LoadReason.REFRESH;
     }
 
     // An unknown mode, from a newer controller, turns the copy off: in doubt, reads go to the controller.

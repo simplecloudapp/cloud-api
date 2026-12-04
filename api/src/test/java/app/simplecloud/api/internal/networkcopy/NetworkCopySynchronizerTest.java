@@ -255,6 +255,19 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void copiesTurnedOnAgainPauseBeforeTheirLoad() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse copiesOffPulse = buildPulse(1, 5).toBuilder()
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF)
+                .build();
+        synchronizer.handlePulse(copiesOffPulse);
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(1, loadPauses.size());
+    }
+
+    @Test
     void pulseAtTheCopysRevisionOnlyTakesItsMetrics() {
         synchronizer.handlePulse(buildPulse(1, 5));
         StatePulse pulseWithMetrics = buildPulse(1, 5).toBuilder()
