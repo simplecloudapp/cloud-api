@@ -317,7 +317,7 @@ class ServerApiImplCopyTest {
         MockResponse writeResponse = buildJsonResponse(writeResponseJson);
         if (sendsRevisionHeaders) {
             // The case the controller's Go server sends.
-            writeResponse.setHeader("X-Sc-State-Epoch", "1");
+            writeResponse.setHeader("X-Sc-State-History", "1");
             writeResponse.setHeader("X-Sc-State-Revision", "6");
         }
         return writeResponse;
@@ -337,7 +337,7 @@ class ServerApiImplCopyTest {
 
     private static NetworkState buildSnapshot() {
         return NetworkState.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(5)
                 .addServerGroups(buildLobbyStateServerGroup())
                 .addServers(buildLobbyStateServer(FIRST_SERVER_ID, 1))

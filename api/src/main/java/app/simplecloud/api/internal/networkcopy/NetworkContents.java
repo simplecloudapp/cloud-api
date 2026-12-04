@@ -28,8 +28,9 @@ import java.util.Set;
 public final class NetworkContents {
     private static final Set<String> SERVER_SORT_FIELDS = Set.of("created_at", "updated_at", "numerical_id", "state");
 
-    private final long epoch;
+    private final long historyId;
     private final long revision;
+    private final long loadNumber;
     private final List<ModelsServerSummary> serverSummaries;
     private final List<ModelsServerGroupSummary> groupSummaries;
     private final List<ModelsPersistentServerSummary> persistentServerSummaries;
@@ -40,13 +41,15 @@ public final class NetworkContents {
     /**
      * The lists must be in the controller's default order.
      */
-    NetworkContents(long epoch,
+    NetworkContents(long historyId,
                     long revision,
+                    long loadNumber,
                     List<ModelsServerSummary> serverSummaries,
                     List<ModelsServerGroupSummary> groupSummaries,
                     List<ModelsPersistentServerSummary> persistentServerSummaries) {
-        this.epoch = epoch;
+        this.historyId = historyId;
         this.revision = revision;
+        this.loadNumber = loadNumber;
         this.serverSummaries = List.copyOf(serverSummaries);
         this.groupSummaries = List.copyOf(groupSummaries);
         this.persistentServerSummaries = List.copyOf(persistentServerSummaries);
@@ -61,12 +64,19 @@ public final class NetworkContents {
         }
     }
 
-    public long epoch() {
-        return epoch;
+    public long historyId() {
+        return historyId;
     }
 
     public long revision() {
         return revision;
+    }
+
+    /**
+     * The number of the snapshot load that the copy behind these contents came from.
+     */
+    long loadNumber() {
+        return loadNumber;
     }
 
     /**

@@ -4,6 +4,7 @@ import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import build.buf.gen.simplecloud.controller.v2.StateServer;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -163,14 +166,25 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void pulseWithAnotherEpochLoads() {
+    void pulseWithAnotherHistoryIdLoads() {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(2, 5, SECOND_SERVER_ID);
 
         synchronizer.handlePulse(buildPulse(2, 5));
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertEquals(2, synchronizer.currentContents().epoch());
+        assertEquals(2, synchronizer.currentContents().historyId());
+    }
+
+    @Test
+    void pulseOfAnotherHistoryIdWithALowerRevisionLoads() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(2, 3, SECOND_SERVER_ID);
+
+        synchronizer.handlePulse(buildPulse(2, 3));
+
+        assertEquals(2, controllerHttp.getRequestCount());
+        assertNull(synchronizer.currentContents().findServerSummaryById(FIRST_SERVER_ID));
     }
 
     @Test
@@ -237,10 +251,10 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void batchOfAnotherEpochMakesTheCopyForgetItself() {
+    void batchOfAnotherHistoryIdMakesTheCopyForgetItself() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        synchronizer.handleBatch(createBatchBuilder(2, 5, 6).build());
+        synchronizer.handleBatch(createBatchBuilder(2, 3, 4).build());
 
         assertNull(synchronizer.currentContents());
     }
@@ -271,18 +285,49 @@ class NetworkCopySynchronizerTest {
         assertNotNull(synchronizer.currentContents());
     }
 
-    @Test
-    void pulseThatTurnsAnswersOffForgetsTheCopyAndDoesNotLoad() {
+    @ParameterizedTest
+    @EnumSource(names = {"STATE_COPY_MODE_OFF", "STATE_COPY_MODE_UNSPECIFIED"})
+    void pulseWithCopiesOffForgetsTheCopyAndDoesNotLoad(StateCopyMode copyMode) {
         synchronizer.handlePulse(buildPulse(1, 5));
-        StatePulse answersOffPulse = buildPulse(1, 5).toBuilder()
-                .setCopiesMayAnswer(false)
+        StatePulse copiesOffPulse = buildPulse(1, 5).toBuilder()
+                .setCopyMode(copyMode)
                 .build();
 
-        synchronizer.handlePulse(answersOffPulse);
-        synchronizer.handlePulse(answersOffPulse);
+        synchronizer.handlePulse(copiesOffPulse);
+        synchronizer.handlePulse(copiesOffPulse);
 
         assertNull(synchronizer.currentContents());
         assertEquals(1, controllerHttp.getRequestCount());
+    }
+
+    @Test
+    void pulseInSyncModeLoadsAndAppliesBatchesWithoutAnswering() {
+        synchronizer.handlePulse(buildSyncPulse(1, 5));
+        assertNull(synchronizer.currentContents());
+
+        synchronizer.handleBatch(createBatchBuilder(1, 5, 6).addServers(buildStateServer(SECOND_SERVER_ID)).build());
+        synchronizer.handlePulse(buildSyncPulse(1, 6));
+        assertNull(synchronizer.currentContents());
+
+        synchronizer.handlePulse(buildPulse(1, 6));
+        assertEquals(1, controllerHttp.getRequestCount());
+        assertNotNull(synchronizer.currentContents().findServerSummaryById(SECOND_SERVER_ID));
+    }
+
+    @Test
+    void pulseInSyncModeStopsAnswersOfACopyThatAnswered() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        synchronizer.handlePulse(buildSyncPulse(1, 5));
+
+        assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void waitForARevisionReturnsAtOnceInSyncMode() {
+        synchronizer.handlePulse(buildSyncPulse(1, 5));
+
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(new StateRevision(1, 6)));
     }
 
     @Test
@@ -509,36 +554,56 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void knownRevisionOfAnOlderEpochDoesNotStopAnswers() {
+    void requiredRevisionOfAnotherHistoryIdStopsAnswersUntilALoadAfterIt() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StateRevision revisionWrittenAfterTheFailover = new StateRevision(2, 3);
+
+        waitUntilTheInterruptEndsTheWait(revisionWrittenAfterTheFailover);
+        assertNull(synchronizer.currentContents());
+
+        servedSnapshot = buildSnapshot(2, 3, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 3));
+        assertEquals(2, synchronizer.currentContents().historyId());
+    }
+
+    @Test
+    void copyLoadedAfterARevisionWasRequiredAnswersAtALowerRevisionOfAnotherHistoryId() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
+        servedSnapshot = buildSnapshot(2, 4, FIRST_SERVER_ID);
+
+        synchronizer.handlePulse(buildPulse(2, 4));
+
+        assertEquals(4, synchronizer.currentContents().revision());
+    }
+
+    @Test
+    void copyLoadedBeforeARevisionOfAnotherHistoryIdWasRequiredDoesNotAnswer() {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
-        StateRevision revisionOfAnOlderEpoch = new StateRevision(1, 9);
 
-        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(revisionOfAnOlderEpoch));
+        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
+
+        assertNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void requiredRevisionOfTheCopysHistoryIdReplacesOneOfAnotherHistoryId() {
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 5));
+        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
+
+        synchronizer.awaitAndRequireRevision(new StateRevision(2, 5));
 
         assertNotNull(synchronizer.currentContents());
     }
 
     @Test
-    void knownRevisionOfANewerEpochStopsAnswersUntilTheCopyLoadsThatEpoch() {
+    void lowerRevisionOfTheSameHistoryIdDoesNotLowerTheRequiredRevision() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        StateRevision revisionWrittenAfterTheSwitchover = new StateRevision(2, 3);
+        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 7));
 
-        waitUntilTheInterruptEndsTheWait(revisionWrittenAfterTheSwitchover);
-        assertNull(synchronizer.currentContents());
-
-        servedSnapshot = buildSnapshot(2, 3, FIRST_SERVER_ID);
-        synchronizer.handlePulse(buildPulse(2, 3));
-        assertEquals(2, synchronizer.currentContents().epoch());
-    }
-
-    @Test
-    void revisionOfAnOlderEpochDoesNotLowerTheKnownRevision() {
-        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
-        synchronizer.handlePulse(buildPulse(2, 5));
-        waitUntilTheInterruptEndsTheWait(new StateRevision(2, 7));
-
-        synchronizer.awaitAndRequireRevision(new StateRevision(1, 9));
+        synchronizer.awaitAndRequireRevision(new StateRevision(1, 5));
 
         assertNull(synchronizer.currentContents());
     }
@@ -665,13 +730,13 @@ class NetworkCopySynchronizerTest {
 
     @Test
     @Timeout(10)
-    void pulseOfAnotherEpochStopsAnswersBeforeItsLoad() throws InterruptedException {
+    void pulseOfAnotherHistoryIdStopsAnswersBeforeItsLoad() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
 
         handlePulseDuringSlowLoad(buildPulse(2, 5), () -> assertNull(synchronizer.currentContents()));
 
-        assertEquals(2, synchronizer.currentContents().epoch());
+        assertEquals(2, synchronizer.currentContents().historyId());
     }
 
     @Test
@@ -761,11 +826,17 @@ class NetworkCopySynchronizerTest {
         return "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
     }
 
-    private static StatePulse buildPulse(long epoch, long revision) {
+    private static StatePulse buildPulse(long historyId, long revision) {
         return StatePulse.newBuilder()
-                .setEpoch(epoch)
+                .setHistoryId(historyId)
                 .setRevision(revision)
-                .setCopiesMayAnswer(true)
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
+                .build();
+    }
+
+    private static StatePulse buildSyncPulse(long historyId, long revision) {
+        return buildPulse(historyId, revision).toBuilder()
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC)
                 .build();
     }
 
@@ -776,16 +847,16 @@ class NetworkCopySynchronizerTest {
                 .build();
     }
 
-    private static StateBatch.Builder createBatchBuilder(long epoch, long baseRevision, long revision) {
+    private static StateBatch.Builder createBatchBuilder(long historyId, long baseRevision, long revision) {
         return StateBatch.newBuilder()
-                .setEpoch(epoch)
+                .setHistoryId(historyId)
                 .setBaseRevision(baseRevision)
                 .setRevision(revision);
     }
 
-    private static NetworkState buildSnapshot(long epoch, long revision, String... serverIds) {
+    private static NetworkState buildSnapshot(long historyId, long revision, String... serverIds) {
         NetworkState.Builder snapshot = NetworkState.newBuilder()
-                .setEpoch(epoch)
+                .setHistoryId(historyId)
                 .setRevision(revision);
         for (String serverId : serverIds) {
             snapshot.addServers(buildStateServer(serverId));

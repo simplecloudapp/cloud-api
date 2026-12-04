@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,7 +16,7 @@ class StateRevisionTest {
     @Test
     void httpHeadersInLowerCaseGiveTheRevision() {
         Map<String, List<String>> headers = Map.of(
-                "x-sc-state-epoch", List.of("1"),
+                "x-sc-state-history", List.of("1"),
                 "x-sc-state-revision", List.of("6")
         );
 
@@ -24,7 +25,7 @@ class StateRevisionTest {
 
     @Test
     void httpHeadersWithoutTheRevisionGiveNone() {
-        Map<String, List<String>> headers = Map.of("x-sc-state-epoch", List.of("1"));
+        Map<String, List<String>> headers = Map.of("x-sc-state-history", List.of("1"));
 
         assertNull(StateRevision.fromHttpHeaders(headers));
     }
@@ -32,7 +33,7 @@ class StateRevisionTest {
     @Test
     void httpHeaderThatIsNoNumberGivesNone() {
         Map<String, List<String>> headers = Map.of(
-                "x-sc-state-epoch", List.of("1"),
+                "x-sc-state-history", List.of("1"),
                 "x-sc-state-revision", List.of("six")
         );
 
@@ -42,34 +43,10 @@ class StateRevisionTest {
     @Test
     void natsHeadersGiveTheRevision() {
         Headers headers = new Headers()
-                .put("X-SC-State-Epoch", "18446744073709551615")
+                .put("X-SC-State-History", "18446744073709551615")
                 .put("X-SC-State-Revision", "6");
 
         assertEquals(new StateRevision(-1, 6), StateRevision.fromNatsHeaders(headers));
-    }
-
-    @Test
-    void revisionOfANewerEpochIsHigherWhateverItsCount() {
-        StateRevision older = new StateRevision(1, 9);
-        StateRevision newer = new StateRevision(2, 0);
-
-        assertTrue(newer.compareTo(older) > 0);
-    }
-
-    @Test
-    void epochAboveTheSignedRangeIsNewer() {
-        StateRevision older = new StateRevision(1, 0);
-        StateRevision newer = new StateRevision(Long.MIN_VALUE, 0);
-
-        assertTrue(newer.compareTo(older) > 0);
-    }
-
-    @Test
-    void revisionAboveTheSignedRangeIsHigherInTheSameEpoch() {
-        StateRevision lower = new StateRevision(1, 1);
-        StateRevision higher = new StateRevision(1, Long.MIN_VALUE);
-
-        assertTrue(higher.compareTo(lower) > 0);
     }
 
     @Test
@@ -78,9 +55,34 @@ class StateRevisionTest {
     }
 
     @Test
-    void natsHeadersWithoutTheEpochGiveNone() {
+    void natsHeadersWithoutTheHistoryIdGiveNone() {
         Headers headers = new Headers().put("X-SC-State-Revision", "6");
 
         assertNull(StateRevision.fromNatsHeaders(headers));
+    }
+
+    @Test
+    void copyAtTheSameOrAHigherRevisionOfTheSameHistoryHoldsIt() {
+        StateRevision stateRevision = new StateRevision(1, 6);
+
+        assertTrue(stateRevision.isHeldBy(1, 6));
+        assertTrue(stateRevision.isHeldBy(1, 7));
+        assertFalse(stateRevision.isHeldBy(1, 5));
+    }
+
+    @Test
+    void copyOfAnotherHistoryNeverHoldsIt() {
+        StateRevision stateRevision = new StateRevision(1, 6);
+
+        assertFalse(stateRevision.isHeldBy(2, 6));
+        assertFalse(stateRevision.isHeldBy(2, 9));
+    }
+
+    @Test
+    void copyRevisionAboveTheSignedRangeHoldsALowerRevision() {
+        StateRevision stateRevision = new StateRevision(1, 6);
+
+        assertTrue(stateRevision.isHeldBy(1, Long.MIN_VALUE));
+        assertFalse(new StateRevision(1, Long.MIN_VALUE).isHeldBy(1, 6));
     }
 }

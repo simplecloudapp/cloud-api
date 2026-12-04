@@ -330,7 +330,7 @@ class PersistentServerApiImplCopyTest {
         MockResponse writeResponse = buildJsonResponse(WRITE_RESPONSE_JSON);
         if (sendsRevisionHeaders) {
             // The case the controller's Go server sends.
-            writeResponse.setHeader("X-Sc-State-Epoch", "1");
+            writeResponse.setHeader("X-Sc-State-History", "1");
             writeResponse.setHeader("X-Sc-State-Revision", "6");
         }
         return writeResponse;
@@ -357,7 +357,7 @@ class PersistentServerApiImplCopyTest {
 
     private static NetworkState buildSnapshot() {
         return NetworkState.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(5)
                 .addPersistentServers(buildStatePersistentServer(SURVIVAL_ID, "survival", "2026-11-17T09:00:00Z"))
                 .addPersistentServers(buildStatePersistentServer(CREATIVE_ID, "creative", "2026-11-17T10:00:00Z"))

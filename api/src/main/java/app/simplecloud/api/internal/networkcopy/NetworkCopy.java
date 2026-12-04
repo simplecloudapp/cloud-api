@@ -49,8 +49,9 @@ final class NetworkCopy {
             .withZone(ZoneOffset.UTC);
 
     private final String networkId;
-    private final long epoch;
+    private final long historyId;
     private long revision;
+    private final long loadNumber;
     private final Map<String, ServerItem> serverItemsById = new HashMap<>();
     private final Map<String, GroupItem> groupItemsById = new HashMap<>();
     private final Map<String, PersistentServerItem> persistentServerItemsById = new HashMap<>();
@@ -68,17 +69,18 @@ final class NetworkCopy {
                                         Instant createdAt) {
     }
 
-    private NetworkCopy(String networkId, long epoch, long revision) {
+    private NetworkCopy(String networkId, long historyId, long revision, long loadNumber) {
         this.networkId = networkId;
-        this.epoch = epoch;
+        this.historyId = historyId;
         this.revision = revision;
+        this.loadNumber = loadNumber;
     }
 
     /**
-     * Builds a copy that holds what the snapshot holds.
+     * Builds a copy that holds what the snapshot holds. {@code loadNumber} numbers the snapshot load it came from.
      */
-    static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId) {
-        NetworkCopy networkCopy = new NetworkCopy(networkId, snapshot.getEpoch(), snapshot.getRevision());
+    static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId, long loadNumber) {
+        NetworkCopy networkCopy = new NetworkCopy(networkId, snapshot.getHistoryId(), snapshot.getRevision(), loadNumber);
         for (StateServer stateServer : snapshot.getServersList()) {
             networkCopy.putServer(stateServer);
         }
@@ -92,8 +94,8 @@ final class NetworkCopy {
         return networkCopy;
     }
 
-    long epoch() {
-        return epoch;
+    long historyId() {
+        return historyId;
     }
 
     long revision() {
@@ -160,7 +162,7 @@ final class NetworkCopy {
             persistentServerSummaries.add(buildPersistentServerSummary(persistentServerItem, playerCount));
         }
 
-        return new NetworkContents(epoch, revision, serverSummaries, groupSummaries, persistentServerSummaries);
+        return new NetworkContents(historyId, revision, loadNumber, serverSummaries, groupSummaries, persistentServerSummaries);
     }
 
     private void putServer(StateServer stateServer) {

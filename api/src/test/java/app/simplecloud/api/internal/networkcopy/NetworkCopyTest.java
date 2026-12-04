@@ -52,7 +52,7 @@ class NetworkCopyTest {
         ModelsListPersistentServersResponse expectedPersistentServerListResponse =
                 JSON.deserialize(persistentServerListJson, ModelsListPersistentServersResponse.class);
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
         assertEquals(expectedServerListResponse.getServers(), contents.listServerSummaries(null));
         assertNull(expectedGroupListResponse.getServerGroups());
@@ -78,7 +78,7 @@ class NetworkCopyTest {
         keepOnlyBlueprintIds(expectedServerSummaries);
         removeGroupStatistics(expectedGroupSummaries);
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
         assertEquals(expectedServerSummaries, contents.listServerSummaries(null));
         assertEquals(expectedGroupSummaries, contents.listGroupSummaries(null));
@@ -91,7 +91,7 @@ class NetworkCopyTest {
         String groupListJson = readFixtureText("several-groups", "server-groups.json");
 
         assertThrows(RuntimeException.class, () -> JSON.deserialize(groupListJson, ModelsListServerGroupsResponse.class));
-        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID));
+        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1));
     }
 
     @Test
@@ -104,7 +104,7 @@ class NetworkCopyTest {
                 .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000203", GROUP_A_ID, 1))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
         List<String> expected = List.of(
                 "00000000-0000-4000-8000-000000000203",
@@ -124,7 +124,7 @@ class NetworkCopyTest {
                 .addServerGroups(buildStateServerGroup("0a000000-0000-4000-8000-000000000300", "newer too", "2026-11-17T09:00:00.5Z"))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
         List<String> names = new ArrayList<>();
         for (ModelsServerGroupSummary groupSummary : contents.listGroupSummaries(null)) {
@@ -147,7 +147,7 @@ class NetworkCopyTest {
                 .addMetrics(metrics)
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
         ModelsServerSummary summary = contents.listServerSummaries(null).getFirst();
         assertEquals("2026-11-17T10:00:00Z", summary.getCreatedAt());
@@ -168,7 +168,7 @@ class NetworkCopyTest {
                 .addServerGroups(stateServerGroup)
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
         ModelsServerSummary serverSummary = contents.listServerSummaries(null).getFirst();
         ModelsSourceInfo source = serverSummary.getServerGroup().getSource();
@@ -183,7 +183,7 @@ class NetworkCopyTest {
         String deletedPersistentServerId = "0c000000-0000-4000-8000-000000000402";
         String newPersistentServerId = "0c000000-0000-4000-8000-000000000403";
         NetworkState snapshot = NetworkState.newBuilder()
-                .setEpoch(4)
+                .setHistoryId(4)
                 .setRevision(10)
                 .addServers(buildStateServerOfGroup(changedServerId, GROUP_A_ID, 1))
                 .addServers(buildStateServerOfGroup(deletedServerId, GROUP_A_ID, 2))
@@ -193,7 +193,7 @@ class NetworkCopyTest {
                 .addPersistentServers(buildStatePersistentServer(deletedPersistentServerId, "archive"))
                 .build();
         StateBatch batch = StateBatch.newBuilder()
-                .setEpoch(4)
+                .setHistoryId(4)
                 .setBaseRevision(10)
                 .setRevision(12)
                 .addServers(buildStateServerOfGroup(changedServerId, GROUP_A_ID, 7))
@@ -206,7 +206,7 @@ class NetworkCopyTest {
                 .addPersistentServers(buildStatePersistentServer(newPersistentServerId, "creative"))
                 .addDeletedPersistentServerIds(toUuidBytes(deletedPersistentServerId))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
 
         networkCopy.applyBatch(batch);
         NetworkContents contents = networkCopy.buildContents();
@@ -233,7 +233,7 @@ class NetworkCopyTest {
                 .addServers(serverWithNewMetrics)
                 .addMetrics(buildMetrics(serverWithOldMetrics.getId(), 5))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
 
         networkCopy.replaceMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
         List<ModelsServerSummary> serverSummaries = networkCopy.buildContents().listServerSummaries(null);
@@ -262,7 +262,7 @@ class NetworkCopyTest {
                 .addMetrics(buildMetrics(starting.getId(), 5))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
         ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryById(PERSISTENT_SERVER_ID);
         assertEquals(7, summary.getPlayerCount());
@@ -277,7 +277,7 @@ class NetworkCopyTest {
                 .addServerGroups(unreadableStateServerGroup)
                 .build();
 
-        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID));
+        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1));
     }
 
     private static StateServer buildStateServerOfGroup(String id, String groupId, int numericalId) {

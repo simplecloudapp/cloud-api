@@ -7,6 +7,7 @@ import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiClient;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import build.buf.gen.simplecloud.controller.v2.StateServer;
@@ -504,9 +505,9 @@ class SharedResourcesTest {
 
     private static void publishPulse(Connection controllerNats, String copyNetworkId) throws Exception {
         StatePulse pulse = StatePulse.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(1)
-                .setCopiesMayAnswer(true)
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
                 .build();
         controllerNats.publish(copyNetworkId + ".state.v1.pulse", pulse.toByteArray());
         controllerNats.flush(Duration.ofSeconds(5));
@@ -531,7 +532,7 @@ class SharedResourcesTest {
                 .setInfoJson(ByteString.copyFromUtf8("{\"id\":\"" + COPY_PERSISTENT_SERVER_ID + "\",\"name\":\"survival\"}"))
                 .build();
         return NetworkState.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(1)
                 .addServers(stateServer)
                 .addServerGroups(stateServerGroup)

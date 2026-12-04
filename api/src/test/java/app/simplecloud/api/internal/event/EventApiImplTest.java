@@ -37,7 +37,7 @@ class EventApiImplTest {
     @BeforeEach
     void startCopyAtRevision5() throws IOException, InterruptedException {
         NetworkState snapshot = NetworkState.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(5)
                 .build();
         controllerHttp = new MockWebServer();
@@ -72,7 +72,7 @@ class EventApiImplTest {
 
     private void deliverAtRevision6(String subject) throws InterruptedException {
         Headers publishedAtRevision6 = new Headers()
-                .put("X-SC-State-Epoch", "1")
+                .put("X-SC-State-History", "1")
                 .put("X-SC-State-Revision", "6");
         deliver(subject, new byte[0], publishedAtRevision6);
     }

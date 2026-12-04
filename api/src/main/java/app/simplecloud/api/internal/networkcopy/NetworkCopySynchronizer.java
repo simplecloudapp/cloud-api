@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.networkcopy;
 import app.simplecloud.api.internal.web.Identifiers;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import com.google.protobuf.InvalidProtocolBufferException;
 import io.nats.client.Connection;
@@ -31,13 +32,13 @@ import java.util.random.RandomGenerator;
  *
  * <p>The copy answers only while all of these hold, which {@link #currentContents()} checks in this order:
  * <ol>
- *   <li>It has contents: a pulse loaded it, and nothing made it forget itself since.</li>
- *   <li>The last pulse was handled at most 15 seconds ago.</li>
- *   <li>The NATS connection had no interruption since that pulse began. The first pulse to begin after an
- *       interruption loads.</li>
- *   <li>The NATS connection was CONNECTED when that pulse ended. If not, the next pulse loads.</li>
+ *   <li>A copy exists.</li>
+ *   <li>The last handled pulse had copy mode ANSWER.</li>
+ *   <li>That pulse was handled at most 15 seconds ago.</li>
+ *   <li>The NATS connection had no interruption since that pulse began.</li>
+ *   <li>The NATS connection was CONNECTED when that pulse ended.</li>
  *   <li>The NATS connection is CONNECTED now.</li>
- *   <li>The copy holds the highest revision that {@link #awaitAndRequireRevision} was given.</li>
+ *   <li>The copy holds the revision that {@link #awaitAndRequireRevision} requires.</li>
  * </ol>
  */
 public final class NetworkCopySynchronizer {
@@ -71,13 +72,16 @@ public final class NetworkCopySynchronizer {
     // Replaced only inside handlePulse and handleBatch. A handled pulse is written only together with its contents.
     private volatile ContentsAndPulse contentsAndPulse = new ContentsAndPulse(null, null);
     private final AtomicLong interruptionCount = new AtomicLong();
-    private final AtomicReference<StateRevision> highestKnownRevision = new AtomicReference<>();
+    // Goes up right before each snapshot request is sent, so a copy whose load number is above a value read
+    // earlier was asked for after that read.
+    private final AtomicLong loadsBegun = new AtomicLong();
+    private final AtomicReference<RequiredRevision> requiredRevision = new AtomicReference<>();
 
     // A wait for a revision sleeps on this. It is notified when the contents or the handled pulse change and when
     // the connection is interrupted. Nothing notifies it when the last pulse grows old; such a wait ends at its limit.
     private final Object revisionWaitMonitor = new Object();
 
-    private record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean connectedAtEnd) {
+    private record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean connectedAtEnd, StateCopyMode copyMode) {
     }
 
     // One object, so a read never judges contents by a pulse handled after them.
@@ -167,6 +171,9 @@ public final class NetworkCopySynchronizer {
         if (pulse == null) {
             return null;
         }
+        if (pulse.copyMode() != StateCopyMode.STATE_COPY_MODE_ANSWER) {
+            return null;
+        }
         long nanosSincePulse = nanoClock.getAsLong() - pulse.handledAtNanos();
         boolean pulseIsOld = nanosSincePulse > PULSE_SILENCE_LIMIT.toNanos();
         if (pulseIsOld) {
@@ -182,24 +189,25 @@ public final class NetworkCopySynchronizer {
         if (!isNatsConnected()) {
             return null;
         }
-        if (lacksKnownRevision(contents)) {
+        if (lacksRequiredRevision(contents)) {
             return null;
         }
         return contents;
     }
 
     /**
-     * Waits until the copy holds this revision, which means its own revision is the same or higher, for up to
-     * 3 seconds. Then it requires the revision: from then on the copy answers no reader until it holds it.
-     * Returns at once for null, or while reads go to the controller.
+     * Waits for up to 3 seconds until the copy holds this revision or was loaded after this call began. Then it
+     * requires the revision: from then on the copy answers no reader until it holds it. Returns at once for null,
+     * or while reads go to the controller.
      */
     public void awaitAndRequireRevision(@Nullable StateRevision stateRevision) {
         if (stateRevision == null) {
             return;
         }
-        awaitRevisionUpToLimit(stateRevision);
-        // After the wait: a copy that lacks a known revision stops answering, which would end the wait at once.
-        rememberKnownRevision(stateRevision);
+        RequiredRevision learnedRevision = new RequiredRevision(stateRevision, loadsBegun.get());
+        awaitRevisionUpToLimit(learnedRevision);
+        // After the wait: a copy that lacks the required revision stops answering, which would end the wait at once.
+        requiredRevision.accumulateAndGet(learnedRevision, RequiredRevision::chooseRevisionToRequire);
     }
 
     /**
@@ -242,8 +250,8 @@ public final class NetworkCopySynchronizer {
             if (loadRefused) {
                 return;
             }
-            if (!pulse.getCopiesMayAnswer()) {
-                forgetCopy("the controller turned copy answers off");
+            if (!keepsCopy(pulse.getCopyMode())) {
+                forgetCopy("the controller turned network copies off");
                 return;
             }
             // Without a copy the pulse would load. A copy kept after a failed fresh load goes on taking pulses: only
@@ -258,7 +266,7 @@ public final class NetworkCopySynchronizer {
                     case STOP_ANSWERING_AND_LOAD -> stopAnsweringAndLoadContents(interruptionCountAtStart);
                 };
                 boolean connectedAtEnd = isNatsConnected();
-                HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd);
+                HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd, pulse.getCopyMode());
                 replaceContentsAndPulse(contents, handledPulse);
             } catch (SnapshotRefusedException e) {
                 // The controller gives the full state only to the network password. A JWT never gets it.
@@ -282,10 +290,10 @@ public final class NetworkCopySynchronizer {
         if (networkCopy == null) {
             return;
         }
-        boolean otherEpoch = batch.getEpoch() != networkCopy.epoch();
+        boolean otherHistory = batch.getHistoryId() != networkCopy.historyId();
         int baseComparedToCopy = Long.compareUnsigned(batch.getBaseRevision(), networkCopy.revision());
         boolean startsAfterCopy = baseComparedToCopy > 0;
-        if (otherEpoch || startsAfterCopy) {
+        if (otherHistory || startsAfterCopy) {
             forgetCopy("a change message did not fit the copy");
             return;
         }
@@ -306,7 +314,7 @@ public final class NetworkCopySynchronizer {
         if (networkCopy == null) {
             return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
-        boolean otherEpoch = networkCopy.epoch() != pulse.getEpoch();
+        boolean otherHistory = pulse.getHistoryId() != networkCopy.historyId();
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());
         boolean pulseIsAheadOfCopy = pulseComparedToCopy > 0;
         // jnats keeps a pulse queued before an interruption and hands it over after it. Its revision can then match
@@ -315,7 +323,7 @@ public final class NetworkCopySynchronizer {
         // A load while disconnected misses the batches lost after it, and the interruption that ends the outage
         // may be reported only after this pulse. There is a copy, so a pulse was handled.
         boolean lastPulseEndedDisconnected = !contentsAndPulse.lastHandledPulse().connectedAtEnd();
-        if (otherEpoch || pulseIsAheadOfCopy || interruptedSinceLoad || lastPulseEndedDisconnected) {
+        if (otherHistory || pulseIsAheadOfCopy || interruptedSinceLoad || lastPulseEndedDisconnected) {
             return PulseAction.STOP_ANSWERING_AND_LOAD;
         }
         // A fresh load limits how long a change that never reached the copy can stay wrong.
@@ -362,7 +370,7 @@ public final class NetworkCopySynchronizer {
         NetworkContents freshContents = freshCopy.buildContents();
         networkCopy = freshCopy;
         lastLoadNanos = nanoClock.getAsLong();
-        // Drawn for each load, so the clients that loaded together after an epoch change do not load together again.
+        // Drawn for each load, so the clients that loaded together after a history change do not load together again.
         freshLoadIntervalNanos = random.nextLong(SHORTEST_FRESH_LOAD_INTERVAL.toNanos(), LONGEST_FRESH_LOAD_INTERVAL.toNanos());
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
         delayBeforeNextLoad = Duration.ZERO;
@@ -370,6 +378,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private NetworkCopy fetchSnapshotCopy() throws IOException {
+        long loadNumber = loadsBegun.incrementAndGet();
         try (Response response = httpClient.newCall(snapshotRequest).execute()) {
             if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
                 throw new SnapshotRefusedException();
@@ -378,11 +387,16 @@ public final class NetworkCopySynchronizer {
                 throw new IOException("GET /v0/network-state answered " + response.code());
             }
             NetworkState snapshot = NetworkState.parseFrom(response.body().bytes());
-            return NetworkCopy.createFromSnapshot(snapshot, networkId);
+            return NetworkCopy.createFromSnapshot(snapshot, networkId, loadNumber);
         }
     }
 
     private static final class SnapshotRefusedException extends IOException {
+    }
+
+    // An unknown mode, from a newer controller, turns the copy off: in doubt, reads go to the controller.
+    private static boolean keepsCopy(StateCopyMode copyMode) {
+        return copyMode == StateCopyMode.STATE_COPY_MODE_SYNC || copyMode == StateCopyMode.STATE_COPY_MODE_ANSWER;
     }
 
     // Keeps a load or a read of the network state that always fails from asking the controller on every pulse,
@@ -435,12 +449,12 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private void awaitRevisionUpToLimit(StateRevision stateRevision) {
+    private void awaitRevisionUpToLimit(RequiredRevision learnedRevision) {
         // The real time, not the synchronizer's clock: the wait sleeps in real time.
         long waitEndNanos = System.nanoTime() + REVISION_WAIT_LIMIT.toNanos();
         // The check and the sleep hold the monitor, so no change between them is missed.
         synchronized (revisionWaitMonitor) {
-            while (answeringCopyLacks(stateRevision)) {
+            while (answeringCopyLacks(learnedRevision)) {
                 long nanosLeft = waitEndNanos - System.nanoTime();
                 if (nanosLeft <= 0) {
                     return;
@@ -453,40 +467,21 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private boolean answeringCopyLacks(StateRevision stateRevision) {
+    private boolean answeringCopyLacks(RequiredRevision learnedRevision) {
         NetworkContents contents = currentContents();
         if (contents == null) {
             // Reads go to the controller then, so there is nothing to wait for.
             return false;
         }
-        return !holdsRevision(contents, stateRevision);
+        return !learnedRevision.isHeldBy(contents);
     }
 
-    private void rememberKnownRevision(StateRevision stateRevision) {
-        highestKnownRevision.accumulateAndGet(stateRevision, NetworkCopySynchronizer::pickHigherRevision);
-    }
-
-    private static StateRevision pickHigherRevision(@Nullable StateRevision known, StateRevision told) {
-        if (known == null) {
-            return told;
-        }
-        boolean toldIsHigher = told.compareTo(known) > 0;
-        return toldIsHigher ? told : known;
-    }
-
-    private boolean lacksKnownRevision(NetworkContents contents) {
-        StateRevision knownRevision = highestKnownRevision.get();
-        if (knownRevision == null) {
+    private boolean lacksRequiredRevision(NetworkContents contents) {
+        RequiredRevision storedRequiredRevision = requiredRevision.get();
+        if (storedRequiredRevision == null) {
             return false;
         }
-        return !holdsRevision(contents, knownRevision);
-    }
-
-    // Relies on the controller's promise that epochs only grow. Were one to go down, a copy of the lower epoch would
-    // never hold a revision known from the higher one, so reads would go to the controller.
-    private static boolean holdsRevision(NetworkContents contents, StateRevision stateRevision) {
-        StateRevision contentsRevision = new StateRevision(contents.epoch(), contents.revision());
-        return contentsRevision.compareTo(stateRevision) >= 0;
+        return !storedRequiredRevision.isHeldBy(contents);
     }
 
     // The interrupt stays set for the caller.

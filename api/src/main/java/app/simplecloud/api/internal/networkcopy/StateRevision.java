@@ -8,31 +8,22 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * A point in the controller's history of one network: the revision counts its changes within the epoch.
+ * A point in the controller's history of one network: the revision counts its changes within the history id.
  * The controller names it in the headers of write responses and of server, group and persistent server events.
- * Ordered by epoch, then by revision, both as unsigned numbers.
+ * Revisions of two history ids say nothing about each other.
  */
-public record StateRevision(long epoch, long revision) implements Comparable<StateRevision> {
-    private static final String EPOCH_HEADER = "X-SC-State-Epoch";
+public record StateRevision(long historyId, long revision) {
+    private static final String HISTORY_HEADER = "X-SC-State-History";
     private static final String REVISION_HEADER = "X-SC-State-Revision";
-
-    @Override
-    public int compareTo(StateRevision other) {
-        int epochComparedToOther = Long.compareUnsigned(epoch, other.epoch);
-        if (epochComparedToOther != 0) {
-            return epochComparedToOther;
-        }
-        return Long.compareUnsigned(revision, other.revision);
-    }
 
     /**
      * The revision a write response names, or null when a header is missing or not a number.
      */
     public static @Nullable StateRevision fromHttpHeaders(Map<String, List<String>> headers) {
         // The generated HTTP client stores header names in lower case.
-        List<String> epochValues = headers.get(EPOCH_HEADER.toLowerCase(Locale.ROOT));
+        List<String> historyIdValues = headers.get(HISTORY_HEADER.toLowerCase(Locale.ROOT));
         List<String> revisionValues = headers.get(REVISION_HEADER.toLowerCase(Locale.ROOT));
-        return parse(epochValues, revisionValues);
+        return parse(historyIdValues, revisionValues);
     }
 
     /**
@@ -42,18 +33,29 @@ public record StateRevision(long epoch, long revision) implements Comparable<Sta
         if (headers == null) {
             return null;
         }
-        List<String> epochValues = headers.get(EPOCH_HEADER);
+        List<String> historyIdValues = headers.get(HISTORY_HEADER);
         List<String> revisionValues = headers.get(REVISION_HEADER);
-        return parse(epochValues, revisionValues);
+        return parse(historyIdValues, revisionValues);
     }
 
-    private static @Nullable StateRevision parse(@Nullable List<String> epochValues, @Nullable List<String> revisionValues) {
-        Long epoch = parseFirstNumber(epochValues);
+    /**
+     * True when a copy at this history id and revision holds this revision: the history id is the same, and the
+     * copy's revision is the same or higher, as unsigned numbers.
+     */
+    boolean isHeldBy(long copyHistoryId, long copyRevision) {
+        if (copyHistoryId != historyId) {
+            return false;
+        }
+        return Long.compareUnsigned(copyRevision, revision) >= 0;
+    }
+
+    private static @Nullable StateRevision parse(@Nullable List<String> historyIdValues, @Nullable List<String> revisionValues) {
+        Long historyId = parseFirstNumber(historyIdValues);
         Long revision = parseFirstNumber(revisionValues);
-        if (epoch == null || revision == null) {
+        if (historyId == null || revision == null) {
             return null;
         }
-        return new StateRevision(epoch, revision);
+        return new StateRevision(historyId, revision);
     }
 
     private static @Nullable Long parseFirstNumber(@Nullable List<String> values) {

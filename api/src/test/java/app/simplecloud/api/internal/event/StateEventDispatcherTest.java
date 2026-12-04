@@ -43,7 +43,7 @@ class StateEventDispatcherTest {
     @BeforeEach
     void startCopyAtRevisionFive() throws IOException, InterruptedException {
         NetworkState snapshot = NetworkState.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(5)
                 .build();
         controllerHttp = new MockWebServer();
@@ -66,7 +66,7 @@ class StateEventDispatcherTest {
     @Timeout(10)
     void eventReachesItsHandlerOnceTheCopyHoldsTheRevisionItWasPublishedAt() throws InterruptedException {
         Headers publishedAtRevisionSix = new Headers()
-                .put("X-SC-State-Epoch", "1")
+                .put("X-SC-State-History", "1")
                 .put("X-SC-State-Revision", "6");
         Thread eventThread = Thread.ofPlatform().start(() -> deliverQuietly(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
         awaitSleepingOrDone(eventThread);
@@ -81,7 +81,7 @@ class StateEventDispatcherTest {
     @Timeout(10)
     void eventWhoseSubscriptionEndsDuringTheWaitNeverReachesItsHandler() throws InterruptedException {
         Headers publishedAtRevisionSix = new Headers()
-                .put("X-SC-State-Epoch", "1")
+                .put("X-SC-State-History", "1")
                 .put("X-SC-State-Revision", "6");
         Thread eventThread = Thread.ofPlatform().start(() -> deliverQuietly(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
         awaitSleepingOrDone(eventThread);

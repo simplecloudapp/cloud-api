@@ -324,7 +324,7 @@ class GroupApiImplCopyTest {
         MockResponse writeResponse = buildJsonResponse(WRITE_RESPONSE_JSON);
         if (sendsRevisionHeaders) {
             // The case the controller's Go server sends.
-            writeResponse.setHeader("X-Sc-State-Epoch", "1");
+            writeResponse.setHeader("X-Sc-State-History", "1");
             writeResponse.setHeader("X-Sc-State-Revision", "6");
         }
         return writeResponse;
@@ -351,7 +351,7 @@ class GroupApiImplCopyTest {
 
     private static NetworkState buildSnapshot() {
         return NetworkState.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(5)
                 .addServerGroups(buildStateServerGroup(LOBBY_GROUP_ID, "lobby", "2026-11-17T09:00:00Z"))
                 .addServerGroups(buildStateServerGroup(GAME_GROUP_ID, "game", "2026-11-17T10:00:00Z"))

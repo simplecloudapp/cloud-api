@@ -339,7 +339,7 @@ class NetworkContentsTest {
         for (String key : listDefaultOrderKeys("persistent-servers")) {
             persistentServerSummaries.add(buildPersistentServerSummary(persistentServerJsonByKey.get(key)));
         }
-        return new NetworkContents(1, 1, serverSummaries, groupSummaries, persistentServerSummaries);
+        return new NetworkContents(1, 1, 1, serverSummaries, groupSummaries, persistentServerSummaries);
     }
 
     private static ModelsServerSummary buildServerSummary(JsonObject serverJson,

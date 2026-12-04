@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import com.google.protobuf.ByteString;
@@ -9,7 +10,7 @@ import java.nio.ByteBuffer;
 import java.util.UUID;
 
 /**
- * Builds the controller's network state messages for tests. The pulse and the batch are in epoch 1.
+ * Builds the controller's network state messages for tests. The pulse and the batch are in history 1.
  */
 public final class StateMessages {
 
@@ -29,15 +30,15 @@ public final class StateMessages {
 
     public static StatePulse buildPulseAtRevision5() {
         return StatePulse.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setRevision(5)
-                .setCopiesMayAnswer(true)
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
                 .build();
     }
 
     public static StateBatch buildBatchToRevision6() {
         return StateBatch.newBuilder()
-                .setEpoch(1)
+                .setHistoryId(1)
                 .setBaseRevision(5)
                 .setRevision(6)
                 .build();

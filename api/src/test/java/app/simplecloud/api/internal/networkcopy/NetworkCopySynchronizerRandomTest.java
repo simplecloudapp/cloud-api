@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.networkcopy;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import build.buf.gen.simplecloud.controller.v2.StateServer;
@@ -27,6 +28,7 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +89,7 @@ class NetworkCopySynchronizerRandomTest {
             if (roll < 5) {
                 sendPulse(synchronizer, controller);
             } else if (roll < 6) {
-                controller.startNewEpoch();
+                controller.startNewHistory();
             } else {
                 StateBatch batch = controller.changeAtRandom();
                 deliverUnreliably(synchronizer, batch, heldBatches, random);
@@ -115,7 +117,7 @@ class NetworkCopySynchronizerRandomTest {
         FakeController controller = new FakeController(random);
         FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
         NetworkCopySynchronizer synchronizer = createStartedSynchronizer(natsConnection);
-        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, natsConnection);
+        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, natsConnection, controller);
 
         for (int step = 0; step < OUTAGE_STEPS; step++) {
             int roll = random.nextInt(100);
@@ -134,7 +136,7 @@ class NetworkCopySynchronizerRandomTest {
             } else if (roll < 99) {
                 natsDelivery.reportStatusChange();
             } else {
-                controller.startNewEpoch();
+                controller.startNewHistory();
             }
             natsDelivery.assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch();
         }
@@ -163,7 +165,7 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
-        NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
+        NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID, 1).buildContents();
         NetworkContents copiedContents = synchronizer.currentContents();
         assertNotNull(copiedContents);
         assertEquals(freshContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
@@ -205,14 +207,16 @@ class NetworkCopySynchronizerRandomTest {
     private static final class NatsDelivery {
         private final NetworkCopySynchronizer synchronizer;
         private final FakeNatsConnection natsConnection;
+        private final FakeController controller;
         private final Deque<MessageLite> queuedMessages = new ArrayDeque<>();
-        private final List<StateRevision> lostBatchRevisions = new ArrayList<>();
+        private long lastLostCommitNumber;
         private boolean connected = true;
         private boolean statusChangeUnreported;
 
-        NatsDelivery(NetworkCopySynchronizer synchronizer, FakeNatsConnection natsConnection) {
+        NatsDelivery(NetworkCopySynchronizer synchronizer, FakeNatsConnection natsConnection, FakeController controller) {
             this.synchronizer = synchronizer;
             this.natsConnection = natsConnection;
+            this.controller = controller;
         }
 
         void publishBatch(StateBatch batch) {
@@ -220,8 +224,7 @@ class NetworkCopySynchronizerRandomTest {
                 queuedMessages.add(batch);
                 return;
             }
-            StateRevision lostRevision = new StateRevision(batch.getEpoch(), batch.getRevision());
-            lostBatchRevisions.add(lostRevision);
+            lastLostCommitNumber = controller.findCommitNumber(batch.getHistoryId(), batch.getRevision());
         }
 
         void publishPulse(StatePulse pulse) {
@@ -274,16 +277,16 @@ class NetworkCopySynchronizerRandomTest {
                 return;
             }
             assertTrue(connected, "the copy answered while disconnected");
-            StateRevision copyRevision = new StateRevision(contents.epoch(), contents.revision());
-            for (StateRevision lostRevision : lostBatchRevisions) {
-                boolean holdsLostBatch = copyRevision.compareTo(lostRevision) >= 0;
-                assertTrue(holdsLostBatch, "the copy at " + copyRevision + " answered without the lost batch " + lostRevision);
-            }
+            long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
+            boolean holdsLostBatches = copyCommitNumber >= lastLostCommitNumber;
+            assertTrue(holdsLostBatches, "the copy at commit " + copyCommitNumber + " answered without the lost commit " + lastLostCommitNumber);
         }
     }
 
     /**
-     * The controller's side: items by id, a revision that counts changes, and one batch per change.
+     * The controller's side: items by id, a revision that counts changes, and one batch per change. A new history
+     * keeps every commit, as a switchover does. Commits are numbered across histories, so a test can tell whether a
+     * copy at a revision of one history holds a commit of another.
      */
     private static final class FakeController {
         private final Random random;
@@ -291,17 +294,22 @@ class NetworkCopySynchronizerRandomTest {
         private final Map<String, StateServerGroup> stateServerGroupsById = new LinkedHashMap<>();
         private final Map<String, StatePersistentServer> statePersistentServersById = new LinkedHashMap<>();
         private final Map<String, Integer> playerCountsByServerId = new LinkedHashMap<>();
-        private long epoch = 1;
+        private final Map<StateRevision, Long> commitNumbersByRevision = new HashMap<>();
+        private long historyId = 1;
         private long revision = 1;
+        private long commitNumber;
 
         FakeController(Random random) {
             this.random = random;
+            commitNumbersByRevision.put(new StateRevision(historyId, revision), commitNumber);
         }
 
         StateBatch changeAtRandom() {
             revision++;
+            commitNumber++;
+            commitNumbersByRevision.put(new StateRevision(historyId, revision), commitNumber);
             StateBatch.Builder batch = StateBatch.newBuilder()
-                    .setEpoch(epoch)
+                    .setHistoryId(historyId)
                     .setBaseRevision(revision - 1)
                     .setRevision(revision);
             int kind = random.nextInt(6);
@@ -316,10 +324,16 @@ class NetworkCopySynchronizerRandomTest {
             return batch.build();
         }
 
-        // Revisions may be handed out again in the new epoch.
-        void startNewEpoch() {
-            epoch++;
+        // Revisions may be handed out again in the new history.
+        void startNewHistory() {
+            historyId++;
             revision = random.nextInt(5);
+            commitNumbersByRevision.put(new StateRevision(historyId, revision), commitNumber);
+        }
+
+        // The number of the last commit the state at this revision holds.
+        long findCommitNumber(long stateHistoryId, long stateRevision) {
+            return commitNumbersByRevision.get(new StateRevision(stateHistoryId, stateRevision));
         }
 
         StatePulse buildPulse() {
@@ -334,16 +348,16 @@ class NetworkCopySynchronizerRandomTest {
                 metrics.add(serverMetrics);
             }
             return StatePulse.newBuilder()
-                    .setEpoch(epoch)
+                    .setHistoryId(historyId)
                     .setRevision(revision)
                     .addAllMetrics(metrics)
-                    .setCopiesMayAnswer(true)
+                    .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
                     .build();
         }
 
         NetworkState buildSnapshot() {
             NetworkState.Builder snapshot = NetworkState.newBuilder()
-                    .setEpoch(epoch)
+                    .setHistoryId(historyId)
                     .setRevision(revision)
                     .addAllServers(stateServersById.values())
                     .addAllServerGroups(stateServerGroupsById.values())
