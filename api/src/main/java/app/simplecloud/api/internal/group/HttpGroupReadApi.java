@@ -102,13 +102,13 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         }, executor);
     }
 
-    private ModelsListServerGroupsResponse listServerGroupsOverHttp(@org.jetbrains.annotations.Nullable GroupQuery query) throws ApiException {
+    private ModelsListServerGroupsResponse listServerGroupsOverHttp(@Nullable GroupQuery query) throws ApiException {
         return listServerGroupsOverHttp(query, null, null);
     }
 
     ModelsListServerGroupsResponse listServerGroupsOverHttp(@Nullable GroupQuery query,
-                                                @Nullable String serverGroupId,
-                                                @Nullable String name) throws ApiException {
+                                                            @Nullable String serverGroupId,
+                                                            @Nullable String name) throws ApiException {
         return serverGroupsApi.listServerGroups(
                 this.options.getNetworkId(),
                 serverGroupId,
@@ -143,7 +143,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         }, executor);
     }
 
-    private QueryKey buildQueryKey(@org.jetbrains.annotations.Nullable GroupQuery query) {
+    private QueryKey buildQueryKey(@Nullable GroupQuery query) {
         if (query == null) {
             return QueryKey.of("groups");
         }

@@ -454,7 +454,7 @@ class SharedResourcesTest {
                     natsServer.url(), networkId, "secret", Duration.ofSeconds(1)
             );
             List<Connection> currentConnectionsAtInterruptions = new CopyOnWriteArrayList<>();
-            manager.onConnectionInterrupted(() -> currentConnectionsAtInterruptions.add(currentBrokerConnectionOrFail(manager)));
+            manager.addInterruptionListener(() -> currentConnectionsAtInterruptions.add(currentBrokerConnectionOrFail(manager)));
             try {
                 awaitCondition(() -> manager.getConnection().getStatus() == Connection.Status.CONNECTED);
                 Connection firstBrokerConnection = currentBrokerConnection(manager);

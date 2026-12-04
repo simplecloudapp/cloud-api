@@ -106,8 +106,8 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
     }
 
     ModelsListPersistentServersResponse listPersistentServersOverHttp(@Nullable PersistentServerQuery query,
-                                                     @Nullable String persistentServerId,
-                                                     @Nullable String name) throws ApiException {
+                                                                      @Nullable String persistentServerId,
+                                                                      @Nullable String name) throws ApiException {
         String tags = query == null || query.getTags() == null || query.getTags().isEmpty()
                 ? null
                 : String.join(",", query.getTags());

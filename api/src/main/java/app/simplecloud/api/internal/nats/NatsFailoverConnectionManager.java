@@ -108,7 +108,7 @@ public final class NatsFailoverConnectionManager {
      * failover. A disconnect starts a time in which messages may be lost, and the resubscribe ends it. It runs on a
      * NATS callback thread or the reconnect thread, so it must not block.
      */
-    public void onConnectionInterrupted(Runnable listener) {
+    public void addInterruptionListener(Runnable listener) {
         interruptionListeners.add(listener);
     }
 

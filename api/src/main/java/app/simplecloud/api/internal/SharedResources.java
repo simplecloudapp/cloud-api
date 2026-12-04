@@ -44,7 +44,7 @@ final class SharedResources {
                 sharingKey.networkId(),
                 sharingKey.networkSecret()
         );
-        natsConnectionManager.onConnectionInterrupted(networkCopySynchronizer::stopAnsweringUntilNextPulseLoads);
+        natsConnectionManager.addInterruptionListener(networkCopySynchronizer::stopAnsweringUntilNextPulseLoads);
         networkCopySynchronizer.start(natsConnectionManager.getConnection());
     }
 

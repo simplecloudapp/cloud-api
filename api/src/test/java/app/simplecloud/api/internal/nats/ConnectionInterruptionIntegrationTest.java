@@ -22,7 +22,7 @@ class ConnectionInterruptionIntegrationTest {
                 url, "network-1", "secret", Duration.ofSeconds(30)
         );
         CountDownLatch disconnectReconnectAndResubscribe = new CountDownLatch(3);
-        manager.onConnectionInterrupted(disconnectReconnectAndResubscribe::countDown);
+        manager.addInterruptionListener(disconnectReconnectAndResubscribe::countDown);
         try {
             Connection connection = manager.getConnection();
             awaitConnected(connection);
