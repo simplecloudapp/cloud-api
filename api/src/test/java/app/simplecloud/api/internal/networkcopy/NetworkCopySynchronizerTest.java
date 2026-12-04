@@ -773,17 +773,19 @@ class NetworkCopySynchronizerTest {
 
     @Test
     @Timeout(10)
-    void waitThatGivesUpAfterThreeSecondsStopsAnswersUntilTheCopyHoldsTheRevision() {
+    void waitThatGivesUpAtItsLimitStopsAnswersUntilTheCopyHoldsTheRevision() {
+        Duration revisionWaitLimit = Duration.ofMillis(200);
+        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "", nanoTime::get, random, this::pauseForLoad, revisionWaitLimit);
+        synchronizer.start(FakeNatsConnection.withoutRequests().connection());
         synchronizer.handlePulse(buildPulse(1, 5));
         StateRevision missingRevision = new StateRevision(1, 6);
-        Duration shortestWait = Duration.ofSeconds(3);
-        Duration longestWait = Duration.ofSeconds(5);
+        Duration longestWait = revisionWaitLimit.plusSeconds(2);
         long startNanos = System.nanoTime();
 
         synchronizer.awaitAndRequireRevision(missingRevision);
 
         Duration waited = Duration.ofNanos(System.nanoTime() - startNanos);
-        assertTrue(waited.compareTo(shortestWait) >= 0, "waited " + waited);
+        assertTrue(waited.compareTo(revisionWaitLimit) >= 0, "waited " + waited);
         assertTrue(waited.compareTo(longestWait) <= 0, "waited " + waited);
         assertNull(synchronizer.findAnsweringContents());
         assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(missingRevision));
