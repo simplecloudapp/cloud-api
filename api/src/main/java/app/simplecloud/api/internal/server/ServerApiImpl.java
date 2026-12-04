@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.ApiContext;
+import app.simplecloud.api.internal.cache.CacheKeys;
 import app.simplecloud.api.internal.util.ValidationUtil;
 import app.simplecloud.api.internal.web.ApiCalls;
 import app.simplecloud.api.internal.web.ApiExceptions;
@@ -58,7 +59,7 @@ public class ServerApiImpl implements ServerApi {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         return context.fetchWithTransientMissRecovery(
-                        QueryKey.of("server", id.toLowerCase(Locale.ROOT)),
+                        CacheKeys.server(id),
                         () -> ApiCalls.supplyAsync(
                                 () -> listServers(null, id).stream()
                                         .filter(summary -> id.equalsIgnoreCase(summary.getServerId()))
@@ -82,7 +83,7 @@ public class ServerApiImpl implements ServerApi {
                 ServerQuery.create().filterByServerGroupName(groupName).filterByNumericalId(numericalId);
 
         return context.fetchWithTransientMissRecovery(
-                        QueryKey.of("server", "numerical", groupName, numericalId),
+                        CacheKeys.serverByNumericalId(groupName, numericalId),
                         () -> fetchServers(query)
                                 .thenApply(servers -> servers.stream()
                                         .filter(server -> server.getNumericalId() == numericalId)
@@ -95,7 +96,7 @@ public class ServerApiImpl implements ServerApi {
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
-        return context.cache().fetch(QueryKey.of("servers", "group", groupName), () -> fetchServers(query));
+        return context.cache().fetch(CacheKeys.serversOfGroup(groupName), () -> fetchServers(query));
     }
 
     @Override
@@ -190,7 +191,7 @@ public class ServerApiImpl implements ServerApi {
                     }
 
                     Server server = new ServerImpl(response.getServer());
-                    context.cache().set(QueryKey.of("server", id.toLowerCase(Locale.ROOT)), server);
+                    context.cache().set(CacheKeys.server(id), server);
                     invalidateLists();
                     return server;
                 },
@@ -277,13 +278,13 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private void invalidate(String id) {
-        context.cache().invalidate(QueryKey.of("server", id.toLowerCase(Locale.ROOT)));
+        context.cache().invalidate(CacheKeys.server(id));
         invalidateLists();
     }
 
     private void invalidateLists() {
-        context.cache().invalidateAll(QueryKey.of("servers"));
-        context.cache().invalidateAll(QueryKey.of("server", "numerical"));
+        context.cache().invalidateAll(CacheKeys.serverLists());
+        context.cache().invalidateAll(CacheKeys.serversByNumericalId());
     }
 
     private boolean isExactServerLookup(@Nullable ServerQuery query) {
@@ -302,11 +303,9 @@ public class ServerApiImpl implements ServerApi {
 
     private QueryKey buildQueryKey(@Nullable ServerQuery query) {
         if (query == null) {
-            return QueryKey.of("servers");
+            return CacheKeys.serverLists();
         }
-        return QueryKey.of(
-                "servers",
-                "query",
+        return CacheKeys.serverQuery(
                 snapshot(query.getServerGroupIds()),
                 snapshot(query.getStates()),
                 query.getServerhostId(),

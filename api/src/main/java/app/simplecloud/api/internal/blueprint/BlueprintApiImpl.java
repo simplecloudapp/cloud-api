@@ -5,6 +5,7 @@ import app.simplecloud.api.blueprint.BlueprintApi;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.UpdateBlueprintRequest;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.cache.CacheKeys;
 import app.simplecloud.api.internal.ApiContext;
 import app.simplecloud.api.internal.util.RequestDefaults;
 import app.simplecloud.api.internal.util.ValidationUtil;
@@ -79,7 +80,7 @@ public class BlueprintApiImpl implements BlueprintApi {
     public CompletableFuture<List<Blueprint>> getAllBlueprints() {
         return context.cache()
                 .fetch(
-                        QueryKey.of("blueprints"),
+                        CacheKeys.blueprintLists(),
                         () -> ApiCalls.supplyAsync(
                                 () -> listSummaries().stream()
                                         .<Blueprint>map(BlueprintImpl::from)
@@ -162,8 +163,8 @@ public class BlueprintApiImpl implements BlueprintApi {
 
     private void invalidate(String id) {
         InlineBlueprintManager.invalidateCache(context.cache(), id);
-        context.cache().invalidateAll(QueryKey.of("servers"));
-        context.cache().invalidateAll(QueryKey.of("server"));
+        context.cache().invalidateAll(CacheKeys.serverLists());
+        context.cache().invalidateAll(CacheKeys.allServers());
     }
 
     private void invalidateLists() {

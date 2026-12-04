@@ -9,6 +9,7 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ApiContext;
+import app.simplecloud.api.internal.cache.CacheKeys;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.util.ConfigMergeUtil;
 import app.simplecloud.api.internal.util.ModelConversionUtil;
@@ -46,7 +47,6 @@ import app.simplecloud.api.workflow.WorkflowExecutionResult;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -88,7 +88,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         return findFirst(
-                QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)),
+                CacheKeys.persistentServer(id),
                 id,
                 null,
                 summary -> id.equalsIgnoreCase(summary.getPersistentServerId()));
@@ -187,7 +187,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
                     PersistentServer persistentServer = PersistentServerImpl.from(
                             persistentServersApi.patchPersistentServer(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)), persistentServer);
+                    context.cache().set(CacheKeys.persistentServer(id), persistentServer);
                     invalidateLists();
                     invalidateServers();
                     return persistentServer;
@@ -223,7 +223,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
                     PersistentServer persistentServer = PersistentServerImpl.from(
                             persistentServersApi.updatePersistentServer(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)), persistentServer);
+                    context.cache().set(CacheKeys.persistentServer(id), persistentServer);
                     invalidateLists();
                     invalidateServers();
                     return persistentServer;
@@ -315,8 +315,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                     Group group = GroupImpl.from(
                             persistentServersApi.convertPersistentToGroup(context.networkId(), id, request));
                     invalidate(id);
-                    context.cache().invalidateAll(QueryKey.of("groups"));
-                    context.cache().invalidateAll(QueryKey.of("group"));
+                    context.cache().invalidateAll(CacheKeys.groupLists());
+                    context.cache().invalidateAll(CacheKeys.allGroups());
                     return group;
                 },
                 context.executor());
@@ -378,11 +378,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     private QueryKey buildQueryKey(@Nullable PersistentServerQuery query) {
         if (query == null) {
-            return QueryKey.of("persistentServers");
+            return CacheKeys.persistentServerLists();
         }
-        return QueryKey.of(
-                "persistentServers",
-                "query",
+        return CacheKeys.persistentServerQuery(
                 query.getActive(),
                 query.getServerhostId(),
                 query.getTags() == null ? null : List.copyOf(query.getTags()),
@@ -408,18 +406,18 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private void invalidate(String id) {
-        context.cache().invalidate(QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)));
+        context.cache().invalidate(CacheKeys.persistentServer(id));
         invalidateLists();
         invalidateServers();
     }
 
     private void invalidateServers() {
-        context.cache().invalidateAll(QueryKey.of("servers"));
-        context.cache().invalidateAll(QueryKey.of("server"));
+        context.cache().invalidateAll(CacheKeys.serverLists());
+        context.cache().invalidateAll(CacheKeys.allServers());
     }
 
     private void invalidateLists() {
-        context.cache().invalidateAll(QueryKey.of("persistentServers"));
-        context.cache().invalidateAll(QueryKey.of("persistentServer", "name"));
+        context.cache().invalidateAll(CacheKeys.persistentServerLists());
+        context.cache().invalidateAll(CacheKeys.persistentServersByName());
     }
 }

@@ -9,7 +9,6 @@ import app.simplecloud.api.event.group.GroupEventApi;
 import app.simplecloud.api.event.persistentserver.PersistentServerEventApi;
 import app.simplecloud.api.event.server.ServerEventApi;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -68,32 +67,32 @@ public class CacheEventListener {
     }
 
     private void invalidateServer(String serverId) {
-        invalidateKey(QueryKey.of("server", serverId.toLowerCase(Locale.ROOT)));
-        invalidatePattern(QueryKey.of("servers"));
-        invalidatePattern(QueryKey.of("server", "numerical"));
+        invalidateKey(CacheKeys.server(serverId));
+        invalidatePattern(CacheKeys.serverLists());
+        invalidatePattern(CacheKeys.serversByNumericalId());
     }
 
     private void invalidateAllServers() {
-        invalidatePattern(QueryKey.of("servers"));
-        invalidatePattern(QueryKey.of("server"));
+        invalidatePattern(CacheKeys.serverLists());
+        invalidatePattern(CacheKeys.allServers());
     }
 
     private void invalidateGroup(String groupId) {
-        invalidateKey(QueryKey.of("group", groupId.toLowerCase(Locale.ROOT)));
-        invalidatePattern(QueryKey.of("groups"));
-        invalidatePattern(QueryKey.of("group", "name"));
+        invalidateKey(CacheKeys.group(groupId));
+        invalidatePattern(CacheKeys.groupLists());
+        invalidatePattern(CacheKeys.groupsByName());
     }
 
     private void invalidateBlueprint(String blueprintId) {
-        invalidateKey(QueryKey.of("blueprint", blueprintId.toLowerCase(Locale.ROOT)));
-        invalidatePattern(QueryKey.of("blueprints"));
-        invalidatePattern(QueryKey.of("blueprint", "name"));
+        invalidateKey(CacheKeys.blueprint(blueprintId));
+        invalidatePattern(CacheKeys.blueprintLists());
+        invalidatePattern(CacheKeys.blueprintsByName());
     }
 
     private void invalidatePersistentServer(String persistentServerId) {
-        invalidateKey(QueryKey.of("persistentServer", persistentServerId.toLowerCase(Locale.ROOT)));
-        invalidatePattern(QueryKey.of("persistentServers"));
-        invalidatePattern(QueryKey.of("persistentServer", "name"));
+        invalidateKey(CacheKeys.persistentServer(persistentServerId));
+        invalidatePattern(CacheKeys.persistentServerLists());
+        invalidatePattern(CacheKeys.persistentServersByName());
     }
 
     private void invalidateKey(QueryKey key) {

@@ -17,6 +17,7 @@ import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ApiContext;
+import app.simplecloud.api.internal.cache.CacheKeys;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.util.ConfigMergeUtil;
 import app.simplecloud.api.internal.util.ModelConversionUtil;
@@ -54,7 +55,6 @@ import app.simplecloud.api.web.models.ModelsUpdateServerGroupRequest;
 import app.simplecloud.api.workflow.WorkflowExecutionResult;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -242,7 +242,7 @@ public class GroupApiImpl implements GroupApi {
                             current != null ? current.getWorkflows() : null, request.getWorkflows())));
 
                     Group group = GroupImpl.from(serverGroupsApi.patchServerGroup(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("group", id.toLowerCase(Locale.ROOT)), group);
+                    context.cache().set(CacheKeys.group(id), group);
                     invalidateLists();
                     invalidateServers();
                     return group;
@@ -279,7 +279,7 @@ public class GroupApiImpl implements GroupApi {
 
                     Group group =
                             GroupImpl.from(serverGroupsApi.updateServerGroup(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("group", id.toLowerCase(Locale.ROOT)), group);
+                    context.cache().set(CacheKeys.group(id), group);
                     invalidateLists();
                     invalidateServers();
                     return group;
@@ -401,8 +401,8 @@ public class GroupApiImpl implements GroupApi {
                     PersistentServer persistentServer = PersistentServerImpl.from(
                             serverGroupsApi.convertGroupToPersistent(context.networkId(), id, request));
                     invalidate(id);
-                    context.cache().invalidateAll(QueryKey.of("persistentServers"));
-                    context.cache().invalidateAll(QueryKey.of("persistentServer"));
+                    context.cache().invalidateAll(CacheKeys.persistentServerLists());
+                    context.cache().invalidateAll(CacheKeys.allPersistentServers());
                     return persistentServer;
                 },
                 context.executor());
@@ -462,9 +462,9 @@ public class GroupApiImpl implements GroupApi {
 
     private QueryKey buildQueryKey(@Nullable GroupQuery query) {
         if (query == null) {
-            return QueryKey.of("groups");
+            return CacheKeys.groupLists();
         }
-        return QueryKey.of("groups", "query", query.getType(), query.getTag(), query.getLimit());
+        return CacheKeys.groupQuery(query.getType(), query.getTag(), query.getLimit());
     }
 
     private @Nullable Group findCurrentGroup(String groupId) throws ApiException {
@@ -486,19 +486,19 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private void invalidate(String id) {
-        context.cache().invalidate(QueryKey.of("group", id.toLowerCase(Locale.ROOT)));
+        context.cache().invalidate(CacheKeys.group(id));
         invalidateLists();
         invalidateServers();
     }
 
     private void invalidateServers() {
-        context.cache().invalidateAll(QueryKey.of("servers"));
-        context.cache().invalidateAll(QueryKey.of("server"));
+        context.cache().invalidateAll(CacheKeys.serverLists());
+        context.cache().invalidateAll(CacheKeys.allServers());
     }
 
     private void invalidateLists() {
-        context.cache().invalidateAll(QueryKey.of("groups"));
-        context.cache().invalidateAll(QueryKey.of("group", "name"));
+        context.cache().invalidateAll(CacheKeys.groupLists());
+        context.cache().invalidateAll(CacheKeys.groupsByName());
     }
 
     private GroupStartQueueEntry convertStartQueueEntry(ModelsServerGroupStartQueueEntry entry) {
