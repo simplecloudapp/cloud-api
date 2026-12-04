@@ -182,7 +182,8 @@ public final class NetworkCopySynchronizer {
     /**
      * Waits for up to 3 seconds until the copy holds this revision or was loaded after this call began. Then it
      * requires the revision: from then on the copy answers no reader until it holds it. Returns at once for null,
-     * for a revision of a history that ended for this client, or while reads go to the controller.
+     * for a revision of a history that ended for this client, for one of another history than the copy's, or while
+     * reads go to the controller.
      */
     public void awaitAndRequireRevision(@Nullable StateRevision stateRevision) {
         if (stateRevision == null) {
@@ -193,6 +194,14 @@ public final class NetworkCopySynchronizer {
             return;
         }
         long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
+        NetworkContents answeringContents = findAnsweringContents();
+        boolean ofAnotherHistory = answeringContents != null && answeringContents.historyId() != stateRevision.historyId();
+        if (ofAnotherHistory) {
+            // Only a load holds it, and the pulse that loads must see it stored first. Reads go to the controller
+            // until then.
+            answerState.updateAndGet(state -> state.withLearned(stateRevision, loadsBegunWhenLearned));
+            return;
+        }
         awaitRevisionUpToLimit(new RequiredRevision(stateRevision, loadsBegunWhenLearned));
         // After the wait: a copy that lacks a required revision stops answering, which would end the wait at once.
         answerState.updateAndGet(state -> state.withLearned(stateRevision, loadsBegunWhenLearned));

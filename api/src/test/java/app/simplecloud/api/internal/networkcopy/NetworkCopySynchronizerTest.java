@@ -795,11 +795,11 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void requiredRevisionOfAnotherHistoryIdStopsAnswersUntilALoadAfterIt() {
+    void revisionOfAnotherHistoryIdCostsNoWaitAndStopsAnswersUntilALoadAfterIt() {
         synchronizer.handlePulse(buildPulse(1, 5));
         StateRevision revisionWrittenAfterTheFailover = new StateRevision(2, 3);
 
-        waitUntilTheInterruptEndsTheWait(revisionWrittenAfterTheFailover);
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(revisionWrittenAfterTheFailover));
         assertNull(synchronizer.findAnsweringContents());
 
         servedSnapshot = buildSnapshot(2, 3, FIRST_SERVER_ID);
@@ -823,7 +823,7 @@ class NetworkCopySynchronizerTest {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
 
-        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
+        synchronizer.awaitAndRequireRevision(new StateRevision(1, 9));
 
         assertNull(synchronizer.findAnsweringContents());
     }
@@ -832,7 +832,7 @@ class NetworkCopySynchronizerTest {
     void requiredRevisionOfTheCopysHistoryIdDoesNotReplaceOneOfAnotherHistoryId() {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
-        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
+        synchronizer.awaitAndRequireRevision(new StateRevision(1, 9));
 
         synchronizer.awaitAndRequireRevision(new StateRevision(2, 5));
 
@@ -942,7 +942,7 @@ class NetworkCopySynchronizerTest {
     void lateRevisionOfAHistoryIdNeverSeenCostsOneLoadAtTheNextPulse() throws InterruptedException {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
-        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
+        synchronizer.awaitAndRequireRevision(new StateRevision(1, 9));
         assertNull(synchronizer.findAnsweringContents());
 
         synchronizer.handlePulse(buildPulse(2, 5));
