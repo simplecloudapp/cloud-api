@@ -25,41 +25,52 @@ final class ListFilters {
     private static final Set<String> SERVER_STATE_NAMES =
             Set.of("QUEUED", "PREPARING", "STARTING", "AVAILABLE", "INGAME", "STOPPING", "CLEANUP", "STOPPED");
     private static final Set<String> SERVER_TYPE_NAMES = Set.of("SERVER", "PROXY");
+    private static final Set<String> SERVER_SORT_FIELDS = Set.of("created_at", "updated_at", "numerical_id", "state");
 
     private ListFilters() {
     }
 
-    // Each id is a UUID as 32 lower-case hex digits.
-    record ServerFilter(List<String> groupIds,
-                        List<String> persistentServerIds,
-                        List<String> serverhostIds,
+    /**
+     * @param sortField empty for the default order
+     * @param sortOrder empty, asc or desc
+     */
+    record ServerFilter(List<String> groupIdHexDigits,
+                        List<String> persistentServerIdHexDigits,
+                        List<String> serverhostIdHexDigits,
                         List<String> stateNames,
                         List<String> typeNames,
                         List<Integer> numericalIds,
                         List<String> names,
-                        List<String> tags) {
+                        List<String> tags,
+                        String sortField,
+                        String sortOrder) {
 
         /**
-         * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for an id that is no UUID or
-         *                                               an unknown state or type, as the controller refuses them
+         * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for an id that is no UUID,
+         *                                               an unknown state or type, an unknown sort field or a sort order
+         *                                               other than asc or desc, as the controller refuses them
          */
         static ServerFilter read(ServerQuery query) {
-            List<String> groupIds = readUuids("server_group_id", joinWithCommas(query.getServerGroupIds()));
-            List<String> persistentServerIds = readUuids("persistent_server_id", query.getPersistentServerId());
-            List<String> serverhostIds = readUuids("serverhost_id", query.getServerhostId());
+            List<String> groupIdHexDigits = readUuids("server_group_id", joinWithCommas(query.getServerGroupIds()));
+            List<String> persistentServerIdHexDigits = readUuids("persistent_server_id", query.getPersistentServerId());
+            List<String> serverhostIdHexDigits = readUuids("serverhost_id", query.getServerhostId());
             List<String> stateNames = readKnownValues("state", joinEnumNames(query.getStates()), SERVER_STATE_NAMES);
             List<String> typeNames = readKnownValues("type", joinEnumNames(query.getServerGroupTypes()), SERVER_TYPE_NAMES);
             List<Integer> numericalIds = query.getNumericalIds() == null ? List.of() : List.copyOf(query.getNumericalIds());
             List<String> names = splitCsvValues(joinWithCommas(query.getServerGroupNames()));
             List<String> tags = splitCsvValues(joinWithCommas(query.getServerGroupTags()));
-            return new ServerFilter(groupIds, persistentServerIds, serverhostIds, stateNames, typeNames, numericalIds, names, tags);
+            String sortField = trimOrEmpty(query.getSortBy());
+            String sortOrder = trimOrEmpty(query.getSortOrder());
+            refuseUnknownSort(sortField, sortOrder);
+            return new ServerFilter(groupIdHexDigits, persistentServerIdHexDigits, serverhostIdHexDigits, stateNames, typeNames,
+                    numericalIds, names, tags, sortField, sortOrder);
         }
 
         // A name, type or tag filter matches the group or the persistent server the server was started from.
         boolean matches(ModelsServerSummary serverSummary) {
-            return passesIdFilter(serverSummary.getServerGroupId(), groupIds)
-                    && passesIdFilter(serverSummary.getPersistentServerId(), persistentServerIds)
-                    && passesIdFilter(serverSummary.getServerhostId(), serverhostIds)
+            return passesIdFilter(serverSummary.getServerGroupId(), groupIdHexDigits)
+                    && passesIdFilter(serverSummary.getPersistentServerId(), persistentServerIdHexDigits)
+                    && passesIdFilter(serverSummary.getServerhostId(), serverhostIdHexDigits)
                     && passesValueFilter(serverSummary.getState().getValue(), stateNames)
                     && passesValueFilter(findGroupOrPersistentServerType(serverSummary), typeNames)
                     && passesValueFilter(serverSummary.getNumericalId(), numericalIds)
@@ -89,7 +100,7 @@ final class ListFilters {
 
     record PersistentServerFilter(List<String> tags,
                                   @Nullable Boolean active,
-                                  List<String> serverhostIds,
+                                  List<String> serverhostIdHexDigits,
                                   @Nullable Integer limit) {
 
         /**
@@ -97,17 +108,17 @@ final class ListFilters {
          *                                               no UUID or a limit outside 1 to 500
          */
         static PersistentServerFilter read(PersistentServerQuery query) {
-            List<String> serverhostIds = readUuids("serverhost_id", query.getServerhostId());
+            List<String> serverhostIdHexDigits = readUuids("serverhost_id", query.getServerhostId());
             Integer limit = readLimit(query.getLimit());
             List<String> tags = splitCsvValues(joinWithCommas(query.getTags()));
-            return new PersistentServerFilter(tags, query.getActive(), serverhostIds, limit);
+            return new PersistentServerFilter(tags, query.getActive(), serverhostIdHexDigits, limit);
         }
 
         boolean matches(ModelsPersistentServerSummary persistentServerSummary) {
             boolean activeMatches = active == null || active.equals(persistentServerSummary.getActive());
             return activeMatches
                     && passesTagFilter(persistentServerSummary.getTags(), tags)
-                    && passesIdFilter(persistentServerSummary.getServerhostId(), serverhostIds);
+                    && passesIdFilter(persistentServerSummary.getServerhostId(), serverhostIdHexDigits);
         }
     }
 
@@ -204,6 +215,24 @@ final class ListFilters {
             }
         }
         return true;
+    }
+
+    private static String trimOrEmpty(@Nullable String value) {
+        if (value == null) {
+            return "";
+        }
+        return trimSpaceAsGo(value);
+    }
+
+    private static void refuseUnknownSort(String sortField, String sortOrder) {
+        boolean knownField = sortField.isEmpty() || SERVER_SORT_FIELDS.contains(sortField);
+        if (!knownField) {
+            throw ApiErrors.invalidRequest("invalid sort_by field; valid options: created_at, updated_at, numerical_id, state");
+        }
+        boolean knownOrder = sortOrder.isEmpty() || sortOrder.equals("asc") || sortOrder.equals("desc");
+        if (!knownOrder) {
+            throw ApiErrors.invalidRequest("sort_order must be asc or desc");
+        }
     }
 
     private static @Nullable Integer readLimit(@Nullable Integer limit) {

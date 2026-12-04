@@ -4,7 +4,6 @@ import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.networkcopy.ListFilters.GroupFilter;
 import app.simplecloud.api.internal.networkcopy.ListFilters.PersistentServerFilter;
 import app.simplecloud.api.internal.networkcopy.ListFilters.ServerFilter;
-import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
@@ -18,7 +17,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The servers, groups and persistent servers of one network at one revision,
@@ -26,8 +24,6 @@ import java.util.Set;
  * nothing may change the summaries in them: contents built later hold the same objects.
  */
 public final class NetworkContents {
-    private static final Set<String> SERVER_SORT_FIELDS = Set.of("created_at", "updated_at", "numerical_id", "state");
-
     private final long historyId;
     private final long revision;
     private final long loadNumber;
@@ -98,16 +94,13 @@ public final class NetworkContents {
             return serverSummaries;
         }
         ServerFilter filter = ServerFilter.read(query);
-        String sortField = trimOrEmpty(query.getSortBy());
-        String sortOrder = trimOrEmpty(query.getSortOrder());
-        refuseUnknownSort(sortField, sortOrder);
         List<ModelsServerSummary> matching = new ArrayList<>();
         for (ModelsServerSummary serverSummary : serverSummaries) {
             if (filter.matches(serverSummary)) {
                 matching.add(serverSummary);
             }
         }
-        sortAsAsked(matching, sortField, sortOrder);
+        sortAsAsked(matching, filter.sortField(), filter.sortOrder());
         return List.copyOf(matching);
     }
 
@@ -187,17 +180,6 @@ public final class NetworkContents {
         return List.copyOf(kept);
     }
 
-    private static void refuseUnknownSort(String sortField, String sortOrder) {
-        boolean knownField = sortField.isEmpty() || SERVER_SORT_FIELDS.contains(sortField);
-        if (!knownField) {
-            throw ApiErrors.invalidRequest("invalid sort_by field; valid options: created_at, updated_at, numerical_id, state");
-        }
-        boolean knownOrder = sortOrder.isEmpty() || sortOrder.equals("asc") || sortOrder.equals("desc");
-        if (!knownOrder) {
-            throw ApiErrors.invalidRequest("sort_order must be asc or desc");
-        }
-    }
-
     // A stable sort, so servers that compare equal keep the default order, also when descending.
     private static void sortAsAsked(List<ModelsServerSummary> serverSummaries, String sortField, String sortOrder) {
         if (sortField.isEmpty()) {
@@ -231,13 +213,6 @@ public final class NetworkContents {
             return matchingCount;
         }
         return Math.min(limit, matchingCount);
-    }
-
-    private static String trimOrEmpty(@Nullable String value) {
-        if (value == null) {
-            return "";
-        }
-        return ListFilters.trimSpaceAsGo(value);
     }
 
     private static String getStateName(ModelsServerSummary serverSummary) {
