@@ -94,12 +94,31 @@ class ServerApiImplTest {
         assertEquals(CloudApiException.Reason.UNKNOWN, exception.getReason());
     }
 
+    @Test
+    void groupLookupIgnoresServersOfAPersistentServerWithTheSameName() {
+        controller.on("GET", SERVERS, servers(persistentServer(1), server(1)));
+
+        Server server = new ServerApiImpl(TestContexts.create(controller))
+                .getServerByNumericalId("lobby", 1)
+                .join();
+
+        assertEquals("group-1", server.getServerGroupId());
+    }
+
     private static String servers(String... servers) {
         return "{\"servers\":[" + String.join(",", servers) + "]}";
     }
 
     private static String server(int numericalId) {
         return "{\"server_id\":\"" + SERVER_ID + "\",\"numerical_id\":" + numericalId + ",\"state\":\"AVAILABLE\""
+                + ",\"server_group_id\":\"group-1\",\"server_group\":{\"id\":\"group-1\",\"name\":\"lobby\"}"
+                + ",\"created_at\":\"2026-01-01T00:00:00Z\",\"updated_at\":\"2026-01-01T00:00:00Z\"}";
+    }
+
+    private static String persistentServer(int numericalId) {
+        return "{\"server_id\":\"" + SERVER_ID + "\",\"numerical_id\":" + numericalId + ",\"state\":\"AVAILABLE\""
+                + ",\"persistent_server_id\":\"persistent-1\""
+                + ",\"persistent_server\":{\"id\":\"persistent-1\",\"name\":\"lobby\"}"
                 + ",\"created_at\":\"2026-01-01T00:00:00Z\",\"updated_at\":\"2026-01-01T00:00:00Z\"}";
     }
 }

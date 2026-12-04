@@ -237,11 +237,17 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private CompletableFuture<List<Server>> fetchServers(@Nullable ServerQuery query) {
+        boolean onlyGroupServers = query != null && !isEmpty(query.getServerGroupNames());
         return ApiCalls.supplyAsync(
                 () -> listServers(query, null).stream()
+                        .filter(summary -> !onlyGroupServers || summary.getServerGroup() != null)
                         .<Server>map(ServerImpl::new)
                         .toList(),
                 context.executor());
+    }
+
+    private static boolean isEmpty(@Nullable List<?> values) {
+        return values == null || values.isEmpty();
     }
 
     private List<ModelsServerSummary> listServers(@Nullable ServerQuery query, @Nullable String serverId)
