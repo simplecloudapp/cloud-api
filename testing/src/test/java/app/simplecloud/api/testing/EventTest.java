@@ -12,6 +12,7 @@ import app.simplecloud.api.testing.server.TestServer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 
 @CloudTest
@@ -64,6 +65,23 @@ class EventTest {
         assertEquals(
                 "lobby",
                 started.awaitFirst(Duration.ofSeconds(2)).getServer().getGroup().getName());
+    }
+
+    @Test
+    void awaitUntilWaitsForWorkDoneByAsyncHandlers(TestCloud cloud) {
+        cloud.asyncEvents(true);
+        List<String> started = new CopyOnWriteArrayList<>();
+        cloud.api().event().server().onStarted(event -> started.add(event.getServerId()));
+
+        TestServer server = cloud.createGroup("lobby").startServer();
+
+        cloud.awaitUntil(() -> !started.isEmpty());
+        assertEquals(List.of(server.getServerId()), started);
+    }
+
+    @Test
+    void awaitUntilFailsWhenTheConditionIsNeverMet(TestCloud cloud) {
+        assertThrows(AssertionError.class, () -> cloud.awaitUntil(() -> false, Duration.ofMillis(50)));
     }
 
     @Test

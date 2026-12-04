@@ -24,12 +24,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 public final class TestCloudImpl implements TestCloud {
 
     private static final String DEFAULT_SOFTWARE = "paper";
+    private static final Duration AWAIT_POLL_INTERVAL = Duration.ofMillis(10);
     private static final String DEFAULT_VERSION = "1.21.4";
 
     private final CloudState cloud;
@@ -219,6 +221,23 @@ public final class TestCloudImpl implements TestCloud {
     @Override
     public void advanceTime(Duration duration) {
         cloud.advanceTime(duration);
+    }
+
+    @Override
+    public void awaitUntil(BooleanSupplier condition, Duration timeout) {
+        Objects.requireNonNull(condition, "condition");
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() - deadline >= 0) {
+                throw new AssertionError("Condition not met within " + timeout);
+            }
+            try {
+                Thread.sleep(AWAIT_POLL_INTERVAL);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("Interrupted while waiting for a condition", e);
+            }
+        }
     }
 
     @Override

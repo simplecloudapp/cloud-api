@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
@@ -217,6 +218,12 @@ public interface TestCloud extends AutoCloseable {
      * Moves the clock forward, for example to let online time pass.
      */
     void advanceTime(Duration duration);
+
+    default void awaitUntil(BooleanSupplier condition) {
+        awaitUntil(condition, EventTracker.DEFAULT_TIMEOUT);
+    }
+
+    void awaitUntil(BooleanSupplier condition, Duration timeout);
 
     @Override
     void close();
