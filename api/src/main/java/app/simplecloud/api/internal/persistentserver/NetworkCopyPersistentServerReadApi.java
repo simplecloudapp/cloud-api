@@ -14,23 +14,22 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Answers from the network copy. A lookup of a single persistent server that the copy lacks goes to the controller,
- * because an id or a name learned outside this client, such as from another server, can be ahead of the copy.
+ * Answers from the network copy. What the copy lacks does not exist for this client, so no lookup goes to the
+ * controller. The copy holds every change this client wrote or got an event of; an id learned elsewhere, such as from
+ * another server, can be newer than the copy.
  */
 final class NetworkCopyPersistentServerReadApi implements InternalPersistentServerReadApi {
     private final NetworkContents contents;
-    private final HttpPersistentServerReadApi httpReadApi;
 
-    NetworkCopyPersistentServerReadApi(NetworkContents contents, HttpPersistentServerReadApi httpReadApi) {
+    NetworkCopyPersistentServerReadApi(NetworkContents contents) {
         this.contents = contents;
-        this.httpReadApi = httpReadApi;
     }
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
         ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryById(id);
         if (summary == null) {
-            return httpReadApi.findPersistentServerById(id);
+            return CompletableFuture.completedFuture(Optional.empty());
         }
         return CompletableFuture.completedFuture(Optional.of(new PersistentServerImpl(summary)));
     }
@@ -39,7 +38,7 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
         ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryByName(name);
         if (summary == null) {
-            return httpReadApi.findPersistentServerByName(name);
+            return CompletableFuture.completedFuture(Optional.empty());
         }
         return CompletableFuture.completedFuture(Optional.of(new PersistentServerImpl(summary)));
     }

@@ -148,17 +148,16 @@ class PersistentServerApiImplCopyTest {
     }
 
     @Test
-    void lookupOfAPersistentServerTheCopyLacksAsksTheController() throws InterruptedException {
+    void lookupOfAPersistentServerTheCopyLacksFindsNothingWithoutAskingTheController() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
         persistentServerListJson = SKYBLOCK_LIST_JSON;
 
         Optional<PersistentServer> persistentServerFoundById = api.findPersistentServerById(SKYBLOCK_ID).join();
         Optional<PersistentServer> persistentServerFoundByName = api.findPersistentServerByName("skyblock").join();
 
-        assertEquals(SKYBLOCK_ID, persistentServerFoundById.orElseThrow().getPersistentServerId());
-        assertEquals(SKYBLOCK_ID, persistentServerFoundByName.orElseThrow().getPersistentServerId());
-        List<String> expectedRequests = List.of(SNAPSHOT_LOAD, PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_READ);
-        assertEquals(expectedRequests, localController.getRequests());
+        assertEquals(Optional.empty(), persistentServerFoundById);
+        assertEquals(Optional.empty(), persistentServerFoundByName);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test

@@ -145,16 +145,16 @@ class GroupApiImplCopyTest {
     }
 
     @Test
-    void lookupOfAGroupTheCopyLacksAsksTheController() throws InterruptedException {
+    void lookupOfAGroupTheCopyLacksFindsNothingWithoutAskingTheController() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
         groupListJson = EVENT_GROUP_LIST_JSON;
 
         Optional<Group> groupFoundById = api.findGroupById(EVENT_GROUP_ID).join();
         Optional<Group> groupFoundByName = api.findGroupByName("event").join();
 
-        assertEquals(EVENT_GROUP_ID, groupFoundById.orElseThrow().getServerGroupId());
-        assertEquals(EVENT_GROUP_ID, groupFoundByName.orElseThrow().getServerGroupId());
-        assertEquals(List.of(SNAPSHOT_LOAD, GROUP_LIST_READ, GROUP_LIST_READ), localController.getRequests());
+        assertEquals(Optional.empty(), groupFoundById);
+        assertEquals(Optional.empty(), groupFoundByName);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test

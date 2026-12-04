@@ -14,23 +14,22 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Answers from the network copy. A lookup of a single group that the copy lacks goes to the controller, because an id
- * or a name learned outside this client, such as from another server, can be ahead of the copy.
+ * Answers from the network copy. What the copy lacks does not exist for this client, so no lookup goes to the
+ * controller. The copy holds every change this client wrote or got an event of; an id learned elsewhere, such as from
+ * another server, can be newer than the copy.
  */
 final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
     private final NetworkContents contents;
-    private final HttpGroupReadApi httpReadApi;
 
-    NetworkCopyGroupReadApi(NetworkContents contents, HttpGroupReadApi httpReadApi) {
+    NetworkCopyGroupReadApi(NetworkContents contents) {
         this.contents = contents;
-        this.httpReadApi = httpReadApi;
     }
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
         ModelsServerGroupSummary summary = contents.findGroupSummaryByName(name);
         if (summary == null) {
-            return httpReadApi.findGroupByName(name);
+            return CompletableFuture.completedFuture(Optional.empty());
         }
         return CompletableFuture.completedFuture(Optional.of(new GroupImpl(summary)));
     }
@@ -39,7 +38,7 @@ final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
     public CompletableFuture<Optional<Group>> findGroupById(String id) {
         ModelsServerGroupSummary summary = contents.findGroupSummaryById(id);
         if (summary == null) {
-            return httpReadApi.findGroupById(id);
+            return CompletableFuture.completedFuture(Optional.empty());
         }
         return CompletableFuture.completedFuture(Optional.of(new GroupImpl(summary)));
     }

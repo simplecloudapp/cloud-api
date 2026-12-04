@@ -154,16 +154,16 @@ class ServerApiImplCopyTest {
     }
 
     @Test
-    void lookupOfAServerTheCopyLacksAsksTheController() throws InterruptedException {
+    void lookupOfAServerTheCopyLacksFindsNothingWithoutAskingTheController() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
         serverListJson = THIRD_SERVER_LIST_JSON;
 
         Optional<Server> serverFoundById = api.findServerById(THIRD_SERVER_ID).join();
         Optional<Server> serverFoundByNumericalId = api.findServerByNumericalId("lobby", 3).join();
 
-        assertEquals(THIRD_SERVER_ID, serverFoundById.orElseThrow().getServerId());
-        assertEquals(THIRD_SERVER_ID, serverFoundByNumericalId.orElseThrow().getServerId());
-        assertEquals(List.of(SNAPSHOT_LOAD, SERVER_LIST_READ, SERVER_LIST_READ), localController.getRequests());
+        assertEquals(Optional.empty(), serverFoundById);
+        assertEquals(Optional.empty(), serverFoundByNumericalId);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test

@@ -5,7 +5,6 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
@@ -42,8 +41,6 @@ public class ServerApiImpl implements ServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpServerReadApi httpReadApi;
-    // For a miss in the copy: the cache may still hold what the copy already removed.
-    private final HttpServerReadApi uncachedHttpReadApi;
     private volatile boolean copyAnsweredSinceCacheCleared;
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache) {
@@ -77,7 +74,6 @@ public class ServerApiImpl implements ServerApi {
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
         this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);
-        this.uncachedHttpReadApi = new HttpServerReadApi(options, serversApi, new NoOpQueryCache(), executor);
     }
 
     @Override
@@ -124,7 +120,7 @@ public class ServerApiImpl implements ServerApi {
             return httpReadApi;
         }
         copyAnsweredSinceCacheCleared = true;
-        return new NetworkCopyServerReadApi(contents, uncachedHttpReadApi);
+        return new NetworkCopyServerReadApi(contents);
     }
 
     // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off
