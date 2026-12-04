@@ -4,8 +4,6 @@ import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.blueprint.BlueprintApi;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.UpdateBlueprintRequest;
-import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.cache.CacheKeys;
 import app.simplecloud.api.internal.ApiContext;
 import app.simplecloud.api.internal.util.RequestDefaults;
 import app.simplecloud.api.internal.util.ValidationUtil;
@@ -20,11 +18,9 @@ import app.simplecloud.api.web.models.ModelsCreateBlueprintResponse;
 import app.simplecloud.api.web.models.ModelsListBlueprintsResponse;
 import app.simplecloud.api.web.models.ModelsUpdateBlueprintResponse;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Predicate;
 
 public final class BlueprintApiImpl implements BlueprintApi {
     private final ApiContext context;
@@ -55,11 +51,11 @@ public final class BlueprintApiImpl implements BlueprintApi {
         if (!ValidationUtil.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return context.fetchWithTransientMissRecovery(
-                        QueryKey.of("blueprint", id.toLowerCase(Locale.ROOT)),
-                        () -> fetchFirst(summary -> id.equalsIgnoreCase(summary.getBlueprintId())),
-                        Objects::isNull)
-                .thenApply(Optional::ofNullable);
+        return context.findFirst(
+                CacheKeys.blueprint(id),
+                this::listSummaries,
+                summary -> id.equalsIgnoreCase(summary.getBlueprintId()),
+                BlueprintImpl::from);
     }
 
     @Override
@@ -69,11 +65,11 @@ public final class BlueprintApiImpl implements BlueprintApi {
 
     @Override
     public CompletableFuture<Optional<Blueprint>> findBlueprintByName(String name) {
-        return context.fetchWithTransientMissRecovery(
-                        QueryKey.of("blueprint", "name", name),
-                        () -> fetchFirst(summary -> name.equals(summary.getName())),
-                        Objects::isNull)
-                .thenApply(Optional::ofNullable);
+        return context.findFirst(
+                CacheKeys.blueprintByName(name),
+                this::listSummaries,
+                summary -> name.equals(summary.getName()),
+                BlueprintImpl::from);
     }
 
     @Override
@@ -135,16 +131,6 @@ public final class BlueprintApiImpl implements BlueprintApi {
                     blueprintsApi.deleteBlueprint(context.networkId(), id);
                     invalidate(id);
                 },
-                context.executor());
-    }
-
-    private CompletableFuture<Blueprint> fetchFirst(Predicate<ModelsBlueprintSummary> filter) {
-        return ApiCalls.supplyAsync(
-                () -> listSummaries().stream()
-                        .filter(filter)
-                        .findFirst()
-                        .<Blueprint>map(BlueprintImpl::from)
-                        .orElse(null),
                 context.executor());
     }
 

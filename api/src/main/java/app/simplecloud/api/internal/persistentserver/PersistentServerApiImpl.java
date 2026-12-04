@@ -102,8 +102,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
-        return findFirst(
-                QueryKey.of("persistentServer", "name", name), null, name, summary -> name.equals(summary.getName()));
+        return findFirst(CacheKeys.persistentServerByName(name), null, name, summary -> name.equals(summary.getName()));
     }
 
     @Override
@@ -341,17 +340,8 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
             @Nullable String persistentServerId,
             @Nullable String name,
             Predicate<ModelsPersistentServerSummary> filter) {
-        return context.fetchWithTransientMissRecovery(
-                        key,
-                        () -> ApiCalls.supplyAsync(
-                                () -> listPersistentServers(null, persistentServerId, name).stream()
-                                        .filter(filter)
-                                        .findFirst()
-                                        .<PersistentServer>map(PersistentServerImpl::from)
-                                        .orElse(null),
-                                context.executor()),
-                        Objects::isNull)
-                .thenApply(Optional::ofNullable);
+        return context.findFirst(
+                key, () -> listPersistentServers(null, persistentServerId, name), filter, PersistentServerImpl::from);
     }
 
     private List<ModelsPersistentServerSummary> listPersistentServers(

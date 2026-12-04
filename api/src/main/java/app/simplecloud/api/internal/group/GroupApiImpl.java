@@ -129,7 +129,7 @@ public final class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        return findFirst(QueryKey.of("group", "name", name), null, name, summary -> name.equals(summary.getName()));
+        return findFirst(CacheKeys.groupByName(name), null, name, summary -> name.equals(summary.getName()));
     }
 
     @Override
@@ -142,11 +142,7 @@ public final class GroupApiImpl implements GroupApi {
         if (!ValidationUtil.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return findFirst(
-                QueryKey.of("group", id.toLowerCase(Locale.ROOT)),
-                id,
-                null,
-                summary -> id.equalsIgnoreCase(summary.getServerGroupId()));
+        return findFirst(CacheKeys.group(id), id, null, summary -> id.equalsIgnoreCase(summary.getServerGroupId()));
     }
 
     @Override
@@ -427,17 +423,7 @@ public final class GroupApiImpl implements GroupApi {
             @Nullable String serverGroupId,
             @Nullable String name,
             Predicate<ModelsServerGroupSummary> filter) {
-        return context.fetchWithTransientMissRecovery(
-                        key,
-                        () -> ApiCalls.supplyAsync(
-                                () -> listGroups(null, serverGroupId, name).stream()
-                                        .filter(filter)
-                                        .findFirst()
-                                        .<Group>map(GroupImpl::from)
-                                        .orElse(null),
-                                context.executor()),
-                        Objects::isNull)
-                .thenApply(Optional::ofNullable);
+        return context.findFirst(key, () -> listGroups(null, serverGroupId, name), filter, GroupImpl::from);
     }
 
     private List<ModelsServerGroupSummary> listGroups(

@@ -3,9 +3,13 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.web.ApiCalls;
 import app.simplecloud.api.internal.web.ApiClientFactory;
 import app.simplecloud.api.web.ApiClient;
 import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
@@ -34,5 +38,20 @@ public record ApiContext(CloudApiOptions options, QueryCache cache, ApiClient cl
             QueryKey key, Supplier<CompletableFuture<T>> fetcher, Predicate<T> isTransientMiss) {
         return cache.fetchWithTransientMissRecovery(
                 key, fetcher, isTransientMiss, TRANSIENT_MISS_RETRY_DELAY, TRANSIENT_MISS_MAX_RETRIES);
+    }
+
+    public <S, T> CompletableFuture<Optional<T>> findFirst(
+            QueryKey key, ApiCalls.Call<List<S>> list, Predicate<S> filter, Function<S, T> mapper) {
+        return fetchWithTransientMissRecovery(
+                        key,
+                        () -> ApiCalls.supplyAsync(
+                                () -> list.call().stream()
+                                        .filter(filter)
+                                        .findFirst()
+                                        .map(mapper)
+                                        .orElse(null),
+                                executor),
+                        Objects::isNull)
+                .thenApply(Optional::ofNullable);
     }
 }
