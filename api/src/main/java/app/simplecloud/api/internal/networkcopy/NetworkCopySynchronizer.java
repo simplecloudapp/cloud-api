@@ -255,7 +255,9 @@ public final class NetworkCopySynchronizer {
 
     // The copy misses whatever the batch changed.
     private synchronized void forgetCopyForUnparsableBatch() {
-        forgetCopy(LoadReason.UNREADABLE, "a change message could not be parsed");
+        if (networkCopy != null) {
+            dropCopy(LoadReason.UNREADABLE, "a change message could not be parsed");
+        }
     }
 
     // A controller that sends what this client cannot parse sends it with every message.
@@ -322,13 +324,13 @@ public final class NetworkCopySynchronizer {
         }
         boolean otherHistory = batch.getHistoryId() != networkCopy.historyId();
         if (otherHistory) {
-            forgetCopy(LoadReason.HISTORY, "a change message of another history id came");
+            dropCopy(LoadReason.HISTORY, "a change message of another history id came");
             return;
         }
         int baseComparedToCopy = Long.compareUnsigned(batch.getBaseRevision(), networkCopy.revision());
         boolean startsAfterCopy = baseComparedToCopy > 0;
         if (startsAfterCopy) {
-            forgetCopy(LoadReason.GAP, "a change message starts after the copy's revision");
+            dropCopy(LoadReason.GAP, "a change message starts after the copy's revision");
             return;
         }
         int revisionComparedToCopy = Long.compareUnsigned(batch.getRevision(), networkCopy.revision());
@@ -340,7 +342,7 @@ public final class NetworkCopySynchronizer {
             networkCopy.applyBatch(batch);
             replaceContents(networkCopy.buildContents());
         } catch (RuntimeException e) {
-            forgetCopy(LoadReason.UNREADABLE, "a change message could not be read: " + e);
+            dropCopy(LoadReason.UNREADABLE, "a change message could not be read: " + e);
         }
     }
 
@@ -348,19 +350,20 @@ public final class NetworkCopySynchronizer {
     private @Nullable NetworkContents buildContentsForPulse(StatePulse pulse, long interruptionCountAtStart) throws SnapshotLoader.SnapshotRefusedException {
         LoadReason loadReason = chooseLoadReason(pulse, interruptionCountAtStart);
         if (loadReason == null) {
+            loadSchedule.recordAcceptedCopy();
             return buildContentsWithMetrics(pulse);
         }
         if (loadReason == LoadReason.REFRESH) {
+            loadSchedule.recordAcceptedCopy();
             return loadContentsOrKeepCopy(pulse, interruptionCountAtStart);
         }
         if (loadReason == LoadReason.CHECKSUM) {
-            forgetCopyWithOtherChecksum(pulse);
-            return loadContentsIfDue(LoadReason.CHECKSUM, interruptionCountAtStart);
+            warnOfOtherChecksum(pulse);
         }
         // Answers stop before the load, which can take up to 10 seconds, because the copy is wrong or, after an
         // interruption, may be.
-        forgetCopy(loadReason, "a pulse called for a load, reason " + loadReason.getHeaderValue());
-        return loadContentsOrForgetCopy(loadReason, interruptionCountAtStart);
+        dropCopy(loadReason, "a pulse called for a load, reason " + loadReason.getHeaderValue());
+        return loadContentsIfDue(loadReason, interruptionCountAtStart);
     }
 
     // Null when the pulse brings only its metrics. Only a load for REFRESH keeps the copy answering meanwhile.
@@ -405,12 +408,11 @@ public final class NetworkCopySynchronizer {
         return null;
     }
 
-    private void forgetCopyWithOtherChecksum(StatePulse pulse) {
+    private void warnOfOtherChecksum(StatePulse pulse) {
         long copyChecksum = networkCopy.computeChecksum();
         LOGGER.warning("Network copy differs from the controller at revision " + Long.toUnsignedString(networkCopy.revision())
                 + ": the controller's checksum is " + Long.toHexString(pulse.getChecksum())
                 + ", the copy's " + Long.toHexString(copyChecksum));
-        forgetCopy(LoadReason.CHECKSUM, "its checksum differs from the controller's");
     }
 
     private NetworkContents buildContentsWithMetrics(StatePulse pulse) {
@@ -435,8 +437,8 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    // Without a copy, a load waits for its retry delay and a load for a checksum for its spacing. A copy kept after a
-    // failed fresh load goes on taking pulses: only its fresh load waits, and a pulse that shows the copy wrong loads.
+    // A load waits for its retry delay, and a load for a checksum for its spacing. A copy kept after a failed fresh
+    // load goes on taking pulses meanwhile.
     private @Nullable NetworkContents loadContentsIfDue(LoadReason loadReason, long interruptionCountBeforeLoad) throws SnapshotLoader.SnapshotRefusedException {
         if (loadSchedule.isWaitingToRetry()) {
             return null;
@@ -469,7 +471,8 @@ public final class NetworkCopySynchronizer {
         NetworkCopy freshCopy = snapshotLoader.loadCopy(loadReason, isPausedBeforeLoad(loadReason));
         NetworkContents freshContents = freshCopy.buildContents();
         networkCopy = freshCopy;
-        loadSchedule.recordLoadedCopy();
+        boolean replacesDroppedCopy = loadReason != LoadReason.START && loadReason != LoadReason.REFRESH;
+        loadSchedule.recordLoadedCopy(replacesDroppedCopy);
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
         return freshContents;
     }
@@ -491,6 +494,22 @@ public final class NetworkCopySynchronizer {
             return false;
         }
         return connection.getStatus() == Connection.Status.CONNECTED;
+    }
+
+    private void dropCopy(LoadReason reasonForNextLoad, String cause) {
+        if (showsCopyDoesNotFit(reasonForNextLoad)) {
+            loadSchedule.recordDroppedCopy();
+        }
+        forgetCopy(reasonForNextLoad, cause);
+    }
+
+    // A copy that does not fit the controller's messages makes the next load wait as after a failed one, when no
+    // pulse accepted it. An interruption or a write without a revision says nothing about the copy.
+    private static boolean showsCopyDoesNotFit(LoadReason loadReason) {
+        return switch (loadReason) {
+            case HISTORY, GAP, CHECKSUM, UNREADABLE -> true;
+            case START, INTERRUPTION, REFRESH, NO_REVISION -> false;
+        };
     }
 
     private void forgetCopy(LoadReason reasonForNextLoad, String cause) {

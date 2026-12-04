@@ -176,6 +176,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(1, 6));
+        synchronizer.handlePulse(buildPulse(1, 6));
         servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 6));
         synchronizer.stopAnsweringUntilNextPulseLoads();
@@ -191,12 +192,37 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
         synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handleBatch(createBatchBuilder(2, 1, 2).build());
+        synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).addServerGroups(buildUnreadableStateServerGroup()).build());
         synchronizer.handlePulse(buildPulse(1, 5));
 
         assertEquals(List.of("start", "gap", "history", "unreadable"), takeLoadReasons());
+    }
+
+    @Test
+    void copiesThatTheNextPulseDropsAgainMakeTheLoadsWaitLongerEachTime() throws InterruptedException {
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofSeconds(5).minusNanos(1));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        int loadsBeforeTheFirstDelayEnds = takeLoadReasons().size();
+        advanceTime(Duration.ofNanos(1));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofSeconds(10).minusNanos(1));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        int loadsBeforeTheSecondDelayEnds = takeLoadReasons().size();
+        advanceTime(Duration.ofNanos(1));
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(2, loadsBeforeTheFirstDelayEnds);
+        assertEquals(1, loadsBeforeTheSecondDelayEnds);
+        assertEquals(List.of("history"), takeLoadReasons());
     }
 
     @Test
@@ -303,6 +329,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(1, 6));
+        synchronizer.handlePulse(buildPulse(1, 6));
         servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 6));
         synchronizer.stopAnsweringUntilNextPulseLoads();
@@ -317,8 +344,11 @@ class NetworkCopySynchronizerTest {
     @Test
     void pauseBeforeALoadIsDrawnBetweenNothingAndThreeSeconds() {
         synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
         random.queuedDraws.add(Draw.LOWEST);
         synchronizer.handlePulse(buildPulse(1, 6));
+        synchronizer.handlePulse(buildPulse(1, 6));
+        servedSnapshot = buildSnapshot(1, 7, FIRST_SERVER_ID);
         random.queuedDraws.add(Draw.HIGHEST);
         synchronizer.handlePulse(buildPulse(1, 7));
 

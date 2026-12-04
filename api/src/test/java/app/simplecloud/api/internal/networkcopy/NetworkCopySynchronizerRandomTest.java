@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
@@ -63,6 +64,8 @@ class NetworkCopySynchronizerRandomTest {
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = NetworkState.getDefaultInstance();
     private final List<String> loadReasons = new CopyOnWriteArrayList<>();
+    // Moved on only right before a pulse, so no check sees a pulse grow old.
+    private static final AtomicLong nanoTime = new AtomicLong();
 
     @BeforeEach
     void startController() throws IOException {
@@ -108,6 +111,8 @@ class NetworkCopySynchronizerRandomTest {
         for (StateBatch held : heldBatches) {
             synchronizer.handleBatch(held);
         }
+        // A copy that the first pulse drops loads at the second.
+        sendPulse(synchronizer, controller);
         sendPulse(synchronizer, controller);
 
         assertCopyEqualsAFreshSnapshot(synchronizer, controller);
@@ -152,10 +157,7 @@ class NetworkCopySynchronizerRandomTest {
             natsDelivery.assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch();
         }
         natsDelivery.reconnectAndHandleEveryQueuedMessage();
-        StatePulse lastPulse = controller.buildPulse();
-        servedSnapshot = controller.buildSnapshot();
-        natsDelivery.publishPulse(lastPulse);
-        natsDelivery.handleEveryQueuedMessage();
+        publishAndHandleLastPulses(natsDelivery, controller);
 
         assertCopyEqualsAFreshSnapshot(synchronizer, controller);
         assertNoCopyDifferedFromAPulsesChecksum();
@@ -215,10 +217,7 @@ class NetworkCopySynchronizerRandomTest {
         revisionTeller.rememberChange(lastBatch);
         revisionTeller.tellRevisionOf(lastBatch);
         revisionTeller.tellRevisionOfAnEarlierChange(random);
-        StatePulse lastPulse = controller.buildPulse();
-        servedSnapshot = controller.buildSnapshot();
-        natsDelivery.publishPulse(lastPulse);
-        natsDelivery.handleEveryQueuedMessage();
+        publishAndHandleLastPulses(natsDelivery, controller);
 
         revisionTeller.assertAnswersOnlyHoldingEveryToldChange();
         assertCopyEqualsAFreshSnapshot(synchronizer, controller);
@@ -232,13 +231,13 @@ class NetworkCopySynchronizerRandomTest {
 
     private NetworkCopySynchronizer createStartedSynchronizer(FakeNatsConnection natsConnection) {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-        LongSupplier stoppedNanoClock = () -> 0L;
-        // The stopped clock never makes a load old enough for a fresh load, and no pause waits, so the draws do not matter.
-        RandomGenerator anyRandom = new Random();
+        LongSupplier nanoClock = nanoTime::get;
+        // Seeded, so the fresh loads come at the same pulses in every run. No pause waits.
+        RandomGenerator loadRandom = new Random(0);
         LoadPause noLoadPause = duration -> {
         };
         NetworkCopySynchronizer synchronizer =
-                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", stoppedNanoClock, anyRandom, noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", nanoClock, loadRandom, noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(natsConnection.connection());
         return synchronizer;
     }
@@ -258,10 +257,26 @@ class NetworkCopySynchronizerRandomTest {
         assertFalse(loadReasons.contains("checksum"), "a copy differed from a pulse's checksum, loads: " + loadReasons);
     }
 
+    // A copy that the first pulse drops loads at the second.
+    private void publishAndHandleLastPulses(NatsDelivery natsDelivery, FakeController controller) {
+        for (int pulseCount = 0; pulseCount < 2; pulseCount++) {
+            StatePulse pulse = controller.buildPulse();
+            servedSnapshot = controller.buildSnapshot();
+            natsDelivery.publishPulse(pulse);
+            natsDelivery.handleEveryQueuedMessage();
+        }
+    }
+
     // The pulse first, so a load on this pulse gets the pulse's metrics.
     private void sendPulse(NetworkCopySynchronizer synchronizer, FakeController controller) {
         StatePulse pulse = controller.buildPulse();
         servedSnapshot = controller.buildSnapshot();
+        handlePulseAfterAnyRetryDelay(synchronizer, pulse);
+    }
+
+    // Copies dropped one after another make loads wait up to 5 minutes. Every fifth pulse or so then loads fresh.
+    private static void handlePulseAfterAnyRetryDelay(NetworkCopySynchronizer synchronizer, StatePulse pulse) {
+        nanoTime.addAndGet(LoadSchedule.LONGEST_LOAD_RETRY_DELAY.toNanos());
         synchronizer.handlePulse(pulse);
     }
 
@@ -323,7 +338,7 @@ class NetworkCopySynchronizerRandomTest {
             if (message instanceof StateBatch batch) {
                 synchronizer.handleBatch(batch);
             } else if (message instanceof StatePulse pulse) {
-                synchronizer.handlePulse(pulse);
+                handlePulseAfterAnyRetryDelay(synchronizer, pulse);
             }
         }
 

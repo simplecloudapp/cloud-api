@@ -24,7 +24,7 @@ class LoadScheduleTest {
         }
     };
 
-    // Steps: load, fail and checksum record; +5s, +10m and -1ns move the clock.
+    // Steps: load, reload (after a drop), fail, checksum, accept and drop record; +5s, +10m and -1ns move the clock.
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', textBlock = """
             new schedule                                  |                                  | false | true  | true
@@ -37,6 +37,13 @@ class LoadScheduleTest {
             delay stops at 5 minutes                      | fail fail fail fail fail fail fail +5m -1ns | true | false | true
             delay of 5 minutes ends                       | fail fail fail fail fail fail fail +5m | false | true | true
             loaded copy ends the retry delay              | fail load                        | false | false | true
+            reloaded copy keeps the retry delay           | fail reload                      | true  | false | true
+            accepted reloaded copy ends the retry delay   | fail reload accept               | false | false | true
+            loaded copy dropped at once is no failure     | load drop                        | false | false | true
+            reloaded copy dropped before acceptance       | reload drop +5s -1ns             | true  | false | true
+            second such drop doubles the delay            | reload drop +5s reload drop +10s -1ns | true | false | true
+            reloaded copy dropped after acceptance        | reload accept drop               | false | false | true
+            later accepting pulse keeps a refresh failure | reload accept fail accept        | true  | false | true
             refresh waits for the retry delay             | load +25m fail                   | true  | false | true
             checksum load, just before 10 minutes         | checksum +10m -1ns               | false | true  | false
             checksum load, at 10 minutes                  | checksum +10m                    | false | true  | true
@@ -47,9 +54,12 @@ class LoadScheduleTest {
 
         for (String step : steps == null ? new String[0] : steps.trim().split("\\s+")) {
             switch (step) {
-                case "load" -> loadSchedule.recordLoadedCopy();
+                case "load" -> loadSchedule.recordLoadedCopy(false);
+                case "reload" -> loadSchedule.recordLoadedCopy(true);
                 case "fail" -> loadSchedule.recordFailedLoad();
                 case "checksum" -> loadSchedule.recordChecksumLoad();
+                case "accept" -> loadSchedule.recordAcceptedCopy();
+                case "drop" -> loadSchedule.recordDroppedCopy();
                 case "+5s" -> nanoTime.addAndGet(Duration.ofSeconds(5).toNanos());
                 case "+10s" -> nanoTime.addAndGet(Duration.ofSeconds(10).toNanos());
                 case "+5m" -> nanoTime.addAndGet(Duration.ofMinutes(5).toNanos());

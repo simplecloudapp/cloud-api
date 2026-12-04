@@ -24,6 +24,9 @@ final class LoadSchedule {
     private Duration loadRetryDelay = Duration.ZERO;
     private long lastFailureAtNanos;
     private @Nullable Long lastChecksumLoadStartedAtNanos;
+    // A copy loaded after a pulse dropped the last one may not fit the controller's pulses either, as with two
+    // primaries or a wrong controller URL. Then every client would load on every pulse.
+    private boolean loadedCopyAccepted = true;
 
     LoadSchedule(LongSupplier nanoClock, RandomGenerator random) {
         this.nanoClock = nanoClock;
@@ -75,11 +78,38 @@ final class LoadSchedule {
         lastFailureAtNanos = nanoClock.getAsLong();
     }
 
-    void recordLoadedCopy() {
+    /**
+     * A copy that replaces a dropped one keeps the retry delay until a pulse accepts it. Any other ends the delay.
+     */
+    void recordLoadedCopy(boolean replacesDroppedCopy) {
         lastLoadEndedAtNanos = nanoClock.getAsLong();
         // Drawn for each load, so the clients that loaded together after a history change do not load together again.
         freshLoadIntervalNanos = random.nextLong(SHORTEST_FRESH_LOAD_INTERVAL.toNanos(), LONGEST_FRESH_LOAD_INTERVAL.toNanos());
-        loadRetryDelay = Duration.ZERO;
+        loadedCopyAccepted = !replacesDroppedCopy;
+        if (!replacesDroppedCopy) {
+            loadRetryDelay = Duration.ZERO;
+        }
+    }
+
+    /**
+     * The first pulse that accepts a loaded copy ends the retry delay. Later ones keep the delay of a failed fresh
+     * load.
+     */
+    void recordAcceptedCopy() {
+        if (!loadedCopyAccepted) {
+            loadRetryDelay = Duration.ZERO;
+            loadedCopyAccepted = true;
+        }
+    }
+
+    /**
+     * A copy dropped before any pulse accepted it counts as a failed load.
+     */
+    void recordDroppedCopy() {
+        if (!loadedCopyAccepted) {
+            recordFailedLoad();
+            loadedCopyAccepted = true;
+        }
     }
 
     void recordChecksumLoad() {
