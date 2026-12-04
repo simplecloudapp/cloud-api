@@ -65,31 +65,36 @@ public class CloudApiImpl implements CloudApi {
                 options.getNetworkId(),
                 options.getNetworkSecret(),
                 options.getNatsFailoverReconnectAfter());
-        this.natsClient = natsConnectionManager.getConnection();
+        try {
+            this.natsClient = natsConnectionManager.getConnection();
 
-        CacheConfig cacheConfig = options.getCacheConfig();
-        if (cacheConfig.isEnabled()) {
-            this.queryCache = new QueryCacheImpl(cacheConfig, ApiClientFactory.maxRequestDuration(options));
-        } else {
-            this.queryCache = new NoOpQueryCache();
-        }
+            CacheConfig cacheConfig = options.getCacheConfig();
+            if (cacheConfig.isEnabled()) {
+                this.queryCache = new QueryCacheImpl(cacheConfig, ApiClientFactory.maxRequestDuration(options));
+            } else {
+                this.queryCache = new NoOpQueryCache();
+            }
 
-        this.httpClient = ApiClientFactory.create(options);
-        ApiContext context = new ApiContext(options, queryCache, httpClient, executor);
-        this.playerApi = new PlayerApiImpl(context, natsClient);
-        this.eventApi = new EventApiImpl(natsClient, options.getNetworkId(), playerApi);
-        this.serverApi = new ServerApiImpl(context);
-        ManifestServerUrlResolver serverUrlResolver =
-                new ManifestServerUrlResolver(options, httpClient.getHttpClient());
-        this.groupApi = new GroupApiImpl(context, serverUrlResolver);
-        this.persistentServerApi = new PersistentServerApiImpl(context, serverUrlResolver);
-        this.blueprintApi = new BlueprintApiImpl(context, serverUrlResolver);
-        this.statsApi = new StatsApiImpl(context);
+            this.httpClient = ApiClientFactory.create(options);
+            ApiContext context = new ApiContext(options, queryCache, httpClient, executor);
+            this.playerApi = new PlayerApiImpl(context, natsClient);
+            this.eventApi = new EventApiImpl(natsClient, options.getNetworkId(), playerApi);
+            this.serverApi = new ServerApiImpl(context);
+            ManifestServerUrlResolver serverUrlResolver =
+                    new ManifestServerUrlResolver(options, httpClient.getHttpClient());
+            this.groupApi = new GroupApiImpl(context, serverUrlResolver);
+            this.persistentServerApi = new PersistentServerApiImpl(context, serverUrlResolver);
+            this.blueprintApi = new BlueprintApiImpl(context, serverUrlResolver);
+            this.statsApi = new StatsApiImpl(context);
 
-        if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
-            this.cacheEventListener = new CacheEventListener(queryCache, eventApi);
-        } else {
-            this.cacheEventListener = null;
+            if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
+                this.cacheEventListener = new CacheEventListener(queryCache, eventApi);
+            } else {
+                this.cacheEventListener = null;
+            }
+        } catch (RuntimeException e) {
+            natsConnectionManager.shutdown();
+            throw e;
         }
     }
 
