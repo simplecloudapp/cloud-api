@@ -37,6 +37,17 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      - name: Start NATS server for the broker tests
+        run: |
+          NATS_VERSION=2.15.2
+          NATS_ARCHIVE="nats-server-v${NATS_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$NATS_ARCHIVE" "https://github.com/nats-io/nats-server/releases/download/v${NATS_VERSION}/${NATS_ARCHIVE}"
+          echo "67cb8e10bc6f0c4b47f75a728529a20953dbae2a4f9a4a52ae8517d65ae303ff  $RUNNER_TEMP/$NATS_ARCHIVE" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$NATS_ARCHIVE" -C "$RUNNER_TEMP" --strip-components=1 "nats-server-v${NATS_VERSION}-linux-amd64/nats-server"
+          nohup "$RUNNER_TEMP/nats-server" -a 127.0.0.1 -p 4222 > "$RUNNER_TEMP/nats-server.log" 2>&1 &
+          timeout 10 bash -c 'until (echo > /dev/tcp/127.0.0.1/4222) 2>/dev/null; do sleep 0.1; done'
+          echo "NATS_TEST_URL=nats://127.0.0.1:4222" >> "$GITHUB_ENV"
+
       - name: Build and Test
         run: |
           ./gradlew :api:check \
