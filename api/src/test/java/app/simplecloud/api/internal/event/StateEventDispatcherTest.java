@@ -4,6 +4,8 @@ import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
+import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import io.nats.client.Message;
 import io.nats.client.Subscription;
 import io.nats.client.impl.Headers;
@@ -98,6 +100,22 @@ class StateEventDispatcherTest {
         assertTimeout(Duration.ofSeconds(1), () -> deliver(EVENT_SUBJECT, new byte[0], null));
 
         assertEquals(5, revisionReadByHandler.get());
+    }
+
+    @Test
+    void eventWithARevisionTheCopyLacksReachesItsHandlerAtOnceInModeSync() throws InterruptedException {
+        StatePulse syncPulse = buildPulseAtRevision5().toBuilder()
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC)
+                .build();
+        deliver(NETWORK_ID + ".state.v1.pulse", syncPulse.toByteArray(), null);
+        Headers publishedAtRevisionSix = new Headers()
+                .put("X-SC-State-History", "1")
+                .put("X-SC-State-Revision", "6");
+
+        assertTimeout(Duration.ofSeconds(1), () -> deliver(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
+
+        assertEquals(1, handlerCallCount.get());
+        assertEquals(NO_READ, revisionReadByHandler.get());
     }
 
     private void countCallAndRecordRevisionTheHandlerReads() {
