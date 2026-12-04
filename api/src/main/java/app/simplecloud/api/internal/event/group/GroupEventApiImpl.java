@@ -5,12 +5,11 @@ import app.simplecloud.api.event.group.GroupCreatedEvent;
 import app.simplecloud.api.event.group.GroupDeletedEvent;
 import app.simplecloud.api.event.group.GroupEventApi;
 import app.simplecloud.api.event.group.GroupUpdatedEvent;
+import app.simplecloud.api.internal.event.StateEventDispatcher;
 import app.simplecloud.api.internal.event.SubscriptionImpl;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 
 import java.util.function.Consumer;
@@ -22,11 +21,11 @@ public class GroupEventApiImpl implements GroupEventApi {
     private static final Logger LOGGER = Logger.getLogger(GroupEventApiImpl.class.getName());
 
     private final String networkId;
-    private final Dispatcher dispatcher;
+    private final StateEventDispatcher dispatcher;
 
-    public GroupEventApiImpl(Connection natsConnection, String networkId) {
+    public GroupEventApiImpl(StateEventDispatcher dispatcher, String networkId) {
         this.networkId = networkId;
-        this.dispatcher = natsConnection.createDispatcher(null);
+        this.dispatcher = dispatcher;
     }
 
     @Override

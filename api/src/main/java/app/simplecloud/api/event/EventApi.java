@@ -12,6 +12,12 @@ import app.simplecloud.api.event.server.ServerEventApi;
  * <p>Provides access to event streams for various system entities.
  * All event subscriptions return a {@link Subscription} that must be
  * closed when no longer needed to prevent resource leaks.
+ *
+ * <p>While the controller lets this client keep a local copy of the network, a server, group or persistent server
+ * event normally reaches its handler once the copy holds the change, at most 3 seconds after it arrived. So a read in
+ * the handler sees the change. Rarely, for example when the controller's database is slow, the controller cannot
+ * tell which change an event belongs to. Such an event comes at once, and a read in its handler may not see the
+ * change yet.
  */
 public interface EventApi {
 

@@ -1,0 +1,412 @@
+package app.simplecloud.api.internal.server;
+
+import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.cache.QueryCacheImpl;
+import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
+import app.simplecloud.api.internal.networkcopy.NetworkContents;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.web.ApiClients;
+import app.simplecloud.api.server.Server;
+import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.UpdateServerRequest;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateServer;
+import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
+import com.google.protobuf.ByteString;
+import okhttp3.mockwebserver.MockResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.FutureTask;
+
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildBatchToRevision6;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+class ServerApiImplCopyTest {
+
+    private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
+    private static final String LOBBY_GROUP_ID = "0a000000-0000-4000-8000-000000000301";
+    private static final String FIRST_SERVER_ID = "00000000-0000-4000-8000-000000000201";
+    private static final String SECOND_SERVER_ID = "00000000-0000-4000-8000-000000000202";
+    private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
+    private static final String SERVER_LIST_READ = "GET /v0/servers";
+    private static final String SERVER_STOP = "DELETE /v0/servers";
+    private static final String SERVER_UPDATE = "PATCH /v0/servers";
+    private static final String SERVER_PROPERTIES_UPDATE = "PATCH /v0/servers/properties";
+    private static final String SERVER_PROPERTIES_DELETE = "DELETE /v0/servers/properties";
+    private static final String THIRD_SERVER_ID = "00000000-0000-4000-8000-000000000203";
+    private static final String SERVER_LIST_JSON = "{\"servers\":[{\"server_id\":\"" + FIRST_SERVER_ID + "\","
+            + "\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"numerical_id\":1,\"state\":\"AVAILABLE\"}]}";
+    private static final String THIRD_SERVER_LIST_JSON = "{\"servers\":[{\"server_id\":\"" + THIRD_SERVER_ID + "\","
+            + "\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"numerical_id\":3,\"state\":\"STARTING\"}]}";
+    private static final String WRITE_RESPONSE_JSON = "{\"server\":{\"server_id\":\"" + FIRST_SERVER_ID + "\",\"state\":\"AVAILABLE\"},"
+            + "\"properties\":{\"motd\":\"hello\"}}";
+
+    private volatile boolean sendsRevisionHeaders = true;
+    private volatile String serverListJson = SERVER_LIST_JSON;
+    private volatile String writeResponseJson = WRITE_RESPONSE_JSON;
+    private LocalControllerWithCopy localController;
+    private NetworkCopySynchronizer synchronizer;
+    private ServerApiImpl api;
+
+    @BeforeEach
+    void startControllerAndSynchronizer() throws IOException {
+        localController = new LocalControllerWithCopy(NETWORK_ID, ServerApiImplCopyTest::buildSnapshot, this::respondToApiRoute);
+        synchronizer = localController.getSynchronizer();
+        api = new ServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, synchronizer);
+    }
+
+    @AfterEach
+    void stopController() throws IOException {
+        localController.close();
+    }
+
+    @Test
+    void findServerByIdAnswersFromTheCopy() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        Optional<Server> server = api.findServerById(SECOND_SERVER_ID).join();
+
+        assertEquals(SECOND_SERVER_ID, server.orElseThrow().getServerId());
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void findServerByNumericalIdAnswersFromTheCopy() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        Optional<Server> server = api.findServerByNumericalId("lobby", 2).join();
+
+        assertEquals(SECOND_SERVER_ID, server.orElseThrow().getServerId());
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void aServerFromTheCopyOwnsItsProperties() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        Server readByPluginA = api.findServerById(FIRST_SERVER_ID).join().orElseThrow();
+        readByPluginA.getProperties().put("motd", "changed locally by plugin A");
+        Server readByPluginB = api.findServerById(FIRST_SERVER_ID).join().orElseThrow();
+
+        assertEquals("changed locally by plugin A", readByPluginA.getProperties().get("motd"));
+        assertEquals(Map.of(), readByPluginB.getProperties());
+    }
+
+    @Test
+    void getServersByGroupAnswersFromTheCopy() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        List<Server> servers = api.getServersByGroup("lobby").join();
+
+        assertEquals(List.of(FIRST_SERVER_ID, SECOND_SERVER_ID), listServerIds(servers));
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void getAllServersAnswersFromTheCopy() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        ServerQuery query = ServerQuery.create().filterByNumericalId(2);
+
+        List<Server> servers = api.getAllServers(query).join();
+
+        assertEquals(List.of(SECOND_SERVER_ID), listServerIds(servers));
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void readAnsweredByTheCopyNeverUsesTheExecutor() throws InterruptedException {
+        Executor executorThatFailsTheTest = command -> fail("the read used the executor");
+        ServerApiImpl apiWithFailingExecutor = new ServerApiImpl(
+                buildOptions(),
+                new NoOpQueryCache(),
+                ApiClients.create(buildOptions()),
+                executorThatFailsTheTest,
+                synchronizer
+        );
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        CompletableFuture<List<Server>> servers = apiWithFailingExecutor.getAllServers(null);
+
+        assertTrue(servers.isDone());
+        assertEquals(List.of(FIRST_SERVER_ID, SECOND_SERVER_ID), listServerIds(servers.join()));
+    }
+
+    @Test
+    void getAllServersWithAnUnknownSortFieldFailsItsFuture() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        ServerQuery unknownSortQuery = ServerQuery.create().sortBy("player_count");
+
+        CompletableFuture<List<Server>> serversFuture = assertDoesNotThrow(() -> api.getAllServers(unknownSortQuery));
+
+        CompletionException failure = assertThrows(CompletionException.class, serversFuture::join);
+        CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+    }
+
+    @Test
+    void lookupOfAServerTheCopyLacksFindsNothingWithoutAskingTheController() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        serverListJson = THIRD_SERVER_LIST_JSON;
+
+        Optional<Server> serverFoundById = api.findServerById(THIRD_SERVER_ID).join();
+        Optional<Server> serverFoundByNumericalId = api.findServerByNumericalId("lobby", 3).join();
+
+        assertEquals(Optional.empty(), serverFoundById);
+        assertEquals(Optional.empty(), serverFoundByNumericalId);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void lookupThatMissesInTheCopyIgnoresAnEntryCachedBeforeTheCopyAnswered() throws InterruptedException {
+        ServerApiImpl cachingApi = new ServerApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        serverListJson = THIRD_SERVER_LIST_JSON;
+        cachingApi.findServerById(THIRD_SERVER_ID).join();
+        localController.receive("pulse", buildPulseAtRevision5());
+        serverListJson = "{\"servers\":[]}";
+
+        Optional<Server> found = cachingApi.findServerById(THIRD_SERVER_ID).join();
+
+        assertEquals(Optional.empty(), found);
+    }
+
+    @Test
+    void withoutACopyEachReadAsksTheController() {
+        ServerApiImpl apiWithoutCopy = new ServerApiImpl(
+                buildOptions(),
+                new NoOpQueryCache(),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                NetworkCopySynchronizer.createNeverStarted()
+        );
+
+        Optional<Server> serverFoundById = apiWithoutCopy.findServerById(FIRST_SERVER_ID).join();
+        Optional<Server> serverFoundByNumericalId = apiWithoutCopy.findServerByNumericalId("lobby", 1).join();
+        List<Server> serversOfGroup = apiWithoutCopy.getServersByGroup("lobby").join();
+        List<Server> allServers = apiWithoutCopy.getAllServers(null).join();
+
+        assertEquals(FIRST_SERVER_ID, serverFoundById.orElseThrow().getServerId());
+        assertEquals(FIRST_SERVER_ID, serverFoundByNumericalId.orElseThrow().getServerId());
+        assertEquals(List.of(FIRST_SERVER_ID), listServerIds(serversOfGroup));
+        assertEquals(List.of(FIRST_SERVER_ID), listServerIds(allServers));
+        assertEquals(List.of(SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ), localController.getRequests());
+    }
+
+    @Test
+    void readAfterTheCopyStopsAnsweringDoesNotReturnAServerListCachedBeforeTheCopyAnswered() throws InterruptedException {
+        ServerApiImpl cachingApi = new ServerApiImpl(
+                buildOptions(),
+                new QueryCacheImpl(CacheConfig.DEFAULT),
+                ApiClients.create(buildOptions()),
+                Runnable::run,
+                synchronizer
+        );
+        cachingApi.getAllServers(null).join();
+        localController.receive("pulse", buildPulseAtRevision5());
+        cachingApi.getAllServers(null).join();
+        serverListJson = THIRD_SERVER_LIST_JSON;
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+
+        List<Server> servers = cachingApi.getAllServers(null).join();
+
+        assertEquals(List.of(THIRD_SERVER_ID), listServerIds(servers));
+    }
+
+    @Test
+    void stopServerReturnsOnceABatchBringsItsRevision() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<Void> stop = new FutureTask<>(() -> api.stopServer(FIRST_SERVER_ID).join());
+        Thread writer = Thread.ofPlatform().start(stop);
+
+        localController.receiveOnceWaitingForARevision(writer, SERVER_STOP, buildBatchToRevision6());
+
+        assertTimeout(Duration.ofSeconds(2), () -> stop.get());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
+    }
+
+    @Test
+    void updateServerReturnsOnceABatchBringsItsRevision() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<Server> update = new FutureTask<>(() -> api.updateServer(FIRST_SERVER_ID, buildUpdateRequest()).join());
+        Thread writer = Thread.ofPlatform().start(update);
+
+        localController.receiveOnceWaitingForARevision(writer, SERVER_UPDATE, buildBatchToRevision6());
+
+        Server updatedServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
+        assertEquals(FIRST_SERVER_ID, updatedServer.getServerId());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
+    }
+
+    @Test
+    void updateServerWaitsForItsRevisionAlsoWhenTheResponseHasNoServer() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        writeResponseJson = "{}";
+        FutureTask<Server> update = new FutureTask<>(() -> api.updateServer(FIRST_SERVER_ID, buildUpdateRequest()).join());
+        Thread writer = Thread.ofPlatform().start(update);
+
+        localController.receiveOnceWaitingForARevision(writer, SERVER_UPDATE, buildBatchToRevision6());
+
+        assertTimeout(Duration.ofSeconds(2), () -> writer.join());
+        assertThrows(ExecutionException.class, update::get);
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
+    }
+
+    @Test
+    void updateServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<Map<String, Object>> update = new FutureTask<>(() ->
+                api.updateServerProperties(FIRST_SERVER_ID, Map.of("motd", "hello")).join());
+        Thread writer = Thread.ofPlatform().start(update);
+
+        localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_UPDATE, buildBatchToRevision6());
+
+        Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
+        assertEquals(Map.of("motd", "hello"), properties);
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
+    }
+
+    @Test
+    void deleteServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        FutureTask<Map<String, Object>> deletion = new FutureTask<>(() ->
+                api.deleteServerProperties(FIRST_SERVER_ID, List.of("motd")).join());
+        Thread writer = Thread.ofPlatform().start(deletion);
+
+        localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
+
+        assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
+    }
+
+    @Test
+    void writesWithoutRevisionHeadersDoNotWaitAndKeepTheCopySilentUntilItLoadsAgain() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        sendsRevisionHeaders = false;
+
+        assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
+        NetworkContents contentsAfterWrites = synchronizer.findAnsweringContents();
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        assertNull(contentsAfterWrites);
+        assertEquals(5, synchronizer.findAnsweringContents().revision());
+        assertEquals(List.of(SNAPSHOT_LOAD, SNAPSHOT_LOAD), listSnapshotLoads());
+    }
+
+    private List<String> listSnapshotLoads() {
+        List<String> snapshotLoads = new ArrayList<>();
+        for (String request : localController.getRequests()) {
+            if (request.equals(SNAPSHOT_LOAD)) {
+                snapshotLoads.add(request);
+            }
+        }
+        return snapshotLoads;
+    }
+
+    private void runEachWrite() {
+        api.stopServer(FIRST_SERVER_ID).join();
+        api.updateServer(FIRST_SERVER_ID, buildUpdateRequest()).join();
+        api.updateServerProperties(FIRST_SERVER_ID, Map.of("motd", "hello")).join();
+        api.deleteServerProperties(FIRST_SERVER_ID, List.of("motd")).join();
+    }
+
+    private MockResponse respondToApiRoute(String route) {
+        if (route.equals(SERVER_LIST_READ)) {
+            return buildJsonResponse(serverListJson);
+        }
+        MockResponse writeResponse = buildJsonResponse(writeResponseJson);
+        if (sendsRevisionHeaders) {
+            // The case the controller's Go server sends.
+            writeResponse.setHeader("X-Sc-State-History", "1");
+            writeResponse.setHeader("X-Sc-State-Revision", "6");
+        }
+        return writeResponse;
+    }
+
+    private static UpdateServerRequest buildUpdateRequest() {
+        return UpdateServerRequest.builder()
+                .maxPlayers(30)
+                .build();
+    }
+
+    private static MockResponse buildJsonResponse(String body) {
+        return new MockResponse()
+                .setHeader("Content-Type", "application/json")
+                .setBody(body);
+    }
+
+    private static NetworkState buildSnapshot() {
+        return NetworkState.newBuilder()
+                .setHistoryId(1)
+                .setRevision(5)
+                .addServerGroups(buildLobbyStateServerGroup())
+                .addServers(buildLobbyStateServer(FIRST_SERVER_ID, 1))
+                .addServers(buildLobbyStateServer(SECOND_SERVER_ID, 2))
+                .build();
+    }
+
+    private static StateServerGroup buildLobbyStateServerGroup() {
+        String summaryJson = "{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"name\":\"lobby\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
+        String infoJson = "{\"id\":\"" + LOBBY_GROUP_ID + "\",\"name\":\"lobby\"}";
+        return StateServerGroup.newBuilder()
+                .setId(toUuidBytes(LOBBY_GROUP_ID))
+                .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
+                .setInfoJson(ByteString.copyFromUtf8(infoJson))
+                .build();
+    }
+
+    private static StateServer buildLobbyStateServer(String id, int numericalId) {
+        return StateServer.newBuilder()
+                .setId(toUuidBytes(id))
+                .setServerGroupId(toUuidBytes(LOBBY_GROUP_ID))
+                .setNumericalId(numericalId)
+                .setState("AVAILABLE")
+                .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .build();
+    }
+
+    private static List<String> listServerIds(List<Server> servers) {
+        List<String> ids = new ArrayList<>();
+        for (Server server : servers) {
+            ids.add(server.getServerId());
+        }
+        return ids;
+    }
+
+    private CloudApiOptions buildOptions() {
+        return CloudApiOptions.builder()
+                .controllerUrl(localController.getControllerUrl())
+                .networkId(NETWORK_ID)
+                .networkSecret("network-password")
+                .disableCache()
+                .build();
+    }
+}

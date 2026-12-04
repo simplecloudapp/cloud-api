@@ -2,10 +2,9 @@ package app.simplecloud.api.internal.event.persistentserver;
 
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.persistentserver.PersistentServerEventApi;
+import app.simplecloud.api.internal.event.StateEventDispatcher;
 import app.simplecloud.api.internal.event.SubscriptionImpl;
 import build.buf.gen.simplecloud.controller.v2.*;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 
 import java.util.function.Consumer;
@@ -17,11 +16,11 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
     private static final Logger LOGGER = Logger.getLogger(PersistentServerEventApiImpl.class.getName());
 
     private final String networkId;
-    private final Dispatcher dispatcher;
+    private final StateEventDispatcher dispatcher;
 
-    public PersistentServerEventApiImpl(Connection natsConnection, String networkId) {
+    public PersistentServerEventApiImpl(StateEventDispatcher dispatcher, String networkId) {
         this.networkId = networkId;
-        this.dispatcher = natsConnection.createDispatcher(null);
+        this.dispatcher = dispatcher;
     }
 
     @Override
