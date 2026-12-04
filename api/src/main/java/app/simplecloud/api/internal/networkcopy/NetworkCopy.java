@@ -57,7 +57,8 @@ final class NetworkCopy {
     private final Map<String, PersistentServerItem> persistentServerItemsById = new HashMap<>();
     private Map<String, StateServerMetrics> metricsByServerId = new HashMap<>();
 
-    // Keeps the message, not a built summary: a server's summary also shows its metrics and its group's or persistent server's info, which change without the server.
+    // Keeps the message, not a built summary: a server's summary also shows its metrics and its group's or persistent
+    // server's info, which change without the server.
     private record ServerItem(StateServer stateServer, Map<String, Object> properties) {
     }
 
@@ -288,26 +289,11 @@ final class NetworkCopy {
         }
     }
 
-    // A new object, because the parsed summary is shared by every contents built from this copy.
-    private static ModelsPersistentServerSummary buildPersistentServerSummary(PersistentServerItem persistentServerItem, int playerCount) {
-        ModelsPersistentServerSummary parsedSummary = persistentServerItem.summary();
-        ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
-        summary.setActive(parsedSummary.getActive());
-        summary.setCreatedAt(parsedSummary.getCreatedAt());
-        summary.setMaxMemory(parsedSummary.getMaxMemory());
-        summary.setMaxPlayers(parsedSummary.getMaxPlayers());
-        summary.setMinMemory(parsedSummary.getMinMemory());
-        summary.setName(parsedSummary.getName());
-        summary.setPersistentServerId(parsedSummary.getPersistentServerId());
+    // A deep copy, because the parsed summary is shared by every contents built from this copy.
+    private static ModelsPersistentServerSummary buildPersistentServerSummary(PersistentServerItem persistentServerItem,
+                                                                              int playerCount) {
+        ModelsPersistentServerSummary summary = ModelCopies.copyDeeply(persistentServerItem.summary());
         summary.setPlayerCount(playerCount);
-        summary.setPriority(parsedSummary.getPriority());
-        summary.setProperties(parsedSummary.getProperties());
-        summary.setServerhostId(parsedSummary.getServerhostId());
-        summary.setSource(parsedSummary.getSource());
-        summary.setTags(parsedSummary.getTags());
-        summary.setType(parsedSummary.getType());
-        summary.setUpdatedAt(parsedSummary.getUpdatedAt());
-        summary.setWorkflows(parsedSummary.getWorkflows());
         return summary;
     }
 
