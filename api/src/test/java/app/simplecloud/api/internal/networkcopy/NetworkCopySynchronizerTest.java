@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Set;
@@ -138,6 +139,64 @@ class NetworkCopySynchronizerTest {
         assertEquals(NETWORK_ID, loadRequest.getHeader("X-Network-ID"));
         assertEquals("network-password", loadRequest.getHeader("X-Network-Credential"));
         assertEquals("application/x-protobuf", loadRequest.getHeader("Accept"));
+        assertEquals("start", loadRequest.getHeader("X-SC-State-Load-Reason"));
+    }
+
+    @Test
+    void eachLoadAfterAPulseTellsTheControllerWhy() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(1, 6));
+        servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 6));
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.handlePulse(buildPulse(2, 6));
+        advanceTime(Duration.ofMinutes(30));
+        synchronizer.handlePulse(buildPulse(2, 6));
+
+        assertEquals(List.of("start", "gap", "history", "interruption", "refresh"), takeLoadReasons());
+    }
+
+    @Test
+    void loadAfterABatchDroppedTheCopyTellsTheControllerWhy() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handleBatch(createBatchBuilder(2, 1, 2).build());
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handleBatch(createBatchBuilder(1, 5, 6).addServerGroups(buildUnreadableStateServerGroup()).build());
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(List.of("start", "gap", "history", "unreadable"), takeLoadReasons());
+    }
+
+    @Test
+    void retryOfAFailedLoadKeepsItsReason() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        responseCode = 500;
+        synchronizer.handlePulse(buildPulse(1, 6));
+        responseCode = 200;
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+
+        advanceTime(Duration.ofSeconds(5));
+        synchronizer.handlePulse(buildPulse(1, 6));
+
+        assertEquals(List.of("start", "gap", "gap"), takeLoadReasons());
+        assertNotNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void copiesTurnedOffAndOnAgainLoadAsOnAStart() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
+        StatePulse copiesOffPulse = buildPulse(1, 5).toBuilder()
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF)
+                .build();
+        synchronizer.handlePulse(copiesOffPulse);
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(List.of("start", "start"), takeLoadReasons());
     }
 
     @Test
@@ -763,6 +822,17 @@ class NetworkCopySynchronizerTest {
     @Test
     void neverStartedSynchronizerNeverHasContents() {
         assertNull(NetworkCopySynchronizer.createNeverStarted().currentContents());
+    }
+
+    // The reason header of each request since the last call, in order.
+    private List<String> takeLoadReasons() throws InterruptedException {
+        List<String> loadReasons = new ArrayList<>();
+        RecordedRequest request = controllerHttp.takeRequest(0, TimeUnit.SECONDS);
+        while (request != null) {
+            loadReasons.add(request.getHeader("X-SC-State-Load-Reason"));
+            request = controllerHttp.takeRequest(0, TimeUnit.SECONDS);
+        }
+        return loadReasons;
     }
 
     private void assertLoadsAgainOnlyAfter(Duration delay) {
