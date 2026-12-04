@@ -70,21 +70,13 @@ public final class NetworkCopySynchronizer {
 
     // Read by any thread.
     private volatile @Nullable Connection natsConnection;
-    // Replaced only inside handlePulse and handleBatch. A handled pulse is written only together with its contents.
-    private volatile ContentsAndPulse contentsAndPulse = new ContentsAndPulse(null, null);
+    // Contents and pulse change only inside handlePulse and handleBatch; revisions are learned on any thread.
+    private final AtomicReference<AnswerState> answerState = new AtomicReference<>(AnswerState.NONE);
     private final AtomicLong interruptionCount = new AtomicLong();
-    private final AtomicReference<RequiredRevisions> requiredRevisions = new AtomicReference<>(RequiredRevisions.NONE);
 
     // A wait for a revision sleeps on this. It is notified when the contents or the handled pulse change and when
     // the connection is interrupted. Nothing notifies it when the last pulse grows old; such a wait ends at its limit.
     private final Object revisionWaitMonitor = new Object();
-
-    private record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean connectedAtEnd, StateCopyMode copyMode) {
-    }
-
-    // One object, so a read never judges contents by a pulse handled after them.
-    private record ContentsAndPulse(@Nullable NetworkContents contents, @Nullable HandledPulse lastHandledPulse) {
-    }
 
     /**
      * A synchronizer that is not started yet.
@@ -153,9 +145,9 @@ public final class NetworkCopySynchronizer {
      * The contents while the copy answers, or null while reads must go to the controller.
      */
     public @Nullable NetworkContents findAnsweringContents() {
-        ContentsAndPulse current = contentsAndPulse;
-        NetworkContents contents = current.contents();
-        HandledPulse pulse = current.lastHandledPulse();
+        AnswerState state = answerState.get();
+        NetworkContents contents = state.contents();
+        HandledPulse pulse = state.lastHandledPulse();
         if (contents == null) {
             return null;
         }
@@ -180,7 +172,8 @@ public final class NetworkCopySynchronizer {
         if (!isNatsConnected()) {
             return null;
         }
-        if (lacksRequiredRevisions(contents)) {
+        RequiredRevisions requiredRevisions = state.requiredRevisions();
+        if (!requiredRevisions.isHeldBy(contents.historyId(), contents.revision(), contents.loadNumber())) {
             return null;
         }
         return contents;
@@ -196,13 +189,13 @@ public final class NetworkCopySynchronizer {
             return;
         }
         // The copy holds every revision of an ended history, also when it is not answering yet.
-        if (requiredRevisions.get().isHistoryEnded(stateRevision.historyId())) {
+        if (answerState.get().requiredRevisions().isHistoryEnded(stateRevision.historyId())) {
             return;
         }
         long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
         awaitRevisionUpToLimit(new RequiredRevision(stateRevision, loadsBegunWhenLearned));
         // After the wait: a copy that lacks a required revision stops answering, which would end the wait at once.
-        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.withLearned(stateRevision, loadsBegunWhenLearned));
+        answerState.updateAndGet(state -> state.withLearned(stateRevision, loadsBegunWhenLearned));
     }
 
     /**
@@ -217,7 +210,7 @@ public final class NetworkCopySynchronizer {
             return;
         }
         long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
-        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.withWriteWithoutRevision(loadsBegunWhenLearned));
+        answerState.updateAndGet(state -> state.withWriteWithoutRevision(loadsBegunWhenLearned));
     }
 
     /**
@@ -296,15 +289,13 @@ public final class NetworkCopySynchronizer {
                 }
                 boolean connectedAtEnd = isNatsConnected();
                 HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd, pulse.getCopyMode());
-                replaceContentsAndPulse(contents, handledPulse);
-                // Only once the fresh copy answers: a fresh load keeps the old copy answering until then, and the old
-                // copy may lack what is forgotten here.
                 boolean loaded = networkCopy != copyBeforePulse;
                 if (loaded) {
-                    long loadNumber = networkCopy.loadNumber();
-                    long loadedHistoryId = networkCopy.historyId();
-                    requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.withLoadEnded(loadNumber, loadedHistoryId));
+                    answerState.updateAndGet(state -> state.withLoadEnded(contents, handledPulse));
+                } else {
+                    answerState.updateAndGet(state -> state.withPulseHandled(contents, handledPulse));
                 }
+                wakeRevisionWaits();
             } catch (SnapshotLoader.SnapshotRefusedException e) {
                 snapshotRefused = true;
                 networkCopy = null;
@@ -371,12 +362,12 @@ public final class NetworkCopySynchronizer {
         boolean otherHistory = pulse.getHistoryId() != networkCopy.historyId();
         // Only a load begun after such a revision was learned holds it. Without this, a late event of an ended
         // history would keep answers off until the next refresh load.
-        boolean requiresAnotherHistory = requiredRevisions.get()
-                .hasUnheldRevisionOfAnotherHistory(networkCopy.historyId(), networkCopy.loadNumber());
+        RequiredRevisions requiredRevisions = answerState.get().requiredRevisions();
+        boolean requiresAnotherHistory = requiredRevisions.hasUnheldRevisionOfAnotherHistory(networkCopy.historyId(), networkCopy.loadNumber());
         if (otherHistory || requiresAnotherHistory) {
             return LoadReason.HISTORY;
         }
-        if (requiredRevisions.get().hasUnheldWriteWithoutRevision(networkCopy.loadNumber())) {
+        if (requiredRevisions.hasUnheldWriteWithoutRevision(networkCopy.loadNumber())) {
             return LoadReason.NO_REVISION;
         }
         int pulseComparedToCopy = Long.compareUnsigned(pulse.getRevision(), networkCopy.revision());
@@ -389,7 +380,7 @@ public final class NetworkCopySynchronizer {
         boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
         // A load while disconnected misses the batches lost after it, and the interruption that ends the outage
         // may be reported only after this pulse. There is a copy, so a pulse was handled.
-        boolean lastPulseEndedDisconnected = !contentsAndPulse.lastHandledPulse().connectedAtEnd();
+        boolean lastPulseEndedDisconnected = !answerState.get().lastHandledPulse().connectedAtEnd();
         if (interruptedSinceLoad || lastPulseEndedDisconnected) {
             return LoadReason.INTERRUPTION;
         }
@@ -524,12 +515,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private void replaceContents(@Nullable NetworkContents contents) {
-        contentsAndPulse = new ContentsAndPulse(contents, contentsAndPulse.lastHandledPulse());
-        wakeRevisionWaits();
-    }
-
-    private void replaceContentsAndPulse(NetworkContents contents, HandledPulse handledPulse) {
-        contentsAndPulse = new ContentsAndPulse(contents, handledPulse);
+        answerState.updateAndGet(state -> state.withContents(contents));
         wakeRevisionWaits();
     }
 
@@ -564,11 +550,6 @@ public final class NetworkCopySynchronizer {
             return false;
         }
         return !learnedRevision.isHeldBy(contents);
-    }
-
-    private boolean lacksRequiredRevisions(NetworkContents contents) {
-        RequiredRevisions storedRevisions = requiredRevisions.get();
-        return !storedRevisions.isHeldBy(contents.historyId(), contents.revision(), contents.loadNumber());
     }
 
     // The interrupt stays set for the caller.
