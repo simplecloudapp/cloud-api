@@ -701,6 +701,96 @@
       "expected": "rejected"
     },
     {
+      "name": "a blank name does not filter",
+      "route": "servers",
+      "parameters": {
+        "name": " "
+      },
+      "expected": [
+        "s4",
+        "s5",
+        "s6",
+        "s2",
+        "s1",
+        "s3",
+        "s7",
+        "s8",
+        "s9"
+      ]
+    },
+    {
+      "name": "a name with a leading space",
+      "route": "servers",
+      "parameters": {
+        "name": " lobby"
+      },
+      "expected": [
+        "s2",
+        "s1",
+        "s3",
+        "s8"
+      ]
+    },
+    {
+      "name": "a comma list of names",
+      "route": "servers",
+      "parameters": {
+        "name": "lobby,game"
+      },
+      "expected": [
+        "s4",
+        "s5",
+        "s2",
+        "s1",
+        "s3",
+        "s8"
+      ]
+    },
+    {
+      "name": "a comma list of tags with a leading space",
+      "route": "servers",
+      "parameters": {
+        "tags": "minigame, hub"
+      },
+      "expected": [
+        "s4",
+        "s5",
+        "s2",
+        "s1",
+        "s3",
+        "s8"
+      ]
+    },
+    {
+      "name": "a tag with a leading space",
+      "route": "servers",
+      "parameters": {
+        "tags": " hub"
+      },
+      "expected": [
+        "s2",
+        "s1",
+        "s3",
+        "s8"
+      ]
+    },
+    {
+      "name": "a server id that is not a UUID is refused",
+      "route": "servers",
+      "parameters": {
+        "server_id": "s1"
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "an unknown state beside a known one is refused",
+      "route": "servers",
+      "parameters": {
+        "state": "AVAILABLE,RUNNING"
+      },
+      "expected": "rejected"
+    },
+    {
       "name": "default order: created_at descending, then id bytes",
       "route": "server-groups",
       "parameters": {},
@@ -846,6 +936,47 @@
       "expected": "rejected"
     },
     {
+      "name": "a comma list of tags",
+      "route": "server-groups",
+      "parameters": {
+        "tags": "hub,minigame"
+      },
+      "expected": [
+        "game",
+        "lobby",
+        "empty"
+      ]
+    },
+    {
+      "name": "a tag with a leading space",
+      "route": "server-groups",
+      "parameters": {
+        "tags": " hub"
+      },
+      "expected": [
+        "lobby",
+        "empty"
+      ]
+    },
+    {
+      "name": "a limit above 500 is refused",
+      "route": "server-groups",
+      "parameters": {
+        "limit": 501
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "an id without dashes",
+      "route": "server-groups",
+      "parameters": {
+        "server_group_id": "f0000000000040008000000000000301"
+      },
+      "expected": [
+        "lobby"
+      ]
+    },
+    {
       "name": "default order: created_at descending, then id bytes",
       "route": "persistent-servers",
       "parameters": {},
@@ -960,6 +1091,24 @@
         "limit": 501
       },
       "expected": "rejected"
+    },
+    {
+      "name": "an id that does not parse is refused",
+      "route": "persistent-servers",
+      "parameters": {
+        "persistent_server_id": "survival"
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "an id without dashes",
+      "route": "persistent-servers",
+      "parameters": {
+        "persistent_server_id": "10000000000040008000000000000402"
+      },
+      "expected": [
+        "archive"
+      ]
     }
   ]
 }

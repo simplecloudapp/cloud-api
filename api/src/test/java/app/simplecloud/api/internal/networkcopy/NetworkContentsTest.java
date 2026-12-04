@@ -25,6 +25,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,57 +39,66 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  */
 class NetworkContentsTest {
 
-    // NetworkContents gets its lists in the default order, so these cases would only check the test itself.
-    private static final Set<String> DEFAULT_ORDER_CASES = Set.of(
-            "servers: default order: groups by id bytes, then numerical id, persistent servers last by id",
-            "server-groups: default order: created_at descending, then id bytes",
-            "persistent-servers: default order: created_at descending, then id bytes"
-    );
+    private static final String DEFAULT_ORDER = "NetworkContents gets its lists in the default order, so the case would only check the test";
+    private static final String NO_SERVER_ID_FILTER = "ServerQuery has no server id filter";
+    private static final String STATES_ARE_ENUM_CONSTANTS = "ServerQuery states are ServerState constants, which have no spaces and no such name";
+    private static final String TYPES_ARE_ENUM_CONSTANTS = "the query types are GroupServerType constants, which are upper case";
+    private static final String NUMERICAL_IDS_ARE_INTEGERS = "ServerQuery numerical ids are Integers";
+    private static final String NO_SERVER_LIMIT = "ServerQuery has no limit or offset";
+    private static final String NO_GROUP_ID_FILTER = "GroupQuery has no id filter";
+    private static final String NO_GROUP_NAME_FILTER = "GroupQuery has no name filter";
+    private static final String NO_OFFSET = "the query types have no offset";
+    private static final String NO_PERSISTENT_SERVER_ID_FILTER = "PersistentServerQuery has no id filter";
+    private static final String NO_PERSISTENT_SERVER_NAME_FILTER = "PersistentServerQuery has no name filter";
+    private static final String ONLY_POSTGRES_REFUSES = "only Postgres refuses it, as it cannot store a NUL character; the copy finds no such name";
 
-    // The Java query types have no server id, group id, group name or offset filter and no server limit, states and
-    // types are enum constants, and numerical ids are ints. So the loader cannot build these queries.
-    private static final Set<String> CASES_THE_LOADER_CANNOT_BUILD = Set.of(
-            "servers: an empty or blank parameter does not filter",
-            "servers: states with spaces and empty parts",
-            "servers: a state between a no-break space and an ideographic space, which Go trims",
-            "servers: a lowercase state is refused",
-            "servers: a numerical id with a non-ASCII digit is refused",
-            "servers: a numerical id beyond int32 is refused",
-            "servers: a server id",
-            "servers: a server id in upper case",
-            "servers: a server id without dashes",
-            "servers: a server id with other characters where the dashes go",
-            "servers: a server id one character short is refused",
-            "servers: an unknown server id is a missed lookup",
-            "servers: a server id beyond the page is a missed lookup",
-            "servers: a lowercase type is refused",
-            "servers: a limit",
-            "servers: a limit and an offset",
-            "servers: an offset past the end",
-            "servers: the largest limit",
-            "servers: an offset without a limit is refused",
-            "servers: a limit of 0 is refused",
-            "servers: a limit above 500 is refused",
-            "servers: a negative offset is refused",
-            "server-groups: a name",
-            "server-groups: several names",
-            "server-groups: a name compares exactly, and a missed name is a missed lookup",
-            "server-groups: an id",
-            "server-groups: an unknown id is a missed lookup",
-            "server-groups: an id that does not parse is refused",
-            "server-groups: a lowercase type is refused",
-            "server-groups: a limit and an offset",
-            "server-groups: an offset past the end",
-            "server-groups: an offset without a limit is refused",
-            "persistent-servers: a name",
-            "persistent-servers: a missed name is a missed lookup",
-            "persistent-servers: an id",
-            "persistent-servers: a limit and an offset"
-    );
-
-    // The controller refuses this only because Postgres cannot store a NUL character. The copy finds no such name.
-    private static final Set<String> CASES_ONLY_POSTGRES_REFUSES = Set.of(
-            "servers: a name with a NUL character fails in Postgres"
+    // The cases the replay leaves out, each with the reason.
+    private static final Map<String, String> REASONS_BY_LEFT_OUT_CASE = Map.ofEntries(
+            Map.entry("servers: default order: groups by id bytes, then numerical id, persistent servers last by id", DEFAULT_ORDER),
+            Map.entry("server-groups: default order: created_at descending, then id bytes", DEFAULT_ORDER),
+            Map.entry("persistent-servers: default order: created_at descending, then id bytes", DEFAULT_ORDER),
+            Map.entry("servers: an empty or blank parameter does not filter", NO_SERVER_ID_FILTER),
+            Map.entry("servers: states with spaces and empty parts", STATES_ARE_ENUM_CONSTANTS),
+            Map.entry("servers: a state between a no-break space and an ideographic space, which Go trims", STATES_ARE_ENUM_CONSTANTS),
+            Map.entry("servers: a lowercase state is refused", STATES_ARE_ENUM_CONSTANTS),
+            Map.entry("servers: an unknown state beside a known one is refused", STATES_ARE_ENUM_CONSTANTS),
+            Map.entry("servers: a numerical id with a non-ASCII digit is refused", NUMERICAL_IDS_ARE_INTEGERS),
+            Map.entry("servers: a numerical id beyond int32 is refused", NUMERICAL_IDS_ARE_INTEGERS),
+            Map.entry("servers: a server id", NO_SERVER_ID_FILTER),
+            Map.entry("servers: a server id in upper case", NO_SERVER_ID_FILTER),
+            Map.entry("servers: a server id without dashes", NO_SERVER_ID_FILTER),
+            Map.entry("servers: a server id with other characters where the dashes go", NO_SERVER_ID_FILTER),
+            Map.entry("servers: a server id one character short is refused", NO_SERVER_ID_FILTER),
+            Map.entry("servers: a server id that is not a UUID is refused", NO_SERVER_ID_FILTER),
+            Map.entry("servers: an unknown server id is a missed lookup", NO_SERVER_ID_FILTER),
+            Map.entry("servers: a server id beyond the page is a missed lookup", NO_SERVER_ID_FILTER),
+            Map.entry("servers: a lowercase type is refused", TYPES_ARE_ENUM_CONSTANTS),
+            Map.entry("servers: a limit", NO_SERVER_LIMIT),
+            Map.entry("servers: a limit and an offset", NO_SERVER_LIMIT),
+            Map.entry("servers: an offset past the end", NO_SERVER_LIMIT),
+            Map.entry("servers: the largest limit", NO_SERVER_LIMIT),
+            Map.entry("servers: an offset without a limit is refused", NO_SERVER_LIMIT),
+            Map.entry("servers: a limit of 0 is refused", NO_SERVER_LIMIT),
+            Map.entry("servers: a limit above 500 is refused", NO_SERVER_LIMIT),
+            Map.entry("servers: a negative offset is refused", NO_SERVER_LIMIT),
+            Map.entry("servers: a name with a NUL character fails in Postgres", ONLY_POSTGRES_REFUSES),
+            Map.entry("server-groups: a name", NO_GROUP_NAME_FILTER),
+            Map.entry("server-groups: several names", NO_GROUP_NAME_FILTER),
+            Map.entry("server-groups: a name compares exactly, and a missed name is a missed lookup", NO_GROUP_NAME_FILTER),
+            Map.entry("server-groups: an id", NO_GROUP_ID_FILTER),
+            Map.entry("server-groups: an id without dashes", NO_GROUP_ID_FILTER),
+            Map.entry("server-groups: an unknown id is a missed lookup", NO_GROUP_ID_FILTER),
+            Map.entry("server-groups: an id that does not parse is refused", NO_GROUP_ID_FILTER),
+            Map.entry("server-groups: a lowercase type is refused", TYPES_ARE_ENUM_CONSTANTS),
+            Map.entry("server-groups: a limit and an offset", NO_OFFSET),
+            Map.entry("server-groups: an offset past the end", NO_OFFSET),
+            Map.entry("server-groups: an offset without a limit is refused", NO_OFFSET),
+            Map.entry("persistent-servers: a name", NO_PERSISTENT_SERVER_NAME_FILTER),
+            Map.entry("persistent-servers: a missed name is a missed lookup", NO_PERSISTENT_SERVER_NAME_FILTER),
+            Map.entry("persistent-servers: an id", NO_PERSISTENT_SERVER_ID_FILTER),
+            Map.entry("persistent-servers: an id without dashes", NO_PERSISTENT_SERVER_ID_FILTER),
+            Map.entry("persistent-servers: an id that does not parse is refused", NO_PERSISTENT_SERVER_ID_FILTER),
+            Map.entry("persistent-servers: a limit and an offset", NO_OFFSET)
     );
 
     private static final JsonObject CASE_FILE = readCaseFile();
@@ -141,6 +151,19 @@ class NetworkContentsTest {
             ids.add(persistentServerSummary.getPersistentServerId());
         }
         assertEquals(listExpectedIds(expected), ids);
+    }
+
+    @Test
+    void everyLeftOutCaseIsInTheCaseFile() {
+        Set<String> caseNames = new HashSet<>();
+        for (JsonElement element : CASE_FILE.getAsJsonArray("cases")) {
+            JsonObject listCase = element.getAsJsonObject();
+            caseNames.add(listCase.get("route").getAsString() + ": " + listCase.get("name").getAsString());
+        }
+
+        Set<String> missingCaseNames = new HashSet<>(REASONS_BY_LEFT_OUT_CASE.keySet());
+        missingCaseNames.removeAll(caseNames);
+        assertEquals(Set.of(), missingCaseNames);
     }
 
     @Test
@@ -312,9 +335,7 @@ class NetworkContentsTest {
             String caseRoute = listCase.get("route").getAsString();
             String name = listCase.get("name").getAsString();
             String fullName = caseRoute + ": " + name;
-            boolean isLeftOut = DEFAULT_ORDER_CASES.contains(fullName)
-                    || CASES_THE_LOADER_CANNOT_BUILD.contains(fullName)
-                    || CASES_ONLY_POSTGRES_REFUSES.contains(fullName);
+            boolean isLeftOut = REASONS_BY_LEFT_OUT_CASE.containsKey(fullName);
             boolean isOfRoute = caseRoute.equals(route);
             if (isOfRoute && !isLeftOut) {
                 cases.add(Arguments.of(fullName, listCase.getAsJsonObject("parameters"), listCase.get("expected")));
