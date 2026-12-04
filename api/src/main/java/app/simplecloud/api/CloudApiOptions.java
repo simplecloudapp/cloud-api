@@ -212,8 +212,8 @@ public final class CloudApiOptions {
             }
         } catch (DateTimeParseException | ArithmeticException | NumberFormatException ignored) {
         }
-        LOGGER.warning("Invalid SIMPLECLOUD_NATS_FAILOVER_RECONNECT_AFTER value '" + raw + "', using "
-                + defaultValue + ". Use values like 30s, 2m, 1h, 500ms, or ISO-8601 (e.g. PT30S).");
+        LOGGER.warning("Invalid SIMPLECLOUD_NATS_FAILOVER_RECONNECT_AFTER value '" + raw + "', using " + defaultValue
+                + ". Use values like 30s, 2m, 1h, 500ms, or ISO-8601 (e.g. PT30S).");
         return defaultValue;
     }
 

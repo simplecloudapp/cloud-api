@@ -143,7 +143,10 @@ public class GroupApiImpl implements GroupApi {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         return findFirst(
-                QueryKey.of("group", id.toLowerCase(Locale.ROOT)), id, null, summary -> id.equalsIgnoreCase(summary.getServerGroupId()));
+                QueryKey.of("group", id.toLowerCase(Locale.ROOT)),
+                id,
+                null,
+                summary -> id.equalsIgnoreCase(summary.getServerGroupId()));
     }
 
     @Override
