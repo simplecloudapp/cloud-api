@@ -6,7 +6,7 @@ import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
 import java.time.Instant;
 
-class ServerStateChangedEventImpl implements ServerStateChangedEvent {
+final class ServerStateChangedEventImpl implements ServerStateChangedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent delegate;
     private Server server;
 

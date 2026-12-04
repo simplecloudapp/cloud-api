@@ -7,7 +7,7 @@ import io.nats.client.Connection;
 import java.time.Instant;
 import java.util.UUID;
 
-class PlayerLoginEventImpl implements PlayerLoginEvent {
+final class PlayerLoginEventImpl implements PlayerLoginEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate;
     private final PlayerApi playerApi;
     private final Connection natsConnection;

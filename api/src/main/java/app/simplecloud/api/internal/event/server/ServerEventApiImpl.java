@@ -10,7 +10,7 @@ import app.simplecloud.api.event.server.ServerUpdatedEvent;
 import app.simplecloud.api.internal.event.EventSubscriber;
 import java.util.function.Consumer;
 
-public class ServerEventApiImpl implements ServerEventApi {
+public final class ServerEventApiImpl implements ServerEventApi {
 
     private final EventSubscriber events;
 

@@ -5,7 +5,7 @@ import app.simplecloud.api.group.Group;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import java.time.Instant;
 
-class GroupCreatedEventImpl implements GroupCreatedEvent {
+final class GroupCreatedEventImpl implements GroupCreatedEvent {
     private final ServerGroupCreatedEvent delegate;
 
     GroupCreatedEventImpl(ServerGroupCreatedEvent delegate) {

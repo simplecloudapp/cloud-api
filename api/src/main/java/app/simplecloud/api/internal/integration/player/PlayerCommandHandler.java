@@ -21,7 +21,7 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
  * Handles kick requests from the controller and connect requests from the controller or a plugin
  * for players on this proxy, and replies to them.
  */
-public class PlayerCommandHandler {
+public final class PlayerCommandHandler {
 
     private static final Logger LOGGER = Logger.getLogger(PlayerCommandHandler.class.getName());
 

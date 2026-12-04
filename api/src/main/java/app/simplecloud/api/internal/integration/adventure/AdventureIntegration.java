@@ -45,7 +45,7 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.kyori.adventure.title.TitlePart;
 
-public class AdventureIntegration {
+public final class AdventureIntegration {
 
     private static final List<String> ACTIONS = List.of(
             "message",

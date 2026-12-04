@@ -15,7 +15,7 @@ import java.util.concurrent.TimeoutException;
 /**
  * Reports player sessions on this proxy to the controller: logins, disconnects, server switches and client settings.
  */
-public class PlayerSessionReporter {
+public final class PlayerSessionReporter {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 

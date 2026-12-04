@@ -26,7 +26,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
-public class BlueprintApiImpl implements BlueprintApi {
+public final class BlueprintApiImpl implements BlueprintApi {
     private final ApiContext context;
     private final BlueprintsApi blueprintsApi;
     private final BlueprintRequestMapper requestMapper;

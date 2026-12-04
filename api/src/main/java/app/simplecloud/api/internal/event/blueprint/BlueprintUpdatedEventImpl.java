@@ -5,7 +5,7 @@ import app.simplecloud.api.event.blueprint.BlueprintUpdatedEvent;
 import app.simplecloud.api.internal.blueprint.BlueprintImpl;
 import java.time.Instant;
 
-class BlueprintUpdatedEventImpl implements BlueprintUpdatedEvent {
+final class BlueprintUpdatedEventImpl implements BlueprintUpdatedEvent {
     private final build.buf.gen.simplecloud.controller.v2.BlueprintUpdatedEvent delegate;
 
     BlueprintUpdatedEventImpl(build.buf.gen.simplecloud.controller.v2.BlueprintUpdatedEvent delegate) {

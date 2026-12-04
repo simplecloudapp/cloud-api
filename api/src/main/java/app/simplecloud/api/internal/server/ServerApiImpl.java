@@ -37,7 +37,7 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.Nullable;
 
-public class ServerApiImpl implements ServerApi {
+public final class ServerApiImpl implements ServerApi {
     private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
 
     private final ApiContext context;

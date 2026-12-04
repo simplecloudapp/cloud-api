@@ -7,7 +7,7 @@ import io.nats.client.Connection;
 import java.time.Instant;
 import java.util.UUID;
 
-class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
+final class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent delegate;
     private final PlayerApi playerApi;
     private final Connection natsConnection;

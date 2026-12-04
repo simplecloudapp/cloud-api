@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
-public class ServerImpl implements Server {
+public final class ServerImpl implements Server {
     private final ModelsServerSummary delegate;
     private Blueprint blueprint;
     private Group group;

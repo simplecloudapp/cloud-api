@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Invalidates cache entries as soon as NATS events arrive, so event handlers that read through the API
  * see the state the event describes.
  */
-public class CacheEventListener {
+public final class CacheEventListener {
 
     private final QueryCache cache;
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();

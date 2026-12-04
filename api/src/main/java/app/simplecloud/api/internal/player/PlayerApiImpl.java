@@ -62,7 +62,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.jetbrains.annotations.Nullable;
 
-public class PlayerApiImpl implements PlayerApi {
+public final class PlayerApiImpl implements PlayerApi {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final int MAX_PAGE_SIZE = 100;

@@ -7,7 +7,7 @@ import io.nats.client.Connection;
 import java.time.Instant;
 import java.util.UUID;
 
-class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
+final class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate;
     private final PlayerApi playerApi;
     private final Connection natsConnection;

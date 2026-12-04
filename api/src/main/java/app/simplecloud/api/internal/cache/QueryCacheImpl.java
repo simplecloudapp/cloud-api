@@ -30,7 +30,7 @@ import java.util.logging.Logger;
 import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
 
-public class QueryCacheImpl implements QueryCache {
+public final class QueryCacheImpl implements QueryCache {
 
     private static final Logger LOGGER = Logger.getLogger(QueryCacheImpl.class.getName());
     private static final Duration DEFAULT_IN_FLIGHT_TIMEOUT = Duration.ofSeconds(30);

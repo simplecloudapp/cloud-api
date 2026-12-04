@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.Nullable;
 
-public class StatsApiImpl implements StatsApi {
+public final class StatsApiImpl implements StatsApi {
     private final ApiContext context;
     private final app.simplecloud.api.web.apis.StatsApi statsApi;
 

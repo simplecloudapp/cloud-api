@@ -5,7 +5,7 @@ import app.simplecloud.api.server.Server;
 import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
 
-class ServerStoppedEventImpl implements ServerStoppedEvent {
+final class ServerStoppedEventImpl implements ServerStoppedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStoppedEvent delegate;
     private Server server;
 

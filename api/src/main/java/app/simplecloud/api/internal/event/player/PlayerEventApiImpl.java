@@ -14,7 +14,7 @@ import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
 import java.util.function.Consumer;
 
-public class PlayerEventApiImpl implements PlayerEventApi {
+public final class PlayerEventApiImpl implements PlayerEventApi {
 
     private final EventSubscriber events;
     private final Connection natsConnection;

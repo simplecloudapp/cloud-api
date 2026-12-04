@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 /**
  * A no-op cache implementation used when caching is disabled.
  */
-public class NoOpQueryCache implements QueryCache {
+public final class NoOpQueryCache implements QueryCache {
 
     @Override
     public <T> CompletableFuture<T> fetch(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {

@@ -6,7 +6,7 @@ import app.simplecloud.api.internal.blueprint.BlueprintImpl;
 import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
 
-class BlueprintDeletedEventImpl implements BlueprintDeletedEvent {
+final class BlueprintDeletedEventImpl implements BlueprintDeletedEvent {
     private final build.buf.gen.simplecloud.controller.v2.BlueprintDeletedEvent delegate;
 
     BlueprintDeletedEventImpl(build.buf.gen.simplecloud.controller.v2.BlueprintDeletedEvent delegate) {

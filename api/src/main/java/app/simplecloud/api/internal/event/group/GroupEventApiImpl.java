@@ -11,7 +11,7 @@ import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
 import java.util.function.Consumer;
 
-public class GroupEventApiImpl implements GroupEventApi {
+public final class GroupEventApiImpl implements GroupEventApi {
 
     private final EventSubscriber events;
 

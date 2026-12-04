@@ -18,7 +18,7 @@ import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
 
-public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
+public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
 
     private final PlayerApi playerApi;
     private final Audience audience;

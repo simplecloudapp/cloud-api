@@ -4,7 +4,7 @@ import app.simplecloud.api.event.server.ServerUpdatedEvent;
 import app.simplecloud.api.server.Server;
 import java.time.Instant;
 
-class ServerUpdatedEventImpl implements ServerUpdatedEvent {
+final class ServerUpdatedEventImpl implements ServerUpdatedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerUpdatedEvent delegate;
     private Server server;
 

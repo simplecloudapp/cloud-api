@@ -54,7 +54,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
-public class PersistentServerApiImpl implements PersistentServerApi {
+public final class PersistentServerApiImpl implements PersistentServerApi {
     private final ApiContext context;
     private final PersistentServersApi persistentServersApi;
     private final InlineBlueprintManager inlineBlueprintManager;

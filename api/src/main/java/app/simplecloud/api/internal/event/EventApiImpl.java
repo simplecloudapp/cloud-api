@@ -14,7 +14,7 @@ import app.simplecloud.api.internal.event.server.ServerEventApiImpl;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
 
-public class EventApiImpl implements EventApi {
+public final class EventApiImpl implements EventApi {
 
     private final GroupEventApi groupEventApi;
     private final ServerEventApi serverEventApi;

@@ -5,7 +5,7 @@ import app.simplecloud.api.player.PlayerClientSettings;
 import java.time.Instant;
 import java.util.UUID;
 
-class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettingsUpdatedEvent {
+final class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettingsUpdatedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerClientSettingsUpdatedEvent delegate;
 
     PlayerClientSettingsUpdatedEventImpl(

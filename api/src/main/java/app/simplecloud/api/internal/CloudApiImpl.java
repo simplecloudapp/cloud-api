@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public class CloudApiImpl implements CloudApi {
+public final class CloudApiImpl implements CloudApi {
 
     private static final Logger LOGGER = Logger.getLogger(CloudApiImpl.class.getName());
     private static final Duration EXECUTOR_SHUTDOWN_TIMEOUT = Duration.ofSeconds(1);

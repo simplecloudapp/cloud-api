@@ -9,7 +9,7 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 
-class PlayerKickEventImpl implements PlayerKickEvent {
+final class PlayerKickEventImpl implements PlayerKickEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate;
     private final PlayerApi playerApi;
     private final Connection natsConnection;

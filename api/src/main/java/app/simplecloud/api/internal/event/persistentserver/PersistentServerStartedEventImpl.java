@@ -4,7 +4,7 @@ import app.simplecloud.api.event.persistentserver.PersistentServerStartedEvent;
 import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
 
-class PersistentServerStartedEventImpl implements PersistentServerStartedEvent {
+final class PersistentServerStartedEventImpl implements PersistentServerStartedEvent {
     private final build.buf.gen.simplecloud.controller.v2.PersistentServerStartedEvent delegate;
 
     PersistentServerStartedEventImpl(build.buf.gen.simplecloud.controller.v2.PersistentServerStartedEvent delegate) {

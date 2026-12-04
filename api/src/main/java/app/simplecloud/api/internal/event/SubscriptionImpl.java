@@ -3,7 +3,7 @@ package app.simplecloud.api.internal.event;
 import app.simplecloud.api.event.Subscription;
 import io.nats.client.Dispatcher;
 
-public class SubscriptionImpl implements Subscription {
+public final class SubscriptionImpl implements Subscription {
 
     private final Dispatcher dispatcher;
     private final io.nats.client.Subscription natsSubscription;

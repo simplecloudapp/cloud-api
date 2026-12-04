@@ -5,7 +5,7 @@ import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
 import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
 
-class GroupDeletedEventImpl implements GroupDeletedEvent {
+final class GroupDeletedEventImpl implements GroupDeletedEvent {
     private final ServerGroupDeletedEvent delegate;
 
     GroupDeletedEventImpl(ServerGroupDeletedEvent delegate) {

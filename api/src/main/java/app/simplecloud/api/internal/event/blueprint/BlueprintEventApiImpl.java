@@ -8,7 +8,7 @@ import app.simplecloud.api.event.blueprint.BlueprintUpdatedEvent;
 import app.simplecloud.api.internal.event.EventSubscriber;
 import java.util.function.Consumer;
 
-public class BlueprintEventApiImpl implements BlueprintEventApi {
+public final class BlueprintEventApiImpl implements BlueprintEventApi {
 
     private final EventSubscriber events;
 

@@ -62,7 +62,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
-public class GroupApiImpl implements GroupApi {
+public final class GroupApiImpl implements GroupApi {
     private final ApiContext context;
     private final ServerGroupsApi serverGroupsApi;
     private final InlineBlueprintManager inlineBlueprintManager;

@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
-class PlayerPropertiesUpdatedEventImpl implements PlayerPropertiesUpdatedEvent {
+final class PlayerPropertiesUpdatedEventImpl implements PlayerPropertiesUpdatedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent delegate;
     private final PlayerApi playerApi;
     private final Connection natsConnection;
