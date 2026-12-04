@@ -25,6 +25,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -33,18 +36,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A network changes at random, and the synchronizer gets its batches and pulses in random ways. In both tests, after
- * a last pulse, the synchronizer's contents must equal contents built from a fresh snapshot.
+ * a last pulse, the synchronizer's contents must equal contents built from a fresh snapshot, and no copy may ever
+ * have differed from a pulse's checksum.
  */
 class NetworkCopySynchronizerRandomTest {
 
@@ -54,6 +60,7 @@ class NetworkCopySynchronizerRandomTest {
 
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = NetworkState.getDefaultInstance();
+    private final List<String> loadReasons = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void startController() throws IOException {
@@ -61,6 +68,7 @@ class NetworkCopySynchronizerRandomTest {
         controllerHttp.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
+                loadReasons.add(request.getHeader("X-SC-State-Load-Reason"));
                 Buffer snapshotBody = new Buffer().write(servedSnapshot.toByteArray());
                 return new MockResponse().setBody(snapshotBody);
             }
@@ -101,6 +109,7 @@ class NetworkCopySynchronizerRandomTest {
         sendPulse(synchronizer, controller);
 
         assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+        assertNoCopyDifferedFromAPulsesChecksum();
     }
 
     /**
@@ -147,6 +156,7 @@ class NetworkCopySynchronizerRandomTest {
         natsDelivery.handleEveryQueuedMessage();
 
         assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+        assertNoCopyDifferedFromAPulsesChecksum();
     }
 
     // Many seeds, because some faults show only when several queued pulses meet one outage.
@@ -171,6 +181,12 @@ class NetworkCopySynchronizerRandomTest {
         assertEquals(freshContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
         assertEquals(freshContents.listGroupSummaries(null), copiedContents.listGroupSummaries(null));
         assertEquals(freshContents.listPersistentServerSummaries(null), copiedContents.listPersistentServerSummaries(null));
+    }
+
+    // Every pulse states the checksum of the controller's state at its revision. A copy built from a snapshot and
+    // batches that had another checksum at that revision would have been dropped and loaded for the checksum.
+    private void assertNoCopyDifferedFromAPulsesChecksum() {
+        assertFalse(loadReasons.contains("checksum"), "a copy differed from a pulse's checksum, loads: " + loadReasons);
     }
 
     // The pulse first, so a load on this pulse gets the pulse's metrics.
@@ -352,7 +368,22 @@ class NetworkCopySynchronizerRandomTest {
                     .setRevision(revision)
                     .addAllMetrics(metrics)
                     .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
+                    .setChecksum(computeChecksum())
                     .build();
+        }
+
+        private long computeChecksum() {
+            long checksum = 0;
+            for (StateServer stateServer : stateServersById.values()) {
+                checksum ^= stateServer.getContentHash();
+            }
+            for (StateServerGroup stateServerGroup : stateServerGroupsById.values()) {
+                checksum ^= stateServerGroup.getContentHash();
+            }
+            for (StatePersistentServer statePersistentServer : statePersistentServersById.values()) {
+                checksum ^= statePersistentServer.getContentHash();
+            }
+            return checksum;
         }
 
         NetworkState buildSnapshot() {
@@ -377,10 +408,13 @@ class NetworkCopySynchronizerRandomTest {
             String name = "group-" + random.nextInt(100);
             String summaryJson = "{\"server_group_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
             String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
-            StateServerGroup stateServerGroup = StateServerGroup.newBuilder()
+            StateServerGroup unhashedStateServerGroup = StateServerGroup.newBuilder()
                     .setId(toUuidBytes(id))
                     .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
                     .setInfoJson(ByteString.copyFromUtf8(infoJson))
+                    .build();
+            StateServerGroup stateServerGroup = unhashedStateServerGroup.toBuilder()
+                    .setContentHash(hashContent(unhashedStateServerGroup))
                     .build();
             stateServerGroupsById.put(id, stateServerGroup);
             return stateServerGroup;
@@ -391,10 +425,13 @@ class NetworkCopySynchronizerRandomTest {
             String name = "persistent-" + random.nextInt(100);
             String summaryJson = "{\"persistent_server_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
             String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
-            StatePersistentServer statePersistentServer = StatePersistentServer.newBuilder()
+            StatePersistentServer unhashedStatePersistentServer = StatePersistentServer.newBuilder()
                     .setId(toUuidBytes(id))
                     .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
                     .setInfoJson(ByteString.copyFromUtf8(infoJson))
+                    .build();
+            StatePersistentServer statePersistentServer = unhashedStatePersistentServer.toBuilder()
+                    .setContentHash(hashContent(unhashedStatePersistentServer))
                     .build();
             statePersistentServersById.put(id, statePersistentServer);
             return statePersistentServer;
@@ -415,9 +452,22 @@ class NetworkCopySynchronizerRandomTest {
             } else {
                 stateServerBuilder.setPersistentServerId(toUuidBytes(groupOrPersistentServerId));
             }
-            StateServer stateServer = stateServerBuilder.build();
+            StateServer unhashedStateServer = stateServerBuilder.build();
+            StateServer stateServer = unhashedStateServer.toBuilder()
+                    .setContentHash(hashContent(unhashedStateServer))
+                    .build();
             stateServersById.put(id, stateServer);
             return stateServer;
+        }
+
+        // As the controller hashes: the first 8 bytes of the SHA-256 of the item without its hash.
+        private static long hashContent(MessageLite unhashedItem) {
+            try {
+                byte[] digest = MessageDigest.getInstance("SHA-256").digest(unhashedItem.toByteArray());
+                return ByteBuffer.wrap(digest).getLong();
+            } catch (NoSuchAlgorithmException e) {
+                throw new AssertionError(e);
+            }
         }
 
         // Few ids, so changes often hit an item that exists.

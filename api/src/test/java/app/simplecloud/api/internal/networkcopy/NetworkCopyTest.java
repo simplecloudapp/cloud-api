@@ -225,6 +225,45 @@ class NetworkCopyTest {
     }
 
     @Test
+    void checksumIsTheXorOfTheStoredContentHashesAfterABatchToo() {
+        String changedServerId = "00000000-0000-4000-8000-000000000201";
+        String deletedServerId = "00000000-0000-4000-8000-000000000202";
+        StateServer changedServer = buildStateServerOfGroup(changedServerId, GROUP_A_ID, 1).toBuilder()
+                .setContentHash(0x0100)
+                .build();
+        StateServer deletedServer = buildStateServerOfGroup(deletedServerId, GROUP_A_ID, 2).toBuilder()
+                .setContentHash(0x0200)
+                .build();
+        StateServerGroup group = buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z").toBuilder()
+                .setContentHash(0x0400)
+                .build();
+        StatePersistentServer persistentServer = buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival").toBuilder()
+                .setContentHash(0x8000_0000_0000_0000L)
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder()
+                .setHistoryId(4)
+                .setRevision(10)
+                .addServers(changedServer)
+                .addServers(deletedServer)
+                .addServerGroups(group)
+                .addPersistentServers(persistentServer)
+                .build();
+        StateBatch batch = StateBatch.newBuilder()
+                .setHistoryId(4)
+                .setBaseRevision(10)
+                .setRevision(11)
+                .addServers(changedServer.toBuilder().setNumericalId(7).setContentHash(0x0101).build())
+                .addDeletedServerIds(toUuidBytes(deletedServerId))
+                .build();
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
+        assertEquals(0x8000_0000_0000_0700L, networkCopy.computeChecksum());
+
+        networkCopy.applyBatch(batch);
+
+        assertEquals(0x8000_0000_0000_0501L, networkCopy.computeChecksum());
+    }
+
+    @Test
     void newMetricsReplaceAllOldMetrics() {
         StateServer serverWithOldMetrics = buildStateServerOfGroup("00000000-0000-4000-8000-000000000201", GROUP_A_ID, 1);
         StateServer serverWithNewMetrics = buildStateServerOfGroup("00000000-0000-4000-8000-000000000202", GROUP_A_ID, 2);

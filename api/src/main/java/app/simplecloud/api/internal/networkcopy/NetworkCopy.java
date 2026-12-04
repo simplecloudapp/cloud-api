@@ -61,12 +61,16 @@ final class NetworkCopy {
     private record ServerItem(StateServer stateServer, Map<String, Object> properties) {
     }
 
-    private record GroupItem(ModelsServerGroupSummary summary, ModelsServerGroupInfo infoForServerSummaries, Instant createdAt) {
+    private record GroupItem(ModelsServerGroupSummary summary,
+                             ModelsServerGroupInfo infoForServerSummaries,
+                             Instant createdAt,
+                             long contentHash) {
     }
 
     private record PersistentServerItem(ModelsPersistentServerSummary summary,
                                         ModelsPersistentServerInfo infoForServerSummaries,
-                                        Instant createdAt) {
+                                        Instant createdAt,
+                                        long contentHash) {
     }
 
     private NetworkCopy(String networkId, long historyId, long revision, long loadNumber) {
@@ -127,6 +131,24 @@ final class NetworkCopy {
         revision = batch.getRevision();
     }
 
+    /**
+     * The XOR of the content hashes of every server, group and persistent server, as the controller's pulse states
+     * it for the copy's revision.
+     */
+    long computeChecksum() {
+        long checksum = 0;
+        for (ServerItem serverItem : serverItemsById.values()) {
+            checksum ^= serverItem.stateServer().getContentHash();
+        }
+        for (GroupItem groupItem : groupItemsById.values()) {
+            checksum ^= groupItem.contentHash();
+        }
+        for (PersistentServerItem persistentServerItem : persistentServerItemsById.values()) {
+            checksum ^= persistentServerItem.contentHash();
+        }
+        return checksum;
+    }
+
     void replaceMetrics(List<StateServerMetrics> metrics) {
         Map<String, StateServerMetrics> newMetricsByServerId = new HashMap<>();
         for (StateServerMetrics serverMetrics : metrics) {
@@ -183,7 +205,8 @@ final class NetworkCopy {
             info.getSource().setBlueprint(blueprint);
         }
         Instant createdAt = Instant.parse(summary.getCreatedAt());
-        groupItemsById.put(toUuidText(stateServerGroup.getId()), new GroupItem(summary, info, createdAt));
+        GroupItem groupItem = new GroupItem(summary, info, createdAt, stateServerGroup.getContentHash());
+        groupItemsById.put(toUuidText(stateServerGroup.getId()), groupItem);
     }
 
     private void putPersistentServer(StatePersistentServer statePersistentServer) {
@@ -192,7 +215,8 @@ final class NetworkCopy {
         String infoJson = statePersistentServer.getInfoJson().toStringUtf8();
         ModelsPersistentServerInfo info = JSON.deserialize(infoJson, ModelsPersistentServerInfo.class);
         Instant createdAt = Instant.parse(summary.getCreatedAt());
-        persistentServerItemsById.put(toUuidText(statePersistentServer.getId()), new PersistentServerItem(summary, info, createdAt));
+        PersistentServerItem persistentServerItem = new PersistentServerItem(summary, info, createdAt, statePersistentServer.getContentHash());
+        persistentServerItemsById.put(toUuidText(statePersistentServer.getId()), persistentServerItem);
     }
 
     private ModelsServerSummary buildServerSummary(ServerItem serverItem) {

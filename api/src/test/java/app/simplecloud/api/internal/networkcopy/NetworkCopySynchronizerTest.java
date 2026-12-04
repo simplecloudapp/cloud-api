@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -267,6 +268,72 @@ class NetworkCopySynchronizerTest {
 
         assertLoadsAgainOnlyAfter(Duration.ofMinutes(25));
         assertLoadsAgainOnlyAfter(Duration.ofMinutes(35));
+    }
+
+    @Test
+    void pulseWithTheCopysChecksumKeepsTheCopyAnswering() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        synchronizer.handlePulse(buildPulseWithChecksum(1, 5, contentHashOf(FIRST_SERVER_ID)));
+
+        assertEquals(1, controllerHttp.getRequestCount());
+        assertNotNull(synchronizer.currentContents());
+    }
+
+    @Test
+    void pulseWithAnotherChecksumAtTheCopysRevisionDropsTheCopyAndLoadsAtOnce() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID, SECOND_SERVER_ID);
+        long controllerChecksum = contentHashOf(FIRST_SERVER_ID) ^ contentHashOf(SECOND_SERVER_ID);
+
+        synchronizer.handlePulse(buildPulseWithChecksum(1, 5, controllerChecksum));
+
+        assertEquals(List.of("start", "checksum"), takeLoadReasons());
+        assertNotNull(synchronizer.currentContents().findServerSummaryById(SECOND_SERVER_ID));
+    }
+
+    @Test
+    void secondChecksumMismatchWithinTenMinutesLoadsOnlyTenMinutesAfterTheFirstChecksumLoad() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse pulseWithAnotherChecksum = buildPulseWithChecksum(1, 5, 1);
+        synchronizer.handlePulse(pulseWithAnotherChecksum);
+        advanceTime(Duration.ofMinutes(1));
+
+        synchronizer.handlePulse(pulseWithAnotherChecksum);
+        assertNull(synchronizer.currentContents());
+        advanceTime(Duration.ofMinutes(9).minusMillis(1));
+        synchronizer.handlePulse(pulseWithAnotherChecksum);
+        assertEquals(List.of("start", "checksum"), takeLoadReasons());
+
+        advanceTime(Duration.ofMillis(1));
+        synchronizer.handlePulse(pulseWithAnotherChecksum);
+        assertEquals(List.of("checksum"), takeLoadReasons());
+    }
+
+    @Test
+    void pulseBehindTheCopyTakesOnlyItsMetricsWhateverItsChecksum() {
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse pulseWithMetrics = buildPulseWithChecksum(1, 5, 1).toBuilder()
+                .addMetrics(buildMetrics(FIRST_SERVER_ID, 6))
+                .build();
+
+        synchronizer.handlePulse(pulseWithMetrics);
+
+        assertEquals(1, controllerHttp.getRequestCount());
+        ModelsServerSummary serverSummary = synchronizer.currentContents().findServerSummaryById(FIRST_SERVER_ID);
+        assertEquals(6, serverSummary.getPlayerCount());
+    }
+
+    @Test
+    void pulseBehindTheCopyDoesNotLoadAgainOnceTheFreshLoadIntervalIsOver() {
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        advanceTime(Duration.ofMinutes(35));
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(1, controllerHttp.getRequestCount());
     }
 
     @Test
@@ -904,6 +971,12 @@ class NetworkCopySynchronizerTest {
                 .build();
     }
 
+    private static StatePulse buildPulseWithChecksum(long historyId, long revision, long checksum) {
+        return buildPulse(historyId, revision).toBuilder()
+                .setChecksum(checksum)
+                .build();
+    }
+
     private static StatePulse buildSyncPulse(long historyId, long revision) {
         return buildPulse(historyId, revision).toBuilder()
                 .setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC)
@@ -947,7 +1020,13 @@ class NetworkCopySynchronizerTest {
                 .setNumericalId(1)
                 .setState("AVAILABLE")
                 .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .setContentHash(contentHashOf(id))
                 .build();
+    }
+
+    // Any number that differs between the test servers will do: the controller computes the real one.
+    private static long contentHashOf(String serverId) {
+        return UUID.fromString(serverId).getLeastSignificantBits();
     }
 
     private void advanceTime(Duration duration) {

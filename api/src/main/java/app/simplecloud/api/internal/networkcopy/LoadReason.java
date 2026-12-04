@@ -8,6 +8,7 @@ enum LoadReason {
     GAP("gap"),
     HISTORY("history"),
     INTERRUPTION("interruption"),
+    CHECKSUM("checksum"),
     REFRESH("refresh"),
     UNREADABLE("unreadable");
 

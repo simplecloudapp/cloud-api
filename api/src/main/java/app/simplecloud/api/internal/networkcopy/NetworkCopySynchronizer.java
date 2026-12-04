@@ -50,6 +50,7 @@ public final class NetworkCopySynchronizer {
     private static final Duration LONGEST_FRESH_LOAD_INTERVAL = Duration.ofMinutes(35);
     private static final Duration FIRST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
     private static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
+    private static final Duration CHECKSUM_LOAD_INTERVAL = Duration.ofMinutes(10);
     private static final String LOAD_REASON_HEADER = "X-SC-State-Load-Reason";
 
     private final OkHttpClient httpClient;
@@ -67,6 +68,7 @@ public final class NetworkCopySynchronizer {
     private long lastLoadNanos;
     private long freshLoadIntervalNanos;
     private long interruptionCountBeforeLastLoad;
+    private @Nullable Long lastChecksumLoadNanos;
     private Duration delayBeforeNextLoad = Duration.ZERO;
     private long lastFailedPulseNanos;
 
@@ -252,12 +254,15 @@ public final class NetworkCopySynchronizer {
                 forgetCopy(LoadReason.START, "the controller turned network copies off");
                 return;
             }
+            @Nullable LoadReason loadReason = chooseLoadReason(pulse, interruptionCountAtStart);
+            if (loadReason == LoadReason.CHECKSUM && networkCopy != null) {
+                forgetCopyWithOtherChecksum(pulse);
+            }
             // Without a copy the pulse would load. A copy kept after a failed fresh load goes on taking pulses: only
             // its fresh load waits, and a pulse that shows the copy wrong loads at once.
-            if (networkCopy == null && isWaitingToRetryLoad()) {
+            if (networkCopy == null && !isLoadWithoutCopyDue(loadReason)) {
                 return;
             }
-            LoadReason loadReason = chooseLoadReason(pulse, interruptionCountAtStart);
             try {
                 NetworkContents contents;
                 if (loadReason == null) {
@@ -341,6 +346,15 @@ public final class NetworkCopySynchronizer {
         if (interruptedSinceLoad || lastPulseEndedDisconnected) {
             return LoadReason.INTERRUPTION;
         }
+        // A snapshot is read at the head and a pulse states the relayed revision, so this is normal after a load.
+        boolean pulseIsBehindCopy = pulseComparedToCopy < 0;
+        if (pulseIsBehindCopy) {
+            return null;
+        }
+        boolean checksumDiffers = pulse.hasChecksum() && pulse.getChecksum() != networkCopy.computeChecksum();
+        if (checksumDiffers) {
+            return LoadReason.CHECKSUM;
+        }
         // A fresh load limits how long a change that never reached the copy can stay wrong.
         long nanosSinceLoad = nanoClock.getAsLong() - lastLoadNanos;
         boolean lastLoadIsOld = nanosSinceLoad >= freshLoadIntervalNanos;
@@ -348,6 +362,14 @@ public final class NetworkCopySynchronizer {
             return LoadReason.REFRESH;
         }
         return null;
+    }
+
+    private void forgetCopyWithOtherChecksum(StatePulse pulse) {
+        long copyChecksum = networkCopy.computeChecksum();
+        LOGGER.warning("Network copy differs from the controller at revision " + Long.toUnsignedString(networkCopy.revision())
+                + ": the controller's checksum is " + Long.toHexString(pulse.getChecksum())
+                + ", the copy's " + Long.toHexString(copyChecksum));
+        forgetCopy(LoadReason.CHECKSUM, "its checksum differs from the controller's");
     }
 
     private NetworkContents buildContentsWithMetrics(StatePulse pulse) {
@@ -397,6 +419,9 @@ public final class NetworkCopySynchronizer {
                 .header(LOAD_REASON_HEADER, loadReason.getHeaderValue())
                 .build();
         long loadNumber = loadsBegun.incrementAndGet();
+        if (loadReason == LoadReason.CHECKSUM) {
+            lastChecksumLoadNanos = nanoClock.getAsLong();
+        }
         try (Response response = httpClient.newCall(request).execute()) {
             if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
                 throw new SnapshotRefusedException();
@@ -415,6 +440,19 @@ public final class NetworkCopySynchronizer {
     // An unknown mode, from a newer controller, turns the copy off: in doubt, reads go to the controller.
     private static boolean keepsCopy(StateCopyMode copyMode) {
         return copyMode == StateCopyMode.STATE_COPY_MODE_SYNC || copyMode == StateCopyMode.STATE_COPY_MODE_ANSWER;
+    }
+
+    // During a rollout two controller versions can render one row differently, and then every pulse would show a
+    // checksum the loaded copy does not have. So a load for a checksum waits 10 minutes after the last one.
+    private boolean isLoadWithoutCopyDue(LoadReason loadReason) {
+        if (isWaitingToRetryLoad()) {
+            return false;
+        }
+        if (loadReason != LoadReason.CHECKSUM || lastChecksumLoadNanos == null) {
+            return true;
+        }
+        long nanosSinceChecksumLoad = nanoClock.getAsLong() - lastChecksumLoadNanos;
+        return nanosSinceChecksumLoad >= CHECKSUM_LOAD_INTERVAL.toNanos();
     }
 
     // Keeps a load or a read of the network state that always fails from asking the controller on every pulse,
