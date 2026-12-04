@@ -681,6 +681,27 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void failedFreshLoadsDoNotDelayTheLoadAfterAReconnect() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        advanceTime(Duration.ofMinutes(30));
+        responseCode = 500;
+        synchronizer.handlePulse(buildPulse(1, 5));
+        for (Duration delay : List.of(Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(20))) {
+            advanceTime(delay);
+            synchronizer.handlePulse(buildPulse(1, 5));
+        }
+        responseCode = 200;
+        disconnect();
+        natsConnection.setStatus(Connection.Status.CONNECTED);
+        synchronizer.stopAnsweringUntilNextPulseLoads();
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertEquals(List.of("start", "refresh", "refresh", "refresh", "refresh", "interruption"), takeLoadReasons());
+        assertNotNull(synchronizer.findAnsweringContents());
+    }
+
+    @Test
     void failedLoadForAPulseAheadOfTheCopyStopsAnswersAndIsTriedAgainAfterFiveSeconds() {
         synchronizer.handlePulse(buildPulse(1, 5));
         responseCode = 500;

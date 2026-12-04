@@ -431,8 +431,7 @@ public final class NetworkCopySynchronizer {
         } catch (IOException | RuntimeException e) {
             LOGGER.info("Network copy kept, its fresh load failed: " + e);
             NetworkContents keptContents = buildContentsWithMetrics(pulse);
-            // After the metrics, so a pulse whose metrics fail too records the failure only once.
-            loadSchedule.recordFailedLoad();
+            loadSchedule.recordFailedRefresh();
             return keptContents;
         }
     }
