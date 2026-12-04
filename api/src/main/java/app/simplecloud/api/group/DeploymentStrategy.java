@@ -3,16 +3,16 @@ package app.simplecloud.api.group;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * Represents the strategy for deploying servers to hosts.
+ * Which serverhosts may run the servers of a group.
  */
 public enum DeploymentStrategy {
     /**
-     * Prefer only the explicitly configured hosts.
+     * Only the listed hosts run servers. Hosts with a higher {@link DeploymentHost#priority()} are tried first.
      */
     WHITELIST,
 
     /**
-     * Exclude the explicitly configured hosts and allow all others.
+     * All hosts except the listed ones run servers.
      */
     BLACKLIST,
 

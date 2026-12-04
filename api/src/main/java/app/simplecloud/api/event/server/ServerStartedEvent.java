@@ -3,7 +3,7 @@ package app.simplecloud.api.event.server;
 import app.simplecloud.api.server.Server;
 
 /**
- * Event fired when a server instance starts.
+ * Event fired when a server starts.
  */
 public interface ServerStartedEvent {
 
@@ -29,7 +29,7 @@ public interface ServerStartedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the started server instance with complete configuration and runtime information.
+     * Returns the started server.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

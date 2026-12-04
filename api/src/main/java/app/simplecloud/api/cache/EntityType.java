@@ -1,7 +1,7 @@
 package app.simplecloud.api.cache;
 
 /**
- * Entity types that can be cached.
+ * The kinds of data the cache stores. Each kind can have its own {@link EntityCacheConfig}.
  */
 public enum EntityType {
     SERVER,

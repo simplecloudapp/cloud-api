@@ -3,16 +3,16 @@ package app.simplecloud.api.blueprint;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * Represents the runtime type for server execution.
+ * How the serverhost runs the server process.
  */
 public enum RuntimeType {
     /**
-     * Java runtime environment.
+     * Runs a jar with Java.
      */
     JAVA,
 
     /**
-     * Native binary executed directly.
+     * Runs an executable directly.
      */
     BINARY,
 

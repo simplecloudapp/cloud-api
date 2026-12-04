@@ -1,21 +1,21 @@
 package app.simplecloud.api.group;
 
 /**
- * Represents the type of servers in a server group.
+ * Whether servers are game servers or proxies.
  */
 public enum GroupServerType {
     /**
-     * Unknown or unspecified server type.
+     * The controller sent a type this API version doesn't know.
      */
     UNKNOWN_SERVER,
 
     /**
-     * Standard game server (e.g., Minecraft server with worlds).
+     * A game server, such as Paper.
      */
     SERVER,
 
     /**
-     * Proxy server that connects to backend servers (e.g., Velocity, BungeeCord).
+     * A proxy, such as Velocity. Players connect to the network through it.
      */
     PROXY
 }

@@ -22,7 +22,7 @@ public interface PersistentServerStoppedEvent {
     String getPersistentServerId();
 
     /**
-     * Returns the ID of the associated server instance.
+     * Returns the ID of the server.
      *
      * @return the server ID, or null if not available
      */

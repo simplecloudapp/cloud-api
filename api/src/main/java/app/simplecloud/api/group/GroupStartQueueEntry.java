@@ -5,7 +5,14 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Manual server-start queue state for one server group.
+ * The requested server starts of one group in the {@link GroupStartQueue}.
+ *
+ * @param failedStarts the failed starts
+ * @param queuedStarts the waiting starts
+ * @param serverGroupId the id of the group
+ * @param serverGroupName the name of the group
+ * @param starts the single starts
+ * @param totalStarts the waiting and failed starts
  */
 public record GroupStartQueueEntry(
         int failedStarts,

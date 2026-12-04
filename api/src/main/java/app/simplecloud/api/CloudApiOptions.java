@@ -10,10 +10,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Connection Options for Cloud Api.
+ */
 public final class CloudApiOptions {
 
     private static final Logger LOGGER = Logger.getLogger(CloudApiOptions.class.getName());
     private static final Pattern DURATION_PATTERN = Pattern.compile("^(\\d+)(ms|s|m|h)$");
+    /**
+     * The options read from the environment variables, see {@link Builder#Builder()}.
+     */
     public static final CloudApiOptions DEFAULT = new Builder().build();
 
     private final String natsUrl;
@@ -42,54 +48,117 @@ public final class CloudApiOptions {
         this.httpWriteTimeout = builder.httpWriteTimeout;
     }
 
+    /**
+     * Returns the URL of the NATS server.
+     *
+     * @return the NATS URL
+     */
     public String getNatsUrl() {
         return natsUrl;
     }
 
+    /**
+     * Returns how long the NATS connection may stay disconnected before it is built again.
+     *
+     * @return the duration, zero if turned off
+     */
     public Duration getNatsFailoverReconnectAfter() {
         return natsFailoverReconnectAfter;
     }
 
+    /**
+     * Returns the URL of the controller's REST API.
+     *
+     * @return the controller URL
+     */
     public String getControllerUrl() {
         return controllerUrl;
     }
 
-    public String getComponent() {
+    /**
+     * Returns the name of the component that uses the API, mainly for debugging.
+     *
+     * @return the component, or null if not set
+     */
+    @Nullable public String getComponent() {
         return component;
     }
 
+    /**
+     * Returns the ID of the network.
+     *
+     * @return the network ID
+     */
     public String getNetworkId() {
         return networkId;
     }
 
+    /**
+     * Returns the secret of the network, used for the REST API and NATS.
+     *
+     * @return the network secret
+     */
     public String getNetworkSecret() {
         return networkSecret;
     }
 
+    /**
+     * Returns the URL of the manifest that is used to find the download URL of the server software when a created blueprint has none.
+     *
+     * @return the manifest URL
+     */
     public String getServerVersionManifestUrl() {
         return serverVersionManifestUrl;
     }
 
+    /**
+     * Returns the cache config.
+     *
+     * @return the cache config
+     */
     public CacheConfig getCacheConfig() {
         return cacheConfig;
     }
 
+    /**
+     * Returns how long to wait for a connection to the controller.
+     *
+     * @return the connect timeout
+     */
     public Duration getHttpConnectTimeout() {
         return httpConnectTimeout;
     }
 
+    /**
+     * Returns how long to wait for an answer from the controller.
+     *
+     * @return the read timeout
+     */
     public Duration getHttpReadTimeout() {
         return httpReadTimeout;
     }
 
+    /**
+     * Returns how long sending a request to the controller may take.
+     *
+     * @return the write timeout
+     */
     public Duration getHttpWriteTimeout() {
         return httpWriteTimeout;
     }
 
+    /**
+     * Creates a builder with the defaults from the environment variables.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds {@link CloudApiOptions}.
+     */
     public static class Builder {
         private String natsUrl;
         private Duration natsFailoverReconnectAfter;
@@ -103,6 +172,18 @@ public final class CloudApiOptions {
         private Duration httpReadTimeout = Duration.ofSeconds(15);
         private Duration httpWriteTimeout = Duration.ofSeconds(10);
 
+        /**
+         * Creates a builder with these defaults:
+         *
+         * <ul>
+         *   <li>{@code SIMPLECLOUD_NATS_URL}, else {@code wss://nats.simplecloud.app:443}</li>
+         *   <li>{@code SIMPLECLOUD_NATS_FAILOVER_RECONNECT_AFTER}, such as {@code 30s} or {@code PT30S}, else 30 seconds</li>
+         *   <li>{@code SIMPLECLOUD_CONTROLLER_URL}, else {@code https://controller.simplecloud.app}</li>
+         *   <li>{@code SIMPLECLOUD_NETWORK_ID}, else {@code default}</li>
+         *   <li>{@code SIMPLECLOUD_NETWORK_SECRET}, else empty</li>
+         *   <li>{@code SIMPLECLOUD_SERVER_VERSION_MANIFEST_URL}, else the manifest of the simplecloud-manifest repository</li>
+         * </ul>
+         */
         public Builder() {
             this.natsUrl = System.getenv().getOrDefault("SIMPLECLOUD_NATS_URL", "wss://nats.simplecloud.app:443");
             this.natsFailoverReconnectAfter =
@@ -117,11 +198,24 @@ public final class CloudApiOptions {
                             "https://raw.githubusercontent.com/simplecloudapp/simplecloud-manifest/refs/heads/main/server_versions.json");
         }
 
+        /**
+         * Sets the URL of the NATS server.
+         *
+         * @param natsUrl the NATS URL
+         * @return this builder
+         */
         public Builder natsUrl(String natsUrl) {
             this.natsUrl = natsUrl;
             return this;
         }
 
+        /**
+         * Sets how long the NATS connection may stay disconnected before it is built again.
+         *
+         * @param natsFailoverReconnectAfter the duration, zero to turn it off
+         * @return this builder
+         * @throws IllegalArgumentException if it is null or negative
+         */
         public Builder natsFailoverReconnectAfter(Duration natsFailoverReconnectAfter) {
             if (natsFailoverReconnectAfter == null) {
                 throw new IllegalArgumentException("natsFailoverReconnectAfter must not be null");
@@ -133,41 +227,89 @@ public final class CloudApiOptions {
             return this;
         }
 
+        /**
+         * Sets the URL of the controller's REST API.
+         *
+         * @param controllerUrl the controller URL
+         * @return this builder
+         */
         public Builder controllerUrl(String controllerUrl) {
             this.controllerUrl = controllerUrl;
             return this;
         }
 
+        /**
+         * Sets the name of the component that uses the API. It is sent to the controller with every request.
+         *
+         * @param component the component, such as {@code velocity}
+         * @return this builder
+         */
         public Builder component(String component) {
             this.component = component;
             return this;
         }
 
+        /**
+         * Sets the ID of the network.
+         *
+         * @param networkId the network ID
+         * @return this builder
+         */
         public Builder networkId(String networkId) {
             this.networkId = networkId;
             return this;
         }
 
+        /**
+         * Sets the secret of the network.
+         *
+         * @param networkSecret the network secret
+         * @return this builder
+         */
         public Builder networkSecret(String networkSecret) {
             this.networkSecret = networkSecret;
             return this;
         }
 
+        /**
+         * Sets the URL of the server version manifest.
+         *
+         * @param serverVersionManifestUrl the manifest URL
+         * @return this builder
+         */
         public Builder serverVersionManifestUrl(String serverVersionManifestUrl) {
             this.serverVersionManifestUrl = serverVersionManifestUrl;
             return this;
         }
 
+        /**
+         * Sets the cache config.
+         *
+         * @param cacheConfig the cache config
+         * @return this builder
+         */
         public Builder cache(CacheConfig cacheConfig) {
             this.cacheConfig = cacheConfig;
             return this;
         }
 
+        /**
+         * Turns the cache off, so every read goes to the controller.
+         *
+         * @return this builder
+         */
         public Builder disableCache() {
             this.cacheConfig = CacheConfig.DISABLED;
             return this;
         }
 
+        /**
+         * Sets how long to wait for a connection to the controller. Defaults to 5 seconds.
+         *
+         * @param httpConnectTimeout the timeout
+         * @return this builder
+         * @throws IllegalArgumentException if it is null or negative
+         */
         public Builder httpConnectTimeout(Duration httpConnectTimeout) {
             if (httpConnectTimeout == null || httpConnectTimeout.isNegative()) {
                 throw new IllegalArgumentException("httpConnectTimeout must be >= 0");
@@ -176,6 +318,13 @@ public final class CloudApiOptions {
             return this;
         }
 
+        /**
+         * Sets how long to wait for an answer from the controller. Defaults to 15 seconds.
+         *
+         * @param httpReadTimeout the timeout
+         * @return this builder
+         * @throws IllegalArgumentException if it is null or negative
+         */
         public Builder httpReadTimeout(Duration httpReadTimeout) {
             if (httpReadTimeout == null || httpReadTimeout.isNegative()) {
                 throw new IllegalArgumentException("httpReadTimeout must be >= 0");
@@ -184,6 +333,13 @@ public final class CloudApiOptions {
             return this;
         }
 
+        /**
+         * Sets how long sending a request to the controller may take. Defaults to 10 seconds.
+         *
+         * @param httpWriteTimeout the timeout
+         * @return this builder
+         * @throws IllegalArgumentException if it is null or negative
+         */
         public Builder httpWriteTimeout(Duration httpWriteTimeout) {
             if (httpWriteTimeout == null || httpWriteTimeout.isNegative()) {
                 throw new IllegalArgumentException("httpWriteTimeout must be >= 0");
@@ -192,6 +348,11 @@ public final class CloudApiOptions {
             return this;
         }
 
+        /**
+         * Builds the options.
+         *
+         * @return the options
+         */
         public CloudApiOptions build() {
             return new CloudApiOptions(this);
         }

@@ -4,6 +4,16 @@ import java.util.UUID;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * A name and skin a player had on this network. The controller records a new profile each time the name or
+ * skin changes on login.
+ *
+ * @param id the ID of this profile entry
+ * @param playerId the player's UUID
+ * @param name the player's name at that time
+ * @param texture the Base64 skin texture value, or null if the player had none
+ * @param createdAt when the profile was recorded, as an ISO-8601 timestamp, or null if unknown
+ */
 public record PlayerProfile(
         String id,
         UUID playerId,

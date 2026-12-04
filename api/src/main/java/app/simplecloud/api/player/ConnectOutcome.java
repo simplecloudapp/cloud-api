@@ -29,12 +29,18 @@ public record ConnectOutcome(ConnectStatus status, @Nullable String serverName) 
         return new ConnectOutcome(status, serverName);
     }
 
+    /**
+     * @deprecated use {@link #status()}; will be removed in 1.0.0
+     */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public ConnectStatus getStatus() {
         return status;
     }
 
+    /**
+     * @deprecated use {@link #serverName()}; will be removed in 1.0.0
+     */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public @Nullable String getServerName() {

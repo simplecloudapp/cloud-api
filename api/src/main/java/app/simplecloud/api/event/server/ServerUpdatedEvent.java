@@ -3,7 +3,7 @@ package app.simplecloud.api.event.server;
 import app.simplecloud.api.server.Server;
 
 /**
- * Event fired when a server instance is updated.
+ * Event fired when a server is updated.
  */
 public interface ServerUpdatedEvent {
 
@@ -29,7 +29,7 @@ public interface ServerUpdatedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the updated server instance with complete configuration and runtime information.
+     * Returns the updated server.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

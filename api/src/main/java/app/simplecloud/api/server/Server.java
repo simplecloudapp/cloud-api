@@ -9,7 +9,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Represents a running server instance.
+ * A server started by the controller, from a group or a persistent server.
  *
  * <p>Provides detailed information about a server's state, resource usage,
  * network configuration, and associated base configuration.
@@ -29,7 +29,7 @@ public interface Server {
     String getServerId();
 
     /**
-     * Returns the persistent server ID this instance is associated with.
+     * Returns the ID of the persistent server this server was started from.
      *
      * @return the persistent server ID, or null if spawned from a group
      */
@@ -43,7 +43,7 @@ public interface Server {
     int getNumericalId();
 
     /**
-     * Returns the ID of the server group this instance belongs to.
+     * Returns the ID of the group this server was started from.
      *
      * @return the server group ID, or null if spawned from a persistent server
      */

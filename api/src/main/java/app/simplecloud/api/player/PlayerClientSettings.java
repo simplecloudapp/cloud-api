@@ -4,6 +4,17 @@ import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * The client settings a player's proxy reported for a session.
+ *
+ * @param chatMode which chat messages the client shows
+ * @param locale the client language, such as {@code en_us}, or null if unknown
+ * @param mainHand the hand the player uses as main hand
+ * @param viewDistance the client view distance in chunks
+ * @param chatColors whether the client shows chat colors
+ * @param clientListingAllowed whether the player allows being listed in the server list player sample
+ * @param skinParts the visible skin parts, such as {@code CAPE} or {@code JACKET}
+ */
 public record PlayerClientSettings(
         ChatMode chatMode,
         @Nullable String locale,
@@ -82,12 +93,21 @@ public record PlayerClientSettings(
         return skinParts;
     }
 
+    /**
+     * Which chat messages the client shows.
+     */
     public enum ChatMode {
         ENABLED,
         COMMANDS_ONLY,
         HIDDEN,
         UNKNOWN;
 
+        /**
+         * Parses a chat mode with or without the {@code CHAT_MODE_} prefix, ignoring case.
+         *
+         * @param chatMode the value to parse, or null
+         * @return the chat mode, or {@link #UNKNOWN} if the value is null or unknown
+         */
         public static ChatMode parse(@Nullable String chatMode) {
             if (chatMode == null) {
                 return UNKNOWN;
@@ -100,11 +120,20 @@ public record PlayerClientSettings(
         }
     }
 
+    /**
+     * The hand a player uses as main hand.
+     */
     public enum MainHand {
         LEFT,
         RIGHT,
         UNKNOWN;
 
+        /**
+         * Parses a main hand with or without the {@code MAIN_HAND_} prefix, ignoring case.
+         *
+         * @param mainHand the value to parse, or null
+         * @return the main hand, or {@link #UNKNOWN} if the value is null or unknown
+         */
         public static MainHand parse(@Nullable String mainHand) {
             if (mainHand == null) {
                 return UNKNOWN;

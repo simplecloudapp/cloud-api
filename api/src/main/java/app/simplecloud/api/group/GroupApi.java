@@ -10,17 +10,14 @@ import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * API for managing server groups.
- *
- * <p>Server groups define templates for server instances, including memory limits,
- * scaling configuration, deployment strategy, and source configuration.
+ * Creates, reads, updates and deletes server groups. See {@link Group} for what a group is.
  */
 public interface GroupApi {
 
     /**
-     * Retrieves the current server-start queue for all server groups.
+     * Returns the server starts of all groups that are still waiting or failed.
      *
-     * @return a CompletableFuture that completes with the aggregated queue state
+     * @return a CompletableFuture that completes with the start queue
      */
     CompletableFuture<GroupStartQueue> getServerStartQueue();
 
@@ -209,7 +206,8 @@ public interface GroupApi {
     /**
      * Starts a rolling restart, which replaces the group's servers one after another.
      *
-     * <p>Only groups with scaling mode {@code SLOTS} support rolling restarts; others fail with {@code INVALID_REQUEST}.
+     * <p>Only groups with {@link ScalingMode#SLOTS} support rolling restarts, others fail with
+     * {@code INVALID_REQUEST}.
      *
      * @param id the unique ID of the server group
      * @return a CompletableFuture that completes when the controller accepted the rolling restart

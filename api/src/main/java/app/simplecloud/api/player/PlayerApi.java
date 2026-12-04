@@ -12,36 +12,6 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * API for querying and managing players connected to the cloud network.
- *
- * <p>cloud-api implements this interface. Plugins use it but don't implement it, so later releases may add
- * methods to it.
- *
- * <p>Example usage:
- * <pre>{@code
- * PlayerApi players = api.player();
- *
- * // Get a specific player by UUID
- * players.find(uuid).thenAccept(player -> player.ifPresent(
- *         p -> p.sendMessage(Component.text("Hello!"))
- * ));
- *
- * // Get all online players
- * players.getOnlinePlayers().thenAccept(allPlayers -> {
- *     System.out.println("Online players: " + allPlayers.size());
- * });
- *
- * // Get players on a specific server
- * players.getOnlinePlayers("lobby-1").thenAccept(lobbyPlayers -> {
- *     lobbyPlayers.forEach(p -> p.sendMessage(Component.text("Welcome to lobby!")));
- * });
- *
- * // Top 10 players by online time
- * players.list(PlayerQuery.create()
- *         .sortBy(PlayerQuery.SortField.ONLINE_TIME)
- *         .sortOrder(PlayerQuery.SortOrder.DESC)
- *         .limit(10))
- *     .thenAccept(top -> top.forEach(p -> System.out.println(p.getName())));
- * }</pre>
  */
 public interface PlayerApi {
 
@@ -89,7 +59,7 @@ public interface PlayerApi {
     /**
      * Gets all players currently connected to the given server.
      *
-     * @param serverName the server name, or null for all online players
+     * @param serverName the cloud name of the server, such as {@code lobby-1}, or null for all online players
      * @return a future containing a list of online players on that server
      */
     CompletableFuture<List<CloudPlayer>> getOnlinePlayers(@Nullable String serverName);
@@ -97,7 +67,8 @@ public interface PlayerApi {
     /**
      * Lists known players (online and offline) with filtering, sorting and pagination.
      *
-     * <p>Without an explicit {@link PlayerQuery#limit(int)} the controller returns at most 50 players.
+     * <p>Without {@link PlayerQuery#limit(int)} the controller returns at most 50 players. Limits above 1000
+     * are lowered to 1000.
      *
      * @param query the query, or null for the controller defaults
      * @return a future containing the matching players
@@ -380,31 +351,21 @@ public interface PlayerApi {
     CompletableFuture<Boolean> kick(UUID uniqueId, @Nullable Component reason);
 
     /**
-     * Moves a player to a server.
+     * Connects a player to a server.
      *
-     * <p>A target from {@link ConnectTarget#registeredServerName(String)} goes straight to the player's
-     * proxy. Every other target goes through the controller, which picks a game server and sends the
-     * player's proxy only the server's ID. The proxy then needs a plugin that maps server IDs to its server
-     * names in {@link app.simplecloud.api.proxy.ProxyServerNames}, such as server-connection {@code 1.2.0}
-     * or newer; without one, every connect the controller passes on to the proxy answers
-     * {@link ConnectStatus#SERVER_NOT_REGISTERED}.
+     * <p>A target from {@link ConnectTarget#registeredServerName(String)} goes straight to the player's proxy.
+     * All other targets go through the controller, which picks a server in state
+     * {@link app.simplecloud.api.server.ServerState#AVAILABLE AVAILABLE} and sends the proxy its server ID.
+     * Full servers are not skipped. The proxy needs a plugin that fills
+     * {@link app.simplecloud.api.proxy.ProxyServerNames}, such as server-connection {@code 1.2.0} or newer,
+     * otherwise the outcome is {@link ConnectStatus#SERVER_NOT_REGISTERED}.
      *
-     * <p>A known outcome completes the future with a {@link ConnectOutcome} that holds its
-     * {@link ConnectStatus}. The future fails with a
-     * {@link app.simplecloud.api.CloudApiException} when the outcome is unknown or the request can't be
-     * made:
-     * <ul>
-     *     <li>the controller finds the request invalid ({@code INVALID_REQUEST}), for example an empty name
-     *     or an ID that is not a UUID;</li>
-     *     <li>a persistent server and a group server share the server name ({@code CONFLICT});</li>
-     *     <li>the player's proxy doesn't answer in time. The player may still have been moved. For a target
-     *     from {@link ConnectTarget#registeredServerName(String)}, the wait is 30 seconds, and this is also
-     *     how an offline player ends, because only the proxy that holds the player answers;</li>
-     *     <li>the request can't be sent to the controller or over NATS;</li>
-     *     <li>the controller fails, or the controller or proxy answers something this version doesn't know.</li>
-     * </ul>
-     * Only the reasons {@code INVALID_REQUEST} and {@code CONFLICT} are promised. The other failures may carry
-     * any {@link app.simplecloud.api.CloudApiException.Reason}, and it can differ between targets.
+     * <p>The future fails with a {@link app.simplecloud.api.CloudApiException} when the outcome is unknown:
+     * with {@code INVALID_REQUEST} for an invalid target, with {@code CONFLICT} if a group server and a
+     * persistent server have the same name, and with any other reason if the request can't be sent or the
+     * proxy doesn't answer in time. After a timeout the player may still have been connected. For a registered
+     * server name the timeout is 30 seconds, and an offline player also ends this way, because only the proxy
+     * that holds the player answers.
      *
      * @param uniqueId the player's UUID
      * @param target where to send the player

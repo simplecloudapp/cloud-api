@@ -1,16 +1,16 @@
 package app.simplecloud.api.group;
 
 /**
- * Represents the source type for server instances.
+ * Where the files of a new server come from.
  */
 public enum SourceType {
     /**
-     * Servers are created from a blueprint configuration.
+     * The server is set up from a {@link app.simplecloud.api.blueprint.Blueprint}.
      */
     BLUEPRINT,
 
     /**
-     * Servers are created from a container image.
+     * The server runs a container image, such as {@code ghcr.io/user/custom-image:latest}.
      */
     IMAGE
 }

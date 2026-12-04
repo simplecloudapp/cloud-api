@@ -3,7 +3,7 @@ package app.simplecloud.api.event.server;
 import app.simplecloud.api.server.Server;
 
 /**
- * Event fired when a server instance is deleted.
+ * Event fired when a server is deleted.
  */
 public interface ServerDeletedEvent {
 
@@ -29,7 +29,7 @@ public interface ServerDeletedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the deleted server instance with complete configuration and runtime information.
+     * Returns the deleted server.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

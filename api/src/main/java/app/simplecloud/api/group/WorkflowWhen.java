@@ -4,6 +4,12 @@ import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * The workflows that run on server lifecycle changes.
+ *
+ * @param start the workflows that run when a server starts
+ * @param stop the workflows that run when a server stops
+ */
 public record WorkflowWhen(
         @Nullable List<String> start, @Nullable List<String> stop) {
 
@@ -25,24 +31,49 @@ public record WorkflowWhen(
         return stop;
     }
 
+    /**
+     * Creates a builder for a new config.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds a {@link WorkflowWhen}.
+     */
     public static class Builder {
         private List<String> start;
         private List<String> stop;
 
+        /**
+         * Sets the workflows that run when a server starts.
+         *
+         * @param start the workflows that run when a server starts
+         * @return this builder
+         */
         public Builder start(List<String> start) {
             this.start = start;
             return this;
         }
 
+        /**
+         * Sets the workflows that run when a server stops.
+         *
+         * @param stop the workflows that run when a server stops
+         * @return this builder
+         */
         public Builder stop(List<String> stop) {
             this.stop = stop;
             return this;
         }
 
+        /**
+         * Builds the config.
+         *
+         * @return the config
+         */
         public WorkflowWhen build() {
             return new WorkflowWhen(start, stop);
         }

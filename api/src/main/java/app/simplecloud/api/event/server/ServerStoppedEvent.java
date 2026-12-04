@@ -5,7 +5,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Event fired when a server instance stops.
+ * Event fired when a server stops.
  */
 public interface ServerStoppedEvent {
 
@@ -31,7 +31,7 @@ public interface ServerStoppedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the stopped server instance with complete configuration and runtime information.
+     * Returns the stopped server.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

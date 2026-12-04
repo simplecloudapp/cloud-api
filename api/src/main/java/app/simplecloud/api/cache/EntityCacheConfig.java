@@ -5,7 +5,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Per-entity-type cache configuration overrides.
+ * Cache settings for one {@link EntityType}, overriding the defaults of {@link CacheConfig}.
  *
  * @param staleTime the stale time for this entity type, or null to use the default
  * @param cacheTime the cache time for this entity type, or null to use the default
@@ -41,10 +41,18 @@ public record EntityCacheConfig(
         return enabled;
     }
 
+    /**
+     * Creates a builder for a new config. Caching is enabled by default.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds an {@link EntityCacheConfig}.
+     */
     public static class Builder {
         private Duration staleTime = null;
         private Duration cacheTime = null;
@@ -85,6 +93,11 @@ public record EntityCacheConfig(
             return this;
         }
 
+        /**
+         * Builds the config.
+         *
+         * @return the config
+         */
         public EntityCacheConfig build() {
             return new EntityCacheConfig(staleTime, cacheTime, enabled);
         }

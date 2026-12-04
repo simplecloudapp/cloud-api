@@ -4,7 +4,13 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One persisted manual server-start queue item.
+ * One requested server start.
+ *
+ * @param createdAt when the start was requested, as an RFC 3339 timestamp
+ * @param failureReason why the start failed, such as {@code no capacity: group is at maximum servers}, or null
+ *     while it is waiting
+ * @param id the id of the start
+ * @param status whether the start is waiting or failed
  */
 public record GroupStartQueueItem(
         @Nullable String createdAt,

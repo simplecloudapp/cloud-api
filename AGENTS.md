@@ -6,7 +6,6 @@ Keep it simple. We want clean, readable and functional code. Don't over-engineer
 
 - Don't write or change READMEs unless the user specifically asked for it
 - Don't add comments or Javadoc in code or build scripts
-- Don't run Gradle tasks unless the user asked for it
 - Don't touch generated code (`api/build/generated`).
 
 ## Code Style
@@ -16,9 +15,7 @@ Keep it simple. We want clean, readable and functional code. Don't over-engineer
 - Make classes `final` unless they are meant to be extended, give utility classes a private constructor
 - Prefer `private final` fields and constructor injection, no mutable static state
 - Prefer early returns and guard clauses over nested ifs
-- Use `Optional` for return values that may be absent, not for fields or parameters
 - Mark nullable parameters, fields and return values with `org.jetbrains.annotations.Nullable`.
-- Async API methods return `CompletableFuture`; don't block on them with `join()` or `get()` in platform or NATS callback code
 - Throw specific exceptions with a message, use `CloudApiException` with a `Reason` for API errors, never throw `Exception`, `RuntimeException` or `Throwable`
 - Don't swallow exceptions: log them, or name the variable `ignored` or `expected` if ignoring is intended
 - One top-level type per file, the file name matches the type

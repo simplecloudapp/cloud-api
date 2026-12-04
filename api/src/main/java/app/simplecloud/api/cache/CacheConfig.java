@@ -12,12 +12,13 @@ import org.jetbrains.annotations.ApiStatus;
 public final class CacheConfig {
 
     /**
-     * A disabled cache configuration. All operations pass through to the network.
+     * A config with the cache turned off. Every read goes to the controller.
      */
     public static final CacheConfig DISABLED = builder().enabled(false).build();
 
     /**
-     * The default cache configuration with sensible defaults.
+     * The default config. Entries get stale after 5 seconds, servers after 3 and groups, persistent servers and
+     * blueprints after 10. They are dropped after 2 minutes, and at most 500 are kept.
      */
     public static final CacheConfig DEFAULT = builder().build();
 
@@ -68,7 +69,7 @@ public final class CacheConfig {
     }
 
     /**
-     * Returns whether automatic cache invalidation on NATS events is enabled.
+     * Returns whether entries are invalidated when an event says the data changed.
      */
     public boolean isAutoInvalidateOnEvents() {
         return autoInvalidateOnEvents;
@@ -103,10 +104,18 @@ public final class CacheConfig {
         return getEventBatchWindow();
     }
 
+    /**
+     * Creates a builder that starts with the values of {@link #DEFAULT}.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds a {@link CacheConfig}.
+     */
     public static class Builder {
         private boolean enabled = true;
         private Duration defaultStaleTime = Duration.ofSeconds(5);
@@ -228,6 +237,11 @@ public final class CacheConfig {
             return eventBatchWindow(debounceTime);
         }
 
+        /**
+         * Builds the config.
+         *
+         * @return the config
+         */
         public CacheConfig build() {
             return new CacheConfig(this);
         }

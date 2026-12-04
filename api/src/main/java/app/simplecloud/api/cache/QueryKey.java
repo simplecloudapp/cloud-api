@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Represents a cache key for queries, similar to TanStack Query's query keys.
+ * A cache key made of parts, such as {@code QueryKey.of("server", id)}. Two keys are equal when all parts are equal.
  */
 public final class QueryKey {
 

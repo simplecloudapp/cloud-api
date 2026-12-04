@@ -4,11 +4,9 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Represents a server blueprint configuration.
- *
- * <p>Blueprints are reusable templates that define the base software configuration
- * for server instances, including the Minecraft version, server software type,
- * runtime environment, and workflow steps to execute during server lifecycle.
+ * The software a server is set up with: server software, Minecraft version, runtime and the workflow steps that
+ * prepare the server files. Groups and persistent servers use it through their {@link
+ * app.simplecloud.api.group.SourceConfig}.
  */
 public interface Blueprint {
 

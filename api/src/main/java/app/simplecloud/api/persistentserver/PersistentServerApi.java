@@ -12,11 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * API for managing persistent servers.
- *
- * <p>Persistent servers are long-lived server instances that maintain state across restarts.
- * Unlike servers spawned from a group, persistent servers don't have scaling or deployment
- * configuration - they are single instances that run on a specific host.
+ * Creates, reads, updates and deletes persistent servers. See {@link PersistentServer} for what a persistent server is.
  */
 public interface PersistentServerApi {
 
@@ -162,7 +158,7 @@ public interface PersistentServerApi {
     }
 
     /**
-     * Runs a manual workflow on the running instance of a persistent server.
+     * Runs a manual workflow on the running server of a persistent server.
      *
      * @param id         the unique ID of the persistent server
      * @param workflowId the workflow to run, for example {@code default/backup}

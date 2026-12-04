@@ -68,7 +68,8 @@ public interface BlueprintApi {
     CompletableFuture<Blueprint> createBlueprint(CreateBlueprintRequest request);
 
     /**
-     * Replaces all fields of a blueprint. Defaults are applied like in {@link #createBlueprint(CreateBlueprintRequest)}.
+     * Replaces all fields of a blueprint. Defaults are applied like in
+     * {@link #createBlueprint(CreateBlueprintRequest)}.
      *
      * @param id      the unique ID of the blueprint to replace
      * @param request the new configuration

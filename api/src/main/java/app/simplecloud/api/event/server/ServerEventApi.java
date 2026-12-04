@@ -4,7 +4,7 @@ import app.simplecloud.api.event.Subscription;
 import java.util.function.Consumer;
 
 /**
- * API for subscribing to server instance events.
+ * API for subscribing to server events.
  */
 public interface ServerEventApi {
 

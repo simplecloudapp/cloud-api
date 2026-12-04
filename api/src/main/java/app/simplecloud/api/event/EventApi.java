@@ -7,11 +7,8 @@ import app.simplecloud.api.event.player.PlayerEventApi;
 import app.simplecloud.api.event.server.ServerEventApi;
 
 /**
- * API for subscribing to real-time system events.
- *
- * <p>Provides access to event streams for various system entities.
- * All event subscriptions return a {@link Subscription} that must be
- * closed when no longer needed to prevent resource leaks.
+ * Subscribes to events the controller publishes over NATS. Each subscription returns a {@link Subscription} that
+ * you should close when you no longer need it.
  */
 public interface EventApi {
 
@@ -23,7 +20,7 @@ public interface EventApi {
     GroupEventApi group();
 
     /**
-     * Returns the event API for server instance events.
+     * Returns the event API for server events.
      *
      * @return the server event API
      */

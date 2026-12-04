@@ -4,6 +4,15 @@ import java.util.Map;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * How the serverhost runs the server process.
+ *
+ * <p>For {@link RuntimeType#JAVA}, {@code with} takes {@code version} (default {@code 21}), {@code options} for the JVM
+ * (default {@code -Dcom.mojang.eula.agree=true}) and {@code args} for the server (default {@code nogui}).
+ *
+ * @param type how the process is started
+ * @param with the settings for the runtime
+ */
 public record RuntimeConfig(
         @Nullable RuntimeType type, @Nullable Map<String, Object> with) {
 
@@ -25,24 +34,49 @@ public record RuntimeConfig(
         return with;
     }
 
+    /**
+     * Creates a builder for a new config.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds a {@link RuntimeConfig}.
+     */
     public static class Builder {
         private RuntimeType type;
         private Map<String, Object> with;
 
+        /**
+         * Sets how the process is started.
+         *
+         * @param type how the process is started
+         * @return this builder
+         */
         public Builder type(RuntimeType type) {
             this.type = type;
             return this;
         }
 
+        /**
+         * Sets the settings for the runtime.
+         *
+         * @param with the settings for the runtime
+         * @return this builder
+         */
         public Builder with(Map<String, Object> with) {
             this.with = with;
             return this;
         }
 
+        /**
+         * Builds the config.
+         *
+         * @return the config
+         */
         public RuntimeConfig build() {
             return new RuntimeConfig(type, with);
         }

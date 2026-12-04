@@ -45,10 +45,24 @@ public class CloudApiException extends RuntimeException {
     private final Reason reason;
     private final int statusCode;
 
+    /**
+     * Creates an exception without a status code.
+     *
+     * @param reason why the request failed
+     * @param message the error message
+     */
     public CloudApiException(Reason reason, String message) {
         this(reason, 0, message, null);
     }
 
+    /**
+     * Creates an exception.
+     *
+     * @param reason why the request failed
+     * @param statusCode the HTTP status code, or {@code 0} if no response was received
+     * @param message the error message
+     * @param cause the cause, or null
+     */
     public CloudApiException(Reason reason, int statusCode, String message, @Nullable Throwable cause) {
         super(message, cause);
         this.reason = reason;

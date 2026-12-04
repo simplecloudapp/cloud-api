@@ -3,7 +3,14 @@ package app.simplecloud.api.cache;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * Cache statistics for monitoring and debugging.
+ * How often the cache could answer a read.
+ *
+ * @param hitCount reads answered with fresh data
+ * @param missCount reads that had to fetch from the controller
+ * @param staleHitCount reads answered with stale data that was then fetched again
+ * @param evictionCount entries dropped because the cache was full or they expired
+ * @param entryCount the current number of entries, as an estimate
+ * @param hitRate the share of reads answered from the cache, stale ones included, from 0 to 1
  */
 public record CacheStats(
         long hitCount, long missCount, long staleHitCount, long evictionCount, long entryCount, double hitRate) {

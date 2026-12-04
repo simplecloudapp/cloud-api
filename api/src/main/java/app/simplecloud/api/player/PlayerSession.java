@@ -4,6 +4,21 @@ import java.util.UUID;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * One stay of a player on the network, from login to logout.
+ *
+ * @param id the session ID
+ * @param networkId the ID of the network
+ * @param playerId the player's UUID
+ * @param addressHash a SHA-256 hash of the player's IP address, so sessions from the same address can be matched
+ *     without storing the address, or null if unknown
+ * @param clientVersion the protocol version of the player's client, such as {@code 765} for 1.20.4
+ * @param onlineMode whether the proxy ran in online mode, so the UUID is a Mojang UUID
+ * @param loginTime when the player logged in, as an ISO-8601 timestamp
+ * @param logoutTime when the player logged out, or null while the session is active
+ * @param durationSeconds how long the session lasted in seconds, or null while it is active
+ * @param clientSettings the client settings the proxy reported, or null if it reported none
+ */
 public record PlayerSession(
         String id,
         String networkId,
@@ -16,6 +31,11 @@ public record PlayerSession(
         @Nullable Long durationSeconds,
         @Nullable PlayerClientSettings clientSettings) {
 
+    /**
+     * Returns whether the player is still online in this session.
+     *
+     * @return true if the session has no logout time yet
+     */
     public boolean isActive() {
         return logoutTime == null;
     }

@@ -10,22 +10,20 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * Query cache interface providing TanStack Query-like caching semantics.
+ * Caches the answers of the controller's REST API.
  */
 public interface QueryCache {
 
     /**
-     * Fetches data using the cache with stale-while-revalidate semantics.
+     * Returns the data for a key from the cache, or fetches it.
      *
-     * <p>Behavior:
      * <ol>
-     *   <li>If fresh data exists in cache, returns it immediately</li>
-     *   <li>If stale data exists, returns it and triggers background refetch</li>
-     *   <li>If no data exists, fetches from source and caches result</li>
+     *   <li>Fresh data is returned right away.</li>
+     *   <li>Stale data is returned right away and fetched again in the background.</li>
+     *   <li>Without data, the fetcher runs and its result is cached.</li>
      * </ol>
      *
-     * <p>Query deduplication: If multiple calls with the same key are made simultaneously,
-     * they share a single network request.
+     * <p>Calls with the same key at the same time share one request.
      *
      * @param key the query key
      * @param fetcher the function to fetch fresh data from the network
@@ -35,15 +33,14 @@ public interface QueryCache {
     <T> CompletableFuture<T> fetch(QueryKey key, Supplier<CompletableFuture<T>> fetcher);
 
     /**
-     * Fetches data and retries the lookup when the result matches a transient-miss predicate.
+     * Like {@link #fetch(QueryKey, Supplier)}, but fetches again while the result looks like a miss.
      *
-     * <p>This is intended for exact lookups where eventual consistency can briefly return
-     * "not found" even though the resource exists a moment later. If all retries still match
-     * the transient-miss predicate, the cached miss is dropped to avoid negative caching.
+     * <p>Useful for lookups right after a create, where the controller can answer "not found" for a short
+     * moment. If the last retry is still a miss, it is not kept in the cache.
      *
      * @param key the query key
      * @param fetcher the function to fetch fresh data from the source
-     * @param isTransientMiss returns true when the result should trigger a retry
+     * @param isTransientMiss returns true when the result should be fetched again
      * @param retryDelay delay between retries
      * @param maxRetries maximum number of retries after the initial fetch
      * @param <T> the data type
@@ -73,7 +70,7 @@ public interface QueryCache {
     }
 
     /**
-     * Gets the cached entry for a key, or null if not cached.
+     * Returns the cached entry for a key.
      *
      * @param key the query key
      * @param <T> the data type
@@ -82,7 +79,7 @@ public interface QueryCache {
     <T> CacheEntry<T> get(QueryKey key);
 
     /**
-     * Manually sets a cache entry.
+     * Puts data into the cache.
      *
      * @param key the query key
      * @param data the data to cache
@@ -91,16 +88,14 @@ public interface QueryCache {
     <T> void set(QueryKey key, T data);
 
     /**
-     * Invalidates a specific cache entry.
+     * Removes one entry.
      *
      * @param key the exact key to invalidate
      */
     void invalidate(QueryKey key);
 
     /**
-     * Invalidates all entries matching the given key pattern.
-     *
-     * <p>A key pattern matches all keys that start with the same parts.
+     * Removes all entries whose key starts with the parts of the pattern.
      * For example, {@code invalidateAll(QueryKey.of("servers"))} invalidates:
      * <ul>
      *   <li>{@code QueryKey.of("servers")}</li>
@@ -113,7 +108,7 @@ public interface QueryCache {
     void invalidateAll(QueryKey keyPattern);
 
     /**
-     * Invalidates all entries for a specific entity type.
+     * Removes all entries of a type.
      *
      * @param type the entity type to invalidate
      */
@@ -125,14 +120,14 @@ public interface QueryCache {
     void clear();
 
     /**
-     * Returns cache statistics for debugging and monitoring.
+     * Returns the hit and miss counts of the cache.
      *
      * @return the cache statistics
      */
     CacheStats getStats();
 
     /**
-     * Returns all current cache keys (for debugging).
+     * Returns the keys of all cached entries.
      *
      * @return the set of cached keys
      */
