@@ -68,8 +68,8 @@ class NetworkCopySynchronizerDoubtTest {
                 }), Reads.COPY, List.of()),
                 Arguments.of("failover that lost relayed commits", defineSteps(setup -> {
                     setup.deliver(setup.controller.commit());
-                    setup.deliver(setup.controller.commit());
-                    setup.controller.startHistoryFrom(5);
+                    setup.deliver(setup.controller.commit()); // The new primary lost this one.
+                    setup.controller.startHistoryFrom(6);
                     setup.deliver(setup.controller.commit());
                 }), Reads.HTTP, List.of("history")),
                 Arguments.of("failover that lost unrelayed commits", defineSteps(setup -> {
@@ -80,7 +80,7 @@ class NetworkCopySynchronizerDoubtTest {
                     setup.deliver(setup.controller.commit());
                     setup.deliver(setup.controller.commit());
                     setup.controller.startHistoryFrom(5);
-                    setup.deliver(setup.controller.commit());
+                    setup.tellRevisionOf(setup.controller.commit()); // The first write after the restore.
                 }), Reads.HTTP, List.of("history")),
                 Arguments.of("quiet network after a rewind", defineSteps(setup -> {
                     setup.deliver(setup.controller.commit());

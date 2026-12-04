@@ -47,6 +47,8 @@ class RequiredRevisionsTest {
                 Arguments.of("equal revision learned later keeps the first loads",
                         List.of(learned(1, 6, 1), learned(1, 6, 3)), copy(1, 5, 2), true, false, false, List.of()),
                 Arguments.of("revision above the signed range", List.of(learned(1, -1, 1)), copy(1, 5, 1), false, false, false, List.of()),
+                Arguments.of("lower revision learned later does not lower one above the signed range",
+                        List.of(learned(1, -1, 1), learned(1, 6, 1)), copy(1, 6, 1), false, false, false, List.of()),
                 Arguments.of("copy above the signed range", List.of(learned(1, 6, 1)), copy(1, -1, 1), true, false, false, List.of()),
                 Arguments.of("other history, loaded before", List.of(learned(2, 4, 1)), copy(1, 9, 1), false, true, false, List.of()),
                 Arguments.of("other history, loaded after", List.of(learned(2, 4, 1)), copy(1, 9, 2), true, false, false, List.of()),
