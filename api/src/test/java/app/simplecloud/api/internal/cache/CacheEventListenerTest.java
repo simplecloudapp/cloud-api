@@ -34,12 +34,7 @@ class CacheEventListenerTest {
             cache.set(groupList, "all groups");
             cache.set(groupByName, "Lobby");
 
-            controller.publish(
-                    networkId + ".event.group.updated",
-                    ServerGroupUpdatedEvent.newBuilder()
-                            .setServerGroupId("group-1")
-                            .build()
-                            .toByteArray());
+            publishGroupUpdated(controller, networkId, "group-1");
 
             Await.until(() -> cache.get(updatedGroup) == null, "the updated group is invalidated");
             Await.until(
@@ -50,5 +45,39 @@ class CacheEventListenerTest {
         } finally {
             cache.shutdown();
         }
+    }
+
+    @Test
+    void steadyEventStreamStillInvalidatesWhileEventsKeepArriving() throws Exception {
+        String networkId = TestNats.randomNetworkId();
+        QueryKey updatedGroup = QueryKey.of("group", "group-1");
+        QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
+
+        try (Connection apiConnection = TestNats.connect();
+                Connection controller = TestNats.connect()) {
+            CacheEventListener listener =
+                    new CacheEventListener(cache, new EventApiImpl(apiConnection, networkId, null), 300);
+            apiConnection.flush(TestNats.TIMEOUT);
+            cache.set(updatedGroup, "group-1");
+
+            Await.until(
+                    () -> {
+                        publishGroupUpdated(controller, networkId, "group-1");
+                        return cache.get(updatedGroup) == null;
+                    },
+                    "the group is invalidated while update events keep arriving");
+            listener.shutdown();
+        } finally {
+            cache.shutdown();
+        }
+    }
+
+    private static void publishGroupUpdated(Connection controller, String networkId, String groupId) {
+        controller.publish(
+                networkId + ".event.group.updated",
+                ServerGroupUpdatedEvent.newBuilder()
+                        .setServerGroupId(groupId)
+                        .build()
+                        .toByteArray());
     }
 }

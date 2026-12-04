@@ -2,12 +2,15 @@ package app.simplecloud.api.testing.internal.player;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.player.CloudPlayer;
+import app.simplecloud.api.player.ConnectOutcome;
+import app.simplecloud.api.player.ConnectTarget;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.player.ServerSelectionMode;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.chat.ChatType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
+import org.jetbrains.annotations.Nullable;
 
 public abstract class AbstractPlayer implements CloudPlayer {
 
@@ -51,21 +54,31 @@ public abstract class AbstractPlayer implements CloudPlayer {
     }
 
     @Override
+    public CompletableFuture<ConnectOutcome> connectTo(ConnectTarget target) {
+        return api.connectTo(getUniqueId(), target);
+    }
+
+    @Override
+    @Deprecated(forRemoval = true)
     public CompletableFuture<ConnectResult> connect(String serverName) {
         return api.connect(getUniqueId(), serverName);
     }
 
     @Override
+    @Deprecated(forRemoval = true)
     public CompletableFuture<ConnectResult> connectDirect(String serverName) {
         return api.connectDirect(getUniqueId(), serverName);
     }
 
     @Override
-    public CompletableFuture<ConnectResult> connectToGroup(String groupName, ServerSelectionMode selectionMode) {
+    @Deprecated(forRemoval = true)
+    public CompletableFuture<ConnectResult> connectToGroup(
+            String groupName, @Nullable ServerSelectionMode selectionMode) {
         return api.connectToGroup(getUniqueId(), groupName, selectionMode);
     }
 
     @Override
+    @Deprecated(forRemoval = true)
     public CompletableFuture<ConnectResult> connectToPersistentServer(String persistentServerId) {
         return api.connectToPersistentServer(getUniqueId(), persistentServerId);
     }

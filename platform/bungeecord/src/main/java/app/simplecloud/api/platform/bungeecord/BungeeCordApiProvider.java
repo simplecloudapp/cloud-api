@@ -2,6 +2,7 @@ package app.simplecloud.api.platform.bungeecord;
 
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.integration.player.PlayerCommandHandler;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
@@ -27,11 +28,14 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
     private ProxyPresenceTracker proxyPresenceTracker;
     private ProxyPresenceResponder proxyPresenceResponder;
     private LuckPermsSynchronizer luckPermsSynchronizer = LuckPermsSynchronizer.DISABLED;
+    private HeapUsageReporter heapUsageReporter;
 
     @Override
     public void onEnable() {
         this.cloudApi = (CloudApiImpl) CloudApi.create();
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
+        this.heapUsageReporter = new HeapUsageReporter(cloudApi);
+        heapUsageReporter.start();
         String proxyName = SimpleCloudRuntime.serverName();
         PlayerSessionReporter playerSessionReporter = new PlayerSessionReporter(cloudApi);
         this.playerCommandHandler = new PlayerCommandHandler(cloudApi, new BungeeCordPlayers(getProxy()));
@@ -60,6 +64,9 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
     public void onDisable() {
         getLogger().info("SimpleCloud v3 API provider uninitialized!");
         luckPermsSynchronizer.stop();
+        if (heapUsageReporter != null) {
+            heapUsageReporter.stop();
+        }
         if (proxyPresenceResponder != null) {
             proxyPresenceResponder.stop();
         }

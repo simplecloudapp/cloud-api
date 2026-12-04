@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Configuration for the query cache.
@@ -26,7 +27,7 @@ public final class CacheConfig {
     private final Map<EntityType, EntityCacheConfig> entityConfigs;
     private final boolean autoInvalidateOnEvents;
     private final int maxEntries;
-    private final Duration eventDebounceTime;
+    private final Duration eventBatchWindow;
 
     private CacheConfig(Builder builder) {
         this.enabled = builder.enabled;
@@ -35,7 +36,7 @@ public final class CacheConfig {
         this.entityConfigs = Collections.unmodifiableMap(new HashMap<>(builder.entityConfigs));
         this.autoInvalidateOnEvents = builder.autoInvalidateOnEvents;
         this.maxEntries = builder.maxEntries;
-        this.eventDebounceTime = builder.eventDebounceTime;
+        this.eventBatchWindow = builder.eventBatchWindow;
     }
 
     /**
@@ -81,11 +82,24 @@ public final class CacheConfig {
     }
 
     /**
-     * Returns the debounce time for event-based cache invalidation.
-     * Multiple events within this window are coalesced into a single invalidation.
+     * Returns the batching window for event-based cache invalidation.
+     * The first event opens the window, and events arriving before it closes are applied together
+     * when it does. Later events do not extend the window.
      */
+    public Duration getEventBatchWindow() {
+        return eventBatchWindow;
+    }
+
+    /**
+     * Returns the batching window for event-based cache invalidation.
+     *
+     * @deprecated Use {@link #getEventBatchWindow()} instead. The window is fixed; later events
+     *             do not extend it as a debounce would.
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public Duration getEventDebounceTime() {
-        return eventDebounceTime;
+        return getEventBatchWindow();
     }
 
     public static Builder builder() {
@@ -99,36 +113,20 @@ public final class CacheConfig {
         private Map<EntityType, EntityCacheConfig> entityConfigs = createDefaultEntityConfigs();
         private boolean autoInvalidateOnEvents = true;
         private int maxEntries = 500;
-        private Duration eventDebounceTime = Duration.ofMillis(50);
+        private Duration eventBatchWindow = Duration.ofMillis(50);
 
         private static Map<EntityType, EntityCacheConfig> createDefaultEntityConfigs() {
             Map<EntityType, EntityCacheConfig> configs = new HashMap<>();
-            // Servers: 3 seconds - metrics (CPU, memory, player count) may update without events
-            configs.put(
-                    EntityType.SERVER,
-                    EntityCacheConfig.builder().staleTime(Duration.ofSeconds(3)).build());
-            // Groups: 10 seconds - configuration rarely changes, events handle actual updates
-            configs.put(
-                    EntityType.GROUP,
-                    EntityCacheConfig.builder()
-                            .staleTime(Duration.ofSeconds(10))
-                            .build());
-            // Persistent servers: 10 seconds - similar to groups
-            configs.put(
-                    EntityType.PERSISTENT_SERVER,
-                    EntityCacheConfig.builder()
-                            .staleTime(Duration.ofSeconds(10))
-                            .build());
-            // Players: 5 seconds - balance between freshness and reducing load
-            configs.put(
-                    EntityType.PLAYER,
-                    EntityCacheConfig.builder().staleTime(Duration.ofSeconds(5)).build());
-            configs.put(
-                    EntityType.BLUEPRINT,
-                    EntityCacheConfig.builder()
-                            .staleTime(Duration.ofSeconds(10))
-                            .build());
+            configs.put(EntityType.SERVER, staleAfter(Duration.ofSeconds(3)));
+            configs.put(EntityType.GROUP, staleAfter(Duration.ofSeconds(10)));
+            configs.put(EntityType.PERSISTENT_SERVER, staleAfter(Duration.ofSeconds(10)));
+            configs.put(EntityType.PLAYER, staleAfter(Duration.ofSeconds(5)));
+            configs.put(EntityType.BLUEPRINT, staleAfter(Duration.ofSeconds(10)));
             return configs;
+        }
+
+        private static EntityCacheConfig staleAfter(Duration staleTime) {
+            return EntityCacheConfig.builder().staleTime(staleTime).build();
         }
 
         /**
@@ -203,17 +201,32 @@ public final class CacheConfig {
         }
 
         /**
-         * Sets the debounce time for event-based cache invalidation.
-         * When multiple events arrive within this window, they are coalesced
-         * into a single invalidation operation. This is useful during rolling
-         * restarts or bulk operations.
+         * Sets the batching window for event-based cache invalidation.
+         * The first event opens the window, and events arriving before it closes are
+         * applied together when it does. Later events do not extend the window, so every
+         * event is applied at most one window after it arrives, even while events keep
+         * coming, such as during a rolling restart.
          *
-         * @param debounceTime the debounce time (default: 50ms)
+         * @param batchWindow the window length (default: 50ms)
          * @return this builder
          */
-        public Builder eventDebounceTime(Duration debounceTime) {
-            this.eventDebounceTime = debounceTime;
+        public Builder eventBatchWindow(Duration batchWindow) {
+            this.eventBatchWindow = batchWindow;
             return this;
+        }
+
+        /**
+         * Sets the batching window for event-based cache invalidation.
+         *
+         * @param debounceTime the window length (default: 50ms)
+         * @return this builder
+         * @deprecated Use {@link #eventBatchWindow(Duration)} instead. The window is fixed; later
+         *             events do not extend it as a debounce would.
+         */
+        @Deprecated(forRemoval = true)
+        @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+        public Builder eventDebounceTime(Duration debounceTime) {
+            return eventBatchWindow(debounceTime);
         }
 
         public CacheConfig build() {

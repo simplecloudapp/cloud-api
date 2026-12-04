@@ -19,12 +19,14 @@ import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.player.ConnectTargetImpl;
 import app.simplecloud.api.internal.util.RequestDefaults;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import app.simplecloud.api.player.CloudPlayer;
-import app.simplecloud.api.player.CloudPlayer.ConnectResult;
+import app.simplecloud.api.player.ConnectOutcome;
+import app.simplecloud.api.player.ConnectStatus;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerQuery;
@@ -53,6 +55,7 @@ import app.simplecloud.api.testing.internal.event.SimulatedEvents.PlayerDisconne
 import app.simplecloud.api.testing.internal.event.SimulatedEvents.PlayerKick;
 import app.simplecloud.api.testing.internal.event.SimulatedEvents.PlayerLogin;
 import app.simplecloud.api.testing.internal.event.SimulatedEvents.PlayerProfileChanged;
+import app.simplecloud.api.testing.internal.event.SimulatedEvents.PlayerPropertiesUpdated;
 import app.simplecloud.api.testing.internal.event.SimulatedEvents.PlayerServerSwitch;
 import app.simplecloud.api.testing.internal.event.SimulatedEvents.ServerStarted;
 import app.simplecloud.api.testing.internal.event.SimulatedEvents.ServerStateChanged;
@@ -1458,21 +1461,31 @@ public final class CloudState {
     }
 
     public Map<String, String> setPlayerProperties(UUID id, Map<String, String> properties) {
-        PlayerData player = modifyPlayer(id, data -> {
-            data.properties.clear();
-            data.properties.putAll(properties);
+        return changePlayerProperties(id, current -> {
+            current.clear();
+            current.putAll(properties);
         });
-        return read(() -> new LinkedHashMap<>(player.properties));
     }
 
     public Map<String, String> updatePlayerProperties(UUID id, Map<String, String> properties) {
-        PlayerData player = modifyPlayer(id, data -> data.properties.putAll(properties));
-        return read(() -> new LinkedHashMap<>(player.properties));
+        return changePlayerProperties(id, current -> current.putAll(properties));
     }
 
     public Map<String, String> deletePlayerProperties(UUID id, Collection<String> keys) {
-        PlayerData player = modifyPlayer(id, data -> keys.forEach(data.properties::remove));
-        return read(() -> new LinkedHashMap<>(player.properties));
+        return changePlayerProperties(id, current -> keys.forEach(current::remove));
+    }
+
+    private Map<String, String> changePlayerProperties(UUID id, Consumer<Map<String, String>> change) {
+        return mutate(events -> {
+            PlayerData player = requirePlayer(id);
+            Map<String, String> oldProperties = new LinkedHashMap<>(player.properties);
+            change.accept(player.properties);
+            if (!oldProperties.equals(player.properties)) {
+                events.add(new PlayerPropertiesUpdated(
+                        networkId, now.toString(), player.snapshot(playerApi, now), oldProperties, player.properties));
+            }
+            return new LinkedHashMap<>(player.properties);
+        });
     }
 
     public void login(UUID id, @Nullable String proxyId) {
@@ -1596,77 +1609,88 @@ public final class CloudState {
         });
     }
 
-    public ConnectResult connect(UUID id, String serverName) {
+    public ConnectOutcome connectTo(UUID id, ConnectTargetImpl target) {
         return mutate(events -> {
             PlayerData player = players.get(id);
             if (player == null || !player.online()) {
-                return ConnectResult.PLAYER_NOT_FOUND;
+                return ConnectOutcome.of(ConnectStatus.PLAYER_NOT_ONLINE, null);
             }
-            Optional<ServerData> target = serverByName(serverName);
-            if (target.isEmpty()) {
-                return ConnectResult.SERVER_NOT_FOUND;
-            }
-            if (player.server == target.get()) {
-                return ConnectResult.ALREADY_CONNECTED;
-            }
-            switchLocked(player, target.get(), events);
-            return ConnectResult.SUCCESS;
-        });
-    }
-
-    public ConnectResult connectToGroup(UUID id, String groupName, ServerSelectionMode mode) {
-        return mutate(events -> {
-            PlayerData player = players.get(id);
-            if (player == null || !player.online()) {
-                return ConnectResult.PLAYER_NOT_FOUND;
-            }
-            Optional<GroupData> group = groupByName(groupName).or(() -> groupById(groupName));
-            if (group.isEmpty()) {
-                return ConnectResult.SERVER_NOT_FOUND;
-            }
-            if (player.server != null && player.server.group == group.get()) {
-                return ConnectResult.ALREADY_CONNECTED;
-            }
-            List<ServerData> candidates =
-                    serversOf(group.get()).stream().filter(CloudState::joinable).toList();
-            if (candidates.isEmpty()) {
-                return ConnectResult.SERVER_NOT_FOUND;
-            }
-            ServerData target = switch (mode) {
-                case FIRST -> candidates.getFirst();
-                case MIN_PLAYERS ->
-                    candidates.stream()
-                            .min(Comparator.comparingInt(server -> server.playerCount))
-                            .orElseThrow();
-                case MAX_PLAYERS ->
-                    candidates.stream()
-                            .max(Comparator.comparingInt(server -> server.playerCount))
-                            .orElseThrow();
-                case RANDOM -> candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+            String nameOrId = target.nameOrId();
+            return switch (target.kind()) {
+                case REGISTERED_SERVER_NAME ->
+                    serverByName(nameOrId)
+                            .map(server -> moveLocked(player, server, events))
+                            .orElse(ConnectOutcome.of(ConnectStatus.SERVER_NOT_REGISTERED, null));
+                case SERVER_NAME -> moveToServerLocked(player, serverByName(nameOrId), events);
+                case SERVER_ID -> moveToServerLocked(player, serverById(nameOrId), events);
+                case GROUP_NAME -> moveToGroupLocked(player, groupByName(nameOrId), target.selectionMode(), events);
+                case GROUP_ID -> moveToGroupLocked(player, groupById(nameOrId), target.selectionMode(), events);
+                case PERSISTENT_SERVER_ID ->
+                    moveToPersistentServerLocked(player, persistentServerById(nameOrId), events);
             };
-            switchLocked(player, target, events);
-            return ConnectResult.SUCCESS;
         });
     }
 
-    public ConnectResult connectToPersistentServer(UUID id, String persistentServerId) {
-        return mutate(events -> {
-            PlayerData player = players.get(id);
-            if (player == null || !player.online()) {
-                return ConnectResult.PLAYER_NOT_FOUND;
-            }
-            ServerData target = persistentServerById(persistentServerId)
-                    .map(persistent -> persistent.server)
-                    .orElse(null);
-            if (target == null) {
-                return ConnectResult.SERVER_NOT_FOUND;
-            }
-            if (player.server == target) {
-                return ConnectResult.ALREADY_CONNECTED;
-            }
-            switchLocked(player, target, events);
-            return ConnectResult.SUCCESS;
-        });
+    private ConnectOutcome moveToServerLocked(PlayerData player, Optional<ServerData> server, List<Object> events) {
+        if (server.isEmpty()) {
+            return ConnectOutcome.of(ConnectStatus.TARGET_NOT_FOUND, null);
+        }
+        if (server.get().state != ServerState.AVAILABLE) {
+            return ConnectOutcome.of(ConnectStatus.NO_SERVER_AVAILABLE, null);
+        }
+        return moveLocked(player, server.get(), events);
+    }
+
+    private ConnectOutcome moveToGroupLocked(
+            PlayerData player,
+            Optional<GroupData> group,
+            @Nullable ServerSelectionMode selectionMode,
+            List<Object> events) {
+        if (group.isEmpty()) {
+            return ConnectOutcome.of(ConnectStatus.TARGET_NOT_FOUND, null);
+        }
+        if (player.server != null && player.server.group == group.get()) {
+            return ConnectOutcome.of(ConnectStatus.ALREADY_CONNECTED, player.server.name());
+        }
+        List<ServerData> candidates =
+                serversOf(group.get()).stream().filter(CloudState::joinable).toList();
+        if (candidates.isEmpty()) {
+            return ConnectOutcome.of(ConnectStatus.NO_SERVER_AVAILABLE, null);
+        }
+        ServerSelectionMode mode = selectionMode != null ? selectionMode : ServerSelectionMode.RANDOM;
+        ServerData target = switch (mode) {
+            case FIRST -> candidates.getFirst();
+            case MIN_PLAYERS ->
+                candidates.stream()
+                        .min(Comparator.comparingInt(server -> server.playerCount))
+                        .orElseThrow();
+            case MAX_PLAYERS ->
+                candidates.stream()
+                        .max(Comparator.comparingInt(server -> server.playerCount))
+                        .orElseThrow();
+            case RANDOM -> candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        };
+        return moveLocked(player, target, events);
+    }
+
+    private ConnectOutcome moveToPersistentServerLocked(
+            PlayerData player, Optional<PersistentServerData> persistentServer, List<Object> events) {
+        if (persistentServer.isEmpty()) {
+            return ConnectOutcome.of(ConnectStatus.TARGET_NOT_FOUND, null);
+        }
+        ServerData server = persistentServer.get().server;
+        if (server == null) {
+            return ConnectOutcome.of(ConnectStatus.NO_SERVER_AVAILABLE, null);
+        }
+        return moveLocked(player, server, events);
+    }
+
+    private ConnectOutcome moveLocked(PlayerData player, ServerData target, List<Object> events) {
+        if (player.server == target) {
+            return ConnectOutcome.of(ConnectStatus.ALREADY_CONNECTED, target.name());
+        }
+        switchLocked(player, target, events);
+        return ConnectOutcome.of(ConnectStatus.SUCCESS, target.name());
     }
 
     private static boolean joinable(ServerData server) {

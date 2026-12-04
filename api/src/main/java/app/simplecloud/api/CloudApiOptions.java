@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 
 public final class CloudApiOptions {
 
-    public static final CloudApiOptions DEFAULT = new Builder().build();
     private static final Pattern DURATION_PATTERN = Pattern.compile("^(\\d+)(ms|s|m|h)$");
+    public static final CloudApiOptions DEFAULT = new Builder().build();
 
     private final String natsUrl;
     private final Duration natsFailoverReconnectAfter;

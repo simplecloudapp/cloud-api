@@ -1,12 +1,14 @@
 package app.simplecloud.api.testing.internal.player;
 
+import app.simplecloud.api.internal.player.ConnectTargetImpl;
 import app.simplecloud.api.player.CloudPlayer;
+import app.simplecloud.api.player.ConnectOutcome;
+import app.simplecloud.api.player.ConnectTarget;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerProfile;
 import app.simplecloud.api.player.PlayerQuery;
 import app.simplecloud.api.player.PlayerSession;
-import app.simplecloud.api.player.ServerSelectionMode;
 import app.simplecloud.api.player.UpdateClientSettingsRequest;
 import app.simplecloud.api.testing.internal.CloudState;
 import app.simplecloud.api.testing.internal.Futures;
@@ -210,26 +212,14 @@ public final class TestPlayerApi implements PlayerApi {
     }
 
     @Override
-    public CompletableFuture<CloudPlayer.ConnectResult> connect(UUID uniqueId, String serverName) {
-        return connectDirect(uniqueId, serverName);
-    }
-
-    @Override
-    public CompletableFuture<CloudPlayer.ConnectResult> connectDirect(UUID uniqueId, String serverName) {
-        return Futures.call(() -> cloud.connect(uniqueId, serverName));
-    }
-
-    @Override
-    public CompletableFuture<CloudPlayer.ConnectResult> connectToGroup(
-            UUID uniqueId, String groupName, ServerSelectionMode selectionMode) {
-        return Futures.call(() -> cloud.connectToGroup(
-                uniqueId, groupName, selectionMode == null ? ServerSelectionMode.RANDOM : selectionMode));
-    }
-
-    @Override
-    public CompletableFuture<CloudPlayer.ConnectResult> connectToPersistentServer(
-            UUID uniqueId, String persistentServerId) {
-        return Futures.call(() -> cloud.connectToPersistentServer(uniqueId, persistentServerId));
+    public CompletableFuture<ConnectOutcome> connectTo(UUID uniqueId, ConnectTarget target) {
+        Objects.requireNonNull(uniqueId, "uniqueId");
+        Objects.requireNonNull(target, "target");
+        if (!(target instanceof ConnectTargetImpl targetImpl)) {
+            throw new IllegalArgumentException("A ConnectTarget must come from its factory methods, but was "
+                    + target.getClass().getName());
+        }
+        return Futures.call(() -> cloud.connectTo(uniqueId, targetImpl));
     }
 
     private CloudPlayer snapshot(PlayerData player) {
