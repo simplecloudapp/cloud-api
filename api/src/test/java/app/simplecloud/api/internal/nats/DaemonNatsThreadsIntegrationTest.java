@@ -21,8 +21,8 @@ class DaemonNatsThreadsIntegrationTest {
         String natsUrl = TestNats.url();
         Set<Thread> threadsBeforeConnecting = Thread.getAllStackTraces().keySet();
 
-        NatsFailoverConnectionManager manager = NatsFailoverConnectionManager.createOnDaemonThreads(
-                natsUrl, networkId, "secret", Duration.ofSeconds(30));
+        NatsConnectionManager manager =
+                NatsConnectionManager.createOnDaemonThreads(natsUrl, networkId, "secret", Duration.ofSeconds(30));
         try {
             Connection connection = manager.getConnection();
             Await.until(() -> connection.getStatus() == Connection.Status.CONNECTED, "the connection is up");

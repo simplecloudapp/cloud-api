@@ -37,7 +37,7 @@ public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Si
 
     public CloudPlayerImpl(
             PlayerApi playerApi,
-            Connection natsConnection,
+            Connection nats,
             String networkId,
             UUID uniqueId,
             String name,
@@ -51,7 +51,7 @@ public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Si
             String lastSeen,
             Map<String, String> properties) {
         this.playerApi = playerApi;
-        this.audience = RemoteAudience.builder(natsConnection, networkId).forPlayer(uniqueId);
+        this.audience = RemoteAudience.builder(nats, networkId).forPlayer(uniqueId);
         this.uniqueId = uniqueId;
         this.name = name;
         this.displayName = displayName;

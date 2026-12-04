@@ -41,11 +41,11 @@ public final class ServerApiImpl implements ServerApi {
     private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
 
     private final ApiContext context;
-    private final ServersApi serversApi;
+    private final ServersApi api;
 
     public ServerApiImpl(ApiContext context) {
         this.context = context;
-        this.serversApi = context.api(ServersApi::new);
+        this.api = context.api(ServersApi::new);
     }
 
     @Override
@@ -132,7 +132,7 @@ public final class ServerApiImpl implements ServerApi {
     public CompletableFuture<Void> stopServer(String id) {
         return ApiCalls.runAsync(
                 () -> {
-                    serversApi.stopServer(context.networkId(), id);
+                    api.stopServer(context.networkId(), id);
                     invalidate(id);
                 },
                 context.executor());
@@ -144,7 +144,7 @@ public final class ServerApiImpl implements ServerApi {
                 () -> {
                     ModelsSendCommandRequest request = new ModelsSendCommandRequest();
                     request.setCommand(command);
-                    serversApi.sendCommand(context.networkId(), id, request);
+                    api.sendCommand(context.networkId(), id, request);
                 },
                 context.executor());
     }
@@ -156,7 +156,7 @@ public final class ServerApiImpl implements ServerApi {
                     ModelsExecuteManualWorkflowRequest request = new ModelsExecuteManualWorkflowRequest();
                     request.setWorkflowId(workflowId);
                     ModelsExecuteServerWorkflowResponse response =
-                            serversApi.executeServerWorkflow(context.networkId(), id, request);
+                            api.executeServerWorkflow(context.networkId(), id, request);
                     return new ServerWorkflowResult(
                             Objects.requireNonNullElse(response.getServerId(), id),
                             Objects.requireNonNullElse(response.getWorkflowId(), workflowId),
@@ -184,7 +184,7 @@ public final class ServerApiImpl implements ServerApi {
                                 request.getState().name()));
                     }
 
-                    ModelsPatchServerResponse response = serversApi.patchServer(context.networkId(), id, patchRequest);
+                    ModelsPatchServerResponse response = api.patchServer(context.networkId(), id, patchRequest);
                     if (response.getServer() == null) {
                         throw new CloudApiException(
                                 CloudApiException.Reason.UNKNOWN, "Server update response did not contain server data");
@@ -204,8 +204,7 @@ public final class ServerApiImpl implements ServerApi {
                 () -> {
                     ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
                     request.setProperties(properties);
-                    Map<String, Object> result = serversApi
-                            .patchServerProperties(context.networkId(), id, request)
+                    Map<String, Object> result = api.patchServerProperties(context.networkId(), id, request)
                             .getProperties();
                     invalidate(id);
                     return Objects.requireNonNullElseGet(result, HashMap::new);
@@ -219,8 +218,7 @@ public final class ServerApiImpl implements ServerApi {
                 () -> {
                     ModelsUpdatePropertiesRequest request = new ModelsUpdatePropertiesRequest();
                     request.setProperties(properties);
-                    Map<String, Object> result = serversApi
-                            .updateServerProperties(context.networkId(), id, request)
+                    Map<String, Object> result = api.updateServerProperties(context.networkId(), id, request)
                             .getProperties();
                     invalidate(id);
                     return Objects.requireNonNullElseGet(result, HashMap::new);
@@ -234,8 +232,7 @@ public final class ServerApiImpl implements ServerApi {
                 () -> {
                     ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
                     request.setKeys(keys);
-                    Map<String, Object> result = serversApi
-                            .deleteServerProperties(context.networkId(), id, request)
+                    Map<String, Object> result = api.deleteServerProperties(context.networkId(), id, request)
                             .getProperties();
                     invalidate(id);
                     return Objects.requireNonNullElseGet(result, HashMap::new);
@@ -259,7 +256,7 @@ public final class ServerApiImpl implements ServerApi {
 
     private List<ModelsServerSummary> listServers(@Nullable ServerQuery query, @Nullable String serverId)
             throws ApiException {
-        ModelsListServersResponse response = serversApi.listServers(
+        ModelsListServersResponse response = api.listServers(
                 context.networkId(),
                 serverId,
                 query != null ? join(query.getServerGroupIds()) : null,

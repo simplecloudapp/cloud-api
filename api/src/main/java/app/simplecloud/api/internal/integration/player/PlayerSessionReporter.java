@@ -19,7 +19,7 @@ public final class PlayerSessionReporter {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String networkId;
     private final Executor executor;
 
@@ -27,8 +27,8 @@ public final class PlayerSessionReporter {
         this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), cloudApi.getExecutor());
     }
 
-    PlayerSessionReporter(Connection natsConnection, String networkId, Executor executor) {
-        this.natsConnection = natsConnection;
+    PlayerSessionReporter(Connection nats, String networkId, Executor executor) {
+        this.nats = nats;
         this.networkId = networkId;
         this.executor = executor;
     }
@@ -50,8 +50,7 @@ public final class PlayerSessionReporter {
                         if (login.texture() != null) builder.setTexture(login.texture());
 
                         String subject = networkId + ".player.login";
-                        Message response =
-                                natsConnection.request(subject, builder.build().toByteArray(), REQUEST_TIMEOUT);
+                        Message response = nats.request(subject, builder.build().toByteArray(), REQUEST_TIMEOUT);
 
                         if (response == null) {
                             return LoginResult.failure("Request timeout");
@@ -82,7 +81,7 @@ public final class PlayerSessionReporter {
                                 .build();
 
                         String subject = networkId + ".player.disconnect";
-                        Message response = natsConnection.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                        Message response = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
                         if (response == null) {
                             throw new TimeoutException(
                                     "No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
@@ -92,11 +91,7 @@ public final class PlayerSessionReporter {
                             throw new IllegalStateException("Controller rejected the disconnect request");
                         }
                     } catch (Exception e) {
-                        if (e instanceof InterruptedException) {
-                            Thread.currentThread().interrupt();
-                        }
-                        throw new CompletionException(
-                                "Failed to disconnect player " + playerId + ": " + e.getMessage(), e);
+                        throw failure("Failed to disconnect player " + playerId, e);
                     }
                 },
                 executor);
@@ -112,7 +107,7 @@ public final class PlayerSessionReporter {
                                 .build();
 
                         String subject = networkId + ".player.switch";
-                        Message response = natsConnection.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                        Message response = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
                         if (response == null) {
                             throw new TimeoutException(
                                     "No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
@@ -122,13 +117,7 @@ public final class PlayerSessionReporter {
                             throw new IllegalStateException("Controller rejected the server-switch request");
                         }
                     } catch (Exception e) {
-                        if (e instanceof InterruptedException) {
-                            Thread.currentThread().interrupt();
-                        }
-                        throw new CompletionException(
-                                "Failed to switch player " + playerId + " to server " + newServerName + ": "
-                                        + e.getMessage(),
-                                e);
+                        throw failure("Failed to switch player " + playerId + " to server " + newServerName, e);
                     }
                 },
                 executor);
@@ -156,7 +145,7 @@ public final class PlayerSessionReporter {
                                 .build();
 
                         String subject = networkId + ".player.settings";
-                        Message response = natsConnection.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                        Message response = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
                         if (response == null) {
                             throw new TimeoutException(
                                     "No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
@@ -166,14 +155,17 @@ public final class PlayerSessionReporter {
                             throw new IllegalStateException("Controller rejected the client settings update");
                         }
                     } catch (Exception e) {
-                        if (e instanceof InterruptedException) {
-                            Thread.currentThread().interrupt();
-                        }
-                        throw new CompletionException(
-                                "Failed to report client settings for session " + sessionId + ": " + e.getMessage(), e);
+                        throw failure("Failed to report client settings for session " + sessionId, e);
                     }
                 },
                 executor);
+    }
+
+    private static CompletionException failure(String message, Exception exception) {
+        if (exception instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+        }
+        return new CompletionException(message + ": " + exception.getMessage(), exception);
     }
 
     private static ChatMode toProtoChatMode(PlayerClientSettings.ChatMode chatMode) {

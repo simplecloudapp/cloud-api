@@ -13,9 +13,9 @@ public final class EventSubscriber {
     private final String networkId;
     private final Dispatcher dispatcher;
 
-    public EventSubscriber(Connection natsConnection, String networkId) {
+    public EventSubscriber(Connection nats, String networkId) {
         this.networkId = networkId;
-        this.dispatcher = natsConnection.createDispatcher(null);
+        this.dispatcher = nats.createDispatcher(null);
     }
 
     public <E> Subscription subscribe(String event, Parser<E> parser, Consumer<? super E> handler) {

@@ -64,7 +64,7 @@ import org.jetbrains.annotations.Nullable;
 
 public final class GroupApiImpl implements GroupApi {
     private final ApiContext context;
-    private final ServerGroupsApi serverGroupsApi;
+    private final ServerGroupsApi api;
     private final InlineBlueprintManager inlineBlueprintManager;
     private final RequestDefaults requestDefaults = new RequestDefaults();
 
@@ -75,9 +75,9 @@ public final class GroupApiImpl implements GroupApi {
                 new InlineBlueprintManager(context.options(), context.api(BlueprintsApi::new), serverUrlResolver));
     }
 
-    GroupApiImpl(ApiContext context, ServerGroupsApi serverGroupsApi, InlineBlueprintManager inlineBlueprintManager) {
+    GroupApiImpl(ApiContext context, ServerGroupsApi api, InlineBlueprintManager inlineBlueprintManager) {
         this.context = context;
-        this.serverGroupsApi = serverGroupsApi;
+        this.api = api;
         this.inlineBlueprintManager = inlineBlueprintManager;
     }
 
@@ -86,7 +86,7 @@ public final class GroupApiImpl implements GroupApi {
         return ApiCalls.supplyAsync(
                 () -> {
                     ModelsListServerGroupStartQueueResponse response =
-                            serverGroupsApi.listServerGroupStartQueue(context.networkId());
+                            api.listServerGroupStartQueue(context.networkId());
                     List<GroupStartQueueEntry> items = Objects.requireNonNullElse(
                                     response.getItems(), List.<ModelsServerGroupStartQueueEntry>of())
                             .stream()
@@ -109,7 +109,7 @@ public final class GroupApiImpl implements GroupApi {
                 () -> {
                     ModelsQueueServerGroupStartRequest request = new ModelsQueueServerGroupStartRequest();
                     request.setServerGroupId(requireServerGroupId(serverGroupId));
-                    serverGroupsApi.queueServerGroupStart(context.networkId(), request);
+                    api.queueServerGroupStart(context.networkId(), request);
                 },
                 context.executor());
     }
@@ -117,8 +117,7 @@ public final class GroupApiImpl implements GroupApi {
     @Override
     public CompletableFuture<Void> clearServerStartQueue(String serverGroupId) {
         return ApiCalls.runAsync(
-                () -> serverGroupsApi.clearServerGroupStartQueue(
-                        context.networkId(), requireServerGroupId(serverGroupId)),
+                () -> api.clearServerGroupStartQueue(context.networkId(), requireServerGroupId(serverGroupId)),
                 context.executor());
     }
 
@@ -192,7 +191,7 @@ public final class GroupApiImpl implements GroupApi {
 
                     ModelsCreateServerGroupResponse response;
                     try {
-                        response = serverGroupsApi.createServerGroup(context.networkId(), apiRequest);
+                        response = api.createServerGroup(context.networkId(), apiRequest);
                     } catch (ApiException e) {
                         throw inlineBlueprintManager.rollBackAfterCreateFailure(blueprintId, e);
                     }
@@ -237,7 +236,7 @@ public final class GroupApiImpl implements GroupApi {
                     apiRequest.setWorkflows(ModelConversionUtil.toModel(ConfigMergeUtil.merge(
                             current != null ? current.getWorkflows() : null, request.getWorkflows())));
 
-                    Group group = GroupImpl.from(serverGroupsApi.patchServerGroup(context.networkId(), id, apiRequest));
+                    Group group = GroupImpl.from(api.patchServerGroup(context.networkId(), id, apiRequest));
                     context.cache().set(CacheKeys.group(id), group);
                     invalidateLists();
                     invalidateServers();
@@ -273,8 +272,7 @@ public final class GroupApiImpl implements GroupApi {
                             ModelConversionUtil.toModel(requestDefaults.defaultWorkflows(request.getWorkflows())));
                     apiRequest.setSource(ModelConversionUtil.toModel(request.getSource()));
 
-                    Group group =
-                            GroupImpl.from(serverGroupsApi.updateServerGroup(context.networkId(), id, apiRequest));
+                    Group group = GroupImpl.from(api.updateServerGroup(context.networkId(), id, apiRequest));
                     context.cache().set(CacheKeys.group(id), group);
                     invalidateLists();
                     invalidateServers();
@@ -288,7 +286,7 @@ public final class GroupApiImpl implements GroupApi {
         return ApiCalls.runAsync(
                 () -> {
                     String blueprintId = findAttachedBlueprintId(id);
-                    serverGroupsApi.deleteServerGroup(context.networkId(), id);
+                    api.deleteServerGroup(context.networkId(), id);
                     invalidate(id);
 
                     inlineBlueprintManager.deleteBlueprintOfDeletedResource(blueprintId);
@@ -304,7 +302,7 @@ public final class GroupApiImpl implements GroupApi {
                     ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
                     request.setProperties(properties);
                     ModelsPatchPropertiesResponse response =
-                            serverGroupsApi.patchServerGroupProperties(context.networkId(), id, request);
+                            api.patchServerGroupProperties(context.networkId(), id, request);
                     invalidate(id);
                     return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
                 },
@@ -318,7 +316,7 @@ public final class GroupApiImpl implements GroupApi {
                     ModelsUpdatePropertiesRequest request = new ModelsUpdatePropertiesRequest();
                     request.setProperties(properties);
                     ModelsUpdatePropertiesResponse response =
-                            serverGroupsApi.updateServerGroupProperties(context.networkId(), id, request);
+                            api.updateServerGroupProperties(context.networkId(), id, request);
                     invalidate(id);
                     return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
                 },
@@ -331,7 +329,7 @@ public final class GroupApiImpl implements GroupApi {
                 () -> {
                     ModelsRollingRestartRequest request = new ModelsRollingRestartRequest();
                     request.setServerGroupId(id);
-                    serverGroupsApi.startRollingRestart(context.networkId(), request);
+                    api.startRollingRestart(context.networkId(), request);
                 },
                 context.executor());
     }
@@ -340,8 +338,7 @@ public final class GroupApiImpl implements GroupApi {
     public CompletableFuture<RollingRestartStatus> getRollingRestartStatus(String id) {
         return ApiCalls.supplyAsync(
                 () -> {
-                    ModelsRollingRestartStatusResponse response =
-                            serverGroupsApi.getRollingRestartStatus(context.networkId(), id);
+                    ModelsRollingRestartStatusResponse response = api.getRollingRestartStatus(context.networkId(), id);
                     String timestamp = response.getTimestamp();
                     return new RollingRestartStatus(
                             Objects.requireNonNullElse(response.getGroupId(), id),
@@ -353,16 +350,14 @@ public final class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Void> cancelRollingRestart(String id) {
-        return ApiCalls.runAsync(
-                () -> serverGroupsApi.cancelRollingRestart(context.networkId(), id), context.executor());
+        return ApiCalls.runAsync(() -> api.cancelRollingRestart(context.networkId(), id), context.executor());
     }
 
     @Override
     public CompletableFuture<Integer> stopAllServers(String id) {
         return ApiCalls.supplyAsync(
                 () -> {
-                    ModelsStopAllServersResponse response =
-                            serverGroupsApi.stopAllServers(context.networkId(), id, null);
+                    ModelsStopAllServersResponse response = api.stopAllServers(context.networkId(), id, null);
                     invalidateServers();
                     return intValue(response.getServersStopped());
                 },
@@ -376,7 +371,7 @@ public final class GroupApiImpl implements GroupApi {
                     ModelsExecuteManualWorkflowRequest request = new ModelsExecuteManualWorkflowRequest();
                     request.setWorkflowId(workflowId);
                     ModelsExecuteServerGroupWorkflowResponse response =
-                            serverGroupsApi.executeServerGroupWorkflow(context.networkId(), id, request);
+                            api.executeServerGroupWorkflow(context.networkId(), id, request);
                     return ModelConversionUtil.toWorkflowExecutionResult(
                             workflowId,
                             response.getWorkflowId(),
@@ -394,8 +389,8 @@ public final class GroupApiImpl implements GroupApi {
                 () -> {
                     ModelsConvertGroupToPersistentRequest request = new ModelsConvertGroupToPersistentRequest();
                     request.setServerhostId(serverhostId);
-                    PersistentServer persistentServer = PersistentServerImpl.from(
-                            serverGroupsApi.convertGroupToPersistent(context.networkId(), id, request));
+                    PersistentServer persistentServer =
+                            PersistentServerImpl.from(api.convertGroupToPersistent(context.networkId(), id, request));
                     invalidate(id);
                     context.cache().invalidateAll(CacheKeys.persistentServerLists());
                     context.cache().invalidateAll(CacheKeys.allPersistentServers());
@@ -411,7 +406,7 @@ public final class GroupApiImpl implements GroupApi {
                     ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
                     request.setKeys(keys);
                     ModelsDeletePropertiesResponse response =
-                            serverGroupsApi.deleteServerGroupProperties(context.networkId(), id, request);
+                            api.deleteServerGroupProperties(context.networkId(), id, request);
                     invalidate(id);
                     return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
                 },
@@ -432,7 +427,7 @@ public final class GroupApiImpl implements GroupApi {
             throw new CloudApiException(
                     CloudApiException.Reason.INVALID_REQUEST, "UNKNOWN_SERVER can't be used as a filter");
         }
-        ModelsListServerGroupsResponse response = serverGroupsApi.listServerGroups(
+        ModelsListServerGroupsResponse response = api.listServerGroups(
                 context.networkId(),
                 serverGroupId,
                 name,

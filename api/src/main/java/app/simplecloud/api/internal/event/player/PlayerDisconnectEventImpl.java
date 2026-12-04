@@ -10,16 +10,14 @@ import java.util.UUID;
 final class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate;
     private final PlayerApi playerApi;
-    private final Connection natsConnection;
+    private final Connection nats;
     private CloudPlayer player;
 
     PlayerDisconnectEventImpl(
-            build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate,
-            PlayerApi playerApi,
-            Connection natsConnection) {
+            build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate, PlayerApi playerApi, Connection nats) {
         this.delegate = delegate;
         this.playerApi = playerApi;
-        this.natsConnection = natsConnection;
+        this.nats = nats;
     }
 
     @Override
@@ -56,7 +54,7 @@ final class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
             player = PlayerEventModelMapper.mapPlayer(
-                    playerApi, natsConnection, delegate.getNetworkId(), delegate.getConfig(), false);
+                    playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

@@ -31,8 +31,8 @@ class FlushBeforeCloseIntegrationTest {
             subscriber.createDispatcher(message -> received.incrementAndGet()).subscribe(subject);
             subscriber.flush(TestNats.TIMEOUT);
 
-            NatsFailoverConnectionManager manager =
-                    new NatsFailoverConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
+            NatsConnectionManager manager =
+                    new NatsConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
             Connection connection = manager.getConnection();
             awaitConnected(connection);
             byte[] payload = new byte[MESSAGE_SIZE];

@@ -17,12 +17,12 @@ import java.util.function.Consumer;
 public final class PlayerEventApiImpl implements PlayerEventApi {
 
     private final EventSubscriber events;
-    private final Connection natsConnection;
+    private final Connection nats;
     private final PlayerApi playerApi;
 
-    public PlayerEventApiImpl(EventSubscriber events, Connection natsConnection, PlayerApi playerApi) {
+    public PlayerEventApiImpl(EventSubscriber events, Connection nats, PlayerApi playerApi) {
         this.events = events;
-        this.natsConnection = natsConnection;
+        this.nats = nats;
         this.playerApi = playerApi;
     }
 
@@ -31,9 +31,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
         return events.subscribe(
                 "player.login",
                 data -> new PlayerLoginEventImpl(
-                        build.buf.gen.simplecloud.player.v2.PlayerLoginEvent.parseFrom(data),
-                        playerApi,
-                        natsConnection),
+                        build.buf.gen.simplecloud.player.v2.PlayerLoginEvent.parseFrom(data), playerApi, nats),
                 handler);
     }
 
@@ -42,9 +40,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
         return events.subscribe(
                 "player.disconnect",
                 data -> new PlayerDisconnectEventImpl(
-                        build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent.parseFrom(data),
-                        playerApi,
-                        natsConnection),
+                        build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent.parseFrom(data), playerApi, nats),
                 handler);
     }
 
@@ -53,9 +49,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
         return events.subscribe(
                 "player.server-switch",
                 data -> new PlayerServerSwitchEventImpl(
-                        build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent.parseFrom(data),
-                        playerApi,
-                        natsConnection),
+                        build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent.parseFrom(data), playerApi, nats),
                 handler);
     }
 
@@ -64,7 +58,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
         return events.subscribe(
                 "player.kick",
                 data -> new PlayerKickEventImpl(
-                        build.buf.gen.simplecloud.player.v2.PlayerKickEvent.parseFrom(data), playerApi, natsConnection),
+                        build.buf.gen.simplecloud.player.v2.PlayerKickEvent.parseFrom(data), playerApi, nats),
                 handler);
     }
 
@@ -93,7 +87,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
                 data -> new PlayerPropertiesUpdatedEventImpl(
                         build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent.parseFrom(data),
                         playerApi,
-                        natsConnection),
+                        nats),
                 handler);
     }
 }

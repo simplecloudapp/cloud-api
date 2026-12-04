@@ -10,16 +10,14 @@ import java.util.UUID;
 final class PlayerLoginEventImpl implements PlayerLoginEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate;
     private final PlayerApi playerApi;
-    private final Connection natsConnection;
+    private final Connection nats;
     private CloudPlayer player;
 
     PlayerLoginEventImpl(
-            build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate,
-            PlayerApi playerApi,
-            Connection natsConnection) {
+            build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate, PlayerApi playerApi, Connection nats) {
         this.delegate = delegate;
         this.playerApi = playerApi;
-        this.natsConnection = natsConnection;
+        this.nats = nats;
     }
 
     @Override
@@ -65,7 +63,7 @@ final class PlayerLoginEventImpl implements PlayerLoginEvent {
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
             player = PlayerEventModelMapper.mapPlayer(
-                    playerApi, natsConnection, delegate.getNetworkId(), delegate.getConfig(), true);
+                    playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), true);
         }
         return player;
     }

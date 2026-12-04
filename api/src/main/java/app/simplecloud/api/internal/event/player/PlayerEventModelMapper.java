@@ -16,10 +16,10 @@ final class PlayerEventModelMapper {
     private PlayerEventModelMapper() {}
 
     static CloudPlayer mapPlayer(
-            PlayerApi playerApi, Connection natsConnection, String networkId, PlayerConfig config, boolean online) {
+            PlayerApi playerApi, Connection nats, String networkId, PlayerConfig config, boolean online) {
         return new CloudPlayerImpl(
                 playerApi,
-                natsConnection,
+                nats,
                 networkId,
                 UUID.fromString(config.getUniqueId()),
                 config.getName(),

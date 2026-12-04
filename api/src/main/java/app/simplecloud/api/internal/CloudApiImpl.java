@@ -13,7 +13,7 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.event.EventApiImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
-import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.nats.NatsConnectionManager;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
@@ -41,10 +41,10 @@ public final class CloudApiImpl implements CloudApi {
     private static final Duration EXECUTOR_SHUTDOWN_TIMEOUT = Duration.ofSeconds(1);
 
     private final CloudApiOptions options;
-    private final ApiClient httpClient;
+    private final ApiClient client;
 
-    private final NatsFailoverConnectionManager natsConnectionManager;
-    private final Connection natsClient;
+    private final NatsConnectionManager connectionManager;
+    private final Connection nats;
     private final QueryCache queryCache;
     private final CacheEventListener cacheEventListener;
     private final ServerApi serverApi;
@@ -60,13 +60,13 @@ public final class CloudApiImpl implements CloudApi {
     public CloudApiImpl(CloudApiOptions options) {
         this.options = options;
 
-        this.natsConnectionManager = new NatsFailoverConnectionManager(
+        this.connectionManager = new NatsConnectionManager(
                 options.getNatsUrl(),
                 options.getNetworkId(),
                 options.getNetworkSecret(),
                 options.getNatsFailoverReconnectAfter());
         try {
-            this.natsClient = natsConnectionManager.getConnection();
+            this.nats = connectionManager.getConnection();
 
             CacheConfig cacheConfig = options.getCacheConfig();
             if (cacheConfig.isEnabled()) {
@@ -75,13 +75,13 @@ public final class CloudApiImpl implements CloudApi {
                 this.queryCache = new NoOpQueryCache();
             }
 
-            this.httpClient = ApiClientFactory.create(options);
-            ApiContext context = new ApiContext(options, queryCache, httpClient, executor);
-            this.playerApi = new PlayerApiImpl(context, natsClient);
-            this.eventApi = new EventApiImpl(natsClient, options.getNetworkId(), playerApi);
+            this.client = ApiClientFactory.create(options);
+            ApiContext context = new ApiContext(options, queryCache, client, executor);
+            this.playerApi = new PlayerApiImpl(context, nats);
+            this.eventApi = new EventApiImpl(nats, options.getNetworkId(), playerApi);
             this.serverApi = new ServerApiImpl(context);
             ManifestServerUrlResolver serverUrlResolver =
-                    new ManifestServerUrlResolver(options, httpClient.getHttpClient());
+                    new ManifestServerUrlResolver(options, client.getHttpClient());
             this.groupApi = new GroupApiImpl(context, serverUrlResolver);
             this.persistentServerApi = new PersistentServerApiImpl(context, serverUrlResolver);
             this.blueprintApi = new BlueprintApiImpl(context, serverUrlResolver);
@@ -93,7 +93,7 @@ public final class CloudApiImpl implements CloudApi {
                 this.cacheEventListener = null;
             }
         } catch (RuntimeException e) {
-            natsConnectionManager.shutdown();
+            connectionManager.shutdown();
             throw e;
         }
     }
@@ -134,7 +134,7 @@ public final class CloudApiImpl implements CloudApi {
     }
 
     public Connection getNatsConnection() {
-        return natsClient;
+        return nats;
     }
 
     public Executor getExecutor() {
@@ -151,10 +151,6 @@ public final class CloudApiImpl implements CloudApi {
         return queryCache;
     }
 
-    /**
-     * Blocks for up to about two seconds more than the NATS close itself: up to one second for running tasks,
-     * then up to one second to send the NATS messages already queued.
-     */
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) {
@@ -175,8 +171,6 @@ public final class CloudApiImpl implements CloudApi {
                 LOGGER.log(Level.WARNING, "Failed to shutdown query cache", e);
             }
         }
-        // Player session reports publish on NATS from this executor,
-        // so they get a short time to finish before NATS closes.
         executor.shutdown();
         try {
             if (!executor.awaitTermination(EXECUTOR_SHUTDOWN_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
@@ -187,11 +181,11 @@ public final class CloudApiImpl implements CloudApi {
             Thread.currentThread().interrupt();
         }
         try {
-            natsConnectionManager.shutdown();
+            connectionManager.shutdown();
         } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "Failed to shutdown NATS connection", e);
         }
-        httpClient.getHttpClient().dispatcher().executorService().shutdown();
-        httpClient.getHttpClient().connectionPool().evictAll();
+        client.getHttpClient().dispatcher().executorService().shutdown();
+        client.getHttpClient().connectionPool().evictAll();
     }
 }

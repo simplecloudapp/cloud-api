@@ -12,16 +12,14 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 final class PlayerKickEventImpl implements PlayerKickEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate;
     private final PlayerApi playerApi;
-    private final Connection natsConnection;
+    private final Connection nats;
     private CloudPlayer player;
 
     PlayerKickEventImpl(
-            build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate,
-            PlayerApi playerApi,
-            Connection natsConnection) {
+            build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate, PlayerApi playerApi, Connection nats) {
         this.delegate = delegate;
         this.playerApi = playerApi;
-        this.natsConnection = natsConnection;
+        this.nats = nats;
     }
 
     @Override
@@ -57,7 +55,7 @@ final class PlayerKickEventImpl implements PlayerKickEvent {
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
             player = PlayerEventModelMapper.mapPlayer(
-                    playerApi, natsConnection, delegate.getNetworkId(), delegate.getConfig(), false);
+                    playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

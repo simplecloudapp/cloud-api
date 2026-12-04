@@ -34,21 +34,21 @@ public final class ManifestServerUrlResolver implements InlineBlueprintManager.S
 
     private final @Nullable HttpUrl manifestUrl;
     private final String manifestUrlForErrors;
-    private final OkHttpClient httpClient;
+    private final OkHttpClient client;
     private final Duration fetchTimeout;
     private final Gson gson;
 
     private volatile CachedManifest cachedManifest;
 
-    public ManifestServerUrlResolver(CloudApiOptions options, OkHttpClient httpClient) {
-        this(options.getServerVersionManifestUrl(), httpClient, FETCH_TIMEOUT, new Gson());
+    public ManifestServerUrlResolver(CloudApiOptions options, OkHttpClient client) {
+        this(options.getServerVersionManifestUrl(), client, FETCH_TIMEOUT, new Gson());
     }
 
-    ManifestServerUrlResolver(String manifestUrl, OkHttpClient httpClient, Duration fetchTimeout, Gson gson) {
+    ManifestServerUrlResolver(String manifestUrl, OkHttpClient client, Duration fetchTimeout, Gson gson) {
         this.manifestUrl =
                 HttpUrl.parse(Objects.requireNonNull(manifestUrl, "manifestUrl").trim());
         this.manifestUrlForErrors = this.manifestUrl != null ? withoutSecrets(this.manifestUrl) : "an invalid URL";
-        this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
+        this.client = Objects.requireNonNull(client, "client");
         this.fetchTimeout = Objects.requireNonNull(fetchTimeout, "fetchTimeout");
         this.gson = Objects.requireNonNull(gson, "gson");
     }
@@ -95,7 +95,7 @@ public final class ManifestServerUrlResolver implements InlineBlueprintManager.S
         }
 
         Request request = new Request.Builder().url(manifestUrl).get().build();
-        Call call = httpClient.newCall(request);
+        Call call = client.newCall(request);
         call.timeout().timeout(fetchTimeout.toMillis(), TimeUnit.MILLISECONDS);
         try (Response response = call.execute()) {
             return readManifest(response);

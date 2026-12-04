@@ -56,7 +56,7 @@ import org.jetbrains.annotations.Nullable;
 
 public final class PersistentServerApiImpl implements PersistentServerApi {
     private final ApiContext context;
-    private final PersistentServersApi persistentServersApi;
+    private final PersistentServersApi api;
     private final InlineBlueprintManager inlineBlueprintManager;
     private final RequestDefaults requestDefaults = new RequestDefaults();
 
@@ -68,11 +68,9 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     PersistentServerApiImpl(
-            ApiContext context,
-            PersistentServersApi persistentServersApi,
-            InlineBlueprintManager inlineBlueprintManager) {
+            ApiContext context, PersistentServersApi api, InlineBlueprintManager inlineBlueprintManager) {
         this.context = context;
-        this.persistentServersApi = persistentServersApi;
+        this.api = api;
         this.inlineBlueprintManager = inlineBlueprintManager;
     }
 
@@ -149,7 +147,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
 
                     ModelsCreatePersistentServerResponse response;
                     try {
-                        response = persistentServersApi.createPersistentServer(context.networkId(), apiRequest);
+                        response = api.createPersistentServer(context.networkId(), apiRequest);
                     } catch (ApiException e) {
                         throw inlineBlueprintManager.rollBackAfterCreateFailure(blueprintId, e);
                     }
@@ -184,8 +182,8 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                     apiRequest.setWorkflows(ModelConversionUtil.toModel(
                             ConfigMergeUtil.merge(currentWorkflows, request.getWorkflows())));
 
-                    PersistentServer persistentServer = PersistentServerImpl.from(
-                            persistentServersApi.patchPersistentServer(context.networkId(), id, apiRequest));
+                    PersistentServer persistentServer =
+                            PersistentServerImpl.from(api.patchPersistentServer(context.networkId(), id, apiRequest));
                     context.cache().set(CacheKeys.persistentServer(id), persistentServer);
                     invalidateLists();
                     invalidateServers();
@@ -220,8 +218,8 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                             ModelConversionUtil.toModel(requestDefaults.defaultWorkflows(request.getWorkflows())));
                     apiRequest.setSource(ModelConversionUtil.toModel(request.getSource()));
 
-                    PersistentServer persistentServer = PersistentServerImpl.from(
-                            persistentServersApi.updatePersistentServer(context.networkId(), id, apiRequest));
+                    PersistentServer persistentServer =
+                            PersistentServerImpl.from(api.updatePersistentServer(context.networkId(), id, apiRequest));
                     context.cache().set(CacheKeys.persistentServer(id), persistentServer);
                     invalidateLists();
                     invalidateServers();
@@ -235,7 +233,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
         return ApiCalls.runAsync(
                 () -> {
                     String blueprintId = findAttachedBlueprintId(id);
-                    persistentServersApi.deletePersistentServer(context.networkId(), id);
+                    api.deletePersistentServer(context.networkId(), id);
                     invalidate(id);
 
                     inlineBlueprintManager.deleteBlueprintOfDeletedResource(blueprintId);
@@ -252,7 +250,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                     ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
                     request.setProperties(properties);
                     ModelsPatchPropertiesResponse response =
-                            persistentServersApi.patchPersistentServerProperties(context.networkId(), id, request);
+                            api.patchPersistentServerProperties(context.networkId(), id, request);
                     invalidate(id);
                     return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
                 },
@@ -267,7 +265,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                     ModelsUpdatePropertiesRequest request = new ModelsUpdatePropertiesRequest();
                     request.setProperties(properties);
                     ModelsUpdatePropertiesResponse response =
-                            persistentServersApi.updatePersistentServerProperties(context.networkId(), id, request);
+                            api.updatePersistentServerProperties(context.networkId(), id, request);
                     invalidate(id);
                     return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
                 },
@@ -281,7 +279,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                     ModelsExecuteManualWorkflowRequest request = new ModelsExecuteManualWorkflowRequest();
                     request.setWorkflowId(workflowId);
                     ModelsExecutePersistentServerWorkflowResponse response =
-                            persistentServersApi.executePersistentServerWorkflow(context.networkId(), id, request);
+                            api.executePersistentServerWorkflow(context.networkId(), id, request);
                     return ModelConversionUtil.toWorkflowExecutionResult(
                             workflowId,
                             response.getWorkflowId(),
@@ -311,8 +309,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                     request.setScaling(Objects.requireNonNull(
                             ModelConversionUtil.toModel(requestDefaults.defaultGroupScaling(scaling))));
 
-                    Group group = GroupImpl.from(
-                            persistentServersApi.convertPersistentToGroup(context.networkId(), id, request));
+                    Group group = GroupImpl.from(api.convertPersistentToGroup(context.networkId(), id, request));
                     invalidate(id);
                     context.cache().invalidateAll(CacheKeys.groupLists());
                     context.cache().invalidateAll(CacheKeys.allGroups());
@@ -328,7 +325,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                     ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
                     request.setKeys(keys);
                     ModelsDeletePropertiesResponse response =
-                            persistentServersApi.deletePersistentServerProperties(context.networkId(), id, request);
+                            api.deletePersistentServerProperties(context.networkId(), id, request);
                     invalidate(id);
                     return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
                 },
@@ -351,7 +348,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                 query == null || query.getTags() == null || query.getTags().isEmpty()
                         ? null
                         : String.join(",", query.getTags());
-        ModelsListPersistentServersResponse response = persistentServersApi.listPersistentServers(
+        ModelsListPersistentServersResponse response = api.listPersistentServers(
                 context.networkId(),
                 persistentServerId,
                 name,

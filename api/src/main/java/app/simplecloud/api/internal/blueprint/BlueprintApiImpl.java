@@ -5,6 +5,7 @@ import app.simplecloud.api.blueprint.BlueprintApi;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.UpdateBlueprintRequest;
 import app.simplecloud.api.internal.ApiContext;
+import app.simplecloud.api.internal.cache.CacheKeys;
 import app.simplecloud.api.internal.util.RequestDefaults;
 import app.simplecloud.api.internal.util.ValidationUtil;
 import app.simplecloud.api.internal.util.blueprint.BlueprintRequestMapper;
@@ -24,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
 
 public final class BlueprintApiImpl implements BlueprintApi {
     private final ApiContext context;
-    private final BlueprintsApi blueprintsApi;
+    private final BlueprintsApi api;
     private final BlueprintRequestMapper requestMapper;
     private final RequestDefaults requestDefaults = new RequestDefaults();
 
@@ -33,11 +34,9 @@ public final class BlueprintApiImpl implements BlueprintApi {
     }
 
     BlueprintApiImpl(
-            ApiContext context,
-            BlueprintsApi blueprintsApi,
-            InlineBlueprintManager.ServerUrlResolver serverUrlResolver) {
+            ApiContext context, BlueprintsApi api, InlineBlueprintManager.ServerUrlResolver serverUrlResolver) {
         this.context = context;
-        this.blueprintsApi = blueprintsApi;
+        this.api = api;
         this.requestMapper = new BlueprintRequestMapper(serverUrlResolver);
     }
 
@@ -90,8 +89,8 @@ public final class BlueprintApiImpl implements BlueprintApi {
                 () -> {
                     String name = requireName(request);
                     CreateBlueprintRequest effective = requestDefaults.defaultBlueprint(request);
-                    ModelsCreateBlueprintResponse response = blueprintsApi.createBlueprint(
-                            context.networkId(), requestMapper.toCreateRequest(name, effective));
+                    ModelsCreateBlueprintResponse response =
+                            api.createBlueprint(context.networkId(), requestMapper.toCreateRequest(name, effective));
                     invalidateLists();
                     return BlueprintImpl.from(response);
                 },
@@ -104,7 +103,7 @@ public final class BlueprintApiImpl implements BlueprintApi {
                 () -> {
                     String name = requireName(request);
                     CreateBlueprintRequest effective = requestDefaults.defaultBlueprint(request);
-                    ModelsUpdateBlueprintResponse response = blueprintsApi.updateBlueprint(
+                    ModelsUpdateBlueprintResponse response = api.updateBlueprint(
                             context.networkId(), id, requestMapper.toReplaceRequest(name, effective));
                     invalidate(id);
                     return BlueprintImpl.from(response);
@@ -116,8 +115,8 @@ public final class BlueprintApiImpl implements BlueprintApi {
     public CompletableFuture<Blueprint> updateBlueprint(String id, UpdateBlueprintRequest request) {
         return ApiCalls.supplyAsync(
                 () -> {
-                    ModelsUpdateBlueprintResponse response = blueprintsApi.patchBlueprint(
-                            context.networkId(), id, requestMapper.toPatchRequest(request));
+                    ModelsUpdateBlueprintResponse response =
+                            api.patchBlueprint(context.networkId(), id, requestMapper.toPatchRequest(request));
                     invalidate(id);
                     return BlueprintImpl.from(response);
                 },
@@ -128,14 +127,14 @@ public final class BlueprintApiImpl implements BlueprintApi {
     public CompletableFuture<Void> deleteBlueprint(String id) {
         return ApiCalls.runAsync(
                 () -> {
-                    blueprintsApi.deleteBlueprint(context.networkId(), id);
+                    api.deleteBlueprint(context.networkId(), id);
                     invalidate(id);
                 },
                 context.executor());
     }
 
     private List<ModelsBlueprintSummary> listSummaries() throws ApiException {
-        ModelsListBlueprintsResponse response = blueprintsApi.listBlueprints(context.networkId());
+        ModelsListBlueprintsResponse response = api.listBlueprints(context.networkId());
         return Objects.requireNonNullElse(response.getBlueprints(), List.of());
     }
 

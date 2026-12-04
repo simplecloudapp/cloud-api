@@ -18,14 +18,13 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 
 /**
- * Handles kick requests from the controller and connect requests from the controller or a plugin
- * for players on this proxy, and replies to them.
+ * Handles kick requests from the controller and connect requests from the controller or a plugin for players on this proxy, and replies to them.
  */
 public final class PlayerCommandHandler {
 
     private static final Logger LOGGER = Logger.getLogger(PlayerCommandHandler.class.getName());
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String networkId;
     private final Executor executor;
     private final ProxyPlayers proxyPlayers;
@@ -37,8 +36,8 @@ public final class PlayerCommandHandler {
         this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), cloudApi.getExecutor(), proxyPlayers);
     }
 
-    PlayerCommandHandler(Connection natsConnection, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
-        this.natsConnection = natsConnection;
+    PlayerCommandHandler(Connection nats, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
+        this.nats = nats;
         this.networkId = networkId;
         this.executor = executor;
         this.proxyPlayers = proxyPlayers;
@@ -47,7 +46,7 @@ public final class PlayerCommandHandler {
     public void start() {
         if (!running.compareAndSet(false, true)) return;
 
-        requestDispatcher = natsConnection.createDispatcher(null);
+        requestDispatcher = nats.createDispatcher(null);
         requestDispatcher.subscribe(networkId + ".player.*.kick", this::handleKickRequest);
         requestDispatcher.subscribe(networkId + ".player.*.connect", this::handleConnectRequest);
     }
@@ -56,7 +55,7 @@ public final class PlayerCommandHandler {
         if (!running.compareAndSet(true, false)) return;
 
         if (requestDispatcher != null) {
-            natsConnection.closeDispatcher(requestDispatcher);
+            nats.closeDispatcher(requestDispatcher);
             requestDispatcher = null;
         }
     }
@@ -96,7 +95,7 @@ public final class PlayerCommandHandler {
             try {
                 KickPlayerResponse response =
                         KickPlayerResponse.newBuilder().setSuccess(success).build();
-                natsConnection.publish(msg.getReplyTo(), response.toByteArray());
+                nats.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }
@@ -143,7 +142,7 @@ public final class PlayerCommandHandler {
                 ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder()
                         .setResult(toProtoConnectResult(result))
                         .build();
-                natsConnection.publish(msg.getReplyTo(), response.toByteArray());
+                nats.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }

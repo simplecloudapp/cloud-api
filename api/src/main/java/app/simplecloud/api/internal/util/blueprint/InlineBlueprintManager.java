@@ -24,13 +24,12 @@ public final class InlineBlueprintManager {
     private static final Logger LOGGER = Logger.getLogger(InlineBlueprintManager.class.getName());
 
     private final CloudApiOptions options;
-    private final BlueprintsApi blueprintsApi;
+    private final BlueprintsApi api;
     private final BlueprintRequestMapper requestMapper;
 
-    public InlineBlueprintManager(
-            CloudApiOptions options, BlueprintsApi blueprintsApi, ServerUrlResolver serverUrlResolver) {
+    public InlineBlueprintManager(CloudApiOptions options, BlueprintsApi api, ServerUrlResolver serverUrlResolver) {
         this.options = options;
-        this.blueprintsApi = blueprintsApi;
+        this.api = api;
         this.requestMapper = new BlueprintRequestMapper(serverUrlResolver);
     }
 
@@ -62,7 +61,7 @@ public final class InlineBlueprintManager {
         ModelsCreateBlueprintRequest apiRequest = requestMapper.toCreateRequest(effectiveName, request);
         ModelsCreateBlueprintResponse response;
         try {
-            response = blueprintsApi.createBlueprint(options.getNetworkId(), apiRequest);
+            response = api.createBlueprint(options.getNetworkId(), apiRequest);
         } catch (ApiException e) {
             if (e.getCode() == 409) {
                 throw ApiExceptions.from(
@@ -128,7 +127,7 @@ public final class InlineBlueprintManager {
             return;
         }
         try {
-            blueprintsApi.deleteBlueprint(options.getNetworkId(), normalizedBlueprintId);
+            api.deleteBlueprint(options.getNetworkId(), normalizedBlueprintId);
         } catch (ApiException e) {
             if (e.getCode() != 404 && e.getCode() != 409) {
                 throw e;

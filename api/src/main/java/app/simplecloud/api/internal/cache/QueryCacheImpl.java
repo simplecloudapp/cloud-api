@@ -86,16 +86,6 @@ public final class QueryCacheImpl implements QueryCache {
         return CompletableFuture.completedFuture(entry.getData());
     }
 
-    /**
-     * Fetches from the source, sharing one source request among all callers for the same key.
-     * Each caller gets its own future, so a caller cancelling it leaves the shared request, the
-     * other callers and the cache write untouched.
-     *
-     * <p>The shared request fails after {@code inFlightTimeout} if the source has not answered by
-     * then, so a hanging request cannot block the key forever; a result arriving after that is not
-     * cached. A request still running when the key is invalidated or set returns its result to its
-     * callers but does not cache it.
-     */
     @SuppressWarnings("unchecked")
     private <T> CompletableFuture<T> fetchWithDeduplication(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {
         CompletableFuture<T> request = new CompletableFuture<>();
@@ -161,10 +151,6 @@ public final class QueryCacheImpl implements QueryCache {
         request.complete(data);
     }
 
-    /**
-     * Caches the data if {@code request} still owns the key, and returns the map's new value for
-     * the key: null to unregister the finished request, or the other owner unchanged.
-     */
     private <T> CompletableFuture<?> cacheAndUnregisterIfOwner(
             QueryKey key, CompletableFuture<T> request, CompletableFuture<?> currentOwner, T data) {
         if (currentOwner != request) {
@@ -229,10 +215,6 @@ public final class QueryCacheImpl implements QueryCache {
         return entityConfig.cacheTime();
     }
 
-    /**
-     * Returns the overrides for the key's entity type, or null when the key has no known type
-     * or its type has no overrides.
-     */
     private @Nullable EntityCacheConfig entityConfigFor(QueryKey key) {
         EntityType type = key.getEntityType();
         if (type == null) {
@@ -305,10 +287,6 @@ public final class QueryCacheImpl implements QueryCache {
         }
     }
 
-    /**
-     * Makes Caffeine drop an entry at its {@link CacheEntry#getExpiresAt()}, which {@link #set}
-     * and a finished fetch reset on every write. Reads do not extend it.
-     */
     private static final class EntryExpiresAtExpiry implements Expiry<QueryKey, CacheEntry<?>> {
 
         @Override

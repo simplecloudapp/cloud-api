@@ -28,16 +28,16 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public final class NatsFailoverConnectionManager {
+public final class NatsConnectionManager {
 
-    private static final Logger LOGGER = Logger.getLogger(NatsFailoverConnectionManager.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(NatsConnectionManager.class.getName());
     private static final Duration FLUSH_BEFORE_CLOSE_TIMEOUT = Duration.ofSeconds(1);
 
     private final String natsUrl;
     private final String networkId;
     private final String networkSecret;
     private final Duration failoverReconnectAfter;
-    private final SimpleCloudNatsListener natsListener;
+    private final NatsListener natsListener;
 
     private final AtomicReference<Connection> connectionRef;
     private final Connection connectionProxy;
@@ -51,12 +51,12 @@ public final class NatsFailoverConnectionManager {
     private final ScheduledExecutorService reconnectExecutor;
     private final NatsThreads natsThreads;
 
-    public NatsFailoverConnectionManager(
+    public NatsConnectionManager(
             String natsUrl, String networkId, String networkSecret, Duration failoverReconnectAfter) {
         this(natsUrl, networkId, networkSecret, failoverReconnectAfter, NatsThreads.JNATS_DEFAULT);
     }
 
-    private NatsFailoverConnectionManager(
+    private NatsConnectionManager(
             String natsUrl,
             String networkId,
             String networkSecret,
@@ -67,7 +67,7 @@ public final class NatsFailoverConnectionManager {
         this.networkSecret = networkSecret;
         this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
         this.natsThreads = natsThreads;
-        this.natsListener = new SimpleCloudNatsListener();
+        this.natsListener = new NatsListener();
 
         this.connectionRef = new AtomicReference<>(null);
         this.connectionProxy = createConnectionProxy();
@@ -84,9 +84,9 @@ public final class NatsFailoverConnectionManager {
     /**
      * For a connection that must not keep the JVM alive, because the platform may never close it.
      */
-    public static NatsFailoverConnectionManager createOnDaemonThreads(
+    public static NatsConnectionManager createOnDaemonThreads(
             String natsUrl, String networkId, String networkSecret, Duration failoverReconnectAfter) {
-        return new NatsFailoverConnectionManager(
+        return new NatsConnectionManager(
                 natsUrl, networkId, networkSecret, failoverReconnectAfter, new DaemonNatsThreads());
     }
 
@@ -122,10 +122,6 @@ public final class NatsFailoverConnectionManager {
         }
     }
 
-    /**
-     * jnats {@code close()} discards what still waits in the outgoing queue, so this pushes it out first.
-     * A connection that is down is skipped: jnats would wait up to the timeout for it to come back.
-     */
     static void flushIfConnected(Connection connection) {
         if (connection.getStatus() != Connection.Status.CONNECTED) {
             return;
@@ -276,11 +272,7 @@ public final class NatsFailoverConnectionManager {
     }
 
     static Options createOptions(
-            String natsUrl,
-            String networkId,
-            String networkSecret,
-            SimpleCloudNatsListener listener,
-            NatsThreads natsThreads) {
+            String natsUrl, String networkId, String networkSecret, NatsListener listener, NatsThreads natsThreads) {
         Options.Builder optionsBuilder = Options.builder()
                 .server(natsUrl)
                 .userInfo(networkId, networkSecret)

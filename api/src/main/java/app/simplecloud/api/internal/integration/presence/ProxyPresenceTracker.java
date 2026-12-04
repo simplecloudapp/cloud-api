@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Tracks stable per-player metadata needed for proxy presence reconciliation.
+ * Tracks per-player metadata needed for proxy presence reconciliation.
  */
 public final class ProxyPresenceTracker {
 

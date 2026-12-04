@@ -63,7 +63,7 @@ public final class AdventureIntegration {
             "player-list",
             "open-book");
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String networkId;
     private final PlayerAudiences playerAudiences;
     private final String serverId;
@@ -80,12 +80,8 @@ public final class AdventureIntegration {
     }
 
     AdventureIntegration(
-            Connection natsConnection,
-            String networkId,
-            PlayerAudiences playerAudiences,
-            String serverId,
-            String groupName) {
-        this.natsConnection = natsConnection;
+            Connection nats, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName) {
+        this.nats = nats;
         this.networkId = networkId;
         this.playerAudiences = playerAudiences;
         this.serverId = serverId;
@@ -95,7 +91,7 @@ public final class AdventureIntegration {
     public void start() {
         if (!running.compareAndSet(false, true)) return;
 
-        dispatcher = natsConnection.createDispatcher(null);
+        dispatcher = nats.createDispatcher(null);
 
         String playerPrefix = networkId + ".adventure.player.*.";
         subscribeActions(playerPrefix, this::handlePlayerMessage);

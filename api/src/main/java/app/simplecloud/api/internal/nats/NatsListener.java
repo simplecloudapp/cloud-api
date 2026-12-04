@@ -8,9 +8,9 @@ import java.net.SocketException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements ConnectionListener {
+final class NatsListener extends ErrorListenerLoggerImpl implements ConnectionListener {
 
-    private static final Logger LOGGER = Logger.getLogger(SimpleCloudNatsListener.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(NatsListener.class.getName());
     private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
     private static final String CONNECTION_RESET = "Connection reset";
 

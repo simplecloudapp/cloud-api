@@ -28,16 +28,16 @@ public final class RemoteAudience implements Audience {
 
     private static final Map<BossBar, String> BOSS_BAR_IDS = Collections.synchronizedMap(new WeakHashMap<>());
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String subjectPrefix;
 
-    private RemoteAudience(Connection natsConnection, String subjectPrefix) {
-        this.natsConnection = natsConnection;
+    private RemoteAudience(Connection nats, String subjectPrefix) {
+        this.nats = nats;
         this.subjectPrefix = subjectPrefix;
     }
 
-    public static Builder builder(Connection natsConnection, String networkId) {
-        return new Builder(natsConnection, networkId);
+    public static Builder builder(Connection nats, String networkId) {
+        return new Builder(nats, networkId);
     }
 
     public static Builder builder(CloudApi cloudApi) {
@@ -48,32 +48,32 @@ public final class RemoteAudience implements Audience {
     }
 
     public static final class Builder {
-        private final Connection natsConnection;
+        private final Connection nats;
         private final String networkId;
 
-        private Builder(Connection natsConnection, String networkId) {
-            this.natsConnection = natsConnection;
+        private Builder(Connection nats, String networkId) {
+            this.nats = nats;
             this.networkId = networkId;
         }
 
         public RemoteAudience forPlayer(UUID playerUUID) {
             String subjectPrefix = networkId + ".adventure.player." + playerUUID + ".";
-            return new RemoteAudience(natsConnection, subjectPrefix);
+            return new RemoteAudience(nats, subjectPrefix);
         }
 
         public RemoteAudience forServer(String serverId) {
             String subjectPrefix = networkId + ".adventure.server." + serverId + ".";
-            return new RemoteAudience(natsConnection, subjectPrefix);
+            return new RemoteAudience(nats, subjectPrefix);
         }
 
         public RemoteAudience forGroup(String groupName) {
             String subjectPrefix = networkId + ".adventure.group." + groupName + ".";
-            return new RemoteAudience(natsConnection, subjectPrefix);
+            return new RemoteAudience(nats, subjectPrefix);
         }
     }
 
     private void publish(String action, byte[] data) {
-        natsConnection.publish(subjectPrefix + action, data);
+        nats.publish(subjectPrefix + action, data);
     }
 
     private AdventureComponent serialize(Component component) {

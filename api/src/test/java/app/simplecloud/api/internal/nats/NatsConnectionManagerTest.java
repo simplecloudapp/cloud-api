@@ -19,9 +19,9 @@ import java.util.concurrent.LinkedBlockingQueue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-class NatsFailoverConnectionManagerTest {
+class NatsConnectionManagerTest {
 
-    private NatsFailoverConnectionManager manager;
+    private NatsConnectionManager manager;
 
     @AfterEach
     void shutdown() {
@@ -32,8 +32,7 @@ class NatsFailoverConnectionManagerTest {
 
     @Test
     void callsFailAsUnavailableWhileNotConnected() {
-        manager =
-                new NatsFailoverConnectionManager("nats://127.0.0.1:1", "network-1", "secret", Duration.ofSeconds(30));
+        manager = new NatsConnectionManager("nats://127.0.0.1:1", "network-1", "secret", Duration.ofSeconds(30));
 
         CloudApiException exception = assertThrows(
                 CloudApiException.class, () -> manager.getConnection().publish("network-1.test", new byte[0]));
@@ -54,7 +53,7 @@ class NatsFailoverConnectionManagerTest {
                     .subscribe(subject);
             responder.flush(TestNats.TIMEOUT);
 
-            manager = new NatsFailoverConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
+            manager = new NatsConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
             Connection connection = manager.getConnection();
             awaitConnected(connection);
             assertRepliesGoToNetworkInbox(connection, subject, networkId);
@@ -72,7 +71,7 @@ class NatsFailoverConnectionManagerTest {
         String subject = networkId + ".test.events";
         BlockingQueue<Message> received = new LinkedBlockingQueue<>();
 
-        manager = new NatsFailoverConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
+        manager = new NatsConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
         manager.getConnection().createDispatcher(null).subscribe(subject, received::add);
 
         try (Connection publisher = TestNats.connect()) {
@@ -92,7 +91,7 @@ class NatsFailoverConnectionManagerTest {
         String subject = networkId + ".test.events";
         BlockingQueue<Message> ended = new LinkedBlockingQueue<>();
         BlockingQueue<Message> open = new LinkedBlockingQueue<>();
-        manager = new NatsFailoverConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
+        manager = new NatsConnectionManager(TestNats.url(), networkId, "secret", Duration.ofSeconds(30));
         Connection connection = manager.getConnection();
         awaitConnected(connection);
         Dispatcher dispatcher = connection.createDispatcher(null);

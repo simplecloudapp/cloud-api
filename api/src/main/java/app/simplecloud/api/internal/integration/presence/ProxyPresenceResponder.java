@@ -25,7 +25,7 @@ public final class ProxyPresenceResponder {
     private static final int FNV_32A_OFFSET_BASIS = 0x811c9dc5;
     private static final int FNV_32A_PRIME = 0x01000193;
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String serverId;
     private final String subject;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -34,8 +34,8 @@ public final class ProxyPresenceResponder {
     private Dispatcher dispatcher;
 
     public ProxyPresenceResponder(
-            Connection natsConnection, String networkId, String serverId, ProxyPresencePlayerProvider playerProvider) {
-        this.natsConnection = Objects.requireNonNull(natsConnection, "natsConnection");
+            Connection nats, String networkId, String serverId, ProxyPresencePlayerProvider playerProvider) {
+        this.nats = Objects.requireNonNull(nats, "nats");
         this.serverId = serverId == null ? "" : serverId;
         this.subject =
                 Objects.requireNonNull(networkId, "networkId") + ".server." + this.serverId + ".presence.compare";
@@ -51,7 +51,7 @@ public final class ProxyPresenceResponder {
             return;
         }
 
-        dispatcher = natsConnection.createDispatcher(null);
+        dispatcher = nats.createDispatcher(null);
         dispatcher.subscribe(subject, this::handleCompareRequest);
     }
 
@@ -60,7 +60,7 @@ public final class ProxyPresenceResponder {
             return;
         }
         if (dispatcher != null) {
-            natsConnection.closeDispatcher(dispatcher);
+            nats.closeDispatcher(dispatcher);
             dispatcher = null;
         }
     }
@@ -85,7 +85,7 @@ public final class ProxyPresenceResponder {
                         players.stream().map(ProxyPresencePlayer::toProto).toList());
             }
 
-            natsConnection.publish(replyTo, response.build().toByteArray());
+            nats.publish(replyTo, response.build().toByteArray());
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to process presence compare request for " + subject, e);
         }

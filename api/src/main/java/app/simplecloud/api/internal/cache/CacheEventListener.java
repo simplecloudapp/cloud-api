@@ -12,8 +12,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Invalidates cache entries as soon as NATS events arrive, so event handlers that read through the API
- * see the state the event describes.
+ * Invalidates cache entries as soon as NATS events arrive, so event handlers that read through the API see the state the event describes.
  */
 public final class CacheEventListener {
 
@@ -107,9 +106,6 @@ public final class CacheEventListener {
         }
     }
 
-    /**
-     * Unsubscribes from all events.
-     */
     public void shutdown() {
         if (shutdown) {
             return;
