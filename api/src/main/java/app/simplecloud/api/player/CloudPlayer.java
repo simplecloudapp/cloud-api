@@ -34,7 +34,7 @@ import org.jetbrains.annotations.Nullable;
  * // Connect to another server
  * player.connectTo(ConnectTarget.groupName("lobby")).thenAccept(outcome -> {
  *     if (outcome.isConnected()) {
- *         System.out.println("Player is on " + outcome.getServerName());
+ *         System.out.println("Player is on " + outcome.serverName());
  *     }
  * });
  *

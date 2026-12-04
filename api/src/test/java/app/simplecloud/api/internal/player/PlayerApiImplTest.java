@@ -106,7 +106,7 @@ class PlayerApiImplTest {
         ConnectOutcome outcome = proxyApi.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby"))
                 .join();
 
-        assertEquals(expected, outcome.getStatus());
+        assertEquals(expected, outcome.status());
     }
 
     @Test
@@ -189,7 +189,7 @@ class PlayerApiImplTest {
         ConnectOutcome outcome =
                 api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1")).join();
 
-        assertEquals(expected, outcome.getStatus());
+        assertEquals(expected, outcome.status());
     }
 
     @Test

@@ -467,7 +467,7 @@ public interface PlayerApi {
             UUID uniqueId, String groupName, @Nullable ServerSelectionMode selectionMode) {
         ServerSelectionMode mode = selectionMode != null ? selectionMode : ServerSelectionMode.RANDOM;
         return connectTo(uniqueId, ConnectTarget.groupName(groupName, mode))
-                .thenApply(outcome -> toConnectResult(outcome.getStatus()));
+                .thenApply(outcome -> toConnectResult(outcome.status()));
     }
 
     /**
@@ -501,7 +501,7 @@ public interface PlayerApi {
     default CompletableFuture<CloudPlayer.ConnectResult> connectToPersistentServer(
             UUID uniqueId, String persistentServerId) {
         return connectTo(uniqueId, ConnectTarget.persistentServerId(persistentServerId))
-                .thenApply(outcome -> toConnectResult(outcome.getStatus()));
+                .thenApply(outcome -> toConnectResult(outcome.status()));
     }
 
     /**
@@ -513,7 +513,7 @@ public interface PlayerApi {
         if (failure != null) {
             return CloudPlayer.ConnectResult.CONNECTION_FAILED;
         }
-        return toConnectResult(outcome.getStatus());
+        return toConnectResult(outcome.status());
     }
 
     /**
