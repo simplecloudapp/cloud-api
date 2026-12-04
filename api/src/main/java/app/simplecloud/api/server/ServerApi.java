@@ -18,8 +18,13 @@ import java.util.concurrent.CompletableFuture;
  *   <li>A read the copy answers completes at once, on the caller's thread.</li>
  *   <li>A lookup the copy answers does not ask the controller. What the copy lacks does not exist for this client,
  *       so such a lookup finds nothing.</li>
- *   <li>A write's future completes once the local copy holds the write, at most 3 seconds after the controller
- *       answered.</li>
+ *   <li>An id learned elsewhere, for example from another server in a plugin message, can be missing from the
+ *       copy for a moment. A lookup then finds nothing. Wait for the server's event, or try again.</li>
+ *   <li>Player counts, CPU usage and memory usage from the copy can be up to 5 seconds old.</li>
+ *   <li>A write's future completes once the local copy holds the write, or after 3 seconds. Reads after that are
+ *       still correct: until the copy holds the write, they go to the controller.</li>
+ *   <li>An event handler that waits for such a future delays the later events of its kind, because they reach
+ *       their handlers one after another on one thread.</li>
  * </ul>
  * While the copy does not answer, for example during a NATS reconnect, reads go to the controller over HTTP.
  */
