@@ -188,10 +188,14 @@ public final class NetworkCopySynchronizer {
     /**
      * Waits for up to 3 seconds until the copy holds this revision or was loaded after this call began. Then it
      * requires the revision: from then on the copy answers no reader until it holds it. Returns at once for null,
-     * or while reads go to the controller.
+     * for a revision of a history that ended for this client, or while reads go to the controller.
      */
     public void awaitAndRequireRevision(@Nullable StateRevision stateRevision) {
         if (stateRevision == null) {
+            return;
+        }
+        // The copy holds every revision of an ended history, also when it is not answering yet.
+        if (requiredRevisions.get().isHistoryEnded(stateRevision.historyId())) {
             return;
         }
         long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
@@ -280,7 +284,8 @@ public final class NetworkCopySynchronizer {
                 boolean loaded = networkCopy != copyBeforePulse;
                 if (loaded) {
                     long loadNumber = networkCopy.loadNumber();
-                    requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.forgetLearnedBefore(loadNumber));
+                    long loadedHistoryId = networkCopy.historyId();
+                    requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.withLoadEnded(loadNumber, loadedHistoryId));
                 }
             } catch (SnapshotLoader.SnapshotRefusedException e) {
                 snapshotRefused = true;

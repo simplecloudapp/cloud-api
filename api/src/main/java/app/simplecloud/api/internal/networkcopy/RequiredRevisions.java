@@ -1,25 +1,39 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The revisions the copy must hold before it answers: those that write responses and events named and that no later
  * load made obsolete. One per history id, because within one history the higher revision holds the lower.
+ *
+ * <p>It also keeps the history ids that ended for this client: those it knew before a load that brought another
+ * one. A snapshot comes from the primary's current history, so everything known earlier under another id is older
+ * than the copy. A revision of an ended history is not required.
+ *
+ * @param lastLoadedHistoryId the history id of the copy of the last load that ended, null before the first
  */
-record RequiredRevisions(List<RequiredRevision> revisions) {
-    static final RequiredRevisions NONE = new RequiredRevisions(List.of());
+record RequiredRevisions(List<RequiredRevision> revisions, List<Long> endedHistoryIds, @Nullable Long lastLoadedHistoryId) {
+    static final RequiredRevisions NONE = new RequiredRevisions(List.of(), List.of(), null);
+    // Enough for the switchovers whose late events can still arrive; an older id that is dropped costs one load.
+    static final int ENDED_HISTORY_ID_LIMIT = 8;
 
     RequiredRevisions {
         revisions = List.copyOf(revisions);
+        endedHistoryIds = List.copyOf(endedHistoryIds);
     }
 
     /**
      * These revisions after the client learned {@code learnedRevision} while {@code loadsBegun} loads had begun.
      * Within its history id the higher revision stays. An entry of another history id always stays: history ids have
-     * no order, so neither entry makes the other obsolete.
+     * no order, so neither entry makes the other obsolete. A revision of an ended history changes nothing.
      */
     RequiredRevisions withLearned(StateRevision learnedRevision, long loadsBegun) {
+        if (isHistoryEnded(learnedRevision.historyId())) {
+            return this;
+        }
         List<RequiredRevision> learnedRevisions = new ArrayList<>(revisions.size() + 1);
         boolean historyIdKnown = false;
         for (RequiredRevision requiredRevision : revisions) {
@@ -35,7 +49,45 @@ record RequiredRevisions(List<RequiredRevision> revisions) {
         if (!historyIdKnown) {
             learnedRevisions.add(new RequiredRevision(learnedRevision, loadsBegun));
         }
-        return new RequiredRevisions(learnedRevisions);
+        return new RequiredRevisions(learnedRevisions, endedHistoryIds, lastLoadedHistoryId);
+    }
+
+    /**
+     * These revisions after the load with this number ended well with a copy of {@code loadedHistoryId}. Every
+     * history id known before the load began, other than the loaded one, ends: the one of the copy it replaces and
+     * those of the revisions learned before it began. The copy holds those revisions and every revision of an ended
+     * history, so they are dropped. A revision of another history learned during the load stays, and its history
+     * does not end: it may be newer than the copy.
+     */
+    RequiredRevisions withLoadEnded(long loadNumber, long loadedHistoryId) {
+        List<Long> nowEndedHistoryIds = new ArrayList<>(endedHistoryIds);
+        if (lastLoadedHistoryId != null) {
+            endHistory(nowEndedHistoryIds, lastLoadedHistoryId, loadedHistoryId);
+        }
+        for (RequiredRevision requiredRevision : revisions) {
+            boolean learnedBeforeLoad = requiredRevision.loadsBegunWhenLearned() < loadNumber;
+            if (learnedBeforeLoad) {
+                endHistory(nowEndedHistoryIds, requiredRevision.stateRevision().historyId(), loadedHistoryId);
+            }
+        }
+        // Back to a history this client saw end happens only with two primaries, which nothing promises for.
+        nowEndedHistoryIds.remove(Long.valueOf(loadedHistoryId));
+        List<RequiredRevision> remainingRevisions = new ArrayList<>(revisions.size());
+        for (RequiredRevision requiredRevision : revisions) {
+            boolean learnedBeforeLoad = requiredRevision.loadsBegunWhenLearned() < loadNumber;
+            boolean ofEndedHistory = nowEndedHistoryIds.contains(requiredRevision.stateRevision().historyId());
+            if (!learnedBeforeLoad && !ofEndedHistory) {
+                remainingRevisions.add(requiredRevision);
+            }
+        }
+        while (nowEndedHistoryIds.size() > ENDED_HISTORY_ID_LIMIT) {
+            nowEndedHistoryIds.removeFirst();
+        }
+        return new RequiredRevisions(remainingRevisions, nowEndedHistoryIds, loadedHistoryId);
+    }
+
+    boolean isHistoryEnded(long historyId) {
+        return endedHistoryIds.contains(historyId);
     }
 
     /**
@@ -52,21 +104,6 @@ record RequiredRevisions(List<RequiredRevision> revisions) {
     }
 
     /**
-     * These revisions without those learned before the load with this number began. A copy from that load or a
-     * later one holds them.
-     */
-    RequiredRevisions forgetLearnedBefore(long loadNumber) {
-        List<RequiredRevision> remainingRevisions = new ArrayList<>(revisions.size());
-        for (RequiredRevision requiredRevision : revisions) {
-            boolean learnedBeforeLoad = requiredRevision.loadsBegunWhenLearned() < loadNumber;
-            if (!learnedBeforeLoad) {
-                remainingRevisions.add(requiredRevision);
-            }
-        }
-        return new RequiredRevisions(remainingRevisions);
-    }
-
-    /**
      * True when a revision of another history id than the copy's is required that the copy does not hold. Only a
      * load begun after it was learned can hold it, so the copy must load.
      */
@@ -79,5 +116,12 @@ record RequiredRevisions(List<RequiredRevision> revisions) {
             }
         }
         return false;
+    }
+
+    private static void endHistory(List<Long> endedHistoryIds, long historyId, long loadedHistoryId) {
+        boolean alreadyEnded = endedHistoryIds.contains(historyId);
+        if (historyId != loadedHistoryId && !alreadyEnded) {
+            endedHistoryIds.add(historyId);
+        }
     }
 }

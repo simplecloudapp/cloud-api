@@ -868,8 +868,20 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void lateRevisionOfAnEndedHistoryIdCostsOneLoadAtTheNextPulse() throws InterruptedException {
+    void lateRevisionOfAnEndedHistoryIdCostsNoWaitAndNoLoad() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 5));
+
+        assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitAndRequireRevision(new StateRevision(1, 9)));
+        synchronizer.handlePulse(buildPulse(2, 5));
+
+        assertEquals(List.of("start", "history"), takeLoadReasons());
+        assertNotNull(synchronizer.findAnsweringContents());
+    }
+
+    @Test
+    void lateRevisionOfAHistoryIdNeverSeenCostsOneLoadAtTheNextPulse() throws InterruptedException {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
         waitUntilTheInterruptEndsTheWait(new StateRevision(1, 9));
@@ -878,7 +890,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(2, 5));
         synchronizer.handlePulse(buildPulse(2, 5));
 
-        assertEquals(List.of("start", "history", "history"), takeLoadReasons());
+        assertEquals(List.of("start", "history"), takeLoadReasons());
         assertNotNull(synchronizer.findAnsweringContents());
     }
 

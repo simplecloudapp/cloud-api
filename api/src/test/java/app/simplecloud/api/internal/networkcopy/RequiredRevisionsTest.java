@@ -12,8 +12,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class RequiredRevisionsTest {
 
-    // A revision the client was told while this many loads had begun.
-    private record ToldRevision(long historyId, long revision, long loadsBegun) {
+    private sealed interface Step permits LearnedRevision, EndedLoad {
+    }
+
+    // A revision the client learned while this many loads had begun.
+    private record LearnedRevision(long historyId, long revision, long loadsBegun) implements Step {
+    }
+
+    private record EndedLoad(long loadNumber, long loadedHistoryId) implements Step {
     }
 
     private record Copy(long historyId, long revision, long loadNumber) {
@@ -21,44 +27,75 @@ class RequiredRevisionsTest {
 
     static Stream<Arguments> listCases() {
         return Stream.of(
-                // Case, revisions told in this order, copy, held, unheld revision of another history.
-                Arguments.of("nothing told", List.of(), copy(1, 5, 1), true, false),
-                Arguments.of("same history, copy at the revision", List.of(told(1, 6, 1)), copy(1, 6, 1), true, false),
-                Arguments.of("same history, copy above", List.of(told(1, 6, 1)), copy(1, 7, 1), true, false),
-                Arguments.of("same history, copy below", List.of(told(1, 6, 1)), copy(1, 5, 1), false, false),
-                Arguments.of("same history, copy below, loaded after", List.of(told(1, 6, 1)), copy(1, 5, 2), true, false),
-                Arguments.of("lower revision told later does not lower", List.of(told(1, 7, 1), told(1, 6, 1)), copy(1, 6, 1), false, false),
-                Arguments.of("higher revision told later raises", List.of(told(1, 6, 1), told(1, 7, 1)), copy(1, 6, 1), false, false),
-                Arguments.of("higher revision told later counts its own loads", List.of(told(1, 6, 1), told(1, 7, 3)), copy(1, 5, 2), false, false),
-                Arguments.of("equal revision told later keeps the first loads", List.of(told(1, 6, 1), told(1, 6, 3)), copy(1, 5, 2), true, false),
-                Arguments.of("revision above the signed range", List.of(told(1, -1, 1)), copy(1, 5, 1), false, false),
-                Arguments.of("copy above the signed range", List.of(told(1, 6, 1)), copy(1, -1, 1), true, false),
-                Arguments.of("other history, loaded before", List.of(told(2, 4, 1)), copy(1, 9, 1), false, true),
-                Arguments.of("other history, loaded after", List.of(told(2, 4, 1)), copy(1, 9, 2), true, false),
-                Arguments.of("late revision of an ended history after a write of the new one",
-                        List.of(told(2, 4, 1), told(1, 3, 1)), copy(1, 3, 1), false, true),
-                Arguments.of("both histories, loaded after both", List.of(told(2, 4, 1), told(1, 3, 1)), copy(2, 4, 2), true, false),
-                Arguments.of("both histories, copy holds only its own", List.of(told(1, 3, 1), told(2, 4, 1)), copy(2, 4, 1), false, true)
+                // Case, steps in this order, copy, held, unheld revision of another history, ended history ids.
+                Arguments.of("nothing learned", List.of(), copy(1, 5, 1), true, false, List.of()),
+                Arguments.of("same history, copy at the revision", List.of(learned(1, 6, 1)), copy(1, 6, 1), true, false, List.of()),
+                Arguments.of("same history, copy above", List.of(learned(1, 6, 1)), copy(1, 7, 1), true, false, List.of()),
+                Arguments.of("same history, copy below", List.of(learned(1, 6, 1)), copy(1, 5, 1), false, false, List.of()),
+                Arguments.of("same history, copy below, loaded after", List.of(learned(1, 6, 1)), copy(1, 5, 2), true, false, List.of()),
+                Arguments.of("lower revision learned later does not lower",
+                        List.of(learned(1, 7, 1), learned(1, 6, 1)), copy(1, 6, 1), false, false, List.of()),
+                Arguments.of("higher revision learned later raises",
+                        List.of(learned(1, 6, 1), learned(1, 7, 1)), copy(1, 6, 1), false, false, List.of()),
+                Arguments.of("higher revision learned later counts its own loads",
+                        List.of(learned(1, 6, 1), learned(1, 7, 3)), copy(1, 5, 2), false, false, List.of()),
+                Arguments.of("equal revision learned later keeps the first loads",
+                        List.of(learned(1, 6, 1), learned(1, 6, 3)), copy(1, 5, 2), true, false, List.of()),
+                Arguments.of("revision above the signed range", List.of(learned(1, -1, 1)), copy(1, 5, 1), false, false, List.of()),
+                Arguments.of("copy above the signed range", List.of(learned(1, 6, 1)), copy(1, -1, 1), true, false, List.of()),
+                Arguments.of("other history, loaded before", List.of(learned(2, 4, 1)), copy(1, 9, 1), false, true, List.of()),
+                Arguments.of("other history, loaded after", List.of(learned(2, 4, 1)), copy(1, 9, 2), true, false, List.of()),
+                Arguments.of("late revision of an unseen history after a write of the new one",
+                        List.of(learned(2, 4, 1), learned(1, 3, 1)), copy(1, 3, 1), false, true, List.of()),
+                Arguments.of("both histories, loaded after both",
+                        List.of(learned(2, 4, 1), learned(1, 3, 1)), copy(2, 4, 2), true, false, List.of()),
+                Arguments.of("both histories, copy holds only its own",
+                        List.of(learned(1, 3, 1), learned(2, 4, 1)), copy(2, 4, 1), false, true, List.of()),
+                Arguments.of("late revision after a switchover costs no load and no wait",
+                        List.of(endedLoad(1, 1), endedLoad(2, 2), learned(1, 9, 2)), copy(2, 5, 2), true, false, List.of(1L)),
+                Arguments.of("load ends the history of a revision learned before it began",
+                        List.of(endedLoad(1, 1), learned(3, 4, 1), endedLoad(2, 2)), copy(2, 5, 2), true, false, List.of(1L, 3L)),
+                Arguments.of("revision learned during the load stays and its history does not end",
+                        List.of(endedLoad(1, 1), learned(3, 4, 2), endedLoad(2, 2)), copy(2, 5, 2), false, true, List.of(1L)),
+                Arguments.of("revision of the replaced history learned during the load is dropped",
+                        List.of(endedLoad(1, 1), learned(1, 9, 2), endedLoad(2, 2)), copy(2, 5, 2), true, false, List.of(1L)),
+                Arguments.of("revision of the loaded history learned before the load is dropped",
+                        List.of(endedLoad(1, 1), learned(2, 9, 1), endedLoad(2, 2)), copy(2, 5, 2), true, false, List.of(1L)),
+                Arguments.of("eight ended ids are all kept",
+                        List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 3), endedLoad(4, 4), endedLoad(5, 5),
+                                endedLoad(6, 6), endedLoad(7, 7), endedLoad(8, 8), endedLoad(9, 9), learned(1, 3, 9)),
+                        copy(9, 5, 9), true, false, List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L)),
+                Arguments.of("the ninth ended id drops the oldest",
+                        List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 3), endedLoad(4, 4), endedLoad(5, 5),
+                                endedLoad(6, 6), endedLoad(7, 7), endedLoad(8, 8), endedLoad(9, 9), endedLoad(10, 10),
+                                learned(1, 3, 10)),
+                        copy(10, 5, 10), false, true, List.of(2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L)),
+                Arguments.of("a history loaded again is no longer ended",
+                        List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 1), learned(1, 9, 3)),
+                        copy(1, 5, 3), false, false, List.of(2L))
         );
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("listCases")
-    void copyHoldsEveryToldRevisionOfItsHistoryByRevisionAndEveryOtherOnlyByALoadAfterIt(
+    void copyHoldsEveryLearnedRevisionOfItsHistoryByRevisionAndEveryOtherOnlyByALoadAfterIt(
             String description,
-            List<ToldRevision> toldRevisions,
+            List<Step> steps,
             Copy copy,
             boolean held,
-            boolean unheldOfAnotherHistory) {
-        RequiredRevisions requiredRevisions = learnAll(toldRevisions);
+            boolean unheldOfAnotherHistory,
+            List<Long> endedHistoryIds) {
+        RequiredRevisions requiredRevisions = applyAll(steps);
 
-        assertEquals(held, requiredRevisions.isHeldBy(copy.historyId(), copy.revision(), copy.loadNumber()));
-        assertEquals(unheldOfAnotherHistory, requiredRevisions.hasUnheldRevisionOfAnotherHistory(copy.historyId(), copy.loadNumber()));
+        assertEquals(held, requiredRevisions.isHeldBy(copy.historyId(), copy.revision(), copy.loadNumber()), "held");
+        assertEquals(unheldOfAnotherHistory, requiredRevisions.hasUnheldRevisionOfAnotherHistory(copy.historyId(), copy.loadNumber()),
+                "unheld revision of another history");
+        assertEquals(endedHistoryIds, requiredRevisions.endedHistoryIds(), "ended history ids");
     }
 
     @Test
     void learningKeepsOneRevisionPerHistoryId() {
-        RequiredRevisions requiredRevisions = learnAll(List.of(told(1, 6, 1), told(2, 4, 2), told(1, 7, 3), told(2, 3, 4)));
+        RequiredRevisions requiredRevisions = applyAll(List.of(learned(1, 6, 1), learned(2, 4, 2), learned(1, 7, 3), learned(2, 3, 4)));
 
         List<RequiredRevision> expectedRevisions = List.of(
                 new RequiredRevision(new StateRevision(1, 7), 3),
@@ -67,24 +104,32 @@ class RequiredRevisionsTest {
     }
 
     @Test
-    void forgettingRemovesOnlyRevisionsLearnedBeforeTheLoadBegan() {
-        RequiredRevisions requiredRevisions = learnAll(List.of(told(1, 6, 1), told(2, 4, 3)));
+    void endedLoadRemovesOnlyRevisionsLearnedBeforeItBegan() {
+        RequiredRevisions requiredRevisions = applyAll(List.of(learned(1, 6, 1), learned(1, 7, 3), learned(2, 4, 3)));
 
-        assertEquals(List.of(new RequiredRevision(new StateRevision(2, 4), 3)), requiredRevisions.forgetLearnedBefore(3).revisions());
-        assertEquals(List.of(), requiredRevisions.forgetLearnedBefore(4).revisions());
+        assertEquals(List.of(new RequiredRevision(new StateRevision(1, 7), 3), new RequiredRevision(new StateRevision(2, 4), 3)),
+                requiredRevisions.withLoadEnded(3, 1).revisions());
+        assertEquals(List.of(), requiredRevisions.withLoadEnded(4, 1).revisions());
     }
 
-    private static RequiredRevisions learnAll(List<ToldRevision> toldRevisions) {
+    private static RequiredRevisions applyAll(List<Step> steps) {
         RequiredRevisions requiredRevisions = RequiredRevisions.NONE;
-        for (ToldRevision toldRevision : toldRevisions) {
-            StateRevision stateRevision = new StateRevision(toldRevision.historyId(), toldRevision.revision());
-            requiredRevisions = requiredRevisions.withLearned(stateRevision, toldRevision.loadsBegun());
+        for (Step step : steps) {
+            requiredRevisions = switch (step) {
+                case LearnedRevision learned -> requiredRevisions.withLearned(
+                        new StateRevision(learned.historyId(), learned.revision()), learned.loadsBegun());
+                case EndedLoad endedLoad -> requiredRevisions.withLoadEnded(endedLoad.loadNumber(), endedLoad.loadedHistoryId());
+            };
         }
         return requiredRevisions;
     }
 
-    private static ToldRevision told(long historyId, long revision, long loadsBegun) {
-        return new ToldRevision(historyId, revision, loadsBegun);
+    private static LearnedRevision learned(long historyId, long revision, long loadsBegun) {
+        return new LearnedRevision(historyId, revision, loadsBegun);
+    }
+
+    private static EndedLoad endedLoad(long loadNumber, long loadedHistoryId) {
+        return new EndedLoad(loadNumber, loadedHistoryId);
     }
 
     private static Copy copy(long historyId, long revision, long loadNumber) {

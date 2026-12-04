@@ -32,10 +32,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
@@ -374,6 +376,9 @@ class NetworkCopySynchronizerRandomTest {
         private final NetworkCopySynchronizer synchronizer;
         private final FakeController controller;
         private final List<StateRevision> changeRevisions = new ArrayList<>();
+        private final Set<Long> answeringHistoryIds = new HashSet<>();
+        // Seen answering and later replaced by a newer history in an answering copy, so the client ended them too.
+        private final Set<Long> endedHistoryIds = new HashSet<>();
         private long lastToldCommitNumber;
 
         RevisionTeller(NetworkCopySynchronizer synchronizer, FakeController controller) {
@@ -401,6 +406,7 @@ class NetworkCopySynchronizerRandomTest {
             if (contents == null) {
                 return;
             }
+            recordAnsweringHistory(contents.historyId());
             long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
             boolean holdsToldChanges = copyCommitNumber >= lastToldCommitNumber;
             assertTrue(holdsToldChanges, "the copy at commit " + copyCommitNumber + " answered without the told commit " + lastToldCommitNumber);
@@ -409,11 +415,32 @@ class NetworkCopySynchronizerRandomTest {
         // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds a copy that lacks
         // the revision would wait.
         private void tell(StateRevision stateRevision) {
+            NetworkContents contentsBefore = synchronizer.findAnsweringContents();
             Thread.currentThread().interrupt();
             synchronizer.awaitAndRequireRevision(stateRevision);
             Thread.interrupted();
+            if (contentsBefore != null && isEndedForTheClient(stateRevision.historyId())) {
+                assertNotNull(synchronizer.findAnsweringContents(), "a late revision of the ended history " + stateRevision.historyId()
+                        + " stopped the copy from answering, which costs a load");
+            }
             long toldCommitNumber = controller.findCommitNumber(stateRevision.historyId(), stateRevision.revision());
             lastToldCommitNumber = Math.max(lastToldCommitNumber, toldCommitNumber);
+        }
+
+        private void recordAnsweringHistory(long historyId) {
+            for (long answeringHistoryId : answeringHistoryIds) {
+                if (answeringHistoryId < historyId) {
+                    endedHistoryIds.add(answeringHistoryId);
+                }
+            }
+            answeringHistoryIds.add(historyId);
+        }
+
+        // The client keeps only its 8 newest ended history ids. History ids count up, and the client knows none
+        // above the controller's.
+        private boolean isEndedForTheClient(long historyId) {
+            boolean keptByTheClient = historyId > controller.historyId - RequiredRevisions.ENDED_HISTORY_ID_LIMIT;
+            return endedHistoryIds.contains(historyId) && keptByTheClient;
         }
     }
 
