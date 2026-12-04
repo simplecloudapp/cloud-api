@@ -65,6 +65,7 @@ class NetworkCopySynchronizerTest {
     // 30 minutes.
     private static final class QueuedRandom implements RandomGenerator {
         private final Deque<Draw> queuedDraws = new ArrayDeque<>();
+        private volatile @Nullable SlowLoad blockedDraw;
 
         @Override
         public long nextLong() {
@@ -78,12 +79,27 @@ class NetworkCopySynchronizerTest {
 
         @Override
         public long nextLong(long origin, long bound) {
+            awaitReleaseIfBlocked();
             Draw draw = queuedDraws.isEmpty() ? Draw.MIDDLE : queuedDraws.poll();
             return switch (draw) {
                 case LOWEST -> origin;
                 case MIDDLE -> origin + (bound - origin) / 2;
                 case HIGHEST -> bound - 1;
             };
+        }
+
+        private void awaitReleaseIfBlocked() {
+            SlowLoad draw = blockedDraw;
+            if (draw == null) {
+                return;
+            }
+            blockedDraw = null;
+            draw.started().countDown();
+            try {
+                draw.released().await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -772,6 +788,31 @@ class NetworkCopySynchronizerTest {
         synchronizer.awaitAndRequireRevision(new StateRevision(2, 5));
 
         assertNull(synchronizer.findAnsweringContents());
+    }
+
+    @Test
+    @Timeout(10)
+    void readDuringAFreshLoadNeverAnswersWithoutARevisionLearnedBeforeIt() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        Duration freshLoadInterval = Duration.ofMinutes(30);
+        nanoTime.addAndGet(freshLoadInterval.minusSeconds(10).toNanos());
+        synchronizer.handlePulse(buildPulse(1, 5));
+        waitUntilTheInterruptEndsTheWait(new StateRevision(1, 6));
+        nanoTime.addAndGet(Duration.ofSeconds(10).toNanos());
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        // The fresh-load interval is drawn after the load, before the fresh copy answers.
+        SlowLoad draw = new SlowLoad(new CountDownLatch(1), new CountDownLatch(1));
+        random.blockedDraw = draw;
+
+        Thread pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(buildPulse(1, 5)));
+        assertTrue(draw.started().await(5, TimeUnit.SECONDS), "the pulse did not load");
+        NetworkContents contentsDuringLoad = synchronizer.findAnsweringContents();
+        draw.released().countDown();
+        pulseThread.join();
+
+        assertNull(contentsDuringLoad);
+        assertEquals(List.of("start", "refresh"), takeLoadReasons());
+        assertEquals(6, synchronizer.findAnsweringContents().revision());
     }
 
     @Test

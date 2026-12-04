@@ -241,6 +241,7 @@ public final class NetworkCopySynchronizer {
                 forgetCopy(LoadReason.START, "the controller turned network copies off");
                 return;
             }
+            NetworkCopy copyBeforePulse = networkCopy;
             try {
                 NetworkContents contents = networkCopy == null
                         ? loadContentsIfDue(nextLoadReason, interruptionCountAtStart)
@@ -251,6 +252,13 @@ public final class NetworkCopySynchronizer {
                 boolean connectedAtEnd = isNatsConnected();
                 HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd, pulse.getCopyMode());
                 replaceContentsAndPulse(contents, handledPulse);
+                // Only once the fresh copy answers: a fresh load keeps the old copy answering until then, and the old
+                // copy may lack what is forgotten here.
+                boolean loaded = networkCopy != copyBeforePulse;
+                if (loaded) {
+                    long loadNumber = networkCopy.loadNumber();
+                    requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.forgetLearnedBefore(loadNumber));
+                }
             } catch (SnapshotLoader.SnapshotRefusedException e) {
                 snapshotRefused = true;
                 networkCopy = null;
@@ -414,7 +422,6 @@ public final class NetworkCopySynchronizer {
         NetworkCopy freshCopy = snapshotLoader.loadCopy(loadReason, isPausedBeforeLoad(loadReason));
         NetworkContents freshContents = freshCopy.buildContents();
         networkCopy = freshCopy;
-        requiredRevisions.updateAndGet(storedRevisions -> storedRevisions.forgetLearnedBefore(freshCopy.loadNumber()));
         loadSchedule.recordLoadedCopy();
         interruptionCountBeforeLastLoad = interruptionCountBeforeLoad;
         return freshContents;
