@@ -63,6 +63,9 @@ public class PlayerSessionReporter {
                         } else {
                             return LoginResult.failure(protoResponse.getErrorMessage());
                         }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return LoginResult.failure(e.getMessage());
                     } catch (Exception e) {
                         return LoginResult.failure(e.getMessage());
                     }
