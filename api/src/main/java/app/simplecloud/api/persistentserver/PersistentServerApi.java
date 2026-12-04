@@ -14,6 +14,16 @@ import java.util.concurrent.CompletableFuture;
  * <p>Persistent servers are long-lived server instances that maintain state across restarts.
  * Unlike servers spawned from a group, persistent servers don't have scaling or deployment
  * configuration - they are single instances that run on a specific host.
+ *
+ * <p>While the controller lets this client keep a local copy of the network, that copy answers the reads:
+ * <ul>
+ *   <li>A read the copy answers completes at once, on the caller's thread.</li>
+ *   <li>A lookup the copy answers does not ask the controller. What the copy lacks does not exist for this client,
+ *       so such a lookup finds nothing.</li>
+ *   <li>A write's future completes once the local copy holds the write, at most 3 seconds after the controller
+ *       answered.</li>
+ * </ul>
+ * While the copy does not answer, for example during a NATS reconnect, reads go to the controller over HTTP.
  */
 public interface PersistentServerApi {
 
