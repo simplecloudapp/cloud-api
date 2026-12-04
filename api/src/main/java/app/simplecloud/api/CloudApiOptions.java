@@ -114,7 +114,7 @@ public final class CloudApiOptions {
             this.serverVersionManifestUrl = System.getenv()
                     .getOrDefault(
                             "SIMPLECLOUD_SERVER_VERSION_MANIFEST_URL",
-                            "https://raw.githubusercontent.com/theSimpleCloud/simplecloud-manifest/refs/heads/main/server_versions.json");
+                            "https://raw.githubusercontent.com/simplecloudapp/simplecloud-manifest/refs/heads/main/server_versions.json");
         }
 
         public Builder natsUrl(String natsUrl) {
