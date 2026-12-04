@@ -1,5 +1,4 @@
 import app.simplecloud.gradle.AddProtoDependencyToPom
-import app.simplecloud.gradle.FixOpenApiGeneratedCode
 import app.simplecloud.gradle.GenerateNativeImageMetadata
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
@@ -114,16 +113,10 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("gen
     )
 }
 
-val fixOpenApiGeneratedCode = tasks.register<FixOpenApiGeneratedCode>("fixOpenApiGeneratedCode") {
-    dependsOn("openApiGenerate")
-    modelsDir = layout.buildDirectory.dir("generated/src/main/java/app/simplecloud/api/web/models")
-    markerFile = layout.buildDirectory.file("generated/.fixOpenApiGeneratedCode")
-}
-
 val prepareGeneratedSources = tasks.register("prepareGeneratedSources") {
     group = "build"
-    description = "Generates and patches OpenAPI sources used by the API module."
-    dependsOn(fixOpenApiGeneratedCode)
+    description = "Generates OpenAPI sources used by the API module."
+    dependsOn("openApiGenerate")
 }
 
 tasks.compileJava {
