@@ -103,6 +103,18 @@ class ServerApiImplCopyTest {
     }
 
     @Test
+    void aServerFromTheCopyOwnsItsProperties() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+
+        Server readByPluginA = api.findServerById(FIRST_SERVER_ID).join().orElseThrow();
+        readByPluginA.getProperties().put("motd", "changed locally by plugin A");
+        Server readByPluginB = api.findServerById(FIRST_SERVER_ID).join().orElseThrow();
+
+        assertEquals("changed locally by plugin A", readByPluginA.getProperties().get("motd"));
+        assertEquals(Map.of(), readByPluginB.getProperties());
+    }
+
+    @Test
     void getServersByGroupAnswersFromTheCopy() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
 

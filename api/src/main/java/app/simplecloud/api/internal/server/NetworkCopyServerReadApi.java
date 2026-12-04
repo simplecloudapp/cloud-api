@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.internal.networkcopy.ModelCopies;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -31,7 +32,7 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
         if (summary == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return CompletableFuture.completedFuture(Optional.of(new ServerImpl(summary)));
+        return CompletableFuture.completedFuture(Optional.of(toServer(summary)));
     }
 
     @Override
@@ -43,7 +44,7 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
         if (matching.isEmpty()) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return CompletableFuture.completedFuture(Optional.of(new ServerImpl(matching.getFirst())));
+        return CompletableFuture.completedFuture(Optional.of(toServer(matching.getFirst())));
     }
 
     @Override
@@ -67,8 +68,13 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
     private static List<Server> toServers(List<ModelsServerSummary> summaries) {
         List<Server> servers = new ArrayList<>(summaries.size());
         for (ModelsServerSummary summary : summaries) {
-            servers.add(new ServerImpl(summary));
+            servers.add(toServer(summary));
         }
         return Collections.unmodifiableList(servers);
+    }
+
+    // The copy's summaries are shared with every read, so each caller gets its own, which it may change.
+    private static Server toServer(ModelsServerSummary summary) {
+        return new ServerImpl(ModelCopies.copyDeeply(summary));
     }
 }

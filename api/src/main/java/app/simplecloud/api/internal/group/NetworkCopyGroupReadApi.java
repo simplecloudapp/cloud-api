@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.group;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.internal.networkcopy.ModelCopies;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import org.jetbrains.annotations.Nullable;
@@ -31,7 +32,7 @@ final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
         if (summary == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return CompletableFuture.completedFuture(Optional.of(new GroupImpl(summary)));
+        return CompletableFuture.completedFuture(Optional.of(toGroup(summary)));
     }
 
     @Override
@@ -40,7 +41,7 @@ final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
         if (summary == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return CompletableFuture.completedFuture(Optional.of(new GroupImpl(summary)));
+        return CompletableFuture.completedFuture(Optional.of(toGroup(summary)));
     }
 
     @Override
@@ -56,8 +57,13 @@ final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
     private static List<Group> toGroups(List<ModelsServerGroupSummary> summaries) {
         List<Group> groups = new ArrayList<>(summaries.size());
         for (ModelsServerGroupSummary summary : summaries) {
-            groups.add(new GroupImpl(summary));
+            groups.add(toGroup(summary));
         }
         return Collections.unmodifiableList(groups);
+    }
+
+    // The copy's summaries are shared with every read, so each caller gets its own, which it may change.
+    private static Group toGroup(ModelsServerGroupSummary summary) {
+        return new GroupImpl(ModelCopies.copyDeeply(summary));
     }
 }

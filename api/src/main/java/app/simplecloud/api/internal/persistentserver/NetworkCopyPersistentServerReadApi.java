@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.internal.networkcopy.ModelCopies;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
@@ -31,7 +32,7 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
         if (summary == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return CompletableFuture.completedFuture(Optional.of(new PersistentServerImpl(summary)));
+        return CompletableFuture.completedFuture(Optional.of(toPersistentServer(summary)));
     }
 
     @Override
@@ -40,7 +41,7 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
         if (summary == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return CompletableFuture.completedFuture(Optional.of(new PersistentServerImpl(summary)));
+        return CompletableFuture.completedFuture(Optional.of(toPersistentServer(summary)));
     }
 
     @Override
@@ -56,8 +57,13 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
     private static List<PersistentServer> toPersistentServers(List<ModelsPersistentServerSummary> summaries) {
         List<PersistentServer> persistentServers = new ArrayList<>(summaries.size());
         for (ModelsPersistentServerSummary summary : summaries) {
-            persistentServers.add(new PersistentServerImpl(summary));
+            persistentServers.add(toPersistentServer(summary));
         }
         return Collections.unmodifiableList(persistentServers);
+    }
+
+    // The copy's summaries are shared with every read, so each caller gets its own, which it may change.
+    private static PersistentServer toPersistentServer(ModelsPersistentServerSummary summary) {
+        return new PersistentServerImpl(ModelCopies.copyDeeply(summary));
     }
 }
