@@ -9,16 +9,17 @@ import com.google.gson.JsonElement;
  * objects.
  */
 public final class ModelCopies {
+    // Writes nulls, because a field left out of the JSON gets the model's default, which for a list is an empty list.
+    private static final Gson NULL_WRITING_GSON = JSON.getGson().newBuilder().serializeNulls().create();
 
     private ModelCopies() {
     }
 
     // Through the generated JSON adapters, so a field added to a model is copied too.
     public static <T> T copyDeeply(T model) {
-        Gson gson = JSON.getGson();
-        JsonElement modelJson = gson.toJsonTree(model);
+        JsonElement modelJson = NULL_WRITING_GSON.toJsonTree(model);
         @SuppressWarnings("unchecked")
-        T copy = (T) gson.fromJson(modelJson, model.getClass());
+        T copy = (T) NULL_WRITING_GSON.fromJson(modelJson, model.getClass());
         return copy;
     }
 }

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModelCopiesTest {
@@ -32,5 +33,17 @@ class ModelCopiesTest {
 
         assertTrue(equalBeforeChanges);
         assertEquals(JSON.deserialize(summaryJson, ModelsServerSummary.class), original);
+    }
+
+    @Test
+    void copyKeepsNullWhereTheModelDefaultsToAnEmptyCollection() {
+        String summaryJson = "{\"server_id\":\"00000000-0000-4000-8000-000000000201\",\"state\":\"AVAILABLE\","
+                + "\"properties\":null,\"server_group\":{\"name\":\"lobby\",\"tags\":null}}";
+        ModelsServerSummary original = JSON.deserialize(summaryJson, ModelsServerSummary.class);
+
+        ModelsServerSummary copy = ModelCopies.copyDeeply(original);
+
+        assertNull(copy.getProperties());
+        assertNull(copy.getServerGroup().getTags());
     }
 }
