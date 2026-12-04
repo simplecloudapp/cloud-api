@@ -12,6 +12,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 
@@ -20,6 +22,8 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
  * for players on this proxy, and replies to them.
  */
 public class PlayerCommandHandler {
+
+    private static final Logger LOGGER = Logger.getLogger(PlayerCommandHandler.class.getName());
 
     private final Connection natsConnection;
     private final String networkId;
@@ -67,8 +71,14 @@ public class PlayerCommandHandler {
             Component reason = parseKickReason(request);
             CompletableFuture<Void> kick =
                     CompletableFuture.runAsync(() -> player.get().kick(reason), executor);
-            kick.whenComplete((ignored, failure) -> sendKickResponse(msg, failure == null));
+            kick.whenComplete((ignored, failure) -> {
+                if (failure != null) {
+                    LOGGER.log(Level.WARNING, "Failed to kick player " + playerId, failure);
+                }
+                sendKickResponse(msg, failure == null);
+            });
         } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to handle kick request", e);
             sendKickResponse(msg, false);
         }
     }
@@ -107,11 +117,15 @@ public class PlayerCommandHandler {
 
             CompletableFuture<CloudPlayer.ConnectResult> connect = player.get().connect(proxyServerName.get());
             connect.whenComplete((result, failure) -> {
+                if (failure != null) {
+                    LOGGER.log(Level.WARNING, "Failed to connect player " + playerId, failure);
+                }
                 CloudPlayer.ConnectResult reply =
                         failure == null ? result : CloudPlayer.ConnectResult.CONNECTION_FAILED;
                 sendConnectResponse(msg, reply);
             });
         } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to handle connect request", e);
             sendConnectResponse(msg, CloudPlayer.ConnectResult.CONNECTION_FAILED);
         }
     }
