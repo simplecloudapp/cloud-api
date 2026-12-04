@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -13,6 +14,7 @@ import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.support.ControllerServer;
 import app.simplecloud.api.support.TestContexts;
+import java.util.Locale;
 import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -73,6 +75,23 @@ class ServerApiImplTest {
 
             assertEquals(SERVER_ID, server.getServerId());
             assertEquals(0, controller.requests("GET", SERVERS).size());
+        } finally {
+            cache.shutdown();
+        }
+    }
+
+    @Test
+    void serverCachedUnderAnUppercaseIdIsInvalidatedByTheLowercaseEventId() {
+        QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
+        try {
+            ServerApiImpl api = new ServerApiImpl(TestContexts.create(controller, cache));
+            controller.on("GET", SERVERS, servers(server(1)));
+
+            api.getServerById(SERVER_ID.toUpperCase(Locale.ROOT)).join();
+            cache.invalidate(QueryKey.of("server", SERVER_ID));
+            api.getServerById(SERVER_ID.toUpperCase(Locale.ROOT)).join();
+
+            assertEquals(2, controller.requests("GET", SERVERS).size());
         } finally {
             cache.shutdown();
         }

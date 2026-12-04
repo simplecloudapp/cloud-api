@@ -53,6 +53,7 @@ import app.simplecloud.api.web.models.ModelsUpdateServerGroupRequest;
 import app.simplecloud.api.workflow.WorkflowExecutionResult;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -141,7 +142,7 @@ public class GroupApiImpl implements GroupApi {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         return findFirst(
-                QueryKey.of("group", id), id, null, summary -> id.equalsIgnoreCase(summary.getServerGroupId()));
+                QueryKey.of("group", id.toLowerCase(Locale.ROOT)), id, null, summary -> id.equalsIgnoreCase(summary.getServerGroupId()));
     }
 
     @Override
@@ -237,7 +238,7 @@ public class GroupApiImpl implements GroupApi {
                             current != null ? current.getWorkflows() : null, request.getWorkflows())));
 
                     Group group = GroupImpl.from(serverGroupsApi.patchServerGroup(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("group", id), group);
+                    context.cache().set(QueryKey.of("group", id.toLowerCase(Locale.ROOT)), group);
                     invalidateLists();
                     invalidateServers();
                     return group;
@@ -274,7 +275,7 @@ public class GroupApiImpl implements GroupApi {
 
                     Group group =
                             GroupImpl.from(serverGroupsApi.updateServerGroup(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("group", id), group);
+                    context.cache().set(QueryKey.of("group", id.toLowerCase(Locale.ROOT)), group);
                     invalidateLists();
                     invalidateServers();
                     return group;
@@ -477,7 +478,7 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private void invalidate(String id) {
-        context.cache().invalidate(QueryKey.of("group", id));
+        context.cache().invalidate(QueryKey.of("group", id.toLowerCase(Locale.ROOT)));
         invalidateLists();
         invalidateServers();
     }

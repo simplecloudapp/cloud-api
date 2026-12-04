@@ -56,7 +56,7 @@ public class ServerApiImpl implements ServerApi {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         return context.fetchWithTransientMissRecovery(
-                        QueryKey.of("server", id),
+                        QueryKey.of("server", id.toLowerCase(Locale.ROOT)),
                         () -> ApiCalls.supplyAsync(
                                 () -> listServers(null, id).stream()
                                         .filter(summary -> id.equalsIgnoreCase(summary.getServerId()))
@@ -184,7 +184,7 @@ public class ServerApiImpl implements ServerApi {
                     }
 
                     Server server = new ServerImpl(response.getServer());
-                    context.cache().set(QueryKey.of("server", id), server);
+                    context.cache().set(QueryKey.of("server", id.toLowerCase(Locale.ROOT)), server);
                     invalidateLists();
                     return server;
                 },
@@ -271,7 +271,7 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private void invalidate(String id) {
-        context.cache().invalidate(QueryKey.of("server", id));
+        context.cache().invalidate(QueryKey.of("server", id.toLowerCase(Locale.ROOT)));
         invalidateLists();
     }
 

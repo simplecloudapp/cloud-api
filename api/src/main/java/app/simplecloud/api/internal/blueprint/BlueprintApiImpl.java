@@ -19,6 +19,7 @@ import app.simplecloud.api.web.models.ModelsCreateBlueprintResponse;
 import app.simplecloud.api.web.models.ModelsListBlueprintsResponse;
 import app.simplecloud.api.web.models.ModelsUpdateBlueprintResponse;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -54,7 +55,7 @@ public class BlueprintApiImpl implements BlueprintApi {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         return context.fetchWithTransientMissRecovery(
-                        QueryKey.of("blueprint", id),
+                        QueryKey.of("blueprint", id.toLowerCase(Locale.ROOT)),
                         () -> fetchFirst(summary -> id.equalsIgnoreCase(summary.getBlueprintId())),
                         Objects::isNull)
                 .thenApply(Optional::ofNullable);

@@ -11,6 +11,7 @@ import app.simplecloud.api.event.server.ServerEventApi;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -88,7 +89,7 @@ public class CacheEventListener {
     }
 
     private void queueServerInvalidation(String serverId) {
-        queueKey(QueryKey.of("server", serverId));
+        queueKey(QueryKey.of("server", serverId.toLowerCase(Locale.ROOT)));
         queuePattern(QueryKey.of("servers"));
         queuePattern(QueryKey.of("server", "numerical"));
     }
@@ -99,19 +100,19 @@ public class CacheEventListener {
     }
 
     private void queueGroupInvalidation(String groupId) {
-        queueKey(QueryKey.of("group", groupId));
+        queueKey(QueryKey.of("group", groupId.toLowerCase(Locale.ROOT)));
         queuePattern(QueryKey.of("groups"));
         queuePattern(QueryKey.of("group", "name"));
     }
 
     private void queueBlueprintInvalidation(String blueprintId) {
-        queueKey(QueryKey.of("blueprint", blueprintId));
+        queueKey(QueryKey.of("blueprint", blueprintId.toLowerCase(Locale.ROOT)));
         queuePattern(QueryKey.of("blueprints"));
         queuePattern(QueryKey.of("blueprint", "name"));
     }
 
     private void queuePersistentServerInvalidation(String persistentServerId) {
-        queueKey(QueryKey.of("persistentServer", persistentServerId));
+        queueKey(QueryKey.of("persistentServer", persistentServerId.toLowerCase(Locale.ROOT)));
         queuePattern(QueryKey.of("persistentServers"));
         queuePattern(QueryKey.of("persistentServer", "name"));
     }

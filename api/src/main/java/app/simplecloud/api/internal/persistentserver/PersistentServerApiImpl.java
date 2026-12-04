@@ -46,6 +46,7 @@ import app.simplecloud.api.workflow.WorkflowExecutionResult;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -87,7 +88,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         return findFirst(
-                QueryKey.of("persistentServer", id),
+                QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)),
                 id,
                 null,
                 summary -> id.equalsIgnoreCase(summary.getPersistentServerId()));
@@ -186,7 +187,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
                     PersistentServer persistentServer = PersistentServerImpl.from(
                             persistentServersApi.patchPersistentServer(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("persistentServer", id), persistentServer);
+                    context.cache().set(QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)), persistentServer);
                     invalidateLists();
                     invalidateServers();
                     return persistentServer;
@@ -222,7 +223,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
                     PersistentServer persistentServer = PersistentServerImpl.from(
                             persistentServersApi.updatePersistentServer(context.networkId(), id, apiRequest));
-                    context.cache().set(QueryKey.of("persistentServer", id), persistentServer);
+                    context.cache().set(QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)), persistentServer);
                     invalidateLists();
                     invalidateServers();
                     return persistentServer;
@@ -407,7 +408,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private void invalidate(String id) {
-        context.cache().invalidate(QueryKey.of("persistentServer", id));
+        context.cache().invalidate(QueryKey.of("persistentServer", id.toLowerCase(Locale.ROOT)));
         invalidateLists();
         invalidateServers();
     }
