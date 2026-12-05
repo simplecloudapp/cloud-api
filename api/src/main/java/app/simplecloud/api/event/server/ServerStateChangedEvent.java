@@ -1,21 +1,13 @@
 package app.simplecloud.api.event.server;
 
+import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
-import java.time.Instant;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Event fired when a server's state changes.
  */
-public interface ServerStateChangedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface ServerStateChangedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the server whose state changed.
@@ -47,20 +39,4 @@ public interface ServerStateChangedEvent {
      * @throws IllegalStateException if server data is not available
      */
     Server getServer();
-
-    /**
-     * @deprecated use {@link #timestamp()}; will be removed in 1.0.0
-     */
-    @Deprecated(forRemoval = true)
-    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    String getTimestamp();
-
-    /**
-     * Returns the time when this event occurred.
-     *
-     * @return the time
-     */
-    default Instant timestamp() {
-        return Instant.parse(getTimestamp());
-    }
 }

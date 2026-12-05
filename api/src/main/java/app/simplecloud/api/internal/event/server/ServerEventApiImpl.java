@@ -19,7 +19,7 @@ public final class ServerEventApiImpl implements ServerEventApi {
     }
 
     @Override
-    public Subscription onStarted(Consumer<ServerStartedEvent> handler) {
+    public Subscription onStarted(Consumer<? super ServerStartedEvent> handler) {
         return events.subscribe(
                 "server.started",
                 data -> new ServerStartedEventImpl(
@@ -28,7 +28,7 @@ public final class ServerEventApiImpl implements ServerEventApi {
     }
 
     @Override
-    public Subscription onStopped(Consumer<ServerStoppedEvent> handler) {
+    public Subscription onStopped(Consumer<? super ServerStoppedEvent> handler) {
         return events.subscribe(
                 "server.stopped",
                 data -> new ServerStoppedEventImpl(
@@ -37,7 +37,7 @@ public final class ServerEventApiImpl implements ServerEventApi {
     }
 
     @Override
-    public Subscription onStateChanged(Consumer<ServerStateChangedEvent> handler) {
+    public Subscription onStateChanged(Consumer<? super ServerStateChangedEvent> handler) {
         return events.subscribe(
                 "server.state-changed",
                 data -> new ServerStateChangedEventImpl(
@@ -46,7 +46,7 @@ public final class ServerEventApiImpl implements ServerEventApi {
     }
 
     @Override
-    public Subscription onDeleted(Consumer<ServerDeletedEvent> handler) {
+    public Subscription onDeleted(Consumer<? super ServerDeletedEvent> handler) {
         return events.subscribe(
                 "server.deleted",
                 data -> new ServerDeletedEventImpl(
@@ -55,7 +55,7 @@ public final class ServerEventApiImpl implements ServerEventApi {
     }
 
     @Override
-    public Subscription onUpdated(Consumer<ServerUpdatedEvent> handler) {
+    public Subscription onUpdated(Consumer<? super ServerUpdatedEvent> handler) {
         return events.subscribe(
                 "server.updated",
                 data -> new ServerUpdatedEventImpl(

@@ -1,21 +1,13 @@
 package app.simplecloud.api.event.persistentserver;
 
+import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.persistentserver.PersistentServer;
-import java.time.Instant;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Event fired when a persistent server stops.
  */
-public interface PersistentServerStoppedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface PersistentServerStoppedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the stopped persistent server.
@@ -58,20 +50,4 @@ public interface PersistentServerStoppedEvent {
      * @return the server ID, or null if not available
      */
     @Nullable String getServerId();
-
-    /**
-     * @deprecated use {@link #timestamp()}; will be removed in 1.0.0
-     */
-    @Deprecated(forRemoval = true)
-    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    String getTimestamp();
-
-    /**
-     * Returns the time when this event occurred.
-     *
-     * @return the time
-     */
-    default Instant timestamp() {
-        return Instant.parse(getTimestamp());
-    }
 }

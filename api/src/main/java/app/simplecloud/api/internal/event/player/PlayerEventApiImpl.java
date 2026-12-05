@@ -27,7 +27,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
     }
 
     @Override
-    public Subscription onLogin(Consumer<PlayerLoginEvent> handler) {
+    public Subscription onLogin(Consumer<? super PlayerLoginEvent> handler) {
         return events.subscribe(
                 "player.login",
                 data -> new PlayerLoginEventImpl(
@@ -36,7 +36,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
     }
 
     @Override
-    public Subscription onDisconnect(Consumer<PlayerDisconnectEvent> handler) {
+    public Subscription onDisconnect(Consumer<? super PlayerDisconnectEvent> handler) {
         return events.subscribe(
                 "player.disconnect",
                 data -> new PlayerDisconnectEventImpl(
@@ -45,7 +45,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
     }
 
     @Override
-    public Subscription onServerSwitch(Consumer<PlayerServerSwitchEvent> handler) {
+    public Subscription onServerSwitch(Consumer<? super PlayerServerSwitchEvent> handler) {
         return events.subscribe(
                 "player.server-switch",
                 data -> new PlayerServerSwitchEventImpl(
@@ -54,7 +54,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
     }
 
     @Override
-    public Subscription onKick(Consumer<PlayerKickEvent> handler) {
+    public Subscription onKick(Consumer<? super PlayerKickEvent> handler) {
         return events.subscribe(
                 "player.kick",
                 data -> new PlayerKickEventImpl(
@@ -63,7 +63,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
     }
 
     @Override
-    public Subscription onProfileChanged(Consumer<PlayerProfileChangedEvent> handler) {
+    public Subscription onProfileChanged(Consumer<? super PlayerProfileChangedEvent> handler) {
         return events.subscribe(
                 "player.profile-changed",
                 data -> new PlayerProfileChangedEventImpl(
@@ -72,7 +72,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
     }
 
     @Override
-    public Subscription onClientSettingsUpdated(Consumer<PlayerClientSettingsUpdatedEvent> handler) {
+    public Subscription onClientSettingsUpdated(Consumer<? super PlayerClientSettingsUpdatedEvent> handler) {
         return events.subscribe(
                 "player.client-settings-updated",
                 data -> new PlayerClientSettingsUpdatedEventImpl(
@@ -81,7 +81,7 @@ public final class PlayerEventApiImpl implements PlayerEventApi {
     }
 
     @Override
-    public Subscription onPropertiesUpdated(Consumer<PlayerPropertiesUpdatedEvent> handler) {
+    public Subscription onPropertiesUpdated(Consumer<? super PlayerPropertiesUpdatedEvent> handler) {
         return events.subscribe(
                 "player.properties-updated",
                 data -> new PlayerPropertiesUpdatedEventImpl(

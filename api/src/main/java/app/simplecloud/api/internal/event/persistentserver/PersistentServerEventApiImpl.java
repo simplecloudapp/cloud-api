@@ -19,7 +19,7 @@ public final class PersistentServerEventApiImpl implements PersistentServerEvent
     }
 
     @Override
-    public Subscription onCreated(Consumer<PersistentServerCreatedEvent> handler) {
+    public Subscription onCreated(Consumer<? super PersistentServerCreatedEvent> handler) {
         return events.subscribe(
                 "persistent-server.created",
                 data -> new PersistentServerCreatedEventImpl(
@@ -28,7 +28,7 @@ public final class PersistentServerEventApiImpl implements PersistentServerEvent
     }
 
     @Override
-    public Subscription onStarted(Consumer<PersistentServerStartedEvent> handler) {
+    public Subscription onStarted(Consumer<? super PersistentServerStartedEvent> handler) {
         return events.subscribe(
                 "persistent-server.started",
                 data -> new PersistentServerStartedEventImpl(
@@ -37,7 +37,7 @@ public final class PersistentServerEventApiImpl implements PersistentServerEvent
     }
 
     @Override
-    public Subscription onStopped(Consumer<PersistentServerStoppedEvent> handler) {
+    public Subscription onStopped(Consumer<? super PersistentServerStoppedEvent> handler) {
         return events.subscribe(
                 "persistent-server.stopped",
                 data -> new PersistentServerStoppedEventImpl(
@@ -46,7 +46,7 @@ public final class PersistentServerEventApiImpl implements PersistentServerEvent
     }
 
     @Override
-    public Subscription onUpdated(Consumer<PersistentServerUpdatedEvent> handler) {
+    public Subscription onUpdated(Consumer<? super PersistentServerUpdatedEvent> handler) {
         return events.subscribe(
                 "persistent-server.updated",
                 data -> new PersistentServerUpdatedEventImpl(
@@ -55,7 +55,7 @@ public final class PersistentServerEventApiImpl implements PersistentServerEvent
     }
 
     @Override
-    public Subscription onDeleted(Consumer<PersistentServerDeletedEvent> handler) {
+    public Subscription onDeleted(Consumer<? super PersistentServerDeletedEvent> handler) {
         return events.subscribe(
                 "persistent-server.deleted",
                 data -> new PersistentServerDeletedEventImpl(

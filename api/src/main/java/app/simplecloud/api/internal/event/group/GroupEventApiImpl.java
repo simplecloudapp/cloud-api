@@ -20,19 +20,19 @@ public final class GroupEventApiImpl implements GroupEventApi {
     }
 
     @Override
-    public Subscription onCreated(Consumer<GroupCreatedEvent> handler) {
+    public Subscription onCreated(Consumer<? super GroupCreatedEvent> handler) {
         return events.subscribe(
                 "group.created", data -> new GroupCreatedEventImpl(ServerGroupCreatedEvent.parseFrom(data)), handler);
     }
 
     @Override
-    public Subscription onUpdated(Consumer<GroupUpdatedEvent> handler) {
+    public Subscription onUpdated(Consumer<? super GroupUpdatedEvent> handler) {
         return events.subscribe(
                 "group.updated", data -> new GroupUpdatedEventImpl(ServerGroupUpdatedEvent.parseFrom(data)), handler);
     }
 
     @Override
-    public Subscription onDeleted(Consumer<GroupDeletedEvent> handler) {
+    public Subscription onDeleted(Consumer<? super GroupDeletedEvent> handler) {
         return events.subscribe(
                 "group.deleted", data -> new GroupDeletedEventImpl(ServerGroupDeletedEvent.parseFrom(data)), handler);
     }

@@ -43,121 +43,121 @@ public final class TestEventApi implements EventApi {
     public TestEventApi(EventBus bus) {
         this.group = new GroupEventApi() {
             @Override
-            public Subscription onCreated(Consumer<GroupCreatedEvent> handler) {
+            public Subscription onCreated(Consumer<? super GroupCreatedEvent> handler) {
                 return bus.subscribe(GroupCreatedEvent.class, handler);
             }
 
             @Override
-            public Subscription onUpdated(Consumer<GroupUpdatedEvent> handler) {
+            public Subscription onUpdated(Consumer<? super GroupUpdatedEvent> handler) {
                 return bus.subscribe(GroupUpdatedEvent.class, handler);
             }
 
             @Override
-            public Subscription onDeleted(Consumer<GroupDeletedEvent> handler) {
+            public Subscription onDeleted(Consumer<? super GroupDeletedEvent> handler) {
                 return bus.subscribe(GroupDeletedEvent.class, handler);
             }
         };
         this.server = new ServerEventApi() {
             @Override
-            public Subscription onStarted(Consumer<ServerStartedEvent> handler) {
+            public Subscription onStarted(Consumer<? super ServerStartedEvent> handler) {
                 return bus.subscribe(ServerStartedEvent.class, handler);
             }
 
             @Override
-            public Subscription onStopped(Consumer<ServerStoppedEvent> handler) {
+            public Subscription onStopped(Consumer<? super ServerStoppedEvent> handler) {
                 return bus.subscribe(ServerStoppedEvent.class, handler);
             }
 
             @Override
-            public Subscription onStateChanged(Consumer<ServerStateChangedEvent> handler) {
+            public Subscription onStateChanged(Consumer<? super ServerStateChangedEvent> handler) {
                 return bus.subscribe(ServerStateChangedEvent.class, handler);
             }
 
             @Override
-            public Subscription onDeleted(Consumer<ServerDeletedEvent> handler) {
+            public Subscription onDeleted(Consumer<? super ServerDeletedEvent> handler) {
                 return bus.subscribe(ServerDeletedEvent.class, handler);
             }
 
             @Override
-            public Subscription onUpdated(Consumer<ServerUpdatedEvent> handler) {
+            public Subscription onUpdated(Consumer<? super ServerUpdatedEvent> handler) {
                 return bus.subscribe(ServerUpdatedEvent.class, handler);
             }
         };
         this.persistentServer = new PersistentServerEventApi() {
             @Override
-            public Subscription onCreated(Consumer<PersistentServerCreatedEvent> handler) {
+            public Subscription onCreated(Consumer<? super PersistentServerCreatedEvent> handler) {
                 return bus.subscribe(PersistentServerCreatedEvent.class, handler);
             }
 
             @Override
-            public Subscription onStarted(Consumer<PersistentServerStartedEvent> handler) {
+            public Subscription onStarted(Consumer<? super PersistentServerStartedEvent> handler) {
                 return bus.subscribe(PersistentServerStartedEvent.class, handler);
             }
 
             @Override
-            public Subscription onStopped(Consumer<PersistentServerStoppedEvent> handler) {
+            public Subscription onStopped(Consumer<? super PersistentServerStoppedEvent> handler) {
                 return bus.subscribe(PersistentServerStoppedEvent.class, handler);
             }
 
             @Override
-            public Subscription onUpdated(Consumer<PersistentServerUpdatedEvent> handler) {
+            public Subscription onUpdated(Consumer<? super PersistentServerUpdatedEvent> handler) {
                 return bus.subscribe(PersistentServerUpdatedEvent.class, handler);
             }
 
             @Override
-            public Subscription onDeleted(Consumer<PersistentServerDeletedEvent> handler) {
+            public Subscription onDeleted(Consumer<? super PersistentServerDeletedEvent> handler) {
                 return bus.subscribe(PersistentServerDeletedEvent.class, handler);
             }
         };
         this.blueprint = new BlueprintEventApi() {
             @Override
-            public Subscription onCreated(Consumer<BlueprintCreatedEvent> handler) {
+            public Subscription onCreated(Consumer<? super BlueprintCreatedEvent> handler) {
                 return bus.subscribe(BlueprintCreatedEvent.class, handler);
             }
 
             @Override
-            public Subscription onUpdated(Consumer<BlueprintUpdatedEvent> handler) {
+            public Subscription onUpdated(Consumer<? super BlueprintUpdatedEvent> handler) {
                 return bus.subscribe(BlueprintUpdatedEvent.class, handler);
             }
 
             @Override
-            public Subscription onDeleted(Consumer<BlueprintDeletedEvent> handler) {
+            public Subscription onDeleted(Consumer<? super BlueprintDeletedEvent> handler) {
                 return bus.subscribe(BlueprintDeletedEvent.class, handler);
             }
         };
         this.player = new PlayerEventApi() {
             @Override
-            public Subscription onLogin(Consumer<PlayerLoginEvent> handler) {
+            public Subscription onLogin(Consumer<? super PlayerLoginEvent> handler) {
                 return bus.subscribe(PlayerLoginEvent.class, handler);
             }
 
             @Override
-            public Subscription onDisconnect(Consumer<PlayerDisconnectEvent> handler) {
+            public Subscription onDisconnect(Consumer<? super PlayerDisconnectEvent> handler) {
                 return bus.subscribe(PlayerDisconnectEvent.class, handler);
             }
 
             @Override
-            public Subscription onServerSwitch(Consumer<PlayerServerSwitchEvent> handler) {
+            public Subscription onServerSwitch(Consumer<? super PlayerServerSwitchEvent> handler) {
                 return bus.subscribe(PlayerServerSwitchEvent.class, handler);
             }
 
             @Override
-            public Subscription onKick(Consumer<PlayerKickEvent> handler) {
+            public Subscription onKick(Consumer<? super PlayerKickEvent> handler) {
                 return bus.subscribe(PlayerKickEvent.class, handler);
             }
 
             @Override
-            public Subscription onProfileChanged(Consumer<PlayerProfileChangedEvent> handler) {
+            public Subscription onProfileChanged(Consumer<? super PlayerProfileChangedEvent> handler) {
                 return bus.subscribe(PlayerProfileChangedEvent.class, handler);
             }
 
             @Override
-            public Subscription onClientSettingsUpdated(Consumer<PlayerClientSettingsUpdatedEvent> handler) {
+            public Subscription onClientSettingsUpdated(Consumer<? super PlayerClientSettingsUpdatedEvent> handler) {
                 return bus.subscribe(PlayerClientSettingsUpdatedEvent.class, handler);
             }
 
             @Override
-            public Subscription onPropertiesUpdated(Consumer<PlayerPropertiesUpdatedEvent> handler) {
+            public Subscription onPropertiesUpdated(Consumer<? super PlayerPropertiesUpdatedEvent> handler) {
                 return bus.subscribe(PlayerPropertiesUpdatedEvent.class, handler);
             }
         };

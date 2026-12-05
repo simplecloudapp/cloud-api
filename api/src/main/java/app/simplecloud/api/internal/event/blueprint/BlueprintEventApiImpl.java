@@ -17,7 +17,7 @@ public final class BlueprintEventApiImpl implements BlueprintEventApi {
     }
 
     @Override
-    public Subscription onCreated(Consumer<BlueprintCreatedEvent> handler) {
+    public Subscription onCreated(Consumer<? super BlueprintCreatedEvent> handler) {
         return events.subscribe(
                 "blueprint.created",
                 data -> new BlueprintCreatedEventImpl(
@@ -26,7 +26,7 @@ public final class BlueprintEventApiImpl implements BlueprintEventApi {
     }
 
     @Override
-    public Subscription onUpdated(Consumer<BlueprintUpdatedEvent> handler) {
+    public Subscription onUpdated(Consumer<? super BlueprintUpdatedEvent> handler) {
         return events.subscribe(
                 "blueprint.updated",
                 data -> new BlueprintUpdatedEventImpl(
@@ -35,7 +35,7 @@ public final class BlueprintEventApiImpl implements BlueprintEventApi {
     }
 
     @Override
-    public Subscription onDeleted(Consumer<BlueprintDeletedEvent> handler) {
+    public Subscription onDeleted(Consumer<? super BlueprintDeletedEvent> handler) {
         return events.subscribe(
                 "blueprint.deleted",
                 data -> new BlueprintDeletedEventImpl(

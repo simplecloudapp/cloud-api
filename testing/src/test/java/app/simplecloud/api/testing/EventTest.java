@@ -1,18 +1,22 @@
 package app.simplecloud.api.testing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.server.ServerDeletedEvent;
 import app.simplecloud.api.event.server.ServerStartedEvent;
+import app.simplecloud.api.event.server.ServerStoppedEvent;
 import app.simplecloud.api.testing.event.TestEvents;
 import app.simplecloud.api.testing.server.TestServer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 @CloudTest
@@ -28,6 +32,21 @@ class EventTest {
         cloud.createGroup("bedwars").startServer();
 
         assertEquals(List.of(server.getServerId()), started);
+    }
+
+    @Test
+    void oneHandlerCanListenToSeveralEventTypes(TestCloud cloud) {
+        List<CloudEvent> events = new ArrayList<>();
+        Consumer<CloudEvent> handler = events::add;
+        cloud.api().event().server().onStarted(handler);
+        cloud.api().event().server().onStopped(handler);
+
+        TestServer server = cloud.createGroup("lobby").startServer();
+        server.stop();
+
+        assertEquals(2, events.size());
+        assertInstanceOf(ServerStartedEvent.class, events.get(0));
+        assertInstanceOf(ServerStoppedEvent.class, events.get(1));
     }
 
     @Test
