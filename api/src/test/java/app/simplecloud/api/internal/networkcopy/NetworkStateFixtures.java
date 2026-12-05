@@ -30,9 +30,9 @@ public final class NetworkStateFixtures {
         NetworkState snapshot = readSnapshot(fixtureCase);
         NetworkState.Builder changedSnapshot = snapshot.toBuilder().clearServerGroups();
         for (StateServerGroup stateServerGroup : snapshot.getServerGroupsList()) {
-            String summaryJson = replaceEmptyScalingModeWithSlots(stateServerGroup.getSummaryJson().toStringUtf8());
+            String scalingJson = replaceEmptyScalingModeWithSlots(stateServerGroup.getScalingJson().toStringUtf8());
             StateServerGroup changedStateServerGroup = stateServerGroup.toBuilder()
-                    .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
+                    .setScalingJson(ByteString.copyFromUtf8(scalingJson))
                     .build();
             changedSnapshot.addServerGroups(changedStateServerGroup);
         }

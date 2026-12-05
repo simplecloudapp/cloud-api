@@ -1285,7 +1285,8 @@ class NetworkCopySynchronizerTest {
     private static StateServerGroup buildUnreadableStateServerGroup() {
         return StateServerGroup.newBuilder()
                 .setId(toUuidBytes("0a000000-0000-4000-8000-000000000301"))
-                .setSummaryJson(ByteString.copyFromUtf8("{not json"))
+                .setSourceType("image")
+                .setScalingJson(ByteString.copyFromUtf8("{not json"))
                 .build();
     }
 

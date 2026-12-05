@@ -1,9 +1,13 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.web.JSON;
+import app.simplecloud.api.web.models.ModelsDeploymentConfig;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
+import app.simplecloud.api.web.models.ModelsScalingConfig;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
+import app.simplecloud.api.web.models.ModelsSourceConfig;
+import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
@@ -31,7 +35,8 @@ import java.util.UUID;
 /**
  * The local copy of one network: what the controller sent about it, by id, at one revision.
  * Changed only by {@link NetworkCopySynchronizer}, under its lock.
- * JSON that the generated model classes cannot read makes the methods throw a {@link RuntimeException}.
+ * JSON or a source type that the generated model classes cannot read makes the methods throw a
+ * {@link RuntimeException}.
  */
 final class NetworkCopy {
     private static final Type PROPERTIES_TYPE = new TypeToken<Map<String, Object>>() {
@@ -177,7 +182,7 @@ final class NetworkCopy {
         for (PersistentServerItem persistentServerItem : persistentServerItems) {
             String persistentServerId = persistentServerItem.summary().getPersistentServerId();
             int playerCount = playerCountsByPersistentServerId.getOrDefault(persistentServerId, 0);
-            persistentServerSummaries.add(buildPersistentServerSummary(persistentServerItem, playerCount));
+            persistentServerSummaries.add(copySummaryWithPlayerCount(persistentServerItem, playerCount));
         }
 
         return new NetworkContents(historyId, revision, loadNumber, serverSummaries, groupSummaries, persistentServerSummaries);
@@ -190,19 +195,80 @@ final class NetworkCopy {
     }
 
     private void putGroup(StateServerGroup stateServerGroup) {
-        String summaryJson = stateServerGroup.getSummaryJson().toStringUtf8();
-        ModelsServerGroupSummary summary = JSON.deserialize(summaryJson, ModelsServerGroupSummary.class);
-        Instant createdAt = Instant.parse(summary.getCreatedAt());
+        ModelsServerGroupSummary summary = buildGroupSummary(stateServerGroup);
+        Instant createdAt = microsToInstant(stateServerGroup.getCreatedAtMicros());
         GroupItem groupItem = new GroupItem(summary, createdAt, stateServerGroup.getContentHash());
-        groupItemsById.put(toUuidText(stateServerGroup.getId()), groupItem);
+        groupItemsById.put(summary.getServerGroupId(), groupItem);
     }
 
     private void putPersistentServer(StatePersistentServer statePersistentServer) {
-        String summaryJson = statePersistentServer.getSummaryJson().toStringUtf8();
-        ModelsPersistentServerSummary summary = JSON.deserialize(summaryJson, ModelsPersistentServerSummary.class);
-        Instant createdAt = Instant.parse(summary.getCreatedAt());
+        ModelsPersistentServerSummary summary = buildPersistentServerSummary(statePersistentServer);
+        Instant createdAt = microsToInstant(statePersistentServer.getCreatedAtMicros());
         PersistentServerItem persistentServerItem = new PersistentServerItem(summary, createdAt, statePersistentServer.getContentHash());
-        persistentServerItemsById.put(toUuidText(statePersistentServer.getId()), persistentServerItem);
+        persistentServerItemsById.put(summary.getPersistentServerId(), persistentServerItem);
+    }
+
+    /**
+     * The group as the controller's group list shows it, without its statistics. The list does not show the row's
+     * deployment strategy either.
+     */
+    static ModelsServerGroupSummary buildGroupSummary(StateServerGroup stateServerGroup) {
+        ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
+        summary.setServerGroupId(toUuidText(stateServerGroup.getId()));
+        summary.setName(stateServerGroup.getName());
+        summary.setType(stateServerGroup.getType());
+        summary.setMinMemory(stateServerGroup.getMinMemory());
+        summary.setMaxMemory(stateServerGroup.getMaxMemory());
+        summary.setMaxPlayers(stateServerGroup.getMaxPlayers());
+        summary.setPriority(stateServerGroup.getPriority());
+        summary.setActive(stateServerGroup.getActive());
+        summary.setTags(new ArrayList<>(stateServerGroup.getTagsList()));
+        summary.setProperties(JSON.deserialize(stateServerGroup.getPropertiesJson().toStringUtf8(), PROPERTIES_TYPE));
+        summary.setDeployment(JSON.deserialize(stateServerGroup.getDeploymentJson().toStringUtf8(), ModelsDeploymentConfig.class));
+        summary.setScaling(JSON.deserialize(stateServerGroup.getScalingJson().toStringUtf8(), ModelsScalingConfig.class));
+        summary.setWorkflows(JSON.deserialize(stateServerGroup.getWorkflowsJson().toStringUtf8(), ModelsWorkflowsConfig.class));
+        ByteString blueprintId = stateServerGroup.hasBlueprintId() ? stateServerGroup.getBlueprintId() : null;
+        String image = stateServerGroup.hasImage() ? stateServerGroup.getImage() : null;
+        summary.setSource(buildSource(stateServerGroup.getSourceType(), blueprintId, image));
+        summary.setCreatedAt(formatTimestamp(microsToInstant(stateServerGroup.getCreatedAtMicros())));
+        summary.setUpdatedAt(formatTimestamp(microsToInstant(stateServerGroup.getUpdatedAtMicros())));
+        return summary;
+    }
+
+    /**
+     * The persistent server as the controller's persistent server list shows it, without its player count.
+     */
+    static ModelsPersistentServerSummary buildPersistentServerSummary(StatePersistentServer statePersistentServer) {
+        ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
+        summary.setPersistentServerId(toUuidText(statePersistentServer.getId()));
+        summary.setName(statePersistentServer.getName());
+        summary.setType(statePersistentServer.getType());
+        summary.setMinMemory(statePersistentServer.getMinMemory());
+        summary.setMaxMemory(statePersistentServer.getMaxMemory());
+        summary.setMaxPlayers(statePersistentServer.getMaxPlayers());
+        summary.setPriority(statePersistentServer.getPriority());
+        summary.setActive(statePersistentServer.getActive());
+        summary.setTags(new ArrayList<>(statePersistentServer.getTagsList()));
+        summary.setProperties(JSON.deserialize(statePersistentServer.getPropertiesJson().toStringUtf8(), PROPERTIES_TYPE));
+        if (statePersistentServer.hasServerhostId()) {
+            summary.setServerhostId(toUuidText(statePersistentServer.getServerhostId()));
+        }
+        summary.setWorkflows(JSON.deserialize(statePersistentServer.getWorkflowsJson().toStringUtf8(), ModelsWorkflowsConfig.class));
+        ByteString blueprintId = statePersistentServer.hasBlueprintId() ? statePersistentServer.getBlueprintId() : null;
+        String image = statePersistentServer.hasImage() ? statePersistentServer.getImage() : null;
+        summary.setSource(buildSource(statePersistentServer.getSourceType(), blueprintId, image));
+        summary.setCreatedAt(formatTimestamp(microsToInstant(statePersistentServer.getCreatedAtMicros())));
+        summary.setUpdatedAt(formatTimestamp(microsToInstant(statePersistentServer.getUpdatedAtMicros())));
+        return summary;
+    }
+
+    private static ModelsSourceConfig buildSource(String sourceType, @Nullable ByteString blueprintId, @Nullable String image) {
+        ModelsSourceConfig source = new ModelsSourceConfig().type(ModelsSourceConfig.TypeEnum.fromValue(sourceType));
+        if (blueprintId != null) {
+            source.setBlueprint(toUuidText(blueprintId));
+        }
+        source.setImage(image);
+        return source;
     }
 
     private ModelsServerSummary buildServerSummary(ServerItem serverItem) {
@@ -260,9 +326,9 @@ final class NetworkCopy {
         }
     }
 
-    // A deep copy, because the parsed summary is shared by every contents built from this copy.
-    private static ModelsPersistentServerSummary buildPersistentServerSummary(PersistentServerItem persistentServerItem,
-                                                                              int playerCount) {
+    // A deep copy, because the stored summary is shared by every contents built from this copy.
+    private static ModelsPersistentServerSummary copySummaryWithPlayerCount(PersistentServerItem persistentServerItem,
+                                                                            int playerCount) {
         ModelsPersistentServerSummary summary = ModelCopies.copyDeeply(persistentServerItem.summary());
         summary.setPlayerCount(playerCount);
         return summary;

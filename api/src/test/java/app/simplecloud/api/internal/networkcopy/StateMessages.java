@@ -2,11 +2,14 @@ package app.simplecloud.api.internal.networkcopy;
 
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
+import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import com.google.protobuf.ByteString;
 
 import java.nio.ByteBuffer;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 /**
@@ -44,13 +47,37 @@ public final class StateMessages {
                 .build();
     }
 
+    /**
+     * A group from an image, with {@code createdAt} in the form 2026-11-17T09:00:00Z.
+     */
     public static StateServerGroup buildStateServerGroup(String id, String name, String createdAt) {
-        String summaryJson = "{\"server_group_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"" + createdAt + "\"}";
-        String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
         return StateServerGroup.newBuilder()
                 .setId(toUuidBytes(id))
-                .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                .setInfoJson(ByteString.copyFromUtf8(infoJson))
+                .setName(name)
+                .setType("SERVER")
+                .setSourceType("image")
+                .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .setCreatedAtMicros(toMicros(createdAt))
+                .setUpdatedAtMicros(toMicros(createdAt))
                 .build();
+    }
+
+    /**
+     * A persistent server from an image, with {@code createdAt} in the form 2026-11-17T09:00:00Z.
+     */
+    public static StatePersistentServer buildStatePersistentServer(String id, String name, String createdAt) {
+        return StatePersistentServer.newBuilder()
+                .setId(toUuidBytes(id))
+                .setName(name)
+                .setType("SERVER")
+                .setSourceType("image")
+                .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .setCreatedAtMicros(toMicros(createdAt))
+                .setUpdatedAtMicros(toMicros(createdAt))
+                .build();
+    }
+
+    private static long toMicros(String time) {
+        return ChronoUnit.MICROS.between(Instant.EPOCH, Instant.parse(time));
     }
 }

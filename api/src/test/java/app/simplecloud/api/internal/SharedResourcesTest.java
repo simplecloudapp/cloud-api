@@ -49,6 +49,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -521,16 +523,8 @@ class SharedResourcesTest {
                 .setState("AVAILABLE")
                 .setPropertiesJson(ByteString.copyFromUtf8("{}"))
                 .build();
-        StateServerGroup stateServerGroup = StateServerGroup.newBuilder()
-                .setId(toUuidBytes(COPY_GROUP_ID))
-                .setSummaryJson(ByteString.copyFromUtf8(COPY_GROUP_JSON))
-                .setInfoJson(ByteString.copyFromUtf8("{\"id\":\"" + COPY_GROUP_ID + "\",\"name\":\"lobby\"}"))
-                .build();
-        StatePersistentServer statePersistentServer = StatePersistentServer.newBuilder()
-                .setId(toUuidBytes(COPY_PERSISTENT_SERVER_ID))
-                .setSummaryJson(ByteString.copyFromUtf8(COPY_PERSISTENT_SERVER_JSON))
-                .setInfoJson(ByteString.copyFromUtf8("{\"id\":\"" + COPY_PERSISTENT_SERVER_ID + "\",\"name\":\"survival\"}"))
-                .build();
+        StateServerGroup stateServerGroup = buildStateServerGroup(COPY_GROUP_ID, "lobby", "2026-11-17T09:00:00Z");
+        StatePersistentServer statePersistentServer = buildStatePersistentServer(COPY_PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z");
         return NetworkState.newBuilder()
                 .setHistoryId(1)
                 .setRevision(1)

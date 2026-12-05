@@ -1,2 +1,3 @@
-Copied from simplecloudapp/platform-controller, branch feat/network-state-sync, commit b123f46,
+Copied from simplecloudapp/platform-controller, branch feat/network-state-sync, commit f02b0e0,
 directory internal/web/testdata/network-state. The controller's tests write these files.
+list-cases.json here leaves out the cases about query rules, which QueryChecks covers before the copy is read.

@@ -44,6 +44,8 @@ import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -566,13 +568,7 @@ class NetworkCopySynchronizerRandomTest {
         private StateServerGroup putRandomGroup() {
             String id = pickId("0a");
             String name = "group-" + random.nextInt(100);
-            String summaryJson = "{\"server_group_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
-            String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
-            StateServerGroup unhashedStateServerGroup = StateServerGroup.newBuilder()
-                    .setId(toUuidBytes(id))
-                    .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                    .setInfoJson(ByteString.copyFromUtf8(infoJson))
-                    .build();
+            StateServerGroup unhashedStateServerGroup = buildStateServerGroup(id, name, "2026-11-17T09:00:00Z");
             StateServerGroup stateServerGroup = unhashedStateServerGroup.toBuilder()
                     .setContentHash(hashContent(unhashedStateServerGroup))
                     .build();
@@ -583,13 +579,7 @@ class NetworkCopySynchronizerRandomTest {
         private StatePersistentServer putRandomPersistentServer() {
             String id = pickId("0c");
             String name = "persistent-" + random.nextInt(100);
-            String summaryJson = "{\"persistent_server_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
-            String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
-            StatePersistentServer unhashedStatePersistentServer = StatePersistentServer.newBuilder()
-                    .setId(toUuidBytes(id))
-                    .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                    .setInfoJson(ByteString.copyFromUtf8(infoJson))
-                    .build();
+            StatePersistentServer unhashedStatePersistentServer = buildStatePersistentServer(id, name, "2026-11-17T09:00:00Z");
             StatePersistentServer statePersistentServer = unhashedStatePersistentServer.toBuilder()
                     .setContentHash(hashContent(unhashedStatePersistentServer))
                     .build();

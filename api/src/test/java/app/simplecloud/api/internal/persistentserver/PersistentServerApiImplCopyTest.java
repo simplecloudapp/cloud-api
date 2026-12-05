@@ -14,8 +14,6 @@ import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
-import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
-import com.google.protobuf.ByteString;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +33,7 @@ import java.util.concurrent.FutureTask;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildBatchToRevision6;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
-import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -370,16 +368,6 @@ class PersistentServerApiImplCopyTest {
                 .setRevision(5)
                 .addPersistentServers(buildStatePersistentServer(SURVIVAL_ID, "survival", "2026-11-17T09:00:00Z"))
                 .addPersistentServers(buildStatePersistentServer(CREATIVE_ID, "creative", "2026-11-17T10:00:00Z"))
-                .build();
-    }
-
-    private static StatePersistentServer buildStatePersistentServer(String id, String name, String createdAt) {
-        String summaryJson = "{\"persistent_server_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"" + createdAt + "\"}";
-        String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
-        return StatePersistentServer.newBuilder()
-                .setId(toUuidBytes(id))
-                .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                .setInfoJson(ByteString.copyFromUtf8(infoJson))
                 .build();
     }
 

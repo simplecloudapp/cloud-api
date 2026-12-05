@@ -14,7 +14,6 @@ import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.UpdateServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateServer;
-import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import com.google.protobuf.ByteString;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +34,7 @@ import java.util.concurrent.FutureTask;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildBatchToRevision6;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -377,19 +377,9 @@ class ServerApiImplCopyTest {
         return NetworkState.newBuilder()
                 .setHistoryId(1)
                 .setRevision(5)
-                .addServerGroups(buildLobbyStateServerGroup())
+                .addServerGroups(buildStateServerGroup(LOBBY_GROUP_ID, "lobby", "2026-11-17T09:00:00Z"))
                 .addServers(buildLobbyStateServer(FIRST_SERVER_ID, 1))
                 .addServers(buildLobbyStateServer(SECOND_SERVER_ID, 2))
-                .build();
-    }
-
-    private static StateServerGroup buildLobbyStateServerGroup() {
-        String summaryJson = "{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"name\":\"lobby\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
-        String infoJson = "{\"id\":\"" + LOBBY_GROUP_ID + "\",\"name\":\"lobby\"}";
-        return StateServerGroup.newBuilder()
-                .setId(toUuidBytes(LOBBY_GROUP_ID))
-                .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                .setInfoJson(ByteString.copyFromUtf8(infoJson))
                 .build();
     }
 

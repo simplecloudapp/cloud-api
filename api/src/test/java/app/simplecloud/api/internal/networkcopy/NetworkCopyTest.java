@@ -25,6 +25,7 @@ import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.read
 import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithSlotsForEmptyScalingMode;
 import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readText;
 import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.replaceEmptyScalingModeWithSlots;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -168,8 +169,8 @@ class NetworkCopyTest {
                 .addServers(buildStateServerOfGroup(deletedServerId, GROUP_A_ID, 2))
                 .addServerGroups(buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z"))
                 .addServerGroups(buildStateServerGroup(GROUP_B_ID, "game", "2026-11-17T09:00:00Z"))
-                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival"))
-                .addPersistentServers(buildStatePersistentServer(deletedPersistentServerId, "archive"))
+                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z"))
+                .addPersistentServers(buildStatePersistentServer(deletedPersistentServerId, "archive", "2026-11-17T09:00:00Z"))
                 .build();
         StateBatch batch = StateBatch.newBuilder()
                 .setHistoryId(4)
@@ -181,8 +182,8 @@ class NetworkCopyTest {
                 .addServerGroups(buildStateServerGroup(GROUP_A_ID, "lobby renamed", "2026-11-17T09:00:00Z"))
                 .addServerGroups(buildStateServerGroup("0d000000-0000-4000-8000-000000000303", "new group", "2026-11-17T08:00:00Z"))
                 .addDeletedServerGroupIds(toUuidBytes(GROUP_B_ID))
-                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival renamed"))
-                .addPersistentServers(buildStatePersistentServer(newPersistentServerId, "creative"))
+                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival renamed", "2026-11-17T09:00:00Z"))
+                .addPersistentServers(buildStatePersistentServer(newPersistentServerId, "creative", "2026-11-17T09:00:00Z"))
                 .addDeletedPersistentServerIds(toUuidBytes(deletedPersistentServerId))
                 .build();
         NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
@@ -216,7 +217,7 @@ class NetworkCopyTest {
         StateServerGroup group = buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z").toBuilder()
                 .setContentHash(0x0400)
                 .build();
-        StatePersistentServer persistentServer = buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival").toBuilder()
+        StatePersistentServer persistentServer = buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z").toBuilder()
                 .setContentHash(0x8000_0000_0000_0000L)
                 .build();
         NetworkState snapshot = NetworkState.newBuilder()
@@ -274,7 +275,7 @@ class NetworkCopyTest {
                 .addServers(available)
                 .addServers(ingame)
                 .addServers(starting)
-                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival"))
+                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z"))
                 .addMetrics(buildMetrics(available.getId(), 3))
                 .addMetrics(buildMetrics(ingame.getId(), 4))
                 .addMetrics(buildMetrics(starting.getId(), 5))
@@ -289,7 +290,7 @@ class NetworkCopyTest {
     @Test
     void unreadableJsonIsRefused() {
         StateServerGroup unreadableStateServerGroup = buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z").toBuilder()
-                .setSummaryJson(ByteString.copyFromUtf8("{not json"))
+                .setScalingJson(ByteString.copyFromUtf8("{not json"))
                 .build();
         NetworkState snapshot = NetworkState.newBuilder()
                 .addServerGroups(unreadableStateServerGroup)
@@ -315,16 +316,6 @@ class NetworkCopyTest {
                 .setNumericalId(1)
                 .setState("AVAILABLE")
                 .setPropertiesJson(ByteString.copyFromUtf8("{}"))
-                .build();
-    }
-
-    private static StatePersistentServer buildStatePersistentServer(String id, String name) {
-        String summaryJson = "{\"persistent_server_id\":\"" + id + "\",\"name\":\"" + name + "\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
-        String infoJson = "{\"id\":\"" + id + "\",\"name\":\"" + name + "\"}";
-        return StatePersistentServer.newBuilder()
-                .setId(toUuidBytes(id))
-                .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                .setInfoJson(ByteString.copyFromUtf8(infoJson))
                 .build();
     }
 
