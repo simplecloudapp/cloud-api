@@ -57,6 +57,9 @@ public class GroupQuery {
         return sortBy;
     }
 
+    /**
+     * Has no effect on group lists.
+     */
     public GroupQuery sortBy(String sortBy) {
         this.sortBy = sortBy;
         return this;
@@ -67,6 +70,9 @@ public class GroupQuery {
         return sortOrder;
     }
 
+    /**
+     * Has no effect on group lists.
+     */
     public GroupQuery sortOrder(String sortOrder) {
         this.sortOrder = sortOrder;
         return this;

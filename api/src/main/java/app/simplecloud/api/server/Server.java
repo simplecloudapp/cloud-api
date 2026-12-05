@@ -174,8 +174,10 @@ public interface Server {
     /**
      * Returns the server group this server belongs to, if spawned from a group.
      *
-     * <p>When the local copy answers, this is the whole group, as the group list returns it. When the controller
-     * answers, its memory, player limit, priority and active getters return null.
+     * <p>When the local copy answers, this is the whole group, as the group list returns it. When the server is read
+     * over HTTP, the group's memory, player limit, priority and active getters return null, and its deployment,
+     * scaling and workflows getters return null when the group has none set, where the local copy gives objects with
+     * default values.
      *
      * @return the server group, or null if this server was spawned from a persistent server
      */
@@ -185,7 +187,7 @@ public interface Server {
      * Returns the persistent server configuration, if spawned from a persistent server.
      *
      * <p>When the local copy answers, this is the whole persistent server, as the persistent server list returns it.
-     * When the controller answers, its priority is null and its player count is 0.
+     * When the server is read over HTTP, its priority is null and its player count is 0.
      *
      * @return the persistent server, or null if this server was spawned from a group
      */
