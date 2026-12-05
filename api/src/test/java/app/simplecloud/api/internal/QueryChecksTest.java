@@ -66,7 +66,7 @@ class QueryChecksTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"lobby", "Lobby", "lobby-1", "my lobby", "\u00A0lobby", "lobby\u0000"})
+    @ValueSource(strings = {"lobby", "Lobby", "lobby-1", "my lobby", "my\u00A0lobby", "lobby\u0000"})
     void aNameOrTagWithoutCommaOrOuterWhitespacePasses(String name) {
         assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
         assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));
@@ -77,7 +77,8 @@ class QueryChecksTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", " ", "\t", ",", "lobby,bedwars", "lobby,", " lobby", "lobby ", "lobby\n", "\u2003lobby"})
+    @ValueSource(strings = {"", " ", "\t", ",", "lobby,bedwars", "lobby,", " lobby", "lobby ", "lobby\n", "\u2003lobby",
+            "\u00A0lobby", "lobby\u202F", "\u2007lobby", "\u001Flobby"})
     void aBlankNameOrTagOrOneWithACommaOrOuterWhitespaceIsRefused(String name) {
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));

@@ -116,9 +116,14 @@ public final class QueryChecks {
         if (name.contains(",")) {
             throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma; pass several " + nameKind + "s as separate values");
         }
-        if (!name.equals(name.strip())) {
+        if (isSpace(name.codePointAt(0)) || isSpace(name.codePointBefore(name.length()))) {
             throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" starts or ends with whitespace");
         }
+    }
+
+    // isWhitespace leaves out the no-break spaces, which isSpaceChar counts.
+    private static boolean isSpace(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint);
     }
 
     // The placeholders stand for values this library does not know, so no item has them.
