@@ -73,18 +73,18 @@ public class UpdateServerRequest {
     }
 
     /**
-     * Returns the new properties, replacing all current ones, or null if it is not changed.
+     * Returns the properties to set, merged by top-level key into the current ones, or null if it is not changed.
      *
-     * @return the new properties, replacing all current ones, or null if it is not changed
+     * @return the properties to set, merged by top-level key into the current ones, or null if it is not changed
      */
     @Nullable public Map<String, Object> getProperties() {
         return properties;
     }
 
     /**
-     * Sets the new properties, replacing all current ones.
+     * Sets properties, merged by top-level key into the current ones.
      *
-     * @param properties the new properties, replacing all current ones, or null to keep the current value
+     * @param properties the properties, merged by top-level key into the current ones, or null to keep them
      */
     public void setProperties(@Nullable Map<String, Object> properties) {
         this.properties = properties;
@@ -178,9 +178,9 @@ public class UpdateServerRequest {
         }
 
         /**
-         * Sets the new properties, replacing all current ones.
+         * Sets properties, merged by top-level key into the current ones.
          *
-         * @param properties the new properties, replacing all current ones
+         * @param properties the properties to set, merged by top-level key into the current ones
          * @return this builder
          */
         public Builder properties(Map<String, Object> properties) {
