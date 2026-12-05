@@ -22,6 +22,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class RequestDefaults {
     private static final int DEFAULT_MAX_PLAYERS = 50;
+    private static final int DEFAULT_MIN_MEMORY = 512;
+    private static final int DEFAULT_MAX_MEMORY = 1024;
     private static final int DEFAULT_MIN_SERVERS = 1;
     private static final int DEFAULT_MAX_SERVERS = 1;
     private static final double DEFAULT_PLAYER_THRESHOLD = 0.75d;
@@ -41,6 +43,20 @@ public final class RequestDefaults {
         return maxPlayers != null ? maxPlayers : DEFAULT_MAX_PLAYERS;
     }
 
+    public int defaultMinMemory(@Nullable Integer minMemory, @Nullable Integer maxMemory) {
+        if (minMemory != null) {
+            return minMemory;
+        }
+        return maxMemory != null ? Math.min(DEFAULT_MIN_MEMORY, maxMemory) : DEFAULT_MIN_MEMORY;
+    }
+
+    public int defaultMaxMemory(@Nullable Integer minMemory, @Nullable Integer maxMemory) {
+        if (maxMemory != null) {
+            return maxMemory;
+        }
+        return minMemory != null ? Math.max(DEFAULT_MAX_MEMORY, minMemory) : DEFAULT_MAX_MEMORY;
+    }
+
     public boolean defaultActive(@Nullable Boolean active) {
         return active != null ? active : true;
     }
@@ -50,7 +66,7 @@ public final class RequestDefaults {
     }
 
     public List<String> defaultTags(String entityName, @Nullable List<String> tags) {
-        if (tags != null && !tags.isEmpty()) {
+        if (tags != null) {
             return List.copyOf(tags);
         }
         return List.of(entityName);

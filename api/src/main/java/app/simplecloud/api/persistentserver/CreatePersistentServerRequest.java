@@ -13,8 +13,8 @@ import org.jetbrains.annotations.Nullable;
  * persistent server.
  *
  * <p>Set a serverhost, the controller can't start the server without one. Other fields left null get the
- * dashboard defaults: {@link GroupServerType#SERVER}, 50 max players, active, the name as tag and the default
- * workflows.
+ * dashboard defaults: {@link GroupServerType#SERVER}, 512 to 1024 MB memory, 50 max players, active, the name as
+ * tag and the default workflows. A source is required. An empty tag list stays empty.
  */
 public final class CreatePersistentServerRequest {
     private final String name;

@@ -128,8 +128,10 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                     ModelsCreatePersistentServerRequest apiRequest = new ModelsCreatePersistentServerRequest();
                     apiRequest.setName(request.getName());
                     apiRequest.setType(ModelsCreatePersistentServerRequest.TypeEnum.valueOf(type.name()));
-                    apiRequest.setMinMemory(request.getMinMemory());
-                    apiRequest.setMaxMemory(request.getMaxMemory());
+                    apiRequest.setMinMemory(
+                            requestDefaults.defaultMinMemory(request.getMinMemory(), request.getMaxMemory()));
+                    apiRequest.setMaxMemory(
+                            requestDefaults.defaultMaxMemory(request.getMinMemory(), request.getMaxMemory()));
                     apiRequest.setMaxPlayers(requestDefaults.defaultMaxPlayers(request.getMaxPlayers()));
                     apiRequest.setActive(requestDefaults.defaultActive(request.getActive()));
                     apiRequest.setPriority(request.getPriority());

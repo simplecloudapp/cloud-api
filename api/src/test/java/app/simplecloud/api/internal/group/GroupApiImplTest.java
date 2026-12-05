@@ -119,6 +119,8 @@ class GroupApiImplTest {
         JsonObject body = controller.onlyRequest("POST", GROUPS).json();
         assertEquals("SERVER", body.get("type").getAsString());
         assertEquals(50, body.get("max_players").getAsInt());
+        assertEquals(512, body.get("min_memory").getAsInt());
+        assertEquals(1024, body.get("max_memory").getAsInt());
         assertTrue(body.get("active").getAsBoolean());
         assertEquals(JsonParser.parseString("[\"Lobby\"]"), body.get("tags"));
         assertEquals(1, body.getAsJsonObject("scaling").get("min_servers").getAsInt());

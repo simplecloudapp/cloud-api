@@ -60,10 +60,18 @@ class RequestDefaultsTest {
     }
 
     @Test
-    void tagsFallBackToEntityName() {
+    void tagsFallBackToEntityNameOnlyWhenNotSet() {
         assertEquals(List.of("Lobby"), defaults.defaultTags("Lobby", null));
-        assertEquals(List.of("Lobby"), defaults.defaultTags("Lobby", List.of()));
+        assertEquals(List.of(), defaults.defaultTags("Lobby", List.of()));
         assertEquals(List.of("custom"), defaults.defaultTags("Lobby", List.of("custom")));
+    }
+
+    @Test
+    void memoryDefaultsStayInOrderWithTheValueThatIsSet() {
+        assertEquals(512, defaults.defaultMinMemory(null, null));
+        assertEquals(1024, defaults.defaultMaxMemory(null, null));
+        assertEquals(2048, defaults.defaultMaxMemory(2048, null));
+        assertEquals(256, defaults.defaultMinMemory(null, 256));
     }
 
     @Test

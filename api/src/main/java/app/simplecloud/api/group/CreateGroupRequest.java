@@ -6,12 +6,12 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Creates a server group. The name, the memory and a source are required. The name must be unique in the network ignoring case, and may
- * only contain letters, digits, {@code -} and {@code _}, up to 100 characters.
+ * Creates a server group. The name and a source are required. The name must be unique in the network ignoring
+ * case, and may only contain letters, digits, {@code -} and {@code _}, up to 100 characters.
  *
- * <p>Fields left null get the same defaults as in the dashboard: {@link GroupServerType#SERVER}, 50 max players,
- * active, all serverhosts, {@link ScalingMode#SLOTS} with 1 server, the group name as tag and the default
- * workflows.
+ * <p>Fields left null get the same defaults as in the dashboard: {@link GroupServerType#SERVER}, 512 to 1024 MB
+ * memory, 50 max players, active, all serverhosts, {@link ScalingMode#SLOTS} with 1 server, the group name as tag
+ * and the default workflows. An empty tag list stays empty.
  *
  * <p>When serverhosts run out of memory, groups with a higher priority start their servers first.
  */
