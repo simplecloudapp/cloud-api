@@ -218,9 +218,19 @@ public class GroupQuery {
     /**
      * Sets the maximum number of groups to return. The controller rejects values outside 1 to 500.
      *
-     * @param limit the maximum number of groups, or null for no limit
+     * @param limit the maximum number of groups
      * @return this query
      */
+    public GroupQuery limit(int limit) {
+        this.limit = limit;
+        return this;
+    }
+
+    /**
+     * @deprecated use {@link #limit(int)}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public GroupQuery limit(Integer limit) {
         this.limit = limit;
         return this;

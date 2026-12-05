@@ -767,10 +767,9 @@ public final class CloudState {
     }
 
     public List<ServerData> servers(@Nullable ServerQuery query) {
-        return servers.values().stream()
-                .filter(server -> matches(server, query))
-                .sorted(comparator(query))
-                .toList();
+        Stream<ServerData> result =
+                servers.values().stream().filter(server -> matches(server, query)).sorted(comparator(query));
+        return query == null ? result.toList() : page(result, query.getLimit(), query.getOffset());
     }
 
     private static Comparator<ServerData> comparator(@Nullable ServerQuery query) {
@@ -820,8 +819,8 @@ public final class CloudState {
             return false;
         }
         List<String> tags = group != null ? group.tags : persistent.tags;
-        if (query.getServerGroupTags() != null
-                && query.getServerGroupTags().stream().noneMatch(tags::contains)) {
+        if (query.getTags() != null
+                && query.getTags().stream().noneMatch(tags::contains)) {
             return false;
         }
         if (query.getStates() != null && !query.getStates().contains(server.state)) {

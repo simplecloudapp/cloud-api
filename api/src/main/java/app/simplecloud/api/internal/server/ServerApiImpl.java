@@ -265,12 +265,12 @@ public final class ServerApiImpl implements ServerApi {
                 query != null ? query.getPersistentServerId() : null,
                 query != null ? join(query.getServerGroupTypes()) : null,
                 query != null ? join(query.getServerGroupNames()) : null,
-                query != null ? join(query.getServerGroupTags()) : null,
+                query != null ? join(query.getTags()) : null,
                 query != null ? join(query.getNumericalIds()) : null,
                 query != null ? query.getSortBy() : null,
                 query != null ? query.getSortOrder() : null,
-                null,
-                null);
+                query != null ? query.getLimit() : null,
+                query != null ? query.getOffset() : null);
         return Objects.requireNonNullElse(response.getServers(), List.of());
     }
 
@@ -293,7 +293,7 @@ public final class ServerApiImpl implements ServerApi {
                 && isBlank(query.getServerhostId())
                 && isBlank(query.getPersistentServerId())
                 && isNullOrEmpty(query.getServerGroupTypes())
-                && isNullOrEmpty(query.getServerGroupTags())
+                && isNullOrEmpty(query.getTags())
                 && isBlank(query.getSortBy())
                 && isBlank(query.getSortOrder());
     }
@@ -309,10 +309,12 @@ public final class ServerApiImpl implements ServerApi {
                 query.getPersistentServerId(),
                 snapshot(query.getServerGroupTypes()),
                 snapshot(query.getServerGroupNames()),
-                snapshot(query.getServerGroupTags()),
+                snapshot(query.getTags()),
                 snapshot(query.getNumericalIds()),
                 query.getSortBy(),
-                query.getSortOrder());
+                query.getSortOrder(),
+                query.getLimit(),
+                query.getOffset());
     }
 
     private void logEmptyServerResult(@Nullable ServerQuery query, QueryKey key) {
@@ -341,7 +343,7 @@ public final class ServerApiImpl implements ServerApi {
                 + ", persistentServerId=" + query.getPersistentServerId()
                 + ", serverGroupTypes=" + query.getServerGroupTypes()
                 + ", serverGroupNames=" + query.getServerGroupNames()
-                + ", serverGroupTags=" + query.getServerGroupTags()
+                + ", tags=" + query.getTags()
                 + ", numericalIds=" + query.getNumericalIds()
                 + ", sortBy=" + query.getSortBy()
                 + ", sortOrder=" + query.getSortOrder()

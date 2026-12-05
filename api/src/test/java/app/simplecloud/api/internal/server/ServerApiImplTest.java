@@ -38,12 +38,18 @@ class ServerApiImplTest {
         new ServerApiImpl(TestContexts.create(controller))
                 .getAllServers(ServerQuery.create()
                         .filterByServerGroupName("lobby", "game")
-                        .filterByState(ServerState.AVAILABLE, ServerState.INGAME))
+                        .filterByState(ServerState.AVAILABLE, ServerState.INGAME)
+                        .filterByTags("hub")
+                        .limit(5)
+                        .offset(10))
                 .join();
 
         ControllerServer.Request request = controller.onlyRequest("GET", SERVERS);
         assertEquals("lobby,game", request.query("name"));
         assertEquals("AVAILABLE,INGAME", request.query("state"));
+        assertEquals("hub", request.query("tags"));
+        assertEquals("5", request.query("limit"));
+        assertEquals("10", request.query("offset"));
     }
 
     @Test

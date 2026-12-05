@@ -29,6 +29,8 @@ public class ServerQuery {
     private List<Integer> numericalIds;
     private String sortBy;
     private String sortOrder;
+    private Integer limit;
+    private Integer offset;
 
     /**
      * Creates an empty query. Prefer {@link #create()}.
@@ -173,17 +175,18 @@ public class ServerQuery {
      *
      * @return the tag filter, or null if not set
      */
-    @Nullable public List<String> getServerGroupTags() {
+    @Nullable public List<String> getTags() {
         return serverGroupTags;
     }
 
     /**
-     * Keeps only servers whose group or persistent server has at least one of these tags.
+     * Keeps only servers whose group or persistent server has at least one of these tags. Calling it again adds
+     * more tags.
      *
      * @param tags the tags
      * @return this query
      */
-    public ServerQuery filterByServerGroupTags(String... tags) {
+    public ServerQuery filterByTags(String... tags) {
         if (this.serverGroupTags == null) {
             this.serverGroupTags = new ArrayList<>();
         }
@@ -280,6 +283,64 @@ public class ServerQuery {
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public ServerQuery sortOrder(String sortOrder) {
         this.sortOrder = sortOrder;
+        return this;
+    }
+
+    /**
+     * @deprecated use {@link #getTags()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable public List<String> getServerGroupTags() {
+        return getTags();
+    }
+
+    /**
+     * @deprecated use {@link #filterByTags(String...)}, it also matches persistent servers; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public ServerQuery filterByServerGroupTags(String... tags) {
+        return filterByTags(tags);
+    }
+
+    /**
+     * Returns the limit.
+     *
+     * @return the limit, or null for no limit
+     */
+    @Nullable public Integer getLimit() {
+        return limit;
+    }
+
+    /**
+     * Sets the maximum number of servers to return. The controller rejects values outside 1 to 500.
+     *
+     * @param limit the maximum number of servers
+     * @return this query
+     */
+    public ServerQuery limit(int limit) {
+        this.limit = limit;
+        return this;
+    }
+
+    /**
+     * Returns the offset.
+     *
+     * @return the number of servers to skip, or null if not set
+     */
+    @Nullable public Integer getOffset() {
+        return offset;
+    }
+
+    /**
+     * Skips the first servers. Needs a {@link #limit} to page through the results.
+     *
+     * @param offset the number of servers to skip
+     * @return this query
+     */
+    public ServerQuery offset(int offset) {
+        this.offset = offset;
         return this;
     }
 
