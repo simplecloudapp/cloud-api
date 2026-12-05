@@ -94,6 +94,44 @@ public final class ServerApiImpl implements ServerApi {
     }
 
     @Override
+    public CompletableFuture<Server> getServerByName(String name) {
+        return findServerByName(name).thenApply(ApiExceptions.orNotFound("Server '" + name + "' not found"));
+    }
+
+    @Override
+    public CompletableFuture<Optional<Server>> findServerByName(String name) {
+        return context.fetchWithTransientMissRecovery(
+                        CacheKeys.serverByName(name),
+                        () -> ApiCalls.supplyAsync(() -> lookUpByName(name), context.executor()),
+                        Objects::isNull)
+                .thenApply(Optional::ofNullable);
+    }
+
+    private @Nullable Server lookUpByName(String name) throws ApiException {
+        int dash = name.lastIndexOf('-');
+        String number = name.substring(dash + 1);
+        if (dash > 0 && !number.isEmpty() && number.length() < 10 && number.chars().allMatch(Character::isDigit)) {
+            int numericalId = Integer.parseInt(number);
+            ServerQuery query = ServerQuery.create()
+                    .filterByServerGroupName(name.substring(0, dash))
+                    .filterByNumericalId(numericalId);
+            Optional<ModelsServerSummary> groupServer = listServers(query, null).stream()
+                    .filter(summary -> summary.getServerGroup() != null)
+                    .filter(summary -> Objects.equals(summary.getNumericalId(), numericalId))
+                    .findFirst();
+            if (groupServer.isPresent()) {
+                return new ServerImpl(groupServer.get());
+            }
+        }
+        return listServers(ServerQuery.create().filterByServerGroupName(name), null).stream()
+                .filter(summary -> summary.getPersistentServer() != null)
+                .filter(summary -> name.equals(summary.getPersistentServer().getName()))
+                .findFirst()
+                .<Server>map(ServerImpl::new)
+                .orElse(null);
+    }
+
+    @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
         return context.cache().fetch(CacheKeys.serversOfGroup(groupName), () -> fetchServers(query));
@@ -126,6 +164,11 @@ public final class ServerApiImpl implements ServerApi {
                     new IllegalStateException("SIMPLECLOUD_UNIQUE_ID environment variable is not set"));
         }
         return getServerById(serverId);
+    }
+
+    @Override
+    public CompletableFuture<Server> updateCurrentServer(UpdateServerRequest request) {
+        return getCurrentServer().thenCompose(server -> updateServer(server.getServerId(), request));
     }
 
     @Override
@@ -282,6 +325,7 @@ public final class ServerApiImpl implements ServerApi {
     private void invalidateLists() {
         context.cache().invalidateAll(CacheKeys.serverLists());
         context.cache().invalidateAll(CacheKeys.serversByNumericalId());
+        context.cache().invalidateAll(CacheKeys.serversByName());
     }
 
     private boolean isExactServerLookup(@Nullable ServerQuery query) {

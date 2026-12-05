@@ -107,6 +107,13 @@ public interface Server {
     @Nullable Double getMemoryUsage();
 
     /**
+     * Returns the used Java heap (in MB), as the server reported it.
+     *
+     * @return the heap usage, or null if the server doesn't report it or its last report is older than two minutes
+     */
+    @Nullable Double getHeapUsage();
+
+    /**
      * Returns the current number of connected players.
      *
      * @return the player count, or 0 if not available

@@ -67,6 +67,32 @@ class ServerApiImplTest {
     }
 
     @Test
+    void findsGroupServerByCloudName() {
+        controller.on("GET", SERVERS, servers(server(1), server(2)));
+
+        Server server = new ServerApiImpl(TestContexts.create(controller))
+                .getServerByName("lobby-2")
+                .join();
+
+        assertEquals(2, server.getNumericalId());
+        ControllerServer.Request request = controller.onlyRequest("GET", SERVERS);
+        assertEquals("lobby", request.query("name"));
+        assertEquals("2", request.query("numerical_id"));
+    }
+
+    @Test
+    void findsPersistentServerByName() {
+        controller.on("GET", SERVERS, servers(server(1), persistentServer(1)));
+
+        Server server = new ServerApiImpl(TestContexts.create(controller))
+                .getServerByName("lobby")
+                .join();
+
+        assertEquals("persistent-1", server.getPersistentServerId());
+        assertEquals("lobby", controller.onlyRequest("GET", SERVERS).query("name"));
+    }
+
+    @Test
     void updatedServerIsServedFromTheCache() {
         QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
         try {

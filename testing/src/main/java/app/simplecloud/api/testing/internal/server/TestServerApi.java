@@ -47,6 +47,17 @@ public final class TestServerApi implements ServerApi {
     }
 
     @Override
+    public CompletableFuture<Server> getServerByName(String name) {
+        return Futures.call(
+                () -> findByName(name).orElseThrow(() -> CloudState.notFound("Server '" + name + "' not found")));
+    }
+
+    @Override
+    public CompletableFuture<Optional<Server>> findServerByName(String name) {
+        return Futures.call(() -> findByName(name));
+    }
+
+    @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         return getAllServers(ServerQuery.create().filterByServerGroupName(groupName));
     }
@@ -81,6 +92,11 @@ public final class TestServerApi implements ServerApi {
     }
 
     @Override
+    public CompletableFuture<Server> updateCurrentServer(UpdateServerRequest request) {
+        return getCurrentServer().thenCompose(server -> updateServer(server.getServerId(), request));
+    }
+
+    @Override
     public CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties) {
         return Futures.call(() -> cloud.updateServerProperties(id, properties));
     }
@@ -107,6 +123,20 @@ public final class TestServerApi implements ServerApi {
 
     private Optional<Server> findById(String id) {
         return cloud.read(() -> cloud.serverById(id).map(ServerData::snapshot));
+    }
+
+    private Optional<Server> findByName(String name) {
+        return cloud.read(() -> cloud.servers(null).stream()
+                .map(ServerData::snapshot)
+                .filter(server -> name.equals(cloudName(server)))
+                .findFirst());
+    }
+
+    private static @Nullable String cloudName(Server server) {
+        if (server.getGroup() != null) {
+            return server.getGroup().getName() + "-" + server.getNumericalId();
+        }
+        return server.getPersistentServer() != null ? server.getPersistentServer().getName() : null;
     }
 
     private Optional<Server> findByNumericalId(String groupName, int numericalId) {

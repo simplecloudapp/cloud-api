@@ -31,6 +31,14 @@ public final class CacheKeys {
         return QueryKey.of(SERVER, NUMERICAL);
     }
 
+    public static QueryKey serverByName(String name) {
+        return QueryKey.of(SERVER, NAME, name);
+    }
+
+    public static QueryKey serversByName() {
+        return QueryKey.of(SERVER, NAME);
+    }
+
     public static QueryKey allServers() {
         return QueryKey.of(SERVER);
     }

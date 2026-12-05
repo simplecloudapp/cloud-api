@@ -69,6 +69,7 @@ public final class CacheEventListener {
         invalidateKey(CacheKeys.server(serverId));
         invalidatePattern(CacheKeys.serverLists());
         invalidatePattern(CacheKeys.serversByNumericalId());
+        invalidatePattern(CacheKeys.serversByName());
     }
 
     private void invalidateAllServers() {

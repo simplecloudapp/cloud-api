@@ -113,6 +113,12 @@ public final class ServerImpl implements Server {
     }
 
     @Override
+    @Nullable public Double getHeapUsage() {
+        BigDecimal heapUsage = delegate.getHeapUsage();
+        return heapUsage != null ? heapUsage.doubleValue() : null;
+    }
+
+    @Override
     public Integer getPlayerCount() {
         Integer playerCount = delegate.getPlayerCount();
         return playerCount != null ? playerCount : 0;

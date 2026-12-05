@@ -58,6 +58,24 @@ public interface ServerApi {
     CompletableFuture<List<Server>> getServersByGroup(String groupName);
 
     /**
+     * Gets a server by its cloud name: {@code <group>-<number>} for a group server, such as {@code lobby-1}, or
+     * the name of a persistent server.
+     *
+     * @param name the cloud name of the server
+     * @return a future containing the server, failing with {@code NOT_FOUND} if no running server has that name
+     */
+    CompletableFuture<Server> getServerByName(String name);
+
+    /**
+     * Finds a server by its cloud name: {@code <group>-<number>} for a group server, such as {@code lobby-1}, or
+     * the name of a persistent server.
+     *
+     * @param name the cloud name of the server
+     * @return a future containing the server, or empty if no running server has that name
+     */
+    CompletableFuture<Optional<Server>> findServerByName(String name);
+
+    /**
      * Returns the servers that match a query.
      *
      * @param query the filters and sorting
@@ -117,6 +135,25 @@ public interface ServerApi {
      *     outside of a cloud server
      */
     CompletableFuture<Server> getCurrentServer();
+
+    /**
+     * Updates the server this code is running on.
+     *
+     * @param request the fields to change
+     * @return a future containing the updated server
+     */
+    CompletableFuture<Server> updateCurrentServer(UpdateServerRequest request);
+
+    /**
+     * Sets the state of the server this code is running on, for example {@link ServerState#INGAME} when a round
+     * starts.
+     *
+     * @param state the new state
+     * @return a future containing the updated server
+     */
+    default CompletableFuture<Server> setCurrentServerState(ServerState state) {
+        return updateCurrentServer(UpdateServerRequest.builder().state(state).build());
+    }
 
     /**
      * Merges properties into the current ones. Nested maps are merged too.

@@ -87,6 +87,11 @@ public class ServerImpl implements Server {
     }
 
     @Override
+    public @Nullable Double getHeapUsage() {
+        return null;
+    }
+
+    @Override
     public Integer getPlayerCount() {
         return data.playerCount;
     }

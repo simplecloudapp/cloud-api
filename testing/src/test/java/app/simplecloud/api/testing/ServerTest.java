@@ -150,6 +150,36 @@ class ServerTest {
     }
 
     @Test
+    void currentServerStateCanBeSet(TestCloud cloud) {
+        TestServer lobby = cloud.createGroup("lobby").startServer();
+        cloud.runAs(lobby);
+
+        cloud.api().server().setCurrentServerState(ServerState.INGAME).join();
+
+        assertEquals(ServerState.INGAME, lobby.getState());
+    }
+
+    @Test
+    void serversAreFoundByTheirCloudName(TestCloud cloud) {
+        TestGroup lobby = cloud.createGroup("lobby");
+        lobby.startServer();
+        TestServer second = lobby.startServer();
+        TestServer survival = cloud.createPersistentServer("survival").start();
+
+        assertEquals(
+                second.getServerId(),
+                cloud.api()
+                        .server()
+                        .getServerByName("lobby-" + second.getNumericalId())
+                        .join()
+                        .getServerId());
+        assertEquals(
+                survival.getServerId(),
+                cloud.api().server().getServerByName("survival").join().getServerId());
+        assertTrue(cloud.api().server().findServerByName("lobby-9").join().isEmpty());
+    }
+
+    @Test
     void currentServerFailsWithoutRunAs(TestCloud cloud) {
         assertThrows(
                 Exception.class, () -> cloud.api().server().getCurrentServer().join());
