@@ -1,5 +1,8 @@
 package app.simplecloud.api.group;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -9,10 +12,14 @@ import org.jetbrains.annotations.Nullable;
 public class GroupQuery {
     @Nullable private GroupServerType type;
 
-    private String tag;
+    private List<String> tags;
+    private String name;
+    private Boolean active;
+    private String blueprintId;
     private String sortBy;
     private String sortOrder;
     private Integer limit;
+    private Integer offset;
 
     /**
      * Creates an empty query. Prefer {@link #create()}.
@@ -42,22 +49,124 @@ public class GroupQuery {
     /**
      * Returns the tag filter.
      *
-     * @return the tag filter, or null if not set
+     * @return the tags, or null if not set
      */
-    @Nullable public String getTag() {
-        return tag;
+    @Nullable public List<String> getTags() {
+        return tags;
     }
 
     /**
-     * Keeps only groups that have this tag.
+     * Keeps only groups that have at least one of these tags. Calling it again adds more tags.
      *
-     * @param tag the tag to look for
+     * @param tags the tags to look for
      * @return this query
      */
-    public GroupQuery filterByTag(String tag) {
-        this.tag = tag;
+    public GroupQuery filterByTags(String... tags) {
+        if (this.tags == null) {
+            this.tags = new ArrayList<>();
+        }
+        this.tags.addAll(Arrays.asList(tags));
         return this;
     }
+
+    /**
+     * @deprecated use {@link #getTags()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable public String getTag() {
+        return tags == null || tags.isEmpty() ? null : tags.getFirst();
+    }
+
+    /**
+     * @deprecated use {@link #filterByTags(String...)}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public GroupQuery filterByTag(String tag) {
+        return filterByTags(tag);
+    }
+
+    /**
+     * Returns the active filter.
+     *
+     * @return the active filter, or null if not set
+     */
+    @Nullable public Boolean getActive() {
+        return active;
+    }
+
+    /**
+     * Keeps only active or only inactive groups. The controller doesn't start servers for inactive ones.
+     *
+     * @param active true for active groups, false for inactive ones
+     * @return this query
+     */
+    public GroupQuery filterByActive(boolean active) {
+        this.active = active;
+        return this;
+    }
+
+    /**
+     * Returns the name filter.
+     *
+     * @return the name, or null if not set
+     */
+    @Nullable public String getName() {
+        return name;
+    }
+
+    /**
+     * Keeps only groups with this name.
+     *
+     * @param name the name to look for
+     * @return this query
+     */
+    public GroupQuery filterByName(String name) {
+        this.name = name;
+        return this;
+    }
+
+    /**
+     * Returns the blueprint filter.
+     *
+     * @return the blueprint ID, or null if not set
+     */
+    @Nullable public String getBlueprintId() {
+        return blueprintId;
+    }
+
+    /**
+     * Keeps only groups that use this blueprint.
+     *
+     * @param blueprintId the blueprint ID
+     * @return this query
+     */
+    public GroupQuery filterByBlueprintId(String blueprintId) {
+        this.blueprintId = blueprintId;
+        return this;
+    }
+
+    /**
+     * Returns the offset.
+     *
+     * @return the number of groups to skip, or null if not set
+     */
+    @Nullable public Integer getOffset() {
+        return offset;
+    }
+
+    /**
+     * Skips the first groups. Needs a {@link #limit} to page through the results.
+     *
+     * @param offset the number of groups to skip
+     * @return this query
+     */
+    public GroupQuery offset(int offset) {
+        this.offset = offset;
+        return this;
+    }
+
 
     /**
      * @deprecated the controller does not support sorting groups, this value is ignored; will be removed in 1.0.0

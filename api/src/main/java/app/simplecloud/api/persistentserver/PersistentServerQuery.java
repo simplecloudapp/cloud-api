@@ -1,5 +1,6 @@
 package app.simplecloud.api.persistentserver;
 
+import app.simplecloud.api.group.GroupServerType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,7 +13,11 @@ public class PersistentServerQuery {
     private List<String> tags;
     private Boolean active;
     private String serverhostId;
+    @Nullable private GroupServerType type;
+    private String name;
+    private String blueprintId;
     private Integer limit;
+    private Integer offset;
 
     /**
      * Creates an empty query. Prefer {@link #create()}.
@@ -79,6 +84,86 @@ public class PersistentServerQuery {
      */
     public PersistentServerQuery filterByServerhostId(String serverhostId) {
         this.serverhostId = serverhostId;
+        return this;
+    }
+
+    /**
+     * Returns the type filter.
+     *
+     * @return the type filter, or null if not set
+     */
+    @Nullable public GroupServerType getType() {
+        return type;
+    }
+
+    /**
+     * Keeps only persistent servers of this type.
+     *
+     * @param type the type to keep, or null to remove the filter
+     * @return this query
+     */
+    public PersistentServerQuery filterByType(@Nullable GroupServerType type) {
+        this.type = type;
+        return this;
+    }
+
+    /**
+     * Returns the name filter.
+     *
+     * @return the name, or null if not set
+     */
+    @Nullable public String getName() {
+        return name;
+    }
+
+    /**
+     * Keeps only persistent servers with this name.
+     *
+     * @param name the name to look for
+     * @return this query
+     */
+    public PersistentServerQuery filterByName(String name) {
+        this.name = name;
+        return this;
+    }
+
+    /**
+     * Returns the blueprint filter.
+     *
+     * @return the blueprint ID, or null if not set
+     */
+    @Nullable public String getBlueprintId() {
+        return blueprintId;
+    }
+
+    /**
+     * Keeps only persistent servers that use this blueprint.
+     *
+     * @param blueprintId the blueprint ID
+     * @return this query
+     */
+    public PersistentServerQuery filterByBlueprintId(String blueprintId) {
+        this.blueprintId = blueprintId;
+        return this;
+    }
+
+    /**
+     * Returns the offset.
+     *
+     * @return the number of persistent servers to skip, or null if not set
+     */
+    @Nullable public Integer getOffset() {
+        return offset;
+    }
+
+    /**
+     * Skips the first persistent servers. Needs a {@link #limit} to page through the results.
+     *
+     * @param offset the number of persistent servers to skip
+     * @return this query
+     */
+    public PersistentServerQuery offset(int offset) {
+        this.offset = offset;
         return this;
     }
 

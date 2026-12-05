@@ -530,14 +530,39 @@ public final class CloudState {
     }
 
     public List<GroupData> groups(@Nullable GroupQuery query) {
-        List<GroupData> result = groups.values().stream()
+        Stream<GroupData> result = groups.values().stream()
                 .filter(group -> matches(group, query))
-                .sorted(Comparator.comparing(group -> group.name))
-                .toList();
-        if (query != null && query.getLimit() != null && query.getLimit() >= 0 && query.getLimit() < result.size()) {
-            return result.subList(0, query.getLimit());
+                .sorted(Comparator.comparing(group -> group.name));
+        return query == null ? result.toList() : page(result, query.getLimit(), query.getOffset());
+    }
+
+    private static <T> List<T> page(Stream<T> items, @Nullable Integer limit, @Nullable Integer offset) {
+        Stream<T> page = offset != null && offset > 0 ? items.skip(offset) : items;
+        if (limit != null && limit >= 0) {
+            page = page.limit(limit);
         }
-        return result;
+        return page.toList();
+    }
+
+    private static boolean matchesCommon(
+            String name,
+            @Nullable Boolean active,
+            @Nullable SourceConfig source,
+            List<String> tags,
+            @Nullable String nameFilter,
+            @Nullable Boolean activeFilter,
+            @Nullable String blueprintFilter,
+            @Nullable List<String> tagsFilter) {
+        if (nameFilter != null && !nameFilter.equals(name)) {
+            return false;
+        }
+        if (activeFilter != null && !activeFilter.equals(active == null || active)) {
+            return false;
+        }
+        if (blueprintFilter != null && (source == null || !blueprintFilter.equals(source.blueprint()))) {
+            return false;
+        }
+        return tagsFilter == null || tagsFilter.isEmpty() || tagsFilter.stream().anyMatch(tags::contains);
     }
 
     private static boolean matches(GroupData group, @Nullable GroupQuery query) {
@@ -547,7 +572,15 @@ public final class CloudState {
         if (query.getType() != null && query.getType() != group.type) {
             return false;
         }
-        return query.getTag() == null || group.tags.contains(query.getTag());
+        return matchesCommon(
+                group.name,
+                group.active,
+                group.source,
+                group.tags,
+                query.getName(),
+                query.getActive(),
+                query.getBlueprintId(),
+                query.getTags());
     }
 
     public ServerData startServer(String groupId) {
@@ -1057,25 +1090,28 @@ public final class CloudState {
         Stream<PersistentServerData> result = persistentServers.values().stream()
                 .filter(server -> matches(server, query))
                 .sorted(Comparator.comparing(server -> server.name));
-        if (query != null && query.getLimit() != null && query.getLimit() >= 0) {
-            result = result.limit(query.getLimit());
-        }
-        return result.toList();
+        return query == null ? result.toList() : page(result, query.getLimit(), query.getOffset());
     }
 
     private static boolean matches(PersistentServerData server, @Nullable PersistentServerQuery query) {
         if (query == null) {
             return true;
         }
-        if (query.getActive() != null && !query.getActive().equals(server.active == null || server.active)) {
-            return false;
-        }
         if (query.getServerhostId() != null && !query.getServerhostId().equals(server.serverhostId)) {
             return false;
         }
-        return query.getTags() == null
-                || query.getTags().isEmpty()
-                || query.getTags().stream().anyMatch(server.tags::contains);
+        if (query.getType() != null && query.getType() != server.type) {
+            return false;
+        }
+        return matchesCommon(
+                server.name,
+                server.active,
+                server.source,
+                server.tags,
+                query.getName(),
+                query.getActive(),
+                query.getBlueprintId(),
+                query.getTags());
     }
 
     private PersistentServerData requirePersistentServer(String id) {

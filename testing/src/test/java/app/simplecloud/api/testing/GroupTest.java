@@ -96,7 +96,7 @@ class GroupTest {
                 .join();
         List<Group> hubs = cloud.api()
                 .group()
-                .getAllGroups(GroupQuery.create().filterByTag("hub"))
+                .getAllGroups(GroupQuery.create().filterByTags("hub"))
                 .join();
 
         assertEquals(List.of("proxy"), proxies.stream().map(Group::getName).toList());

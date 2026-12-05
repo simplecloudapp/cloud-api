@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.persistentserver;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.DeploymentConfig;
@@ -344,22 +345,23 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
     private List<ModelsPersistentServerSummary> listPersistentServers(
             @Nullable PersistentServerQuery query, @Nullable String persistentServerId, @Nullable String name)
             throws ApiException {
-        String tags =
-                query == null || query.getTags() == null || query.getTags().isEmpty()
-                        ? null
-                        : String.join(",", query.getTags());
+        PersistentServerQuery filters = query != null ? query : PersistentServerQuery.create();
+        if (filters.getType() == GroupServerType.UNKNOWN_SERVER) {
+            throw new CloudApiException(
+                    CloudApiException.Reason.INVALID_REQUEST, "UNKNOWN_SERVER can't be used as a filter");
+        }
         ModelsListPersistentServersResponse response = api.listPersistentServers(
                 context.networkId(),
                 persistentServerId,
-                name,
+                name != null ? name : filters.getName(),
+                filters.getType() != null ? filters.getType().name() : null,
+                joinTags(filters.getTags()),
+                filters.getActive(),
                 null,
-                tags,
-                query != null ? query.getActive() : null,
-                null,
-                null,
-                query != null ? query.getServerhostId() : null,
-                query != null ? query.getLimit() : null,
-                null);
+                filters.getBlueprintId(),
+                filters.getServerhostId(),
+                filters.getLimit(),
+                filters.getOffset());
         return Objects.requireNonNullElse(response.getPersistentServers(), List.of());
     }
 
@@ -371,7 +373,15 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                 query.getActive(),
                 query.getServerhostId(),
                 query.getTags() == null ? null : List.copyOf(query.getTags()),
-                query.getLimit());
+                query.getType(),
+                query.getName(),
+                query.getBlueprintId(),
+                query.getLimit(),
+                query.getOffset());
+    }
+
+    private static @Nullable String joinTags(@Nullable List<String> tags) {
+        return tags == null || tags.isEmpty() ? null : String.join(",", tags);
     }
 
     private @Nullable WorkflowsConfig findCurrentWorkflows(String persistentServerId) throws ApiException {

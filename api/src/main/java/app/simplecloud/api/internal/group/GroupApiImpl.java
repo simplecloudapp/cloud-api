@@ -427,17 +427,18 @@ public final class GroupApiImpl implements GroupApi {
             throw new CloudApiException(
                     CloudApiException.Reason.INVALID_REQUEST, "UNKNOWN_SERVER can't be used as a filter");
         }
+        GroupQuery filters = query != null ? query : GroupQuery.create();
         ModelsListServerGroupsResponse response = api.listServerGroups(
                 context.networkId(),
                 serverGroupId,
-                name,
-                query != null && query.getType() != null ? query.getType().name() : null,
-                query != null ? query.getTag() : null,
+                name != null ? name : filters.getName(),
+                filters.getType() != null ? filters.getType().name() : null,
+                joinTags(filters.getTags()),
+                filters.getActive(),
                 null,
-                null,
-                null,
-                query != null ? query.getLimit() : null,
-                null);
+                filters.getBlueprintId(),
+                filters.getLimit(),
+                filters.getOffset());
         return Objects.requireNonNullElse(response.getServerGroups(), List.of());
     }
 
@@ -445,7 +446,18 @@ public final class GroupApiImpl implements GroupApi {
         if (query == null) {
             return CacheKeys.groupLists();
         }
-        return CacheKeys.groupQuery(query.getType(), query.getTag(), query.getLimit());
+        return CacheKeys.groupQuery(
+                query.getType(),
+                query.getTags() == null ? null : List.copyOf(query.getTags()),
+                query.getName(),
+                query.getActive(),
+                query.getBlueprintId(),
+                query.getLimit(),
+                query.getOffset());
+    }
+
+    private static @Nullable String joinTags(@Nullable List<String> tags) {
+        return tags == null || tags.isEmpty() ? null : String.join(",", tags);
     }
 
     private @Nullable Group findCurrentGroup(String groupId) throws ApiException {

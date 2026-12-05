@@ -11,6 +11,7 @@ import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.group.CreateGroupRequest;
 import app.simplecloud.api.group.Group;
+import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.SourceConfig;
@@ -43,6 +44,26 @@ class GroupApiImplTest {
     @AfterEach
     void stopController() {
         controller.close();
+    }
+
+    @Test
+    void queryFiltersAreSentToTheController() {
+        controller.on("GET", GROUPS, groupList(group("Lobby")));
+
+        api().getAllGroups(GroupQuery.create()
+                        .filterByTags("hub", "lobby")
+                        .filterByActive(true)
+                        .filterByBlueprintId("bp-1")
+                        .limit(5)
+                        .offset(10))
+                .join();
+
+        Request request = controller.onlyRequest("GET", GROUPS);
+        assertEquals("hub,lobby", request.query("tags"));
+        assertEquals("true", request.query("active"));
+        assertEquals("bp-1", request.query("blueprint_id"));
+        assertEquals("5", request.query("limit"));
+        assertEquals("10", request.query("offset"));
     }
 
     @Test
