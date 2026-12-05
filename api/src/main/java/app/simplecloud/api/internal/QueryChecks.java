@@ -53,7 +53,7 @@ public final class QueryChecks {
             return;
         }
         if (query.getTag() != null) {
-            checkName("group tag", query.getTag());
+            checkName("group tag", query.getTag(), "");
         }
         if (query.getType() != null) {
             checkTypes(List.of(query.getType()));
@@ -72,11 +72,11 @@ public final class QueryChecks {
     }
 
     public static void checkGroupName(@Nullable String groupName) {
-        checkName("group name", groupName);
+        checkName("group name", groupName, "");
     }
 
     public static void checkPersistentServerName(@Nullable String persistentServerName) {
-        checkName("persistent server name", persistentServerName);
+        checkName("persistent server name", persistentServerName, "");
     }
 
     // A null in a list would make the local copy's filter throw instead of refusing the query.
@@ -119,19 +119,16 @@ public final class QueryChecks {
             return;
         }
         for (String name : names) {
-            if (name != null && name.contains(",")) {
-                throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma; pass several " + nameKind + "s as separate values");
-            }
-            checkName(nameKind, name);
+            checkName(nameKind, name, "; pass several " + nameKind + "s as separate values");
         }
     }
 
-    private static void checkName(String nameKind, @Nullable String name) {
+    private static void checkName(String nameKind, @Nullable String name, String commaHint) {
         if (name == null || name.isBlank()) {
             throw ApiErrors.invalidRequest(nameKind + " must not be blank");
         }
         if (name.contains(",")) {
-            throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma");
+            throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma" + commaHint);
         }
         if (isSpaceOrControl(name.codePointAt(0)) || isSpaceOrControl(name.codePointBefore(name.length()))) {
             throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" starts or ends with whitespace or a control character");
