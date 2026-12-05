@@ -3,6 +3,7 @@ package app.simplecloud.api.platform.minestom;
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.internal.CloudApiImpl;
 import app.simplecloud.api.internal.integration.adventure.AdventureIntegration;
+import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.event.Event;
@@ -20,6 +21,7 @@ public final class SimpleCloudMinestom {
 
     private final CloudApiImpl cloudApi;
     private final AdventureIntegration adventureIntegration;
+    private final HeapUsageReporter heapUsageReporter;
     private final EventNode<Event> node = EventNode.all("simplecloud-api");
 
     private SimpleCloudMinestom(CloudApiImpl cloudApi) {
@@ -32,6 +34,7 @@ public final class SimpleCloudMinestom {
                 new MinestomPlayerAudiences(),
                 serverId,
                 groupName == null || groupName.isBlank() ? serverId : groupName);
+        this.heapUsageReporter = new HeapUsageReporter(cloudApi);
     }
 
     public static synchronized CloudApi init() {
@@ -80,6 +83,7 @@ public final class SimpleCloudMinestom {
     }
 
     private void start() {
+        heapUsageReporter.start();
         adventureIntegration.start();
         MinecraftServer.getConnectionManager()
                 .getOnlinePlayers()
@@ -96,6 +100,7 @@ public final class SimpleCloudMinestom {
     private void stop() {
         MinecraftServer.getGlobalEventHandler().removeChild(node);
         adventureIntegration.stop();
+        heapUsageReporter.stop();
         cloudApi.close();
     }
 }

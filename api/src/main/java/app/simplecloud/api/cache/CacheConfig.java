@@ -130,7 +130,6 @@ public final class CacheConfig {
             configs.put(EntityType.SERVER, staleAfter(Duration.ofSeconds(3)));
             configs.put(EntityType.GROUP, staleAfter(Duration.ofSeconds(10)));
             configs.put(EntityType.PERSISTENT_SERVER, staleAfter(Duration.ofSeconds(10)));
-            configs.put(EntityType.PLAYER, staleAfter(Duration.ofSeconds(5)));
             configs.put(EntityType.BLUEPRINT, staleAfter(Duration.ofSeconds(10)));
             return configs;
         }

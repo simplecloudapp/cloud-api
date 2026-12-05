@@ -39,7 +39,6 @@ public final class QueryKey {
             case "server", "servers" -> EntityType.SERVER;
             case "group", "groups" -> EntityType.GROUP;
             case "persistentServer", "persistentServers" -> EntityType.PERSISTENT_SERVER;
-            case "player", "players" -> EntityType.PLAYER;
             case "blueprint", "blueprints" -> EntityType.BLUEPRINT;
             default -> null;
         };

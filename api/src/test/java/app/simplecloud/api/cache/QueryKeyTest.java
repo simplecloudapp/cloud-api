@@ -78,8 +78,8 @@ class QueryKeyTest {
         "groups, GROUP",
         "persistentServer, PERSISTENT_SERVER",
         "persistentServers, PERSISTENT_SERVER",
-        "player, PLAYER",
-        "players, PLAYER"
+        "blueprint, BLUEPRINT",
+        "blueprints, BLUEPRINT"
     })
     void getEntityTypeReadsFirstPart(String firstPart, EntityType expected) {
         QueryKey key = QueryKey.of(firstPart, "id");
