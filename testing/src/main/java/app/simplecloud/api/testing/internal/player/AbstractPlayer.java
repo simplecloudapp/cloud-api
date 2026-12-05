@@ -1,6 +1,5 @@
 package app.simplecloud.api.testing.internal.player;
 
-import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectTarget;
@@ -43,14 +42,8 @@ public abstract class AbstractPlayer implements CloudPlayer {
     }
 
     @Override
-    public CompletableFuture<Void> kick(Component reason) {
-        return api.kick(getUniqueId(), reason).thenApply(success -> {
-            if (!Boolean.TRUE.equals(success)) {
-                throw new CloudApiException(
-                        CloudApiException.Reason.UNKNOWN, "Player '" + getUniqueId() + "' could not be kicked");
-            }
-            return null;
-        });
+    public CompletableFuture<Boolean> kick(Component reason) {
+        return api.kick(getUniqueId(), reason);
     }
 
     @Override

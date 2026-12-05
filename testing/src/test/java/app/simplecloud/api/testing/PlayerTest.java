@@ -219,7 +219,7 @@ class PlayerTest {
         var kicks = cloud.track(PlayerKickEvent.class);
         var disconnects = cloud.track(PlayerDisconnectEvent.class);
 
-        steve.kick(Component.text("bye")).join();
+        assertTrue(steve.kick(Component.text("bye")).join());
 
         assertEquals(Component.text("bye"), kicks.single().getReason());
         assertEquals("lobby-1", kicks.single().getServerName());

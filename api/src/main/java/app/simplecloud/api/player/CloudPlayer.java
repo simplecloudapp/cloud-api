@@ -95,9 +95,10 @@ public interface CloudPlayer extends Audience {
      * Kicks the player from the network with the specified reason.
      *
      * @param reason the kick reason displayed to the player
-     * @return a future that completes when the kick is processed
+     * @return a future containing true if the proxy kicked the player, false if the player is not online or the
+     *         kick failed
      */
-    CompletableFuture<Void> kick(Component reason);
+    CompletableFuture<Boolean> kick(Component reason);
 
     /**
      * Connects the player to a server.
