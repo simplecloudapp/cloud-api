@@ -3,7 +3,7 @@ package app.simplecloud.api.cache;
 import java.time.Instant;
 
 /**
- * A cache entry with metadata for staleness tracking.
+ * Cached data with the time it was fetched.
  *
  * @param <T> the type of cached data
  */
@@ -14,6 +14,13 @@ public final class CacheEntry<T> {
     private final Instant expiresAt;
     private volatile boolean markedStale;
 
+    /**
+     * Creates an entry.
+     *
+     * @param data the cached data
+     * @param fetchedAt when the data was fetched
+     * @param expiresAt when the entry is dropped
+     */
     public CacheEntry(T data, Instant fetchedAt, Instant expiresAt) {
         this.data = data;
         this.fetchedAt = fetchedAt;
@@ -68,10 +75,9 @@ public final class CacheEntry<T> {
 
     @Override
     public String toString() {
-        return "CacheEntry{" +
-                "fetchedAt=" + fetchedAt +
-                ", expiresAt=" + expiresAt +
-                ", markedStale=" + markedStale +
-                '}';
+        return "CacheEntry{" + "fetchedAt="
+                + fetchedAt + ", expiresAt="
+                + expiresAt + ", markedStale="
+                + markedStale + '}';
     }
 }

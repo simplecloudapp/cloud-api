@@ -7,5 +7,10 @@ import java.util.Collection;
  */
 public interface ProxyPresencePlayerProvider {
 
+    /**
+     * Returns the players connected to this proxy right now.
+     *
+     * @return the connected players
+     */
     Collection<ProxyPresencePlayer> getProxyPresencePlayers();
 }

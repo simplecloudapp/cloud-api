@@ -1,18 +1,13 @@
 package app.simplecloud.api.event.server;
 
+import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.server.Server;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * Event fired when a server instance is updated.
+ * Event fired when a server is updated.
  */
-public interface ServerUpdatedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface ServerUpdatedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the updated server.
@@ -24,25 +19,15 @@ public interface ServerUpdatedEvent {
     /**
      * Returns the server group ID this server belongs to.
      *
-     * @return the server group ID
+     * @return the server group ID, or null if the server belongs to a persistent server
      */
-    String getServerGroupId();
+    @Nullable String getServerGroupId();
 
     /**
-     * Returns the updated server instance with complete configuration and runtime information.
+     * Returns the updated server.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available
      */
     Server getServer();
-
-    /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
-     */
-    String getTimestamp();
 }
-
-
-

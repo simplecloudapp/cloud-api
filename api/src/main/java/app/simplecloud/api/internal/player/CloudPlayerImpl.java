@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.player;
 
-import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.integration.adventure.RemoteAudience;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
@@ -8,18 +7,17 @@ import app.simplecloud.api.player.ConnectTarget;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.player.ServerSelectionMode;
 import io.nats.client.Connection;
+import java.util.Collections;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.audience.ForwardingAudience;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
 
-import java.util.Collections;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-
-public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
+public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
 
     private final PlayerApi playerApi;
     private final Audience audience;
@@ -27,18 +25,25 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
     private final UUID uniqueId;
     private final String name;
     private final String displayName;
-    private final String connectedProxyName;
-    private final String connectedServerName;
+
+    @Nullable private final String connectedProxyName;
+
+    @Nullable private final String connectedServerName;
+
     private final boolean online;
     private final long onlineTimeSeconds;
-    private final String sessionId;
-    private final String firstSeen;
-    private final String lastSeen;
+
+    @Nullable private final String sessionId;
+
+    @Nullable private final String firstSeen;
+
+    @Nullable private final String lastSeen;
+
     private final Map<String, String> properties;
 
     public CloudPlayerImpl(
             PlayerApi playerApi,
-            Connection natsConnection,
+            Connection nats,
             String networkId,
             UUID uniqueId,
             String name,
@@ -50,10 +55,9 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
             String sessionId,
             String firstSeen,
             String lastSeen,
-            Map<String, String> properties
-    ) {
+            Map<String, String> properties) {
         this.playerApi = playerApi;
-        this.audience = RemoteAudience.builder(natsConnection, networkId).forPlayer(uniqueId);
+        this.audience = RemoteAudience.builder(nats, networkId).forPlayer(uniqueId);
         this.uniqueId = uniqueId;
         this.name = name;
         this.displayName = displayName;
@@ -92,12 +96,12 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
     }
 
     @Override
-    public String getConnectedProxyName() {
+    @Nullable public String getConnectedProxyName() {
         return connectedProxyName;
     }
 
     @Override
-    public String getConnectedServerName() {
+    @Nullable public String getConnectedServerName() {
         return connectedServerName;
     }
 
@@ -112,17 +116,17 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
     }
 
     @Override
-    public String getSessionId() {
+    @Nullable public String getSessionId() {
         return sessionId;
     }
 
     @Override
-    public String getFirstSeen() {
+    @Nullable public String getFirstSeen() {
         return firstSeen;
     }
 
     @Override
-    public String getLastSeen() {
+    @Nullable public String getLastSeen() {
         return lastSeen;
     }
 
@@ -132,16 +136,8 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
     }
 
     @Override
-    public CompletableFuture<Void> kick(Component reason) {
-        return playerApi.kick(uniqueId, reason).thenApply(success -> {
-            if (!Boolean.TRUE.equals(success)) {
-                throw new CloudApiException(
-                        CloudApiException.Reason.UNKNOWN,
-                        "Player '" + uniqueId + "' could not be kicked"
-                );
-            }
-            return null;
-        });
+    public CompletableFuture<Boolean> kick(Component reason) {
+        return playerApi.kick(uniqueId, reason);
     }
 
     @Override
@@ -150,25 +146,26 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
     }
 
     @Override
-    @Deprecated
+    @Deprecated(forRemoval = true)
     public CompletableFuture<ConnectResult> connectDirect(String serverName) {
         return playerApi.connectDirect(uniqueId, serverName);
     }
 
     @Override
-    @Deprecated
+    @Deprecated(forRemoval = true)
     public CompletableFuture<ConnectResult> connect(String serverName) {
         return playerApi.connect(uniqueId, serverName);
     }
 
     @Override
-    @Deprecated
-    public CompletableFuture<ConnectResult> connectToGroup(String groupName, @Nullable ServerSelectionMode selectionMode) {
+    @Deprecated(forRemoval = true)
+    public CompletableFuture<ConnectResult> connectToGroup(
+            String groupName, @Nullable ServerSelectionMode selectionMode) {
         return playerApi.connectToGroup(uniqueId, groupName, selectionMode);
     }
 
     @Override
-    @Deprecated
+    @Deprecated(forRemoval = true)
     public CompletableFuture<ConnectResult> connectToPersistentServer(String persistentServerId) {
         return playerApi.connectToPersistentServer(uniqueId, persistentServerId);
     }

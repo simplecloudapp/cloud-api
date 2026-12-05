@@ -4,52 +4,21 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
- * Configuration for the query cache, inspired by TanStack Query.
- *
- * <p>Key concepts:
- * <ul>
- *   <li><b>staleTime</b>: How long data is considered fresh. Fresh data is returned immediately
- *       without network request. Default: 5 seconds (varies by entity type).</li>
- *   <li><b>cacheTime</b>: How long data stays in memory after it was last fetched or set.
- *       Reads do not extend it, so it is not an idle timeout. Default: 2 minutes.</li>
- *   <li><b>autoInvalidateOnEvents</b>: When enabled, NATS events automatically invalidate
- *       affected cache entries. Default: true.</li>
- * </ul>
- *
- * <p>Default stale times by entity type (optimized for typical usage patterns):
- * <ul>
- *   <li>SERVER: 3 seconds (metrics like CPU/memory may change without events)</li>
- *   <li>GROUP: 10 seconds (configuration rarely changes, events handle updates)</li>
- *   <li>PERSISTENT_SERVER: 10 seconds (similar to groups)</li>
- *   <li>PLAYER: 5 seconds (balance between freshness and load)</li>
- * </ul>
- *
- * <p>Example:
- * <pre>{@code
- * // Use defaults - recommended for most cases
- * CloudApi api = CloudApi.create();
- *
- * // Custom configuration
- * CacheConfig config = CacheConfig.builder()
- *     .defaultStaleTime(Duration.ofSeconds(10))
- *     .defaultCacheTime(Duration.ofMinutes(5))
- *     .entityConfig(EntityType.SERVER, EntityCacheConfig.builder()
- *         .staleTime(Duration.ofSeconds(1))  // Need very fresh server data
- *         .build())
- *     .build();
- * }</pre>
+ * Configuration for the query cache.
  */
-public class CacheConfig {
+public final class CacheConfig {
 
     /**
-     * A disabled cache configuration. All operations pass through to the network.
+     * A config with the cache turned off. Every read goes to the controller.
      */
     public static final CacheConfig DISABLED = builder().enabled(false).build();
 
     /**
-     * The default cache configuration with sensible defaults.
+     * The default config. Entries get stale after 5 seconds, servers after 3 and groups, persistent servers and
+     * blueprints after 10. They are dropped after 2 minutes, and at most 500 are kept.
      */
     public static final CacheConfig DEFAULT = builder().build();
 
@@ -100,7 +69,7 @@ public class CacheConfig {
     }
 
     /**
-     * Returns whether automatic cache invalidation on NATS events is enabled.
+     * Returns whether entries are invalidated when an event says the data changed.
      */
     public boolean isAutoInvalidateOnEvents() {
         return autoInvalidateOnEvents;
@@ -114,10 +83,12 @@ public class CacheConfig {
     }
 
     /**
-     * Returns the batching window for event-based cache invalidation.
-     * The first event opens the window, and events arriving before it closes are applied together
-     * when it does. Later events do not extend the window.
+     * Returns the configured batching window for event-based cache invalidation.
+     *
+     * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public Duration getEventBatchWindow() {
         return eventBatchWindow;
     }
@@ -125,18 +96,26 @@ public class CacheConfig {
     /**
      * Returns the batching window for event-based cache invalidation.
      *
-     * @deprecated Use {@link #getEventBatchWindow()} instead. The window is fixed; later events
-     *             do not extend it as a debounce would.
+     * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public Duration getEventDebounceTime() {
         return getEventBatchWindow();
     }
 
+    /**
+     * Creates a builder that starts with the values of {@link #DEFAULT}.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds a {@link CacheConfig}.
+     */
     public static class Builder {
         private boolean enabled = true;
         private Duration defaultStaleTime = Duration.ofSeconds(5);
@@ -148,21 +127,15 @@ public class CacheConfig {
 
         private static Map<EntityType, EntityCacheConfig> createDefaultEntityConfigs() {
             Map<EntityType, EntityCacheConfig> configs = new HashMap<>();
-            // Server metrics (CPU, memory, player count) change without events.
             configs.put(EntityType.SERVER, staleAfter(Duration.ofSeconds(3)));
-            // Groups and persistent servers rarely change, and events invalidate their entries
-            // when they do.
             configs.put(EntityType.GROUP, staleAfter(Duration.ofSeconds(10)));
             configs.put(EntityType.PERSISTENT_SERVER, staleAfter(Duration.ofSeconds(10)));
-            // Players: a balance between freshness and load on the controller.
-            configs.put(EntityType.PLAYER, staleAfter(Duration.ofSeconds(5)));
+            configs.put(EntityType.BLUEPRINT, staleAfter(Duration.ofSeconds(10)));
             return configs;
         }
 
         private static EntityCacheConfig staleAfter(Duration staleTime) {
-            return EntityCacheConfig.builder()
-                    .staleTime(staleTime)
-                    .build();
+            return EntityCacheConfig.builder().staleTime(staleTime).build();
         }
 
         /**
@@ -238,14 +211,13 @@ public class CacheConfig {
 
         /**
          * Sets the batching window for event-based cache invalidation.
-         * The first event opens the window, and events arriving before it closes are
-         * applied together when it does. Later events do not extend the window, so every
-         * event is applied at most one window after it arrives, even while events keep
-         * coming, such as during a rolling restart.
          *
-         * @param batchWindow the window length (default: 50ms)
+         * @param batchWindow the window length
          * @return this builder
+         * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
          */
+        @Deprecated(forRemoval = true)
+        @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
         public Builder eventBatchWindow(Duration batchWindow) {
             this.eventBatchWindow = batchWindow;
             return this;
@@ -256,14 +228,19 @@ public class CacheConfig {
          *
          * @param debounceTime the window length (default: 50ms)
          * @return this builder
-         * @deprecated Use {@link #eventBatchWindow(Duration)} instead. The window is fixed; later
-         *             events do not extend it as a debounce would.
+         * @deprecated Has no effect. Cache entries are invalidated as soon as an event arrives.
          */
-        @Deprecated
+        @Deprecated(forRemoval = true)
+        @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
         public Builder eventDebounceTime(Duration debounceTime) {
             return eventBatchWindow(debounceTime);
         }
 
+        /**
+         * Builds the config.
+         *
+         * @return the config
+         */
         public CacheConfig build() {
             return new CacheConfig(this);
         }

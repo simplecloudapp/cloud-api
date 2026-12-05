@@ -10,45 +10,20 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * Query cache interface providing TanStack Query-like caching semantics.
- *
- * <p>Key features:
- * <ul>
- *   <li><b>Stale-while-revalidate</b>: Returns cached data immediately, refetches in background if stale</li>
- *   <li><b>Query deduplication</b>: Multiple simultaneous identical requests share one network call</li>
- *   <li><b>Automatic garbage collection</b>: Entries are evicted once cache time has passed since they were last fetched or set</li>
- * </ul>
- *
- * <p>Example usage:
- * <pre>{@code
- * // Manual cache invalidation
- * cloudApi.cache().invalidate(QueryKey.of("server", serverId));
- * cloudApi.cache().invalidateAll(QueryKey.of("servers"));
- *
- * // Check cache state
- * CacheEntry<Server> entry = cloudApi.cache().get(QueryKey.of("server", serverId));
- * if (entry != null) {
- *     System.out.println("Cached at: " + entry.getFetchedAt());
- * }
- *
- * // Get statistics
- * System.out.println(cloudApi.cache().getStats());
- * }</pre>
+ * Caches the answers of the controller's REST API.
  */
 public interface QueryCache {
 
     /**
-     * Fetches data using the cache with stale-while-revalidate semantics.
+     * Returns the data for a key from the cache, or fetches it.
      *
-     * <p>Behavior:
      * <ol>
-     *   <li>If fresh data exists in cache, returns it immediately</li>
-     *   <li>If stale data exists, returns it and triggers background refetch</li>
-     *   <li>If no data exists, fetches from source and caches result</li>
+     *   <li>Fresh data is returned right away.</li>
+     *   <li>Stale data is returned right away and fetched again in the background.</li>
+     *   <li>Without data, the fetcher runs and its result is cached.</li>
      * </ol>
      *
-     * <p>Query deduplication: If multiple calls with the same key are made simultaneously,
-     * they share a single network request.
+     * <p>Calls with the same key at the same time share one request.
      *
      * @param key the query key
      * @param fetcher the function to fetch fresh data from the network
@@ -58,15 +33,14 @@ public interface QueryCache {
     <T> CompletableFuture<T> fetch(QueryKey key, Supplier<CompletableFuture<T>> fetcher);
 
     /**
-     * Fetches data and retries the lookup when the result matches a transient-miss predicate.
+     * Like {@link #fetch(QueryKey, Supplier)}, but fetches again while the result looks like a miss.
      *
-     * <p>This is intended for exact lookups where eventual consistency can briefly return
-     * "not found" even though the resource exists a moment later. If all retries still match
-     * the transient-miss predicate, the cached miss is dropped to avoid negative caching.
+     * <p>Useful for lookups right after a create, where the controller can answer "not found" for a short
+     * moment. If the last retry is still a miss, it is not kept in the cache.
      *
      * @param key the query key
      * @param fetcher the function to fetch fresh data from the source
-     * @param isTransientMiss returns true when the result should trigger a retry
+     * @param isTransientMiss returns true when the result should be fetched again
      * @param retryDelay delay between retries
      * @param maxRetries maximum number of retries after the initial fetch
      * @param <T> the data type
@@ -77,8 +51,7 @@ public interface QueryCache {
             Supplier<CompletableFuture<T>> fetcher,
             Predicate<T> isTransientMiss,
             Duration retryDelay,
-            int maxRetries
-    ) {
+            int maxRetries) {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(fetcher, "fetcher");
         Objects.requireNonNull(isTransientMiss, "isTransientMiss");
@@ -92,18 +65,12 @@ public interface QueryCache {
         }
 
         return fetch(key, fetcher)
-                .thenCompose(result -> recoverTransientMiss(
-                        key,
-                        fetcher,
-                        isTransientMiss,
-                        retryDelay,
-                        maxRetries,
-                        result
-                ));
+                .thenCompose(
+                        result -> recoverTransientMiss(key, fetcher, isTransientMiss, retryDelay, maxRetries, result));
     }
 
     /**
-     * Gets the cached entry for a key, or null if not cached.
+     * Returns the cached entry for a key.
      *
      * @param key the query key
      * @param <T> the data type
@@ -112,7 +79,7 @@ public interface QueryCache {
     <T> CacheEntry<T> get(QueryKey key);
 
     /**
-     * Manually sets a cache entry.
+     * Puts data into the cache.
      *
      * @param key the query key
      * @param data the data to cache
@@ -121,16 +88,14 @@ public interface QueryCache {
     <T> void set(QueryKey key, T data);
 
     /**
-     * Invalidates a specific cache entry.
+     * Removes one entry.
      *
      * @param key the exact key to invalidate
      */
     void invalidate(QueryKey key);
 
     /**
-     * Invalidates all entries matching the given key pattern.
-     *
-     * <p>A key pattern matches all keys that start with the same parts.
+     * Removes all entries whose key starts with the parts of the pattern.
      * For example, {@code invalidateAll(QueryKey.of("servers"))} invalidates:
      * <ul>
      *   <li>{@code QueryKey.of("servers")}</li>
@@ -143,7 +108,7 @@ public interface QueryCache {
     void invalidateAll(QueryKey keyPattern);
 
     /**
-     * Invalidates all entries for a specific entity type.
+     * Removes all entries of a type.
      *
      * @param type the entity type to invalidate
      */
@@ -155,14 +120,14 @@ public interface QueryCache {
     void clear();
 
     /**
-     * Returns cache statistics for debugging and monitoring.
+     * Returns the hit and miss counts of the cache.
      *
      * @return the cache statistics
      */
     CacheStats getStats();
 
     /**
-     * Returns all current cache keys (for debugging).
+     * Returns the keys of all cached entries.
      *
      * @return the set of cached keys
      */
@@ -174,49 +139,29 @@ public interface QueryCache {
             Predicate<T> isTransientMiss,
             Duration retryDelay,
             int retriesRemaining,
-            T result
-    ) {
+            T result) {
         if (!isTransientMiss.test(result)) {
             return CompletableFuture.completedFuture(result);
         }
 
-        // Out of retries: drop the cached miss so the next lookup asks the source again.
         if (retriesRemaining == 0) {
             dropCachedMiss(key, isTransientMiss);
             return CompletableFuture.completedFuture(result);
         }
 
         Executor afterRetryDelay = CompletableFuture.delayedExecutor(retryDelay.toMillis(), TimeUnit.MILLISECONDS);
-        CompletableFuture<Void> retryDelayElapsed = CompletableFuture.runAsync(() -> {}, afterRetryDelay);
-        CompletableFuture<T> retried = retryDelayElapsed.thenCompose(ignored -> dropMissAndFetch(key, fetcher, isTransientMiss));
-        return retried.thenCompose(retriedResult -> recoverTransientMiss(
-                key,
-                fetcher,
-                isTransientMiss,
-                retryDelay,
-                retriesRemaining - 1,
-                retriedResult
-        ));
+        return CompletableFuture.runAsync(() -> {}, afterRetryDelay)
+                .thenCompose(ignored -> dropMissAndFetch(key, fetcher, isTransientMiss))
+                .thenCompose(retriedResult -> recoverTransientMiss(
+                        key, fetcher, isTransientMiss, retryDelay, retriesRemaining - 1, retriedResult));
     }
 
-    /**
-     * Retries through {@link #fetch} once the cached miss is gone, so the retry gets the same
-     * deduplication, timeout and invalidation handling as any other lookup on this cache. Data
-     * another lookup cached in the meantime is returned without asking the source.
-     */
     private <T> CompletableFuture<T> dropMissAndFetch(
-            QueryKey key,
-            Supplier<CompletableFuture<T>> fetcher,
-            Predicate<T> isTransientMiss
-    ) {
+            QueryKey key, Supplier<CompletableFuture<T>> fetcher, Predicate<T> isTransientMiss) {
         dropCachedMiss(key, isTransientMiss);
         return fetch(key, fetcher);
     }
 
-    // get() and invalidate() are separate calls, so data that set() or another lookup caches between
-    // them is dropped too. invalidate() also unregisters any request running for the key, so its
-    // result is not cached. Either way the next lookup asks the source again. Keeping data cached
-    // between get() and invalidate() would need a conditional remove on this interface.
     private <T> void dropCachedMiss(QueryKey key, Predicate<T> isTransientMiss) {
         CacheEntry<T> entry = get(key);
         if (entry != null && isTransientMiss.test(entry.getData())) {

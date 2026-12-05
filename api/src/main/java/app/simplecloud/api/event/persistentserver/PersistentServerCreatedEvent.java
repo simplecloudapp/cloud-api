@@ -1,18 +1,13 @@
 package app.simplecloud.api.event.persistentserver;
 
+import app.simplecloud.api.event.CloudEvent;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Event fired when a persistent server is created.
  */
-public interface PersistentServerCreatedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface PersistentServerCreatedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the created persistent server.
@@ -22,17 +17,16 @@ public interface PersistentServerCreatedEvent {
     String getPersistentServerId();
 
     /**
+     * Returns the persistent server as this event describes it.
+     *
+     * @return the persistent server, or null if the controller didn't send it
+     */
+    @Nullable PersistentServer getPersistentServer();
+
+    /**
      * Returns the name of the created persistent server.
      *
      * @return the persistent server name, or null if not available
      */
     @Nullable String getName();
-
-    /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
-     */
-    String getTimestamp();
 }
-

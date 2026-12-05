@@ -1,19 +1,19 @@
 package app.simplecloud.api.cache;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
 class QueryKeyTest {
 
     @Test
-    void matches_isTrueForItselfAndLongerKeysWithSamePrefix() {
+    void matchesIsTrueForItselfAndLongerKeysWithSamePrefix() {
         QueryKey servers = QueryKey.of("servers");
 
         assertTrue(servers.matches(QueryKey.of("servers")));
@@ -21,7 +21,7 @@ class QueryKeyTest {
     }
 
     @Test
-    void matches_isFalseForShorterOrDifferentKeys() {
+    void matchesIsFalseForShorterOrDifferentKeys() {
         QueryKey lobbyServers = QueryKey.of("servers", "group", "Lobby");
 
         assertFalse(lobbyServers.matches(QueryKey.of("servers")));
@@ -30,7 +30,7 @@ class QueryKeyTest {
     }
 
     @Test
-    void equalKeys_haveEqualHashCodes() {
+    void equalKeysHaveEqualHashCodes() {
         QueryKey first = QueryKey.of("server", "numerical", "Lobby", 1);
         QueryKey second = QueryKey.of("server", "numerical", "Lobby", 1);
 
@@ -40,9 +40,9 @@ class QueryKeyTest {
     }
 
     @Test
-    void nestedArrayParts_compareByContent() {
-        QueryKey first = QueryKey.of("servers", "query", new Object[]{"Lobby", 1});
-        QueryKey second = QueryKey.of("servers", "query", new Object[]{"Lobby", 1});
+    void nestedArrayPartsCompareByContent() {
+        QueryKey first = QueryKey.of("servers", "query", new Object[] {"Lobby", 1});
+        QueryKey second = QueryKey.of("servers", "query", new Object[] {"Lobby", 1});
 
         assertEquals(first, second);
     }
@@ -52,7 +52,7 @@ class QueryKeyTest {
      * afterwards changed the key while its cached hash code stayed the same.
      */
     @Test
-    void of_copiesCallerArray() {
+    void ofCopiesCallerArray() {
         Object[] parts = {"server", "server-1"};
         QueryKey key = QueryKey.of(parts);
 
@@ -62,7 +62,7 @@ class QueryKeyTest {
     }
 
     @Test
-    void getParts_returnsCopy() {
+    void getPartsReturnsCopy() {
         QueryKey key = QueryKey.of("server", "server-1");
 
         key.getParts()[1] = "server-2";
@@ -72,16 +72,16 @@ class QueryKeyTest {
 
     @ParameterizedTest
     @CsvSource({
-            "server, SERVER",
-            "servers, SERVER",
-            "group, GROUP",
-            "groups, GROUP",
-            "persistentServer, PERSISTENT_SERVER",
-            "persistentServers, PERSISTENT_SERVER",
-            "player, PLAYER",
-            "players, PLAYER"
+        "server, SERVER",
+        "servers, SERVER",
+        "group, GROUP",
+        "groups, GROUP",
+        "persistentServer, PERSISTENT_SERVER",
+        "persistentServers, PERSISTENT_SERVER",
+        "blueprint, BLUEPRINT",
+        "blueprints, BLUEPRINT"
     })
-    void getEntityType_readsFirstPart(String firstPart, EntityType expected) {
+    void getEntityTypeReadsFirstPart(String firstPart, EntityType expected) {
         QueryKey key = QueryKey.of(firstPart, "id");
 
         assertEquals(expected, key.getEntityType());
@@ -91,16 +91,16 @@ class QueryKeyTest {
      * Regression test: a null first part used to throw, and fetch() calls getEntityType() on every key.
      */
     @Test
-    void getEntityType_isNullForUnknownEmptyOrNullFirstPart() {
-        assertNull(QueryKey.of("blueprint", "id").getEntityType());
+    void getEntityTypeIsNullForUnknownEmptyOrNullFirstPart() {
+        assertNull(QueryKey.of("unknown", "id").getEntityType());
         assertNull(QueryKey.of().getEntityType());
         assertNull(QueryKey.of(null, "id").getEntityType());
     }
 
     @Test
-    void matches_comparesArrayPartsByContent() {
-        QueryKey pattern = QueryKey.of("servers", new Object[]{"Lobby"});
-        QueryKey key = QueryKey.of("servers", new Object[]{"Lobby"}, "page-1");
+    void matchesComparesArrayPartsByContent() {
+        QueryKey pattern = QueryKey.of("servers", new Object[] {"Lobby"});
+        QueryKey key = QueryKey.of("servers", new Object[] {"Lobby"}, "page-1");
 
         assertTrue(pattern.matches(key), "matches() must agree with equals() on array parts");
     }
@@ -110,7 +110,7 @@ class QueryKeyTest {
     }
 
     @Test
-    void getEntityType_readsNonStringFirstPartThroughToString() {
+    void getEntityTypeReadsNonStringFirstPartThroughToString() {
         QueryKey key = QueryKey.of(KeyPrefix.server, "id");
 
         assertEquals(EntityType.SERVER, key.getEntityType());

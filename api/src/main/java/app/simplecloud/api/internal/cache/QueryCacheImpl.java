@@ -1,25 +1,36 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.CloudApiException;
-import app.simplecloud.api.cache.*;
+import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.cache.CacheEntry;
+import app.simplecloud.api.cache.CacheStats;
+import app.simplecloud.api.cache.EntityCacheConfig;
+import app.simplecloud.api.cache.EntityType;
+import app.simplecloud.api.cache.QueryCache;
+import app.simplecloud.api.cache.QueryKey;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
 
-/**
- * Caffeine-backed implementation of QueryCache with stale-while-revalidate semantics.
- */
-public class QueryCacheImpl implements QueryCache {
+public final class QueryCacheImpl implements QueryCache {
 
     private static final Logger LOGGER = Logger.getLogger(QueryCacheImpl.class.getName());
     private static final Duration DEFAULT_IN_FLIGHT_TIMEOUT = Duration.ofSeconds(30);
@@ -75,16 +86,6 @@ public class QueryCacheImpl implements QueryCache {
         return CompletableFuture.completedFuture(entry.getData());
     }
 
-    /**
-     * Fetches from the source, sharing one source request among all callers for the same key.
-     * Each caller gets its own future, so a caller cancelling it leaves the shared request, the
-     * other callers and the cache write untouched.
-     *
-     * <p>The shared request fails after {@code inFlightTimeout} if the source has not answered by
-     * then, so a hanging request cannot block the key forever; a result arriving after that is not
-     * cached. A request still running when the key is invalidated or set returns its result to its
-     * callers but does not cache it.
-     */
     @SuppressWarnings("unchecked")
     private <T> CompletableFuture<T> fetchWithDeduplication(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {
         CompletableFuture<T> request = new CompletableFuture<>();
@@ -98,13 +99,9 @@ public class QueryCacheImpl implements QueryCache {
     }
 
     private <T> void startSharedRequest(
-            QueryKey key,
-            CompletableFuture<T> request,
-            Supplier<CompletableFuture<T>> fetcher
-    ) {
+            QueryKey key, CompletableFuture<T> request, Supplier<CompletableFuture<T>> fetcher) {
         failAfterInFlightTimeout(key, request);
 
-        // A fetcher that throws or returns null fails the shared request instead of leaving it to the timeout.
         try {
             CompletableFuture<T> sourceResponse = Objects.requireNonNull(fetcher.get(), "fetcher returned null");
             sourceResponse.whenComplete((data, error) -> completeAndCacheIfOwner(key, request, data, error));
@@ -113,8 +110,6 @@ public class QueryCacheImpl implements QueryCache {
         }
     }
 
-    // Not request.copy(): a copy would hand callers' exceptionally() handlers a CompletionException
-    // instead of the request's own error, which they have always received.
     private static <T> CompletableFuture<T> newCallerFuture(CompletableFuture<T> request) {
         CompletableFuture<T> callerFuture = new CompletableFuture<>();
         request.whenComplete((data, error) -> completeLikeRequest(callerFuture, data, error));
@@ -134,8 +129,6 @@ public class QueryCacheImpl implements QueryCache {
         afterTimeout.execute(() -> unregisterAndFail(key, request, newTimeoutException()));
     }
 
-    // Unregister before failing: callers' futures fail inside completeExceptionally(), and a caller
-    // that fetches again from its error handler must start a new request, not join this failed one.
     private void unregisterAndFail(QueryKey key, CompletableFuture<?> request, Throwable error) {
         inFlightRequests.remove(key, request);
         request.completeExceptionally(error);
@@ -144,8 +137,7 @@ public class QueryCacheImpl implements QueryCache {
     private CloudApiException newTimeoutException() {
         return new CloudApiException(
                 CloudApiException.Reason.UNAVAILABLE,
-                "Controller did not respond within " + inFlightTimeout.toMillis() + " ms"
-        );
+                "Controller did not respond within " + inFlightTimeout.toMillis() + " ms");
     }
 
     private <T> void completeAndCacheIfOwner(QueryKey key, CompletableFuture<T> request, T data, Throwable error) {
@@ -154,23 +146,13 @@ public class QueryCacheImpl implements QueryCache {
             return;
         }
 
-        // Every invalidation and set() removes the key's request before touching the entry, and
-        // computeIfPresent is atomic with a remove of the same key, so a result fetched before them
-        // cannot land after them.
-        inFlightRequests.computeIfPresent(key, (ignored, current) -> cacheAndUnregisterIfOwner(key, request, current, data));
+        inFlightRequests.computeIfPresent(
+                key, (ignored, current) -> cacheAndUnregisterIfOwner(key, request, current, data));
         request.complete(data);
     }
 
-    /**
-     * Caches the data if {@code request} still owns the key, and returns the map's new value for
-     * the key: null to unregister the finished request, or the other owner unchanged.
-     */
     private <T> CompletableFuture<?> cacheAndUnregisterIfOwner(
-            QueryKey key,
-            CompletableFuture<T> request,
-            CompletableFuture<?> currentOwner,
-            T data
-    ) {
+            QueryKey key, CompletableFuture<T> request, CompletableFuture<?> currentOwner, T data) {
         if (currentOwner != request) {
             return currentOwner;
         }
@@ -203,7 +185,7 @@ public class QueryCacheImpl implements QueryCache {
             return false;
         }
         EntityCacheConfig entityConfig = entityConfigFor(key);
-        return entityConfig == null || entityConfig.isEnabled();
+        return entityConfig == null || entityConfig.enabled();
     }
 
     private boolean isStale(QueryKey key, CacheEntry<?> entry) {
@@ -219,25 +201,21 @@ public class QueryCacheImpl implements QueryCache {
 
     private Duration staleTimeFor(QueryKey key) {
         EntityCacheConfig entityConfig = entityConfigFor(key);
-        if (entityConfig == null || entityConfig.getStaleTime() == null) {
+        if (entityConfig == null || entityConfig.staleTime() == null) {
             return config.getDefaultStaleTime();
         }
-        return entityConfig.getStaleTime();
+        return entityConfig.staleTime();
     }
 
     private Duration cacheTimeFor(QueryKey key) {
         EntityCacheConfig entityConfig = entityConfigFor(key);
-        if (entityConfig == null || entityConfig.getCacheTime() == null) {
+        if (entityConfig == null || entityConfig.cacheTime() == null) {
             return config.getDefaultCacheTime();
         }
-        return entityConfig.getCacheTime();
+        return entityConfig.cacheTime();
     }
 
-    /**
-     * Returns the overrides for the key's entity type, or null when the key has no known type
-     * or its type has no overrides.
-     */
-    private EntityCacheConfig entityConfigFor(QueryKey key) {
+    private @Nullable EntityCacheConfig entityConfigFor(QueryKey key) {
         EntityType type = key.getEntityType();
         if (type == null) {
             return null;
@@ -289,14 +267,7 @@ public class QueryCacheImpl implements QueryCache {
         long lookups = hits + staleHits + misses;
         double hitRate = lookups > 0 ? (double) (hits + staleHits) / lookups : 0.0;
 
-        return new CacheStats(
-                hits,
-                misses,
-                staleHits,
-                evictionCount.get(),
-                cache.estimatedSize(),
-                hitRate
-        );
+        return new CacheStats(hits, misses, staleHits, evictionCount.get(), cache.estimatedSize(), hitRate);
     }
 
     @Override
@@ -304,10 +275,6 @@ public class QueryCacheImpl implements QueryCache {
         return cache.asMap().keySet();
     }
 
-    /**
-     * Shuts down the background revalidation executor.
-     * Call this when the CloudApi is being shut down.
-     */
     public void shutdown() {
         revalidationExecutor.shutdown();
         try {
@@ -320,24 +287,22 @@ public class QueryCacheImpl implements QueryCache {
         }
     }
 
-    /**
-     * Makes Caffeine drop an entry at its {@link CacheEntry#getExpiresAt()}, which {@link #set}
-     * and a finished fetch reset on every write. Reads do not extend it.
-     */
     private static final class EntryExpiresAtExpiry implements Expiry<QueryKey, CacheEntry<?>> {
 
         @Override
-        public long expireAfterCreate(QueryKey key, CacheEntry<?> entry, long currentTime) {
+        public long expireAfterCreate(@NonNull QueryKey key, @NonNull CacheEntry<?> entry, long currentTime) {
             return nanosUntilExpiry(entry);
         }
 
         @Override
-        public long expireAfterUpdate(QueryKey key, CacheEntry<?> entry, long currentTime, long currentDuration) {
+        public long expireAfterUpdate(
+                @NonNull QueryKey key, @NonNull CacheEntry<?> entry, long currentTime, long currentDuration) {
             return nanosUntilExpiry(entry);
         }
 
         @Override
-        public long expireAfterRead(QueryKey key, CacheEntry<?> entry, long currentTime, long currentDuration) {
+        public long expireAfterRead(
+                @NonNull QueryKey key, @NonNull CacheEntry<?> entry, long currentTime, long currentDuration) {
             return currentDuration;
         }
 

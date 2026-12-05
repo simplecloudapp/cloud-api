@@ -1,46 +1,56 @@
 package app.simplecloud.api.group;
 
+import java.time.Instant;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One persisted manual server-start queue item.
+ * One requested server start.
+ *
+ * @param createdAt when the start was requested
+ * @param failureReason why the start failed, such as {@code no capacity: group is at maximum servers}, or null
+ *     while it is waiting
+ * @param id the id of the start
+ * @param status whether the start is waiting or failed
  */
-public final class GroupStartQueueItem {
-    @Nullable
-    private final String createdAt;
-    @Nullable
-    private final String failureReason;
-    @Nullable
-    private final String id;
-    private final GroupStartQueueItemStatus status;
+public record GroupStartQueueItem(
+        @Nullable Instant createdAt,
+        @Nullable String failureReason,
+        @Nullable String id,
+        GroupStartQueueItemStatus status) {
 
-    public GroupStartQueueItem(
-            @Nullable String createdAt,
-            @Nullable String failureReason,
-            @Nullable String id,
-            GroupStartQueueItemStatus status
-    ) {
-        this.createdAt = createdAt;
-        this.failureReason = failureReason;
-        this.id = id;
-        this.status = status;
+    /**
+     * @deprecated use {@link #createdAt()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable public String getCreatedAt() {
+        return createdAt == null ? null : createdAt.toString();
     }
 
-    @Nullable
-    public String getCreatedAt() {
-        return createdAt;
-    }
-
-    @Nullable
-    public String getFailureReason() {
+    /**
+     * @deprecated use {@link #failureReason()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable public String getFailureReason() {
         return failureReason;
     }
 
-    @Nullable
-    public String getId() {
+    /**
+     * @deprecated use {@link #id()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable public String getId() {
         return id;
     }
 
+    /**
+     * @deprecated use {@link #status()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public GroupStartQueueItemStatus getStatus() {
         return status;
     }

@@ -1,15 +1,14 @@
 package app.simplecloud.api.blueprint;
 
+import java.time.Instant;
+import java.util.List;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
 /**
- * Represents a server blueprint configuration.
- *
- * <p>Blueprints are reusable templates that define the base software configuration
- * for server instances, including the Minecraft version, server software type,
- * runtime environment, and workflow steps to execute during server lifecycle.
+ * The software a server is set up with: server software, Minecraft version, runtime and the workflow steps that
+ * prepare the server files. Groups and persistent servers use it through their {@link
+ * app.simplecloud.api.group.SourceConfig}.
  */
 public interface Blueprint {
 
@@ -65,7 +64,8 @@ public interface Blueprint {
     /**
      * Returns the runtime configuration for servers using this blueprint.
      *
-     * <p>Defines the runtime type (e.g., Java) and associated configuration.
+     * <p>Defines the runtime type (Java or binary) and associated configuration. In blueprints from events,
+     * numbers and booleans in {@code with} are strings, lists and objects are decoded.
      *
      * @return the runtime config, or null if not set
      */
@@ -79,16 +79,36 @@ public interface Blueprint {
     @Nullable List<String> getWorkflowSteps();
 
     /**
-     * Returns the timestamp when this blueprint was created (ISO 8601 format).
-     *
-     * @return the creation timestamp
+     * @deprecated use {@link #createdAt()}; will be removed in 1.0.0
      */
-    String getCreatedAt();
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable String getCreatedAt();
 
     /**
-     * Returns the timestamp when this blueprint was last updated (ISO 8601 format).
+     * Returns the time when this blueprint was created.
      *
-     * @return the update timestamp
+     * @return the creation time, or null if not available, for example in update events
      */
-    String getUpdatedAt();
+    @Nullable default Instant createdAt() {
+        String value = getCreatedAt();
+        return value == null ? null : Instant.parse(value);
+    }
+
+    /**
+     * @deprecated use {@link #updatedAt()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable String getUpdatedAt();
+
+    /**
+     * Returns the time when this blueprint was last updated.
+     *
+     * @return the update time, or null if not available
+     */
+    @Nullable default Instant updatedAt() {
+        String value = getUpdatedAt();
+        return value == null ? null : Instant.parse(value);
+    }
 }

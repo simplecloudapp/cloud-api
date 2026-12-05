@@ -1,18 +1,13 @@
 package app.simplecloud.api.event.blueprint;
 
+import app.simplecloud.api.blueprint.Blueprint;
+import app.simplecloud.api.event.CloudEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Event fired when a blueprint is deleted.
  */
-public interface BlueprintDeletedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface BlueprintDeletedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the deleted blueprint.
@@ -29,10 +24,9 @@ public interface BlueprintDeletedEvent {
     @Nullable String getName();
 
     /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
+     * Returns the blueprint as it was before deletion.
      *
-     * @return the timestamp
+     * @return the blueprint, or null if the controller did not send it
      */
-    String getTimestamp();
+    @Nullable Blueprint getBlueprint();
 }
-

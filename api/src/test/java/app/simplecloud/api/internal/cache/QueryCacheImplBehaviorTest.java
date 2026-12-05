@@ -1,19 +1,5 @@
 package app.simplecloud.api.internal.cache;
 
-import app.simplecloud.api.cache.CacheConfig;
-import app.simplecloud.api.cache.CacheStats;
-import app.simplecloud.api.cache.EntityCacheConfig;
-import app.simplecloud.api.cache.EntityType;
-import app.simplecloud.api.cache.QueryKey;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-
-import java.time.Duration;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
-
 import static app.simplecloud.api.internal.cache.QueryCacheTestSupport.await;
 import static app.simplecloud.api.internal.cache.QueryCacheTestSupport.awaitTrue;
 import static app.simplecloud.api.internal.cache.QueryCacheTestSupport.cachedData;
@@ -21,6 +7,19 @@ import static app.simplecloud.api.internal.cache.QueryCacheTestSupport.countingF
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+
+import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.cache.CacheStats;
+import app.simplecloud.api.cache.EntityCacheConfig;
+import app.simplecloud.api.cache.EntityType;
+import app.simplecloud.api.cache.QueryKey;
+import java.time.Duration;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Covers stale-while-revalidate, per-entity configuration, expiry, invalidation of cached entries
@@ -56,7 +55,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_cacheMiss_returnsAndCachesSourceData() throws Exception {
+    void fetchCacheMissReturnsAndCachesSourceData() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
 
         String result = await(cache.fetch(SERVER_KEY, () -> CompletableFuture.completedFuture("value")));
@@ -66,7 +65,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_freshEntry_isServedWithoutAskingSource() throws Exception {
+    void fetchFreshEntryIsServedWithoutAskingSource() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
         AtomicInteger calls = new AtomicInteger();
         await(cache.fetch(SERVER_KEY, countingFetcher(calls, "first")));
@@ -78,7 +77,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_staleEntry_returnsCachedValueAndRefreshesInBackground() throws Exception {
+    void fetchStaleEntryReturnsCachedValueAndRefreshesInBackground() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
         cache.set(SERVER_KEY, "old");
         cache.get(SERVER_KEY).markStale();
@@ -90,7 +89,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_staleEntryReadTwiceDuringRefresh_startsOneRefresh() throws Exception {
+    void fetchStaleEntryReadTwiceDuringRefreshStartsOneRefresh() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
         cache.set(SERVER_KEY, "old");
         cache.get(SERVER_KEY).markStale();
@@ -111,7 +110,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_backgroundRefreshFails_keepsServingStaleValue() throws Exception {
+    void fetchBackgroundRefreshFailsKeepsServingStaleValue() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
         cache.set(SERVER_KEY, "old");
         cache.get(SERVER_KEY).markStale();
@@ -130,7 +129,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_cachingDisabled_callsSourceEveryTimeAndStoresNothing() throws Exception {
+    void fetchCachingDisabledCallsSourceEveryTimeAndStoresNothing() throws Exception {
         QueryCacheImpl cache = newCache(CacheConfig.DISABLED);
         AtomicInteger calls = new AtomicInteger();
 
@@ -142,9 +141,11 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_entityTypeDisabled_bypassesCacheForThatTypeOnly() throws Exception {
+    void fetchEntityTypeDisabledBypassesCacheForThatTypeOnly() throws Exception {
         CacheConfig config = CacheConfig.builder()
-                .entityConfig(EntityType.SERVER, EntityCacheConfig.builder().enabled(false).build())
+                .entityConfig(
+                        EntityType.SERVER,
+                        EntityCacheConfig.builder().enabled(false).build())
                 .entityConfig(EntityType.GROUP, EntityCacheConfig.builder().build())
                 .build();
         QueryCacheImpl cache = newCache(config);
@@ -161,10 +162,12 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void fetch_entityStaleTimeOverride_appliesToThatTypeOnly() throws Exception {
+    void fetchEntityStaleTimeOverrideAppliesToThatTypeOnly() throws Exception {
         CacheConfig config = CacheConfig.builder()
                 .defaultStaleTime(Duration.ofMinutes(1))
-                .entityConfig(EntityType.SERVER, EntityCacheConfig.builder().staleTime(Duration.ZERO).build())
+                .entityConfig(
+                        EntityType.SERVER,
+                        EntityCacheConfig.builder().staleTime(Duration.ZERO).build())
                 .entityConfig(EntityType.GROUP, EntityCacheConfig.builder().build())
                 .build();
         QueryCacheImpl cache = newCache(config);
@@ -182,7 +185,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void entry_isDroppedAfterCacheTime() throws Exception {
+    void entryIsDroppedAfterCacheTime() throws Exception {
         CacheConfig config = CacheConfig.builder()
                 .defaultCacheTime(Duration.ofMillis(500))
                 .entityConfig(EntityType.SERVER, EntityCacheConfig.builder().build())
@@ -196,10 +199,14 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void entry_usesEntityCacheTimeOverride() throws Exception {
+    void entryUsesEntityCacheTimeOverride() throws Exception {
         CacheConfig config = CacheConfig.builder()
                 .defaultCacheTime(Duration.ofMinutes(1))
-                .entityConfig(EntityType.SERVER, EntityCacheConfig.builder().cacheTime(Duration.ofMillis(50)).build())
+                .entityConfig(
+                        EntityType.SERVER,
+                        EntityCacheConfig.builder()
+                                .cacheTime(Duration.ofMillis(50))
+                                .build())
                 .entityConfig(EntityType.GROUP, EntityCacheConfig.builder().build())
                 .build();
         QueryCacheImpl cache = newCache(config);
@@ -212,7 +219,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void invalidateAll_removesKeysWithThePrefixOnly() {
+    void invalidateAllRemovesKeysWithThePrefixOnly() {
         QueryCacheImpl cache = newCache(longLivedConfig());
         QueryKey allServers = QueryKey.of("servers");
         QueryKey lobbyServers = QueryKey.of("servers", "group", "Lobby");
@@ -229,7 +236,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void invalidateByType_removesThatTypeOnly() {
+    void invalidateByTypeRemovesThatTypeOnly() {
         QueryCacheImpl cache = newCache(longLivedConfig());
         QueryKey serverList = QueryKey.of("servers");
         cache.set(SERVER_KEY, "server");
@@ -244,7 +251,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void clear_removesEverything() {
+    void clearRemovesEverything() {
         QueryCacheImpl cache = newCache(longLivedConfig());
         cache.set(SERVER_KEY, "server");
         cache.set(GROUP_KEY, "group");
@@ -255,7 +262,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void getKeys_showsKeysWrittenAfterTheCall() {
+    void getKeysShowsKeysWrittenAfterTheCall() {
         QueryCacheImpl cache = newCache(longLivedConfig());
         cache.set(SERVER_KEY, "server");
 
@@ -266,7 +273,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void getStats_countsHitsStaleHitsAndMisses() throws Exception {
+    void getStatsCountsHitsStaleHitsAndMisses() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
         AtomicInteger calls = new AtomicInteger();
 
@@ -277,39 +284,37 @@ class QueryCacheImplBehaviorTest {
         await(cache.fetch(SERVER_KEY, countingFetcher(calls, "value")));
         CacheStats stats = cache.getStats();
 
-        assertEquals(1, stats.getMissCount());
-        assertEquals(2, stats.getHitCount());
-        assertEquals(1, stats.getStaleHitCount());
-        assertEquals(0.75, stats.getHitRate(), 1e-9);
-        assertEquals(1, stats.getEntryCount());
+        assertEquals(1, stats.missCount());
+        assertEquals(2, stats.hitCount());
+        assertEquals(1, stats.staleHitCount());
+        assertEquals(0.75, stats.hitRate(), 1e-9);
+        assertEquals(1, stats.entryCount());
     }
 
     @Test
-    void getStats_withoutLookups_reportsZeroHitRate() {
+    void getStatsWithoutLookupsReportsZeroHitRate() {
         QueryCacheImpl cache = newCache(longLivedConfig());
 
         CacheStats stats = cache.getStats();
 
-        assertEquals(0.0, stats.getHitRate());
+        assertEquals(0.0, stats.hitRate());
     }
 
     @Test
-    void maxEntries_evictsAndCountsEvictions() throws Exception {
-        CacheConfig config = CacheConfig.builder()
-                .maxEntries(1)
-                .build();
+    void maxEntriesEvictsAndCountsEvictions() throws Exception {
+        CacheConfig config = CacheConfig.builder().maxEntries(1).build();
         QueryCacheImpl cache = newCache(config);
 
         cache.set(QueryKey.of("servers", 1), "a");
         cache.set(QueryKey.of("servers", 2), "b");
         cache.set(QueryKey.of("servers", 3), "c");
 
-        awaitTrue(() -> cache.getStats().getEvictionCount() >= 2, "entries beyond maxEntries must be evicted");
-        awaitTrue(() -> cache.getStats().getEntryCount() <= 1, "cache must shrink to maxEntries");
+        awaitTrue(() -> cache.getStats().evictionCount() >= 2, "entries beyond maxEntries must be evicted");
+        awaitTrue(() -> cache.getStats().entryCount() <= 1, "cache must shrink to maxEntries");
     }
 
     @Test
-    void fetch_nullResult_isCachedLikeAnyOtherValue() throws Exception {
+    void fetchNullResultIsCachedLikeAnyOtherValue() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
         AtomicInteger calls = new AtomicInteger();
 
@@ -321,7 +326,7 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
-    void shutdown_staleReadAfterShutdown_stillReturnsCachedValue() throws Exception {
+    void shutdownStaleReadAfterShutdownStillReturnsCachedValue() throws Exception {
         QueryCacheImpl cache = newCache(longLivedConfig());
         cache.set(SERVER_KEY, "old");
         cache.get(SERVER_KEY).markStale();

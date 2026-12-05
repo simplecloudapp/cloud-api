@@ -2,11 +2,10 @@ package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.event.player.PlayerProfileChangedEvent;
 import app.simplecloud.api.player.PlayerProfile;
-
 import java.time.Instant;
 import java.util.UUID;
 
-class PlayerProfileChangedEventImpl implements PlayerProfileChangedEvent {
+final class PlayerProfileChangedEventImpl implements PlayerProfileChangedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerProfileChangedEvent delegate;
 
     PlayerProfileChangedEventImpl(build.buf.gen.simplecloud.player.v2.PlayerProfileChangedEvent delegate) {

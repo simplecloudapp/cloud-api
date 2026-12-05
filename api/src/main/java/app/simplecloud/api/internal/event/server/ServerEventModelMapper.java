@@ -1,8 +1,12 @@
 package app.simplecloud.api.internal.event.server;
 
-import app.simplecloud.api.internal.ProtoConversionUtil;
+import app.simplecloud.api.group.Group;
+import app.simplecloud.api.internal.blueprint.BlueprintImpl;
+import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.server.ServerImpl;
+import app.simplecloud.api.internal.util.ProtoConversionUtil;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.web.models.ModelsBlueprintInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
@@ -18,8 +22,8 @@ import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
 import build.buf.gen.simplecloud.controller.v2.ServerState;
 import com.google.gson.Gson;
-import org.jetbrains.annotations.Nullable;
-
+import com.google.gson.GsonBuilder;
+import com.google.gson.ToNumberPolicy;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -28,12 +32,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
-final class ServerEventModelMapper {
-    private static final Gson GSON = new Gson();
+public final class ServerEventModelMapper {
+    private static final Gson GSON = new GsonBuilder()
+            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+            .create();
 
-    private ServerEventModelMapper() {
-    }
+    private ServerEventModelMapper() {}
 
     static Server mapServer(
             String networkId,
@@ -45,8 +51,7 @@ final class ServerEventModelMapper {
             @Nullable ServerState state,
             @Nullable ServerGroupConfig groupConfig,
             @Nullable PersistentServerConfig persistentServerConfig,
-            long timestamp
-    ) {
+            long timestamp) {
         ModelsServerSummary summary = new ModelsServerSummary();
         summary.setNetworkId(networkId);
         summary.setServerId(serverId);
@@ -69,25 +74,32 @@ final class ServerEventModelMapper {
             summary.setServerGroup(toGroupInfo(serverGroupId, groupConfig, timestamp));
         }
         if (persistentServerConfig != null && persistentServerConfig.hasBaseConfig()) {
-            ModelsPersistentServerInfo persistentServer = toPersistentServerInfo(
-                    persistentServerId,
-                    persistentServerConfig,
-                    runtimeInfo,
-                    timestamp
-            );
+            ModelsPersistentServerInfo persistentServer =
+                    toPersistentServerInfo(persistentServerId, persistentServerConfig, runtimeInfo, timestamp);
             summary.setPersistentServer(persistentServer);
             summary.setPersistentServerId(persistentServerId);
-            server.setPersistentServer(new PersistentServerImpl(persistentServer));
+            server.setPersistentServer(PersistentServerImpl.from(persistentServer, server.getPlayerCount()));
+            build.buf.gen.simplecloud.controller.v2.SourceConfig source =
+                    persistentServerConfig.getBaseConfig().getSourceConfig();
+            if (source.hasBlueprint()) {
+                server.setBlueprint(BlueprintImpl.from(source.getBlueprint(), null, null));
+            }
         }
 
         return server;
     }
 
+    public static Group mapGroup(String serverGroupId, ServerGroupConfig config, long timestamp) {
+        return GroupImpl.from(toGroupInfo(serverGroupId, config, timestamp), config.getBaseConfig());
+    }
+
+    public static PersistentServer mapPersistentServer(
+            String persistentServerId, PersistentServerConfig config, long timestamp) {
+        return PersistentServerImpl.from(toPersistentServerInfo(persistentServerId, config, null, timestamp), 0);
+    }
+
     private static void applyBaseConfig(
-            ModelsServerSummary summary,
-            @Nullable BaseServerConfig config,
-            @Nullable ServerRuntimeInfo runtimeInfo
-    ) {
+            ModelsServerSummary summary, @Nullable BaseServerConfig config, @Nullable ServerRuntimeInfo runtimeInfo) {
         if (config == null) {
             return;
         }
@@ -103,8 +115,7 @@ final class ServerEventModelMapper {
             ModelsServerSummary summary,
             @Nullable ServerRuntimeInfo runtimeInfo,
             @Nullable ServerState state,
-            @Nullable BaseServerConfig config
-    ) {
+            @Nullable BaseServerConfig config) {
         if (runtimeInfo != null) {
             summary.setNumericalId(runtimeInfo.getNumericalId());
             summary.setIp(runtimeInfo.getIp());
@@ -156,8 +167,7 @@ final class ServerEventModelMapper {
             String persistentServerId,
             PersistentServerConfig config,
             @Nullable ServerRuntimeInfo runtimeInfo,
-            long timestamp
-    ) {
+            long timestamp) {
         ModelsPersistentServerInfo persistent = new ModelsPersistentServerInfo();
         BaseServerConfig base = config.getBaseConfig();
 
@@ -193,7 +203,8 @@ final class ServerEventModelMapper {
         return getRuntimeIntField(runtimeInfo, "getPlayerCount", 0);
     }
 
-    private static int getRuntimeMaxPlayers(@Nullable ServerRuntimeInfo runtimeInfo, @Nullable BaseServerConfig config) {
+    private static int getRuntimeMaxPlayers(
+            @Nullable ServerRuntimeInfo runtimeInfo, @Nullable BaseServerConfig config) {
         if (runtimeInfo != null) {
             int runtimeMaxPlayers = getRuntimeIntField(runtimeInfo, "getMaxPlayers", -1);
             if (runtimeMaxPlayers >= 0) {
@@ -211,7 +222,6 @@ final class ServerEventModelMapper {
                 return number.intValue();
             }
         } catch (ReflectiveOperationException ignored) {
-            // Older proto versions do not expose these runtime fields.
         }
         return fallback;
     }
@@ -301,7 +311,8 @@ final class ServerEventModelMapper {
         return name;
     }
 
-    private static ModelsSourceConfig toSourceConfig(build.buf.gen.simplecloud.controller.v2.SourceConfig sourceConfig) {
+    private static ModelsSourceConfig toSourceConfig(
+            build.buf.gen.simplecloud.controller.v2.SourceConfig sourceConfig) {
         if (sourceConfig == null) {
             return null;
         }
@@ -351,7 +362,8 @@ final class ServerEventModelMapper {
         return name.toLowerCase(Locale.ROOT);
     }
 
-    private static ModelsBlueprintInfo toBlueprintInfo(build.buf.gen.simplecloud.controller.v2.BlueprintConfig blueprint) {
+    private static ModelsBlueprintInfo toBlueprintInfo(
+            build.buf.gen.simplecloud.controller.v2.BlueprintConfig blueprint) {
         ModelsBlueprintInfo result = new ModelsBlueprintInfo();
         result.setId(blueprint.getBlueprintId());
         result.setName(blueprint.getName());
@@ -361,10 +373,25 @@ final class ServerEventModelMapper {
         result.setServerUrl(blueprint.getServerUrl());
         result.setSoftwareVersion(blueprint.getSoftwareVersion());
         result.setWorkflowSteps(new ArrayList<>(blueprint.getWorkflowStepsList()));
+        if (blueprint.hasRuntime()) {
+            result.setRuntimeConfig(toRuntimeConfig(blueprint.getRuntime()));
+        }
         return result;
     }
 
-    private static ModelsWorkflowsConfig toWorkflowsConfig(build.buf.gen.simplecloud.controller.v2.WorkflowConfig workflowConfig) {
+    private static Map<String, Object> toRuntimeConfig(build.buf.gen.simplecloud.controller.v2.RuntimeConfig runtime) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        switch (runtime.getType()) {
+            case RUNTIME_TYPE_JAVA -> result.put("type", "java");
+            case RUNTIME_TYPE_BINARY -> result.put("type", "binary");
+            default -> {}
+        }
+        result.put("with", BlueprintImpl.decodeRuntimeWith(runtime.getWithMap()));
+        return result;
+    }
+
+    private static ModelsWorkflowsConfig toWorkflowsConfig(
+            build.buf.gen.simplecloud.controller.v2.WorkflowConfig workflowConfig) {
         if (workflowConfig == null) {
             return null;
         }
@@ -384,7 +411,8 @@ final class ServerEventModelMapper {
         return workflows;
     }
 
-    private static Map<String, Object> toWorkflowsMap(build.buf.gen.simplecloud.controller.v2.WorkflowConfig workflowConfig) {
+    private static Map<String, Object> toWorkflowsMap(
+            build.buf.gen.simplecloud.controller.v2.WorkflowConfig workflowConfig) {
         Map<String, Object> workflows = new LinkedHashMap<>();
         if (workflowConfig == null) {
             return workflows;

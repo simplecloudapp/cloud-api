@@ -1,26 +1,21 @@
 package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.event.Subscription;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-public class SubscriptionImpl implements Subscription {
+public final class SubscriptionImpl implements Subscription {
 
-    private final io.nats.client.Subscription natsSubscription;
-    private volatile boolean unsubscribed = false;
+    private final Runnable remove;
+    private final AtomicBoolean unsubscribed = new AtomicBoolean();
 
-    public SubscriptionImpl(io.nats.client.Subscription natsSubscription) {
-        this.natsSubscription = natsSubscription;
+    public SubscriptionImpl(Runnable remove) {
+        this.remove = remove;
     }
 
     @Override
     public void unsubscribe() {
-        if (!unsubscribed) {
-            synchronized (this) {
-                if (!unsubscribed) {
-                    natsSubscription.unsubscribe();
-                    unsubscribed = true;
-                }
-            }
+        if (unsubscribed.compareAndSet(false, true)) {
+            remove.run();
         }
     }
-
 }

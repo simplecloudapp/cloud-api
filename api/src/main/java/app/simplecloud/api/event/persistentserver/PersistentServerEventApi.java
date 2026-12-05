@@ -1,13 +1,12 @@
 package app.simplecloud.api.event.persistentserver;
 
 import app.simplecloud.api.event.Subscription;
-
 import java.util.function.Consumer;
 
 /**
  * API for subscribing to persistent server events.
  *
- * <p>Persistent servers are long-lived server instances that maintain state across restarts.
+ * <p>Persistent servers are long-lived servers that maintain state across restarts.
  */
 public interface PersistentServerEventApi {
 
@@ -17,7 +16,7 @@ public interface PersistentServerEventApi {
      * @param handler the callback to invoke when a persistent server is created
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onCreated(Consumer<PersistentServerCreatedEvent> handler);
+    Subscription onCreated(Consumer<? super PersistentServerCreatedEvent> handler);
 
     /**
      * Subscribes to persistent server start events.
@@ -25,7 +24,7 @@ public interface PersistentServerEventApi {
      * @param handler the callback to invoke when a persistent server starts
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onStarted(Consumer<PersistentServerStartedEvent> handler);
+    Subscription onStarted(Consumer<? super PersistentServerStartedEvent> handler);
 
     /**
      * Subscribes to persistent server stop events.
@@ -33,7 +32,7 @@ public interface PersistentServerEventApi {
      * @param handler the callback to invoke when a persistent server stops
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onStopped(Consumer<PersistentServerStoppedEvent> handler);
+    Subscription onStopped(Consumer<? super PersistentServerStoppedEvent> handler);
 
     /**
      * Subscribes to persistent server update events.
@@ -41,7 +40,7 @@ public interface PersistentServerEventApi {
      * @param handler the callback to invoke when a persistent server is updated
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onUpdated(Consumer<PersistentServerUpdatedEvent> handler);
+    Subscription onUpdated(Consumer<? super PersistentServerUpdatedEvent> handler);
 
     /**
      * Subscribes to persistent server deletion events.
@@ -49,7 +48,5 @@ public interface PersistentServerEventApi {
      * @param handler the callback to invoke when a persistent server is deleted
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onDeleted(Consumer<PersistentServerDeletedEvent> handler);
-
+    Subscription onDeleted(Consumer<? super PersistentServerDeletedEvent> handler);
 }
-

@@ -4,20 +4,20 @@ import app.simplecloud.api.event.player.PlayerDisconnectEvent;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
-
 import java.time.Instant;
 import java.util.UUID;
 
-class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
+final class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate;
     private final PlayerApi playerApi;
-    private final Connection natsConnection;
+    private final Connection nats;
     private CloudPlayer player;
 
-    PlayerDisconnectEventImpl(build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate, PlayerApi playerApi, Connection natsConnection) {
+    PlayerDisconnectEventImpl(
+            build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate, PlayerApi playerApi, Connection nats) {
         this.delegate = delegate;
         this.playerApi = playerApi;
-        this.natsConnection = natsConnection;
+        this.nats = nats;
     }
 
     @Override
@@ -53,7 +53,8 @@ class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = PlayerEventModelMapper.mapPlayer(playerApi, natsConnection, delegate.getNetworkId(), delegate.getConfig(), false);
+            player = PlayerEventModelMapper.mapPlayer(
+                    playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

@@ -1,18 +1,12 @@
 package app.simplecloud.api.event.blueprint;
 
 import app.simplecloud.api.blueprint.Blueprint;
+import app.simplecloud.api.event.CloudEvent;
 
 /**
  * Event fired when a blueprint is updated.
  */
-public interface BlueprintUpdatedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface BlueprintUpdatedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the updated blueprint.
@@ -28,12 +22,4 @@ public interface BlueprintUpdatedEvent {
      * @throws IllegalStateException if blueprint data is not available
      */
     Blueprint getBlueprint();
-
-    /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
-     */
-    String getTimestamp();
 }
-

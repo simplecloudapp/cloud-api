@@ -1,14 +1,18 @@
 package app.simplecloud.api.group;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
+/**
+ * Changes a server group. Fields left null keep their current value. Turning {@code active} off stops the
+ * servers of the group. Properties are merged into the current ones by top-level key.
+ */
 public class UpdateGroupRequest {
     private String name;
-    @Nullable
-    private GroupServerType type;
+
+    @Nullable private GroupServerType type;
+
     private Integer minMemory;
     private Integer maxMemory;
     private Integer maxPlayers;
@@ -21,143 +25,283 @@ public class UpdateGroupRequest {
     private Map<String, Object> properties;
     private List<String> tags;
 
-    public UpdateGroupRequest() {
-    }
+    /**
+     * Creates a request that changes nothing. Prefer {@link #builder()}.
+     */
+    public UpdateGroupRequest() {}
 
+    /**
+     * Creates a builder for a new request.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
-    @Nullable
-    public String getName() {
+    /**
+     * Returns the name of the group, or null if it is not changed.
+     *
+     * @return the name of the group, or null if it is not changed
+     */
+    @Nullable public String getName() {
         return name;
     }
 
+    /**
+     * Sets the name of the group.
+     *
+     * @param name the name of the group
+     * @return this request
+     */
     public UpdateGroupRequest setName(String name) {
         this.name = name;
         return this;
     }
 
-    @Nullable
-    public GroupServerType getType() {
+    /**
+     * Returns the server type, or null if it is not changed.
+     *
+     * @return the server type, or null if it is not changed
+     */
+    @Nullable public GroupServerType getType() {
         return type;
     }
 
+    /**
+     * Sets the server type.
+     *
+     * @param type the server type, or null to keep the current value
+     * @return this request
+     */
     public UpdateGroupRequest setType(@Nullable GroupServerType type) {
         this.type = type;
         return this;
     }
 
-    @Nullable
-    public Integer getMinMemory() {
+    /**
+     * Returns the minimum memory of each server in MB, or null if it is not changed.
+     *
+     * @return the minimum memory of each server in MB, or null if it is not changed
+     */
+    @Nullable public Integer getMinMemory() {
         return minMemory;
     }
 
+    /**
+     * Sets the minimum memory of each server in MB.
+     *
+     * @param minMemory the minimum memory of each server in MB
+     * @return this request
+     */
     public UpdateGroupRequest setMinMemory(Integer minMemory) {
         this.minMemory = minMemory;
         return this;
     }
 
-    @Nullable
-    public Integer getMaxMemory() {
+    /**
+     * Returns the maximum memory of each server in MB, or null if it is not changed.
+     *
+     * @return the maximum memory of each server in MB, or null if it is not changed
+     */
+    @Nullable public Integer getMaxMemory() {
         return maxMemory;
     }
 
+    /**
+     * Sets the maximum memory of each server in MB.
+     *
+     * @param maxMemory the maximum memory of each server in MB
+     * @return this request
+     */
     public UpdateGroupRequest setMaxMemory(Integer maxMemory) {
         this.maxMemory = maxMemory;
         return this;
     }
 
-    @Nullable
-    public Integer getMaxPlayers() {
+    /**
+     * Returns the maximum player count of each server, or null if it is not changed.
+     *
+     * @return the maximum player count of each server, or null if it is not changed
+     */
+    @Nullable public Integer getMaxPlayers() {
         return maxPlayers;
     }
 
+    /**
+     * Sets the maximum player count of each server.
+     *
+     * @param maxPlayers the maximum player count of each server
+     * @return this request
+     */
     public UpdateGroupRequest setMaxPlayers(Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
         return this;
     }
 
-    @Nullable
-    public Boolean getActive() {
+    /**
+     * Returns whether the controller runs servers for the group, or null if it is not changed.
+     *
+     * @return whether the controller runs servers for the group, or null if it is not changed
+     */
+    @Nullable public Boolean getActive() {
         return active;
     }
 
+    /**
+     * Sets whether the controller runs servers for the group.
+     *
+     * @param active whether the controller runs servers for the group, or null to keep the current value
+     * @return this request
+     */
     public UpdateGroupRequest setActive(@Nullable Boolean active) {
         this.active = active;
         return this;
     }
 
-    @Nullable
-    public Integer getPriority() {
+    /**
+     * Returns the priority, or null if it is not changed.
+     *
+     * @return the priority, or null if it is not changed
+     */
+    @Nullable public Integer getPriority() {
         return priority;
     }
 
+    /**
+     * Sets the priority.
+     *
+     * @param priority the priority, or null to keep the current value
+     * @return this request
+     */
     public UpdateGroupRequest setPriority(@Nullable Integer priority) {
         this.priority = priority;
         return this;
     }
 
-    @Nullable
-    public DeploymentConfig getDeployment() {
+    /**
+     * Returns the serverhosts that may run the servers, or null if it is not changed.
+     *
+     * @return the serverhosts that may run the servers, or null if it is not changed
+     */
+    @Nullable public DeploymentConfig getDeployment() {
         return deployment;
     }
 
+    /**
+     * Sets the serverhosts that may run the servers.
+     *
+     * @param deployment the serverhosts that may run the servers
+     * @return this request
+     */
     public UpdateGroupRequest setDeployment(DeploymentConfig deployment) {
         this.deployment = deployment;
         return this;
     }
 
-    @Nullable
-    public ScalingConfig getScaling() {
+    /**
+     * Returns the scaling config, or null if it is not changed.
+     *
+     * @return the scaling config, or null if it is not changed
+     */
+    @Nullable public ScalingConfig getScaling() {
         return scaling;
     }
 
+    /**
+     * Sets the scaling config.
+     *
+     * @param scaling the scaling config
+     * @return this request
+     */
     public UpdateGroupRequest setScaling(ScalingConfig scaling) {
         this.scaling = scaling;
         return this;
     }
 
-    @Nullable
-    public SourceConfig getSource() {
+    /**
+     * Returns where the files of new servers come from, or null if it is not changed.
+     *
+     * @return where the files of new servers come from, or null if it is not changed
+     */
+    @Nullable public SourceConfig getSource() {
         return source;
     }
 
+    /**
+     * Sets where the files of new servers come from.
+     *
+     * @param source where the files of new servers come from
+     * @return this request
+     */
     public UpdateGroupRequest setSource(SourceConfig source) {
         this.source = source;
         return this;
     }
 
-    @Nullable
-    public WorkflowsConfig getWorkflows() {
+    /**
+     * Returns the workflows, or null if it is not changed.
+     *
+     * @return the workflows, or null if it is not changed
+     */
+    @Nullable public WorkflowsConfig getWorkflows() {
         return workflows;
     }
 
+    /**
+     * Sets the workflows.
+     *
+     * @param workflows the workflows
+     * @return this request
+     */
     public UpdateGroupRequest setWorkflows(WorkflowsConfig workflows) {
         this.workflows = workflows;
         return this;
     }
 
-    @Nullable
-    public Map<String, Object> getProperties() {
+    /**
+     * Returns the properties to merge into the current ones, or null if it is not changed.
+     *
+     * @return the properties to merge into the current ones, or null if it is not changed
+     */
+    @Nullable public Map<String, Object> getProperties() {
         return properties;
     }
 
+    /**
+     * Sets the properties to merge into the current ones.
+     *
+     * @param properties the properties to merge into the current ones
+     * @return this request
+     */
     public UpdateGroupRequest setProperties(Map<String, Object> properties) {
         this.properties = properties;
         return this;
     }
 
-    @Nullable
-    public List<String> getTags() {
+    /**
+     * Returns the tags, replacing all current ones, or null if it is not changed.
+     *
+     * @return the tags, replacing all current ones, or null if it is not changed
+     */
+    @Nullable public List<String> getTags() {
         return tags;
     }
 
+    /**
+     * Sets the tags, replacing all current ones.
+     *
+     * @param tags the tags, replacing all current ones
+     * @return this request
+     */
     public UpdateGroupRequest setTags(List<String> tags) {
         this.tags = tags;
         return this;
     }
 
+    /**
+     * Builds an {@link UpdateGroupRequest}.
+     */
     public static class Builder {
         private String name;
         private GroupServerType type;
@@ -173,71 +317,154 @@ public class UpdateGroupRequest {
         private Map<String, Object> properties;
         private List<String> tags;
 
+        /**
+         * Sets the name of the group.
+         *
+         * @param name the name of the group
+         * @return this builder
+         */
         public Builder name(String name) {
             this.name = name;
             return this;
         }
 
+        /**
+         * Sets the server type.
+         *
+         * @param type the server type
+         * @return this builder
+         */
         public Builder type(GroupServerType type) {
             this.type = type;
             return this;
         }
 
+        /**
+         * Sets the minimum memory of each server in MB.
+         *
+         * @param minMemory the minimum memory of each server in MB
+         * @return this builder
+         */
         public Builder minMemory(Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
 
+        /**
+         * Sets the maximum memory of each server in MB.
+         *
+         * @param maxMemory the maximum memory of each server in MB
+         * @return this builder
+         */
         public Builder maxMemory(Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
 
+        /**
+         * Sets the maximum player count of each server.
+         *
+         * @param maxPlayers the maximum player count of each server
+         * @return this builder
+         */
         public Builder maxPlayers(Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }
 
+        /**
+         * Sets whether the controller runs servers for the group.
+         *
+         * @param active whether the controller runs servers for the group
+         * @return this builder
+         */
         public Builder active(Boolean active) {
             this.active = active;
             return this;
         }
 
+        /**
+         * Sets the priority.
+         *
+         * @param priority the priority
+         * @return this builder
+         */
         public Builder priority(Integer priority) {
             this.priority = priority;
             return this;
         }
 
+        /**
+         * Sets the serverhosts that may run the servers.
+         *
+         * @param deployment the serverhosts that may run the servers
+         * @return this builder
+         */
         public Builder deployment(DeploymentConfig deployment) {
             this.deployment = deployment;
             return this;
         }
 
+        /**
+         * Sets the scaling config.
+         *
+         * @param scaling the scaling config
+         * @return this builder
+         */
         public Builder scaling(ScalingConfig scaling) {
             this.scaling = scaling;
             return this;
         }
 
+        /**
+         * Sets where the files of new servers come from.
+         *
+         * @param source where the files of new servers come from
+         * @return this builder
+         */
         public Builder source(SourceConfig source) {
             this.source = source;
             return this;
         }
 
+        /**
+         * Sets the workflows.
+         *
+         * @param workflows the workflows
+         * @return this builder
+         */
         public Builder workflows(WorkflowsConfig workflows) {
             this.workflows = workflows;
             return this;
         }
 
+        /**
+         * Sets the properties to merge into the current ones.
+         *
+         * @param properties the properties to merge into the current ones
+         * @return this builder
+         */
         public Builder properties(Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
 
+        /**
+         * Sets the tags, replacing all current ones.
+         *
+         * @param tags the tags, replacing all current ones
+         * @return this builder
+         */
         public Builder tags(List<String> tags) {
             this.tags = tags;
             return this;
         }
 
+        /**
+         * Builds the request.
+         *
+         * @return the request
+         */
         public UpdateGroupRequest build() {
             return new UpdateGroupRequest()
                     .setName(name)

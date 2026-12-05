@@ -5,9 +5,8 @@ import app.simplecloud.api.internal.player.ConnectTargetImpl;
 import app.simplecloud.api.internal.player.ConnectTargetImpl.Kind;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Where {@link PlayerApi#connectTo(java.util.UUID, ConnectTarget)} sends a player.
@@ -20,10 +19,6 @@ import java.util.Objects;
  *
  * <p>The factory methods throw a {@link NullPointerException} for a null argument. Later releases may add
  * kinds of targets.
- *
- * <p>cloud-api implements this interface. Plugins create targets with the factory methods and don't implement
- * it; {@code connectTo} rejects any other implementation. Two targets from the same factory method with equal
- * arguments are equal. {@code toString} describes a target for logs; its format is not part of the API.
  */
 public interface ConnectTarget {
 

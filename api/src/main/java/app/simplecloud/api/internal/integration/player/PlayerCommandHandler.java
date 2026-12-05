@@ -7,22 +7,24 @@ import build.buf.gen.simplecloud.player.v2.*;
 import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.Message;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
-
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 
 /**
- * Handles kick requests from the controller and connect requests from the controller or a plugin
- * for players on this proxy, and replies to them.
+ * Handles kick requests from the controller and connect requests from the controller or a plugin for players on this proxy, and replies to them.
  */
-public class PlayerCommandHandler {
+public final class PlayerCommandHandler {
 
-    private final Connection natsConnection;
+    private static final Logger LOGGER = Logger.getLogger(PlayerCommandHandler.class.getName());
+
+    private final Connection nats;
     private final String networkId;
     private final Executor executor;
     private final ProxyPlayers proxyPlayers;
@@ -34,33 +36,27 @@ public class PlayerCommandHandler {
         this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), cloudApi.getExecutor(), proxyPlayers);
     }
 
-    PlayerCommandHandler(Connection natsConnection, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
-        this.natsConnection = natsConnection;
+    PlayerCommandHandler(Connection nats, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
+        this.nats = nats;
         this.networkId = networkId;
         this.executor = executor;
         this.proxyPlayers = proxyPlayers;
     }
 
-    /**
-     * Starts listening for kick and connect requests.
-     */
     public void start() {
         if (!running.compareAndSet(false, true)) return;
 
-        requestDispatcher = natsConnection.createDispatcher(null);
+        requestDispatcher = nats.createDispatcher(null);
         requestDispatcher.subscribe(networkId + ".player.*.kick", this::handleKickRequest);
         requestDispatcher.subscribe(networkId + ".player.*.connect", this::handleConnectRequest);
     }
 
-    /**
-     * Stops listening for kick and connect requests.
-     */
     public void stop() {
         if (!running.compareAndSet(true, false)) return;
 
         if (requestDispatcher != null) {
-            requestDispatcher.unsubscribe(networkId + ".player.*.kick");
-            requestDispatcher.unsubscribe(networkId + ".player.*.connect");
+            nats.closeDispatcher(requestDispatcher);
+            requestDispatcher = null;
         }
     }
 
@@ -69,13 +65,19 @@ public class PlayerCommandHandler {
             KickPlayerRequest request = KickPlayerRequest.parseFrom(msg.getData());
             UUID playerId = UUID.fromString(request.getPlayerId());
             Optional<ProxyPlayer> player = proxyPlayers.findPlayer(playerId);
-            // Every proxy receives the request; only the proxy holding the player answers.
             if (player.isEmpty()) return;
 
             Component reason = parseKickReason(request);
-            CompletableFuture<Void> kick = CompletableFuture.runAsync(() -> player.get().kick(reason), executor);
-            kick.whenComplete((ignored, failure) -> sendKickResponse(msg, failure == null));
+            CompletableFuture<Void> kick =
+                    CompletableFuture.runAsync(() -> player.get().kick(reason), executor);
+            kick.whenComplete((ignored, failure) -> {
+                if (failure != null) {
+                    LOGGER.log(Level.WARNING, "Failed to kick player " + playerId, failure);
+                }
+                sendKickResponse(msg, failure == null);
+            });
         } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to handle kick request", e);
             sendKickResponse(msg, false);
         }
     }
@@ -91,8 +93,9 @@ public class PlayerCommandHandler {
     private void sendKickResponse(Message msg, boolean success) {
         if (msg.getReplyTo() != null) {
             try {
-                KickPlayerResponse response = KickPlayerResponse.newBuilder().setSuccess(success).build();
-                natsConnection.publish(msg.getReplyTo(), response.toByteArray());
+                KickPlayerResponse response =
+                        KickPlayerResponse.newBuilder().setSuccess(success).build();
+                nats.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }
@@ -103,7 +106,6 @@ public class PlayerCommandHandler {
             ConnectPlayerRequest request = ConnectPlayerRequest.parseFrom(msg.getData());
             UUID playerId = UUID.fromString(request.getPlayerId());
             Optional<ProxyPlayer> player = proxyPlayers.findPlayer(playerId);
-            // Every proxy receives the request; only the proxy holding the player answers.
             if (player.isEmpty()) return;
 
             Optional<String> proxyServerName = proxyServerNameOf(request);
@@ -114,18 +116,19 @@ public class PlayerCommandHandler {
 
             CompletableFuture<CloudPlayer.ConnectResult> connect = player.get().connect(proxyServerName.get());
             connect.whenComplete((result, failure) -> {
-                CloudPlayer.ConnectResult reply = failure == null ? result : CloudPlayer.ConnectResult.CONNECTION_FAILED;
+                if (failure != null) {
+                    LOGGER.log(Level.WARNING, "Failed to connect player " + playerId, failure);
+                }
+                CloudPlayer.ConnectResult reply =
+                        failure == null ? result : CloudPlayer.ConnectResult.CONNECTION_FAILED;
                 sendConnectResponse(msg, reply);
             });
         } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to handle connect request", e);
             sendConnectResponse(msg, CloudPlayer.ConnectResult.CONNECTION_FAILED);
         }
     }
 
-    /**
-     * Returns the name under which this proxy registered the requested server.
-     * A server ID is mapped through {@link ProxyServerNames}; if both an ID and a name are set, the ID wins.
-     */
     private static Optional<String> proxyServerNameOf(ConnectPlayerRequest request) {
         if (request.getServerId().isEmpty()) {
             return Optional.of(request.getServerName());
@@ -139,7 +142,7 @@ public class PlayerCommandHandler {
                 ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder()
                         .setResult(toProtoConnectResult(result))
                         .build();
-                natsConnection.publish(msg.getReplyTo(), response.toByteArray());
+                nats.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }

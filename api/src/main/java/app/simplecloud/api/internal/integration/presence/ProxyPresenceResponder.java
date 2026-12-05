@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.integration.presence;
 
+import app.simplecloud.api.internal.util.ProtoConversionUtil;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import build.buf.gen.simplecloud.controller.v2.PresenceCompareRequest;
@@ -7,7 +8,6 @@ import build.buf.gen.simplecloud.controller.v2.ProxyPresenceCompareResponse;
 import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.Message;
-
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Comparator;
@@ -26,7 +26,7 @@ public final class ProxyPresenceResponder {
     private static final int FNV_32A_OFFSET_BASIS = 0x811c9dc5;
     private static final int FNV_32A_PRIME = 0x01000193;
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String serverId;
     private final String subject;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -35,14 +35,11 @@ public final class ProxyPresenceResponder {
     private Dispatcher dispatcher;
 
     public ProxyPresenceResponder(
-            Connection natsConnection,
-            String networkId,
-            String serverId,
-            ProxyPresencePlayerProvider playerProvider
-    ) {
-        this.natsConnection = Objects.requireNonNull(natsConnection, "natsConnection");
+            Connection nats, String networkId, String serverId, ProxyPresencePlayerProvider playerProvider) {
+        this.nats = Objects.requireNonNull(nats, "nats");
         this.serverId = serverId == null ? "" : serverId;
-        this.subject = Objects.requireNonNull(networkId, "networkId") + ".server." + this.serverId + ".presence.compare";
+        this.subject =
+                Objects.requireNonNull(networkId, "networkId") + ".server." + this.serverId + ".presence.compare";
         this.playerProvider = playerProvider;
     }
 
@@ -55,7 +52,7 @@ public final class ProxyPresenceResponder {
             return;
         }
 
-        dispatcher = natsConnection.createDispatcher(null);
+        dispatcher = nats.createDispatcher(null);
         dispatcher.subscribe(subject, this::handleCompareRequest);
     }
 
@@ -64,7 +61,8 @@ public final class ProxyPresenceResponder {
             return;
         }
         if (dispatcher != null) {
-            dispatcher.unsubscribe(subject);
+            nats.closeDispatcher(dispatcher);
+            dispatcher = null;
         }
     }
 
@@ -80,14 +78,15 @@ public final class ProxyPresenceResponder {
             int localHash = computeHash(players);
             boolean match = localHash == request.getHash();
 
-            ProxyPresenceCompareResponse.Builder response = ProxyPresenceCompareResponse.newBuilder()
-                    .setMatch(match);
+            ProxyPresenceCompareResponse.Builder response =
+                    ProxyPresenceCompareResponse.newBuilder().setMatch(match);
 
             if (!match) {
-                response.addAllPlayers(players.stream().map(ProxyPresencePlayer::toProto).toList());
+                response.addAllPlayers(
+                        players.stream().map(ProtoConversionUtil::toProto).toList());
             }
 
-            natsConnection.publish(replyTo, response.build().toByteArray());
+            nats.publish(replyTo, response.build().toByteArray());
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to process presence compare request for " + subject, e);
         }
@@ -106,7 +105,7 @@ public final class ProxyPresenceResponder {
 
         return suppliedPlayers.stream()
                 .filter(Objects::nonNull)
-                .sorted(Comparator.comparing(ProxyPresencePlayer::hashRecord))
+                .sorted(Comparator.comparing(ProxyPresenceResponder::hashRecord))
                 .toList();
     }
 
@@ -117,12 +116,16 @@ public final class ProxyPresenceResponder {
 
         int hash = FNV_32A_OFFSET_BASIS;
         for (ProxyPresencePlayer player : players) {
-            byte[] bytes = player.hashRecord().getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = hashRecord(player).getBytes(StandardCharsets.UTF_8);
             for (byte currentByte : bytes) {
                 hash ^= currentByte & 0xff;
                 hash *= FNV_32A_PRIME;
             }
         }
         return hash;
+    }
+
+    private static String hashRecord(ProxyPresencePlayer player) {
+        return player.playerId() + '\u001f' + player.connectedServerName();
     }
 }

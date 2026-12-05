@@ -1,19 +1,13 @@
 package app.simplecloud.api.event.server;
 
+import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
 
 /**
  * Event fired when a server's state changes.
  */
-public interface ServerStateChangedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface ServerStateChangedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the server whose state changed.
@@ -39,18 +33,10 @@ public interface ServerStateChangedEvent {
     ServerState getNewState();
 
     /**
-     * Returns the server instance with complete configuration and runtime information.
+     * Returns the server.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available
      */
     Server getServer();
-
-    /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
-     */
-    String getTimestamp();
 }
-

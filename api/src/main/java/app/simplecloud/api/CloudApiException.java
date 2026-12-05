@@ -1,5 +1,6 @@
 package app.simplecloud.api;
 
+import java.util.Optional;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -22,7 +23,7 @@ public class CloudApiException extends RuntimeException {
         CONFLICT,
 
         /**
-         * The controller rejected the request as invalid.
+         * The request is invalid. Either this API rejected it before sending it, or the controller did.
          */
         INVALID_REQUEST,
 
@@ -45,14 +46,46 @@ public class CloudApiException extends RuntimeException {
     private final Reason reason;
     private final int statusCode;
 
+    /**
+     * Creates an exception without a status code.
+     *
+     * @param reason why the request failed
+     * @param message the error message
+     */
     public CloudApiException(Reason reason, String message) {
         this(reason, 0, message, null);
     }
 
+    /**
+     * Creates an exception.
+     *
+     * @param reason why the request failed
+     * @param statusCode the HTTP status code, or {@code 0} if no response was received
+     * @param message the error message
+     * @param cause the cause, or null
+     */
     public CloudApiException(Reason reason, int statusCode, String message, @Nullable Throwable cause) {
         super(message, cause);
         this.reason = reason;
         this.statusCode = statusCode;
+    }
+
+    /**
+     * Finds the {@code CloudApiException} in a failure, for example the {@link java.util.concurrent.CompletionException}
+     * of a failed future.
+     *
+     * @param failure the failure, or null
+     * @return the exception itself or its nearest cause that is a {@code CloudApiException}, or empty if there is none
+     */
+    public static Optional<CloudApiException> from(@Nullable Throwable failure) {
+        Throwable current = failure;
+        while (current != null) {
+            if (current instanceof CloudApiException exception) {
+                return Optional.of(exception);
+            }
+            current = current.getCause();
+        }
+        return Optional.empty();
     }
 
     /**

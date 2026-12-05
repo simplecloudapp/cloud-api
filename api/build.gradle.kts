@@ -1,5 +1,5 @@
 import app.simplecloud.gradle.AddProtoDependencyToPom
-import app.simplecloud.gradle.FixOpenApiGeneratedCode
+import app.simplecloud.gradle.GenerateNativeImageMetadata
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
 plugins {
@@ -27,8 +27,21 @@ dependencies {
     implementation(libs.adventure.gson)
     implementation(libs.caffeine)
 
-    testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(libs.okhttp.tls)
+    testImplementation(libs.testcontainers)
+}
+
+val natsTestUrl = providers.gradleProperty("natsTestUrl").orElse(providers.environmentVariable("NATS_TEST_URL"))
+val natsTestContainer = providers.gradleProperty("nats")
+
+tasks.named<Test>("test") {
+    useJUnitPlatform {
+        if (!natsTestUrl.isPresent && !natsTestContainer.isPresent) {
+            excludeTags("nats")
+        }
+    }
+    if (natsTestUrl.isPresent) {
+        systemProperty("simplecloud.test.natsUrl", natsTestUrl.get())
+    }
 }
 
 tasks.named<ShadowJar>("shadowJar") {
@@ -66,13 +79,12 @@ openApiGenerate {
         "library" to "okhttp-gson",
         "serializationLibrary" to "gson",
         "useJakartaEe" to "true",
-        "disallowAdditionalPropertiesIfNotPresent" to "false"
+        "disallowAdditionalPropertiesIfNotPresent" to "false",
+        "enumUnknownDefaultCase" to "true"
     )
 }
 
 tasks.openApiGenerate {
-    // The build cache keys this task by the spec's URL, not by the spec, so a cached result
-    // would be a client generated from whatever the controller served when it was stored.
     val specUrl = remoteInputSpec
     outputs.doNotCacheIf("the spec is downloaded from a URL, and the cache key holds only the URL") { specUrl.isPresent }
 }
@@ -100,20 +112,29 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("gen
     )
 }
 
-val fixOpenApiGeneratedCode = tasks.register<FixOpenApiGeneratedCode>("fixOpenApiGeneratedCode") {
-    dependsOn("openApiGenerate")
-    modelsDir = layout.buildDirectory.dir("generated/src/main/java/app/simplecloud/api/web/models")
-    markerFile = layout.buildDirectory.file("generated/.fixOpenApiGeneratedCode")
-}
-
 val prepareGeneratedSources = tasks.register("prepareGeneratedSources") {
     group = "build"
-    description = "Generates and patches OpenAPI sources used by the API module."
-    dependsOn(fixOpenApiGeneratedCode)
+    description = "Generates OpenAPI sources used by the API module."
+    dependsOn("openApiGenerate")
 }
 
 tasks.compileJava {
     dependsOn(prepareGeneratedSources)
+}
+
+val generateNativeImageMetadata = tasks.register<GenerateNativeImageMetadata>("generateNativeImageMetadata") {
+    classesDirs.from(sourceSets.main.map { it.output.classesDirs })
+    dependencies.from(configurations.runtimeClasspath)
+    metadataPath = "META-INF/native-image/app.simplecloud.api/api"
+    reflectiveTypes.addAll(
+        "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestEntry",
+        "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestDownloadLink",
+    )
+    outputDir = layout.buildDirectory.dir("generated/native-image")
+}
+
+sourceSets.main {
+    resources.srcDir(generateNativeImageMetadata)
 }
 
 tasks.named<Javadoc>("javadoc") {
@@ -165,7 +186,6 @@ publishing {
                     url = "https://github.com/simplecloudapp/cloud-api"
                 }
 
-                // Note: io.nats, okhttp3, gson, and gsonfire are not added because they're shaded.
                 withXml(AddProtoDependencyToPom(controllerProtoDependencyVersion))
             }
         }

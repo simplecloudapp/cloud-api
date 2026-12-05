@@ -2,7 +2,6 @@ package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.CacheEntry;
 import app.simplecloud.api.cache.QueryKey;
-
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -14,8 +13,7 @@ import java.util.function.Supplier;
  */
 final class QueryCacheTestSupport {
 
-    private QueryCacheTestSupport() {
-    }
+    private QueryCacheTestSupport() {}
 
     static <T> T await(CompletableFuture<T> future) throws Exception {
         return future.get(1, TimeUnit.SECONDS);

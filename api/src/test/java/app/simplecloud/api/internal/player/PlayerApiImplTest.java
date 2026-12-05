@@ -1,674 +1,334 @@
 package app.simplecloud.api.internal.player;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import app.simplecloud.api.CloudApiException;
-import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.ApiContext;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.player.CloudPlayer;
-import app.simplecloud.api.group.Group;
-import app.simplecloud.api.persistentserver.PersistentServer;
+import app.simplecloud.api.player.CloudPlayer.ConnectResult;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectStatus;
 import app.simplecloud.api.player.ConnectTarget;
 import app.simplecloud.api.player.ServerSelectionMode;
-import app.simplecloud.api.server.Server;
-import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.support.ControllerServer;
+import app.simplecloud.api.support.TestContexts;
 import app.simplecloud.api.web.apis.PlayersApi;
-import app.simplecloud.api.web.models.ModelsConnectPlayerRequest;
-import app.simplecloud.api.web.models.ModelsConnectPlayerResponse;
-import app.simplecloud.api.web.models.ModelsConnectResult;
-import app.simplecloud.api.web.models.ModelsPatchPlayerRequest;
-import app.simplecloud.api.web.models.ModelsPlayerOnlineTimeResponse;
-import app.simplecloud.api.web.models.ModelsPlayerResponse;
 import build.buf.gen.simplecloud.player.v2.ConnectPlayerRequest;
 import build.buf.gen.simplecloud.player.v2.ConnectPlayerResponse;
-import build.buf.gen.simplecloud.player.v2.ConnectResult;
+import com.google.gson.JsonObject;
+import io.nats.client.Connection;
 import io.nats.client.Message;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CompletionException;
-import java.util.function.Consumer;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
 class PlayerApiImplTest {
 
     private static final UUID PLAYER_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
-    private static final String SERVER_ID = "22222222-2222-2222-2222-222222222222";
-    private static final String GROUP_ID = "33333333-3333-3333-3333-333333333333";
-    private static final String PERSISTENT_SERVER_ID = "44444444-4444-4444-4444-444444444444";
-    private static final String CONNECT_SUBJECT = "network.player." + PLAYER_ID + ".connect";
-    private static final String PLAYER_OFFLINE_BODY = "{\"error\":\"Player is not online\"}";
-    private static final String UNKNOWN_SERVER_BODY = "{\"error\":\"Server not found\"}";
+    private static final String CONNECT = "/v0/players/connect";
+    private static final String CONNECT_SUBJECT = TestContexts.NETWORK_ID + ".player." + PLAYER_ID + ".connect";
 
-    @Test
-    void getOnlineTimeSeconds_readsControllerOnlineTime() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.onlineTimeSeconds = 123;
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    private final ControllerServer controller = ControllerServer.start();
+    private final PlayerApiImpl api = api(null);
 
-        long onlineTime = api.getOnlineTimeSeconds(PLAYER_ID).join();
-
-        assertEquals(123L, onlineTime);
-        assertEquals(1, playersApi.onlineTimeGetCalls);
-        assertEquals(PLAYER_ID.toString(), playersApi.lastOnlineTimePlayerId);
+    @AfterEach
+    void stopController() {
+        controller.close();
     }
 
     @Test
-    void setOnlineTimeSeconds_patchesControllerAndReturnsUpdatedPlayer() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void findsPlayerByName() {
+        controller.on("GET", "/v0/players/name", "{\"id\":\"" + PLAYER_ID + "\",\"name\":\"Steve\",\"online\":true}");
 
-        CloudPlayer player = api.setOnlineTimeSeconds(PLAYER_ID, 456).join();
+        CloudPlayer player = api.find("Steve").join().orElseThrow();
 
-        assertEquals(1, playersApi.patchCalls);
-        assertEquals(PLAYER_ID.toString(), playersApi.lastPatchPlayerId);
-        assertEquals(Integer.valueOf(456), playersApi.lastPatchRequest.getOnlineTimeSeconds());
-        assertEquals(456L, player.getOnlineTimeSeconds());
+        assertEquals(PLAYER_ID, player.getUniqueId());
+        assertEquals("Steve", controller.onlyRequest("GET", "/v0/players/name").query("name"));
     }
 
     @Test
-    void resetFirstSeen_patchesOnlyTheFirstSeenReset() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void unknownPlayerIsEmpty() {
+        controller.on("GET", "/v0/players/id", 404, "{\"error\":\"player not found\"}");
 
-        api.resetFirstSeen(PLAYER_ID).join();
-
-        assertEquals(PLAYER_ID.toString(), playersApi.lastPatchPlayerId);
-        assertEquals(Boolean.TRUE, playersApi.lastPatchRequest.getResetFirstSeen());
-        assertNull(playersApi.lastPatchRequest.getResetLastSeen());
-        assertNull(playersApi.lastPatchRequest.getOnlineTimeSeconds());
+        assertEquals(Optional.empty(), api.find(PLAYER_ID).join());
     }
 
     @Test
-    void resetLastSeen_patchesOnlyTheLastSeenReset() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void onlinePlayerCountOfAGroupSumsItsServers() {
+        controller.on("GET", "/v0/servers", "{\"servers\":[" + lobbyServer(1, 3) + "," + lobbyServer(2, 4) + "]}");
 
-        api.resetLastSeen(PLAYER_ID).join();
-
-        assertEquals(PLAYER_ID.toString(), playersApi.lastPatchPlayerId);
-        assertEquals(Boolean.TRUE, playersApi.lastPatchRequest.getResetLastSeen());
-        assertNull(playersApi.lastPatchRequest.getResetFirstSeen());
-        assertNull(playersApi.lastPatchRequest.getOnlineTimeSeconds());
+        assertEquals(7, api.getOnlinePlayerCount("lobby").join());
+        assertEquals("lobby", controller.onlyRequest("GET", "/v0/servers").query("name"));
     }
 
     @Test
-    void addOnlineTimeSeconds_readsCurrentValueAndPatchesSum() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.onlineTimeSeconds = 100;
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
-
-        CloudPlayer player = api.addOnlineTimeSeconds(PLAYER_ID, 25).join();
-
-        assertEquals(Integer.valueOf(125), playersApi.lastPatchRequest.getOnlineTimeSeconds());
-        assertEquals(125L, player.getOnlineTimeSeconds());
+    void namesLongerThanMinecraftAllowsAreNotLookedUp() {
+        assertEquals(Optional.empty(), api.find("ThisNameIsTooLongForMinecraft").join());
+        assertTrue(controller.requests().isEmpty());
     }
 
     @Test
-    void removeOnlineTimeSeconds_clampsAtZero() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.onlineTimeSeconds = 100;
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
-
-        CloudPlayer player = api.removeOnlineTimeSeconds(PLAYER_ID, 150).join();
-
-        assertEquals(Integer.valueOf(0), playersApi.lastPatchRequest.getOnlineTimeSeconds());
-        assertEquals(0L, player.getOnlineTimeSeconds());
-    }
-
-    @Test
-    void setOnlineTimeSeconds_rejectsValuesControllerCannotStore() {
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, new FakePlayersApi());
-
-        CompletionException negative = assertThrows(CompletionException.class, () -> api.setOnlineTimeSeconds(PLAYER_ID, -1).join());
-        CompletionException tooLarge = assertThrows(CompletionException.class, () -> api.setOnlineTimeSeconds(PLAYER_ID, (long) Integer.MAX_VALUE + 1L).join());
-
-        assertInstanceOf(IllegalArgumentException.class, negative.getCause());
-        assertInstanceOf(IllegalArgumentException.class, tooLarge.getCause());
-    }
-
-    @Test
-    void connectTo_withRegisteredServerName_sendsTheNameToThePlayersProxy() {
+    void connectToRegisteredServerNameAsksOnlyThePlayersProxy() {
         List<String> subjects = new ArrayList<>();
         List<ConnectPlayerRequest> requests = new ArrayList<>();
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
-            subjects.add(subject);
-            requests.add(ConnectPlayerRequest.parseFrom(data));
-            return connectResponse(ConnectResult.CONNECT_RESULT_SUCCESS);
-        });
-        FakePlayersApi playersApi = new FakePlayersApi();
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), playersApi);
+        PlayerApiImpl proxyApi = api(FakeNatsConnection.answering((subject, data, timeout) -> {
+                    subjects.add(subject);
+                    requests.add(ConnectPlayerRequest.parseFrom(data));
+                    return proxyAnswer(build.buf.gen.simplecloud.player.v2.ConnectResult.CONNECT_RESULT_SUCCESS);
+                })
+                .connection());
 
-        ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby")).join();
+        ConnectOutcome outcome = proxyApi.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby"))
+                .join();
 
         assertEquals(ConnectOutcome.of(ConnectStatus.SUCCESS, null), outcome);
         assertEquals(List.of(CONNECT_SUBJECT), subjects);
-        assertEquals(List.of(expectedConnectRequest("lobby")), requests);
-        assertEquals(List.of(), playersApi.connectRequests);
+        assertEquals("lobby", requests.get(0).getServerName());
+        assertEquals(PLAYER_ID.toString(), requests.get(0).getPlayerId());
+        assertTrue(controller.requests().isEmpty());
     }
 
     @ParameterizedTest
     @CsvSource({
-            "CONNECT_RESULT_SUCCESS, SUCCESS",
-            "CONNECT_RESULT_ALREADY_CONNECTED, ALREADY_CONNECTED",
-            "CONNECT_RESULT_SERVER_NOT_FOUND, SERVER_NOT_REGISTERED",
-            "CONNECT_RESULT_FAILED, FAILED",
-            "CONNECT_RESULT_UNSPECIFIED, FAILED",
+        "CONNECT_RESULT_SUCCESS, SUCCESS",
+        "CONNECT_RESULT_ALREADY_CONNECTED, ALREADY_CONNECTED",
+        "CONNECT_RESULT_SERVER_NOT_FOUND, SERVER_NOT_REGISTERED",
+        "CONNECT_RESULT_FAILED, FAILED",
+        "CONNECT_RESULT_UNSPECIFIED, FAILED",
     })
-    void connectTo_withRegisteredServerName_mapsTheProxyResult(ConnectResult proxyResult, ConnectStatus expected) {
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> connectResponse(proxyResult));
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+    void connectToRegisteredServerNameMapsTheProxyResult(
+            build.buf.gen.simplecloud.player.v2.ConnectResult proxyResult, ConnectStatus expected) {
+        PlayerApiImpl proxyApi = api(answeringProxy(proxyResult));
 
-        ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby")).join();
+        ConnectOutcome outcome = proxyApi.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby"))
+                .join();
 
-        assertEquals(expected, outcome.getStatus());
+        assertEquals(expected, outcome.status());
     }
 
     @Test
-    void connectTo_withRegisteredServerName_withProxyResultThisVersionDoesntKnow_failsAsUnknown() {
-        int unknownResult = 99;
-        ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder().setResultValue(unknownResult).build();
-        FakeNatsConnection nats = FakeNatsConnection.answering(
-                (subject, data, timeout) -> FakeNatsConnection.reply(response.toByteArray())
-        );
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-        ConnectTarget target = ConnectTarget.registeredServerName("lobby");
+    void connectToRegisteredServerNameFailsAsUnavailableWithoutProxyAnswer() {
+        PlayerApiImpl proxyApi = api(
+                FakeNatsConnection.answering((subject, data, timeout) -> null).connection());
 
-        CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
+        CloudApiException failure = connectFailure(proxyApi, ConnectTarget.registeredServerName("lobby"));
 
-        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
-        assertEquals(CloudApiException.Reason.UNKNOWN, cause.getReason());
+        assertEquals(CloudApiException.Reason.UNAVAILABLE, failure.getReason());
     }
 
     @Test
-    void connectTo_withRegisteredServerName_withUnreadableProxyAnswer_failsAsUnknown() {
+    void connectToRegisteredServerNameFailsAsUnknownOnUnreadableProxyAnswer() {
         byte[] notAProtobufMessage = {(byte) 0xff};
-        FakeNatsConnection nats = FakeNatsConnection.answering(
-                (subject, data, timeout) -> FakeNatsConnection.reply(notAProtobufMessage)
-        );
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-        ConnectTarget target = ConnectTarget.registeredServerName("lobby");
+        PlayerApiImpl proxyApi = api(
+                FakeNatsConnection.answering((subject, data, timeout) -> FakeNatsConnection.reply(notAProtobufMessage))
+                        .connection());
 
-        CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
+        CloudApiException failure = connectFailure(proxyApi, ConnectTarget.registeredServerName("lobby"));
 
-        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
-        assertEquals(CloudApiException.Reason.UNKNOWN, cause.getReason());
+        assertEquals(CloudApiException.Reason.UNKNOWN, failure.getReason());
     }
 
     @Test
-    void connectTo_withRegisteredServerName_interrupted_failsAsUnknown() {
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
-            throw new InterruptedException();
-        });
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-        ConnectTarget target = ConnectTarget.registeredServerName("lobby");
+    @SuppressWarnings("removal")
+    void connectDirectReportsAMissingProxyAnswerAsConnectionFailed() {
+        PlayerApiImpl proxyApi = api(
+                FakeNatsConnection.answering((subject, data, timeout) -> null).connection());
 
-        CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
-
-        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
-        assertEquals(CloudApiException.Reason.UNKNOWN, cause.getReason());
+        assertEquals(
+                ConnectResult.CONNECTION_FAILED,
+                proxyApi.connectDirect(PLAYER_ID, "lobby-1").join());
     }
 
     @Test
-    void connectTo_withRegisteredServerName_withoutReply_failsAsUnavailable() {
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> null);
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-        ConnectTarget target = ConnectTarget.registeredServerName("lobby");
+    void connectToSendsTheControllerOnlyTheTargetsField() {
+        controller.on("POST", CONNECT, "{\"success\":true,\"result\":\"SUCCESS\"}");
 
-        CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
+        JsonObject byServerId = connectRequest(ConnectTarget.serverId("server-1"));
+        JsonObject byServerName = connectRequest(ConnectTarget.serverName("lobby-1"));
+        JsonObject byGroupId = connectRequest(ConnectTarget.groupId("group-1", ServerSelectionMode.RANDOM));
+        JsonObject byPersistentServerId = connectRequest(ConnectTarget.persistentServerId("persistent-1"));
 
-        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
-        assertEquals(CloudApiException.Reason.UNAVAILABLE, cause.getReason());
+        assertEquals(1, byServerId.size());
+        assertEquals("server-1", byServerId.get("server_id").getAsString());
+        assertEquals(1, byServerName.size());
+        assertEquals("lobby-1", byServerName.get("server_name").getAsString());
+        assertEquals(2, byGroupId.size());
+        assertEquals("group-1", byGroupId.get("server_group_id").getAsString());
+        assertEquals("RANDOM", byGroupId.get("selection_mode").getAsString());
+        assertEquals(1, byPersistentServerId.size());
+        assertEquals(
+                "persistent-1", byPersistentServerId.get("persistent_server_id").getAsString());
     }
 
     @Test
-    void connectTo_withRegisteredServerName_withNatsFailure_failsAsUnavailable() {
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
-            throw new IllegalStateException("Connection is Closed");
-        });
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-        ConnectTarget target = ConnectTarget.registeredServerName("lobby");
+    void connectToReturnsTheServerTheControllerChose() {
+        controller.on("POST", CONNECT, "{\"success\":true,\"result\":\"SUCCESS\",\"server_name\":\"lobby-2\"}");
 
-        CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
+        ConnectOutcome outcome =
+                api.connectTo(PLAYER_ID, ConnectTarget.groupName("lobby")).join();
 
-        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
-        assertEquals(CloudApiException.Reason.UNAVAILABLE, cause.getReason());
-    }
-
-    @Test
-    @SuppressWarnings("deprecation") // the released connectDirect must keep its request and its results
-    void connectDirect_sendsTheNameToThePlayersProxyAndKeepsItsResults() {
-        List<ConnectPlayerRequest> requests = new ArrayList<>();
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
-            requests.add(ConnectPlayerRequest.parseFrom(data));
-            return connectResponse(ConnectResult.CONNECT_RESULT_SERVER_NOT_FOUND);
-        });
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-
-        CloudPlayer.ConnectResult result = api.connectDirect(PLAYER_ID, "lobby-1").join();
-
-        assertEquals(CloudPlayer.ConnectResult.SERVER_NOT_FOUND, result);
-        assertEquals(List.of(expectedConnectRequest("lobby-1")), requests);
-    }
-
-    @Test
-    @SuppressWarnings("deprecation") // the released connectDirect never fails its future
-    void connectDirect_withoutReply_answersConnectionFailed() {
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> null);
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-
-        CloudPlayer.ConnectResult result = api.connectDirect(PLAYER_ID, "lobby-1").join();
-
-        assertEquals(CloudPlayer.ConnectResult.CONNECTION_FAILED, result);
-    }
-
-    @Test
-    @SuppressWarnings("deprecation") // the released connect must keep sending the proxy's name to the proxy
-    void connect_sendsTheSameRequestAsConnectDirect() {
-        List<String> subjects = new ArrayList<>();
-        List<ConnectPlayerRequest> requests = new ArrayList<>();
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
-            subjects.add(subject);
-            requests.add(ConnectPlayerRequest.parseFrom(data));
-            return connectResponse(ConnectResult.CONNECT_RESULT_ALREADY_CONNECTED);
-        });
-        FakePlayersApi playersApi = new FakePlayersApi();
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), playersApi);
-
-        CloudPlayer.ConnectResult result = api.connect(PLAYER_ID, "lobby-2").join();
-
-        assertEquals(CloudPlayer.ConnectResult.ALREADY_CONNECTED, result);
-        assertEquals(List.of(CONNECT_SUBJECT), subjects);
-        assertEquals(List.of(expectedConnectRequest("lobby-2")), requests);
-        assertEquals(List.of(), playersApi.connectRequests);
-    }
-
-    @Test
-    void connectTo_sendsTheControllerOnlyTheTargetsField() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectResult = ModelsConnectResult.ConnectResultSuccess;
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
-        List<ConnectTarget> targets = List.of(
-                ConnectTarget.serverId(SERVER_ID),
-                ConnectTarget.server(stub(Server.class, "getServerId", SERVER_ID)),
-                ConnectTarget.serverName("lobby-1"),
-                ConnectTarget.groupId(GROUP_ID, ServerSelectionMode.FIRST),
-                ConnectTarget.group(stub(Group.class, "getServerGroupId", GROUP_ID)),
-                ConnectTarget.groupName("lobby"),
-                ConnectTarget.groupName("lobby", ServerSelectionMode.MIN_PLAYERS),
-                ConnectTarget.persistentServerId(PERSISTENT_SERVER_ID),
-                ConnectTarget.persistentServer(stub(PersistentServer.class, "getPersistentServerId", PERSISTENT_SERVER_ID))
-        );
-
-        targets.forEach(target -> api.connectTo(PLAYER_ID, target).join());
-
-        List<ModelsConnectPlayerRequest> expected = List.of(
-                connectRequest(request -> request.setServerId(SERVER_ID)),
-                connectRequest(request -> request.setServerId(SERVER_ID)),
-                connectRequest(request -> request.setServerName("lobby-1")),
-                connectRequest(request -> {
-                    request.setServerGroupId(GROUP_ID);
-                    request.setSelectionMode("FIRST");
-                }),
-                connectRequest(request -> request.setServerGroupId(GROUP_ID)),
-                connectRequest(request -> request.setServerGroupName("lobby")),
-                connectRequest(request -> {
-                    request.setServerGroupName("lobby");
-                    request.setSelectionMode("MIN_PLAYERS");
-                }),
-                connectRequest(request -> request.setPersistentServerId(PERSISTENT_SERVER_ID)),
-                connectRequest(request -> request.setPersistentServerId(PERSISTENT_SERVER_ID))
-        );
-        assertEquals(expected, playersApi.connectRequests);
-        assertEquals(PLAYER_ID.toString(), playersApi.lastConnectPlayerId);
-    }
-
-    @Test
-    @SuppressWarnings("deprecation") // the deprecated connects reject a null player like connectTo
-    void connects_withNullPlayerOrTarget_throwRightAway() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
-        ConnectTarget target = ConnectTarget.serverName("lobby-1");
-
-        assertThrows(NullPointerException.class, () -> api.connectTo(null, target));
-        assertThrows(NullPointerException.class, () -> api.connectTo(PLAYER_ID, null));
-        assertThrows(NullPointerException.class, () -> api.connectDirect(null, "lobby-1"));
-    }
-
-    @Test
-    void connectTo_withTargetAPluginImplemented_throwsRightAway() {
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, new FakePlayersApi());
-        ConnectTarget pluginTarget = new ConnectTarget() {
-        };
-
-        assertThrows(IllegalArgumentException.class, () -> api.connectTo(PLAYER_ID, pluginTarget));
-    }
-
-    @Test
-    void connectTo_returnsTheServerTheControllerTried() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectResult = ModelsConnectResult.ConnectResultSuccess;
-        playersApi.connectServerName = "lobby-3";
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
-
-        ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.groupName("lobby")).join();
-
-        assertEquals(ConnectOutcome.of(ConnectStatus.SUCCESS, "lobby-3"), outcome);
+        assertEquals(ConnectOutcome.of(ConnectStatus.SUCCESS, "lobby-2"), outcome);
+        assertEquals(
+                PLAYER_ID.toString(), controller.onlyRequest("POST", CONNECT).query("player_id"));
     }
 
     @ParameterizedTest
     @CsvSource({
-            "SUCCESS, SUCCESS",
-            "ALREADY_CONNECTED, ALREADY_CONNECTED",
-            "NO_SERVER_AVAILABLE, NO_SERVER_AVAILABLE",
-            "SERVER_NOT_FOUND, SERVER_NOT_REGISTERED",
-            "FAILED, FAILED",
+        "SUCCESS, SUCCESS",
+        "ALREADY_CONNECTED, ALREADY_CONNECTED",
+        "NO_SERVER_AVAILABLE, NO_SERVER_AVAILABLE",
+        "SERVER_NOT_FOUND, SERVER_NOT_REGISTERED",
+        "FAILED, FAILED",
     })
-    void connectTo_mapsTheControllerResult(String controllerResult, ConnectStatus expected) {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectResult = ModelsConnectResult.fromValue(controllerResult);
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void connectToMapsTheControllerResult(String controllerResult, ConnectStatus expected) {
+        controller.on("POST", CONNECT, "{\"success\":true,\"result\":\"" + controllerResult + "\"}");
 
-        ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1")).join();
+        ConnectOutcome outcome =
+                api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1")).join();
 
-        assertEquals(expected, outcome.getStatus());
+        assertEquals(expected, outcome.status());
     }
 
     @Test
-    void connectTo_withoutControllerResult_failsAsUnknown() {
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, new FakePlayersApi());
-        ConnectTarget target = ConnectTarget.serverName("lobby-1");
+    void connectToReportsOfflinePlayer() {
+        controller.on("POST", CONNECT, 404, "{\"error\":\"Player is not online\"}");
 
-        CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
-
-        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
-        assertEquals(CloudApiException.Reason.UNKNOWN, cause.getReason());
-    }
-
-    @Test
-    void connectTo_withPlayerOffline_answersPlayerNotOnline() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectError = new ApiException(404, "Not Found", null, PLAYER_OFFLINE_BODY);
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
-
-        ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1")).join();
+        ConnectOutcome outcome =
+                api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1")).join();
 
         assertEquals(ConnectOutcome.of(ConnectStatus.PLAYER_NOT_ONLINE, null), outcome);
     }
 
     @Test
-    void connectTo_withUnknownTarget_answersTargetNotFound() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectError = new ApiException(404, "Not Found", null, UNKNOWN_SERVER_BODY);
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void connectToReportsUnknownTarget() {
+        controller.on("POST", CONNECT, 404, "{\"error\":\"Server not found\"}");
 
-        ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1")).join();
+        ConnectOutcome outcome =
+                api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1")).join();
 
         assertEquals(ConnectOutcome.of(ConnectStatus.TARGET_NOT_FOUND, null), outcome);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "400, INVALID_REQUEST",
-            "409, CONFLICT",
-            "500, UNKNOWN",
-    })
-    void connectTo_withControllerError_fails(int statusCode, CloudApiException.Reason expected) {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectError = new ApiException(statusCode, "Error", null, "{\"error\":\"failed\"}");
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
-        ConnectTarget target = ConnectTarget.serverId(SERVER_ID);
+    @Test
+    void connectToFailsAsUnknownWithoutControllerResult() {
+        controller.on("POST", CONNECT, "{\"success\":true}");
 
-        CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
+        CloudApiException failure = connectFailure(api, ConnectTarget.serverName("lobby-1"));
 
-        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
-        assertEquals(expected, cause.getReason());
+        assertEquals(CloudApiException.Reason.UNKNOWN, failure.getReason());
     }
 
     @Test
-    @SuppressWarnings("deprecation") // the released connectToGroup must send the group name and a selection mode
-    void connectToGroup_sendsTheGroupNameAndSelectionMode() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectResult = ModelsConnectResult.ConnectResultSuccess;
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void connectToFailsAsUnknownOnAControllerResultThisVersionDoesntKnow() {
+        controller.on("POST", CONNECT, "{\"success\":false,\"result\":\"CANCELLED\"}");
 
-        api.connectToGroup(PLAYER_ID, "lobby", ServerSelectionMode.MIN_PLAYERS).join();
-        api.connectToGroup(PLAYER_ID, "lobby", null).join();
-        api.connectToGroup(PLAYER_ID, "lobby").join();
+        CloudApiException failure = connectFailure(api, ConnectTarget.serverName("lobby-1"));
 
-        List<ModelsConnectPlayerRequest> expected = List.of(
-                groupNameRequest("lobby", "MIN_PLAYERS"),
-                groupNameRequest("lobby", "RANDOM"),
-                groupNameRequest("lobby", "RANDOM")
-        );
-        assertEquals(expected, playersApi.connectRequests);
+        assertEquals(CloudApiException.Reason.UNKNOWN, failure.getReason());
     }
 
     @Test
-    @SuppressWarnings("deprecation") // the released connectToPersistentServer must keep sending the ID
-    void connectToPersistentServer_sendsOnlyThePersistentServerId() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectResult = ModelsConnectResult.ConnectResultSuccess;
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void connectToRejectsTargetsNotMadeByTheFactoryMethods() {
+        ConnectTarget pluginTarget = new ConnectTarget() {};
 
-        api.connectToPersistentServer(PLAYER_ID, PERSISTENT_SERVER_ID).join();
+        CloudApiException failure = connectFailure(api, pluginTarget);
 
-        ModelsConnectPlayerRequest expected = connectRequest(request -> request.setPersistentServerId(PERSISTENT_SERVER_ID));
-        assertEquals(List.of(expected), playersApi.connectRequests);
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, failure.getReason());
+        assertTrue(controller.requests().isEmpty());
+    }
+
+    @Test
+    @SuppressWarnings("removal")
+    void connectToGroupSendsTheGroupNameAndRandomSelectionByDefault() {
+        controller.on("POST", CONNECT, "{\"success\":true,\"result\":\"SUCCESS\"}");
+
+        assertEquals(
+                ConnectResult.SUCCESS,
+                api.connectToGroup(PLAYER_ID, "lobby", null).join());
+
+        JsonObject request = controller.onlyRequest("POST", CONNECT).json();
+        assertEquals("lobby", request.get("server_group_name").getAsString());
+        assertFalse(request.has("server_group_id"));
+        assertEquals("RANDOM", request.get("selection_mode").getAsString());
     }
 
     @ParameterizedTest
     @CsvSource({
-            "SUCCESS, SUCCESS",
-            "ALREADY_CONNECTED, ALREADY_CONNECTED",
-            "NO_SERVER_AVAILABLE, SERVER_NOT_FOUND",
-            "SERVER_NOT_FOUND, SERVER_NOT_FOUND",
-            "FAILED, CONNECTION_FAILED",
+        "NO_SERVER_AVAILABLE, SERVER_NOT_FOUND",
+        "SERVER_NOT_FOUND, SERVER_NOT_FOUND",
+        "ALREADY_CONNECTED, ALREADY_CONNECTED",
+        "FAILED, CONNECTION_FAILED",
     })
-    @SuppressWarnings("deprecation") // plugins built against the released methods must only get the released results
-    void deprecatedControllerConnects_answerOnlyTheReleasedResults(String controllerResult, CloudPlayer.ConnectResult expected) {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectResult = ModelsConnectResult.fromValue(controllerResult);
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    @SuppressWarnings("removal")
+    void deprecatedConnectsAnswerOnlyTheReleasedResults(String controllerResult, ConnectResult expected) {
+        controller.on("POST", CONNECT, "{\"success\":true,\"result\":\"" + controllerResult + "\"}");
 
-        CloudPlayer.ConnectResult groupResult = api.connectToGroup(PLAYER_ID, "lobby").join();
-        CloudPlayer.ConnectResult persistentResult = api.connectToPersistentServer(PLAYER_ID, PERSISTENT_SERVER_ID).join();
-
-        assertEquals(expected, groupResult);
-        assertEquals(expected, persistentResult);
+        assertEquals(
+                expected,
+                api.connectToPersistentServer(PLAYER_ID, "persistent-1").join());
     }
 
     @Test
-    @SuppressWarnings("deprecation") // plugins built against the released methods must only get the released results
-    void deprecatedControllerConnects_withPlayerOffline_answerPlayerNotFound() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectError = new ApiException(404, "Not Found", null, PLAYER_OFFLINE_BODY);
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    @SuppressWarnings("removal")
+    void deprecatedConnectsReportOfflinePlayerAsNotFound() {
+        controller.on("POST", CONNECT, 404, "{\"error\":\"Player is not online\"}");
 
-        CloudPlayer.ConnectResult result = api.connectToGroup(PLAYER_ID, "lobby").join();
-
-        assertEquals(CloudPlayer.ConnectResult.PLAYER_NOT_FOUND, result);
+        assertEquals(
+                ConnectResult.PLAYER_NOT_FOUND,
+                api.connectToGroup(PLAYER_ID, "lobby").join());
     }
 
     @Test
-    @SuppressWarnings("deprecation") // plugins built against the released methods must only get the released results
-    void deprecatedControllerConnects_withUnknownTarget_answerServerNotFound() {
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectError = new ApiException(404, "Not Found", null, UNKNOWN_SERVER_BODY);
-        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+    void kickingAnOfflinePlayerReturnsFalse() {
+        controller.on("POST", "/v0/players/kick", 404, "{\"error\":\"Player is not online\"}");
 
-        CloudPlayer.ConnectResult result = api.connectToPersistentServer(PLAYER_ID, PERSISTENT_SERVER_ID).join();
-
-        assertEquals(CloudPlayer.ConnectResult.SERVER_NOT_FOUND, result);
+        assertFalse(api.kick(PLAYER_ID, null).join());
     }
 
-    @Test
-    @SuppressWarnings("deprecation") // the released CloudPlayer methods must forward to the same requests
-    void cloudPlayer_sendsEachConnectMethodsRequest() {
-        List<ConnectPlayerRequest> proxyRequests = new ArrayList<>();
-        FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
-            proxyRequests.add(ConnectPlayerRequest.parseFrom(data));
-            return connectResponse(ConnectResult.CONNECT_RESULT_SUCCESS);
-        });
-        FakePlayersApi playersApi = new FakePlayersApi();
-        playersApi.connectResult = ModelsConnectResult.ConnectResultSuccess;
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), playersApi);
-        CloudPlayer player = cloudPlayer(api);
-
-        player.connectTo(ConnectTarget.groupId(GROUP_ID, ServerSelectionMode.FIRST)).join();
-        player.connectTo(ConnectTarget.registeredServerName("lobby")).join();
-        player.connectDirect("lobby-1").join();
-        player.connect("lobby-2").join();
-        player.connectToGroup("lobby", ServerSelectionMode.MAX_PLAYERS).join();
-        player.connectToGroup("lobby").join();
-        player.connectToPersistentServer(PERSISTENT_SERVER_ID).join();
-
-        List<ModelsConnectPlayerRequest> expectedControllerRequests = List.of(
-                connectRequest(request -> {
-                    request.setServerGroupId(GROUP_ID);
-                    request.setSelectionMode("FIRST");
-                }),
-                groupNameRequest("lobby", "MAX_PLAYERS"),
-                groupNameRequest("lobby", "RANDOM"),
-                connectRequest(request -> request.setPersistentServerId(PERSISTENT_SERVER_ID))
-        );
-        List<ConnectPlayerRequest> expectedProxyRequests = List.of(
-                expectedConnectRequest("lobby"),
-                expectedConnectRequest("lobby-1"),
-                expectedConnectRequest("lobby-2")
-        );
-        assertEquals(expectedControllerRequests, playersApi.connectRequests);
-        assertEquals(expectedProxyRequests, proxyRequests);
+    private JsonObject connectRequest(ConnectTarget target) {
+        int requestsBefore = controller.requests("POST", CONNECT).size();
+        api.connectTo(PLAYER_ID, target).join();
+        return controller.requests("POST", CONNECT).get(requestsBefore).json();
     }
 
-    private static ModelsConnectPlayerRequest connectRequest(Consumer<ModelsConnectPlayerRequest> fields) {
-        ModelsConnectPlayerRequest request = new ModelsConnectPlayerRequest();
-        fields.accept(request);
-        return request;
+    private static CloudApiException connectFailure(PlayerApiImpl playerApi, ConnectTarget target) {
+        CompletionException error = assertThrows(
+                CompletionException.class,
+                () -> playerApi.connectTo(PLAYER_ID, target).join());
+        return assertInstanceOf(CloudApiException.class, error.getCause());
     }
 
-    private static ModelsConnectPlayerRequest groupNameRequest(String groupName, String selectionMode) {
-        return connectRequest(request -> {
-            request.setServerGroupName(groupName);
-            request.setSelectionMode(selectionMode);
-        });
+    private static Connection answeringProxy(build.buf.gen.simplecloud.player.v2.ConnectResult result) {
+        return FakeNatsConnection.answering((subject, data, timeout) -> proxyAnswer(result))
+                .connection();
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T stub(Class<T> type, String getter, String value) {
-        return (T) Proxy.newProxyInstance(
-                type.getClassLoader(),
-                new Class<?>[]{type},
-                (proxy, method, args) -> {
-                    if (method.getName().equals(getter)) {
-                        return value;
-                    }
-                    throw new UnsupportedOperationException(method.getName());
-                }
-        );
+    private static Message proxyAnswer(build.buf.gen.simplecloud.player.v2.ConnectResult result) {
+        return FakeNatsConnection.reply(
+                ConnectPlayerResponse.newBuilder().setResult(result).build().toByteArray());
     }
 
-    private static CloudPlayer cloudPlayer(PlayerApiImpl api) {
-        return new CloudPlayerImpl(
-                api, null, "network", PLAYER_ID, "Philipp", "Philipp", "proxy-1", "lobby-1",
-                true, 0, null, null, null, null
-        );
+    private static String lobbyServer(int numericalId, int playerCount) {
+        return "{\"server_id\":\"server-" + numericalId + "\",\"numerical_id\":" + numericalId
+                + ",\"player_count\":" + playerCount + ",\"state\":\"AVAILABLE\""
+                + ",\"server_group_id\":\"group-1\",\"server_group\":{\"id\":\"group-1\",\"name\":\"lobby\"}"
+                + ",\"created_at\":\"2026-01-01T00:00:00Z\",\"updated_at\":\"2026-01-01T00:00:00Z\"}";
     }
 
-    private static ConnectPlayerRequest expectedConnectRequest(String serverName) {
-        return ConnectPlayerRequest.newBuilder()
-                .setPlayerId(PLAYER_ID.toString())
-                .setServerName(serverName)
-                .build();
-    }
-
-    private static Message connectResponse(ConnectResult result) {
-        ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder().setResult(result).build();
-        return FakeNatsConnection.reply(response.toByteArray());
-    }
-
-    private static CloudApiOptions options() {
-        return CloudApiOptions.builder()
-                .controllerUrl("http://localhost")
-                .networkId("network")
-                .networkSecret("secret")
-                .build();
-    }
-
-    private static ModelsPlayerResponse playerResponse(int onlineTimeSeconds) {
-        ModelsPlayerResponse response = new ModelsPlayerResponse();
-        response.setId(PLAYER_ID.toString());
-        response.setName("Philipp");
-        response.setDisplayName("Philipp");
-        response.setOnline(true);
-        response.setOnlineTimeSeconds(onlineTimeSeconds);
-        return response;
-    }
-
-    private static final class FakePlayersApi extends PlayersApi {
-
-        private int onlineTimeSeconds;
-        private int onlineTimeGetCalls;
-        private int patchCalls;
-        private String lastOnlineTimePlayerId;
-        private String lastPatchPlayerId;
-        private ModelsPatchPlayerRequest lastPatchRequest;
-        private ModelsConnectResult connectResult;
-        private String connectServerName;
-        private ApiException connectError;
-        private String lastConnectPlayerId;
-        private final List<ModelsConnectPlayerRequest> connectRequests = new ArrayList<>();
-
-        @Override
-        public ModelsConnectPlayerResponse connectPlayer(
-                String xNetworkID,
-                String playerId,
-                ModelsConnectPlayerRequest modelsConnectPlayerRequest
-        ) throws ApiException {
-            lastConnectPlayerId = playerId;
-            connectRequests.add(modelsConnectPlayerRequest);
-            if (connectError != null) {
-                throw connectError;
-            }
-            ModelsConnectPlayerResponse response = new ModelsConnectPlayerResponse();
-            response.setResult(connectResult);
-            response.setServerName(connectServerName);
-            return response;
-        }
-
-        @Override
-        public ModelsPlayerOnlineTimeResponse getPlayerOnlineTime(String xNetworkID, String playerId) {
-            onlineTimeGetCalls++;
-            lastOnlineTimePlayerId = playerId;
-
-            ModelsPlayerOnlineTimeResponse response = new ModelsPlayerOnlineTimeResponse();
-            response.setPlayerId(playerId);
-            response.setOnlineTimeSeconds(onlineTimeSeconds);
-            return response;
-        }
-
-        @Override
-        public ModelsPlayerResponse patchPlayer(
-                String xNetworkID,
-                String playerId,
-                ModelsPatchPlayerRequest modelsPatchPlayerRequest
-        ) {
-            patchCalls++;
-            lastPatchPlayerId = playerId;
-            lastPatchRequest = modelsPatchPlayerRequest;
-            if (modelsPatchPlayerRequest.getOnlineTimeSeconds() != null) {
-                onlineTimeSeconds = modelsPatchPlayerRequest.getOnlineTimeSeconds();
-            }
-            return playerResponse(onlineTimeSeconds);
-        }
+    private PlayerApiImpl api(Connection natsConnection) {
+        ApiContext context = TestContexts.create(controller);
+        return new PlayerApiImpl(context, natsConnection, new ServerApiImpl(context), context.api(PlayersApi::new));
     }
 }

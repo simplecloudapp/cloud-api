@@ -2,10 +2,10 @@ package app.simplecloud.api.internal.event.server;
 
 import app.simplecloud.api.event.server.ServerUpdatedEvent;
 import app.simplecloud.api.server.Server;
-
 import java.time.Instant;
+import org.jetbrains.annotations.Nullable;
 
-class ServerUpdatedEventImpl implements ServerUpdatedEvent {
+final class ServerUpdatedEventImpl implements ServerUpdatedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerUpdatedEvent delegate;
     private Server server;
 
@@ -24,8 +24,9 @@ class ServerUpdatedEventImpl implements ServerUpdatedEvent {
     }
 
     @Override
-    public String getServerGroupId() {
-        return delegate.getServerGroupId();
+    @Nullable public String getServerGroupId() {
+        String serverGroupId = delegate.getServerGroupId();
+        return serverGroupId.isEmpty() ? null : serverGroupId;
     }
 
     @Override
@@ -44,8 +45,7 @@ class ServerUpdatedEventImpl implements ServerUpdatedEvent {
                     null,
                     delegate.hasGroupConfig() ? delegate.getGroupConfig() : null,
                     delegate.hasPersistentServerConfig() ? delegate.getPersistentServerConfig() : null,
-                    delegate.getTimestamp()
-            );
+                    delegate.getTimestamp());
         }
         return server;
     }
@@ -54,7 +54,4 @@ class ServerUpdatedEventImpl implements ServerUpdatedEvent {
     public String getTimestamp() {
         return Instant.ofEpochSecond(delegate.getTimestamp()).toString();
     }
-
 }
-
-

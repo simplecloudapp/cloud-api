@@ -1,97 +1,152 @@
 package app.simplecloud.api.server;
 
+import java.util.Map;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
-
 /**
- * Request object for updating an existing server instance.
+ * Changes a server. Fields left null keep their current value.
  */
 public class UpdateServerRequest {
-    @Nullable
-    private Integer playerCount;
-    @Nullable
-    private ServerState state;
-    @Nullable
-    private Map<String, Object> properties;
-    @Nullable
-    private Integer minMemory;
-    @Nullable
-    private Integer maxMemory;
-    @Nullable
-    private Integer maxPlayers;
+    @Nullable private Integer playerCount;
 
-    public UpdateServerRequest() {
-    }
+    @Nullable private ServerState state;
 
+    @Nullable private Map<String, Object> properties;
+
+    @Nullable private Integer minMemory;
+
+    @Nullable private Integer maxMemory;
+
+    @Nullable private Integer maxPlayers;
+
+    /**
+     * Creates a request that changes nothing. Prefer {@link #builder()}.
+     */
+    public UpdateServerRequest() {}
+
+    /**
+     * Creates a builder for a new request.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
     /**
      * @deprecated The player count is never sent with a server update. The controller takes it from the
-     *             server's status ping, so this field has no effect.
+     *             server's status ping, so this field has no effect. Will be removed in 1.0.0.
      */
-    @Deprecated
-    @Nullable
-    public Integer getPlayerCount() {
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable public Integer getPlayerCount() {
         return playerCount;
     }
 
     /**
      * @deprecated The player count is never sent with a server update. The controller takes it from the
-     *             server's status ping, so this field has no effect.
+     *             server's status ping, so this field has no effect. Will be removed in 1.0.0.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setPlayerCount(@Nullable Integer playerCount) {
         this.playerCount = playerCount;
     }
 
-    @Nullable
-    public ServerState getState() {
+    /**
+     * Returns the new state, or null if it is not changed.
+     *
+     * @return the new state, or null if it is not changed
+     */
+    @Nullable public ServerState getState() {
         return state;
     }
 
+    /**
+     * Sets the new state.
+     *
+     * @param state the new state, or null to keep the current value
+     */
     public void setState(@Nullable ServerState state) {
         this.state = state;
     }
 
-    @Nullable
-    public Map<String, Object> getProperties() {
+    /**
+     * Returns the properties to set, merged by top-level key into the current ones, or null if it is not changed.
+     *
+     * @return the properties to set, merged by top-level key into the current ones, or null if it is not changed
+     */
+    @Nullable public Map<String, Object> getProperties() {
         return properties;
     }
 
+    /**
+     * Sets properties, merged by top-level key into the current ones.
+     *
+     * @param properties the properties, merged by top-level key into the current ones, or null to keep them
+     */
     public void setProperties(@Nullable Map<String, Object> properties) {
         this.properties = properties;
     }
 
-    @Nullable
-    public Integer getMinMemory() {
+    /**
+     * Returns the minimum memory in MB, or null if it is not changed.
+     *
+     * @return the minimum memory in MB, or null if it is not changed
+     */
+    @Nullable public Integer getMinMemory() {
         return minMemory;
     }
 
+    /**
+     * Sets the minimum memory in MB.
+     *
+     * @param minMemory the minimum memory in MB, or null to keep the current value
+     */
     public void setMinMemory(@Nullable Integer minMemory) {
         this.minMemory = minMemory;
     }
 
-    @Nullable
-    public Integer getMaxMemory() {
+    /**
+     * Returns the maximum memory in MB, or null if it is not changed.
+     *
+     * @return the maximum memory in MB, or null if it is not changed
+     */
+    @Nullable public Integer getMaxMemory() {
         return maxMemory;
     }
 
+    /**
+     * Sets the maximum memory in MB.
+     *
+     * @param maxMemory the maximum memory in MB, or null to keep the current value
+     */
     public void setMaxMemory(@Nullable Integer maxMemory) {
         this.maxMemory = maxMemory;
     }
 
-    @Nullable
-    public Integer getMaxPlayers() {
+    /**
+     * Returns the maximum player count, or null if it is not changed.
+     *
+     * @return the maximum player count, or null if it is not changed
+     */
+    @Nullable public Integer getMaxPlayers() {
         return maxPlayers;
     }
 
+    /**
+     * Sets the maximum player count.
+     *
+     * @param maxPlayers the maximum player count, or null to keep the current value
+     */
     public void setMaxPlayers(@Nullable Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
     }
 
+    /**
+     * Builds an {@link UpdateServerRequest}.
+     */
     public static class Builder {
         private Integer playerCount;
         private ServerState state;
@@ -102,39 +157,75 @@ public class UpdateServerRequest {
 
         /**
          * @deprecated The player count is never sent with a server update. The controller takes it from the
-         *             server's status ping, so this field has no effect.
+         *             server's status ping, so this field has no effect. Will be removed in 1.0.0.
          */
-        @Deprecated
+        @Deprecated(forRemoval = true)
+        @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
         public Builder playerCount(Integer playerCount) {
             this.playerCount = playerCount;
             return this;
         }
 
+        /**
+         * Sets the new state.
+         *
+         * @param state the new state
+         * @return this builder
+         */
         public Builder state(ServerState state) {
             this.state = state;
             return this;
         }
 
+        /**
+         * Sets properties, merged by top-level key into the current ones.
+         *
+         * @param properties the properties to set, merged by top-level key into the current ones
+         * @return this builder
+         */
         public Builder properties(Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
 
+        /**
+         * Sets the minimum memory in MB.
+         *
+         * @param minMemory the minimum memory in MB
+         * @return this builder
+         */
         public Builder minMemory(Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
 
+        /**
+         * Sets the maximum memory in MB.
+         *
+         * @param maxMemory the maximum memory in MB
+         * @return this builder
+         */
         public Builder maxMemory(Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
 
+        /**
+         * Sets the maximum player count.
+         *
+         * @param maxPlayers the maximum player count
+         * @return this builder
+         */
         public Builder maxPlayers(Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }
 
+        /**
+         * Builds the request.
+         *
+         * @return the request
+         */
         public UpdateServerRequest build() {
             UpdateServerRequest request = new UpdateServerRequest();
             request.setPlayerCount(playerCount);
@@ -147,4 +238,3 @@ public class UpdateServerRequest {
         }
     }
 }
-

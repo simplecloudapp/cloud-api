@@ -4,22 +4,22 @@ import app.simplecloud.api.event.player.PlayerKickEvent;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
+import java.time.Instant;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 
-import java.time.Instant;
-import java.util.UUID;
-
-class PlayerKickEventImpl implements PlayerKickEvent {
+final class PlayerKickEventImpl implements PlayerKickEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate;
     private final PlayerApi playerApi;
-    private final Connection natsConnection;
+    private final Connection nats;
     private CloudPlayer player;
 
-    PlayerKickEventImpl(build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate, PlayerApi playerApi, Connection natsConnection) {
+    PlayerKickEventImpl(
+            build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate, PlayerApi playerApi, Connection nats) {
         this.delegate = delegate;
         this.playerApi = playerApi;
-        this.natsConnection = natsConnection;
+        this.nats = nats;
     }
 
     @Override
@@ -47,13 +47,15 @@ class PlayerKickEventImpl implements PlayerKickEvent {
         if (!delegate.hasKickReason() || delegate.getKickReason().getJson().isEmpty()) {
             return null;
         }
-        return GsonComponentSerializer.gson().deserialize(delegate.getKickReason().getJson());
+        return GsonComponentSerializer.gson()
+                .deserialize(delegate.getKickReason().getJson());
     }
 
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = PlayerEventModelMapper.mapPlayer(playerApi, natsConnection, delegate.getNetworkId(), delegate.getConfig(), false);
+            player = PlayerEventModelMapper.mapPlayer(
+                    playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

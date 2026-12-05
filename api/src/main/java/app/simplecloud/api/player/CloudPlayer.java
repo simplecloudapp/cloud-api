@@ -1,46 +1,17 @@
 package app.simplecloud.api.player;
 
-import net.kyori.adventure.audience.Audience;
-import net.kyori.adventure.text.Component;
-import org.jetbrains.annotations.Nullable;
-
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * Represents a player connected to the cloud network.
+ * A player that is online in the network.
  *
- * <p>CloudPlayer extends Adventure's {@link Audience}, allowing you to send
- * messages, titles, sounds, and other content directly to the player regardless
- * of which server they are connected to.
- *
- * <p>cloud-api implements this interface. Plugins use it but don't implement it, so later releases may add
- * methods to it.
- *
- * <p>Example usage:
- * <pre>{@code
- * CloudPlayer player = api.player().get(uuid).join();
- *
- * // Send a message (inherited from Audience)
- * player.sendMessage(Component.text("Hello!"));
- *
- * // Show a title
- * player.showTitle(Title.title(
- *     Component.text("Welcome"),
- *     Component.text("to the server")
- * ));
- *
- * // Connect to another server
- * player.connectTo(ConnectTarget.groupName("lobby")).thenAccept(outcome -> {
- *     if (outcome.isConnected()) {
- *         System.out.println("Player is on " + outcome.getServerName());
- *     }
- * });
- *
- * // Kick the player
- * player.kick(Component.text("Goodbye!"));
- * }</pre>
  */
 public interface CloudPlayer extends Audience {
 
@@ -70,14 +41,14 @@ public interface CloudPlayer extends Audience {
      *
      * @return the proxy name, or null if unavailable
      */
-    String getConnectedProxyName();
+    @Nullable String getConnectedProxyName();
 
     /**
      * Returns the name of the server the player is currently on.
      *
      * @return the server name, or null if not connected to a backend server
      */
-    String getConnectedServerName();
+    @Nullable String getConnectedServerName();
 
     /**
      * Returns whether the player is currently online.
@@ -98,21 +69,41 @@ public interface CloudPlayer extends Audience {
      *
      * @return session ID, or null if unavailable
      */
-    String getSessionId();
+    @Nullable String getSessionId();
 
     /**
-     * Returns the first seen timestamp as returned by the controller.
-     *
-     * @return ISO-8601 timestamp string, or null if unavailable
+     * @deprecated use {@link #firstSeen()}; will be removed in 1.0.0
      */
-    String getFirstSeen();
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable String getFirstSeen();
 
     /**
-     * Returns the last seen timestamp as returned by the controller.
+     * Returns the first seen time.
      *
-     * @return ISO-8601 timestamp string, or null if unavailable
+     * @return the time, or null if unavailable
      */
-    String getLastSeen();
+    @Nullable default Instant firstSeen() {
+        String value = getFirstSeen();
+        return value == null ? null : Instant.parse(value);
+    }
+
+    /**
+     * @deprecated use {@link #lastSeen()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    @Nullable String getLastSeen();
+
+    /**
+     * Returns the last seen time.
+     *
+     * @return the time, or null if unavailable
+     */
+    @Nullable default Instant lastSeen() {
+        String value = getLastSeen();
+        return value == null ? null : Instant.parse(value);
+    }
 
     /**
      * Returns custom player properties.
@@ -125,16 +116,15 @@ public interface CloudPlayer extends Audience {
      * Kicks the player from the network with the specified reason.
      *
      * @param reason the kick reason displayed to the player
-     * @return a future that completes when the kick is processed
+     * @return a future containing true if the proxy kicked the player, false if the player is not online or the
+     *         kick failed
      */
-    CompletableFuture<Void> kick(Component reason);
+    CompletableFuture<Boolean> kick(Component reason);
 
     /**
-     * Moves the player to a server.
+     * Connects the player to a server.
      *
-     * <p>Every target except {@link ConnectTarget#registeredServerName(String)} needs a plugin on the
-     * player's proxy that maps server IDs to its server names, such as server-connection {@code 1.2.0} or
-     * newer. See {@link PlayerApi#connectTo(UUID, ConnectTarget)} for how each target is sent and how the
+     * <p>See {@link PlayerApi#connectTo(UUID, ConnectTarget)} for how each target is resolved and when the
      * future fails.
      *
      * @param target where to send the player
@@ -154,7 +144,8 @@ public interface CloudPlayer extends Audience {
      * @deprecated Use {@link #connectTo(ConnectTarget)} with {@link ConnectTarget#registeredServerName(String)},
      * whose {@link ConnectOutcome} says why a connect failed.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     CompletableFuture<ConnectResult> connectDirect(String serverName);
 
     /**
@@ -165,9 +156,11 @@ public interface CloudPlayer extends Audience {
      * @return a future containing the connection result
      * @throws NullPointerException if the server name is null
      * @deprecated The name doesn't say which name it takes. Use {@link #connectTo(ConnectTarget)} with
-     * {@link ConnectTarget#registeredServerName(String)} for the proxy's name, or with {@link ConnectTarget#serverName(String)} for the cloud name.
+     * {@link ConnectTarget#registeredServerName(String)} for the proxy's name, or with
+     * {@link ConnectTarget#serverName(String)} for the cloud name.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     CompletableFuture<ConnectResult> connect(String serverName);
 
     /**
@@ -180,7 +173,8 @@ public interface CloudPlayer extends Audience {
      * @deprecated The name doesn't say whether it takes a group name or ID. Use {@link #connectTo(ConnectTarget)}
      * with {@link ConnectTarget#groupName(String, ServerSelectionMode)}.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     CompletableFuture<ConnectResult> connectToGroup(String groupName, @Nullable ServerSelectionMode selectionMode);
 
     /**
@@ -192,7 +186,8 @@ public interface CloudPlayer extends Audience {
      * @deprecated The name doesn't say whether it takes a group name or ID. Use {@link #connectTo(ConnectTarget)}
      * with {@link ConnectTarget#groupName(String)}.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     default CompletableFuture<ConnectResult> connectToGroup(String groupName) {
         return connectToGroup(groupName, ServerSelectionMode.RANDOM);
     }
@@ -206,7 +201,8 @@ public interface CloudPlayer extends Audience {
      * @deprecated The name doesn't say that it takes an ID. Use {@link #connectTo(ConnectTarget)} with
      * {@link ConnectTarget#persistentServerId(String)}.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     CompletableFuture<ConnectResult> connectToPersistentServer(String persistentServerId);
 
     /**
