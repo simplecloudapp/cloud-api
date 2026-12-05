@@ -22,6 +22,7 @@ import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.util.ConfigMergeUtil;
 import app.simplecloud.api.internal.util.ModelConversionUtil;
 import app.simplecloud.api.internal.util.RequestDefaults;
+import app.simplecloud.api.internal.util.Timestamps;
 import app.simplecloud.api.internal.util.ValidationUtil;
 import app.simplecloud.api.internal.util.blueprint.InlineBlueprintManager;
 import app.simplecloud.api.internal.web.ApiCalls;
@@ -341,11 +342,10 @@ public final class GroupApiImpl implements GroupApi {
         return ApiCalls.supplyAsync(
                 () -> {
                     ModelsRollingRestartStatusResponse response = api.getRollingRestartStatus(context.networkId(), id);
-                    String timestamp = response.getTimestamp();
                     return new RollingRestartStatus(
                             Objects.requireNonNullElse(response.getGroupId(), id),
                             Boolean.TRUE.equals(response.getActive()),
-                            timestamp == null || timestamp.isEmpty() ? null : timestamp);
+                            Timestamps.parse(response.getTimestamp()));
                 },
                 context.executor());
     }
@@ -514,7 +514,7 @@ public final class GroupApiImpl implements GroupApi {
     private GroupStartQueueItem convertStartQueueItem(ModelsManualServerStartQueueItem item) {
         String statusValue = item.getStatus() == null ? null : item.getStatus().getValue();
         return new GroupStartQueueItem(
-                item.getCreatedAt(),
+                Timestamps.parse(item.getCreatedAt()),
                 item.getFailureReason(),
                 item.getId(),
                 GroupStartQueueItemStatus.fromApiValue(statusValue));

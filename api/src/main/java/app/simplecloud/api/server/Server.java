@@ -4,6 +4,7 @@ import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.persistentserver.PersistentServer;
+import java.time.Instant;
 import java.util.Map;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
@@ -127,25 +128,53 @@ public interface Server {
     ServerState getState();
 
     /**
-     * Returns the timestamp when this server was created (ISO 8601 format).
-     *
-     * @return the creation timestamp
+     * @deprecated use {@link #createdAt()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getCreatedAt();
 
     /**
-     * Returns the timestamp when this server was last updated (ISO 8601 format).
+     * Returns the time when this server was created.
      *
-     * @return the update timestamp
+     * @return the creation time
      */
+    default Instant createdAt() {
+        return Instant.parse(getCreatedAt());
+    }
+
+    /**
+     * @deprecated use {@link #updatedAt()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getUpdatedAt();
 
     /**
-     * Returns the timestamp of the last activity on this server (ISO 8601 format).
+     * Returns the time when this server was last updated.
      *
-     * @return the last activity timestamp, or null if not available
+     * @return the update time
      */
+    default Instant updatedAt() {
+        return Instant.parse(getUpdatedAt());
+    }
+
+    /**
+     * @deprecated use {@link #lastActivity()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     @Nullable String getLastActivity();
+
+    /**
+     * Returns the time of the last activity on this server.
+     *
+     * @return the last activity time, or null if not available
+     */
+    @Nullable default Instant lastActivity() {
+        String value = getLastActivity();
+        return value == null ? null : Instant.parse(value);
+    }
 
     /**
      * Returns custom properties attached to this server. Whole numbers are returned as {@link Long}, other numbers as {@link Double}.

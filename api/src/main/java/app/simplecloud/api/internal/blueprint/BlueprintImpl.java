@@ -29,8 +29,8 @@ public record BlueprintImpl(
         @Nullable String softwareVersion,
         @Nullable RuntimeConfig runtimeConfig,
         @Nullable List<String> workflowSteps,
-        @Nullable String createdAt,
-        @Nullable String updatedAt)
+        @Nullable String createdAtValue,
+        @Nullable String updatedAtValue)
         implements Blueprint {
 
     private static final Gson GSON =
@@ -158,12 +158,12 @@ public record BlueprintImpl(
 
     @Override
     public @Nullable String getCreatedAt() {
-        return createdAt;
+        return createdAtValue;
     }
 
     @Override
     public @Nullable String getUpdatedAt() {
-        return updatedAt;
+        return updatedAtValue;
     }
 
     static @Nullable RuntimeType runtimeType(@Nullable String type) {

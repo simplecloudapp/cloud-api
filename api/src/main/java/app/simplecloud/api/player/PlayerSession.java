@@ -1,5 +1,6 @@
 package app.simplecloud.api.player;
 
+import java.time.Instant;
 import java.util.UUID;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
@@ -14,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  *     without storing the address, or null if unknown
  * @param clientVersion the protocol version of the player's client, such as {@code 765} for 1.20.4
  * @param onlineMode whether the proxy ran in online mode, so the UUID is a Mojang UUID
- * @param loginTime when the player logged in, as an ISO-8601 timestamp
+ * @param loginTime when the player logged in
  * @param logoutTime when the player logged out, or null while the session is active
  * @param durationSeconds how long the session lasted in seconds, or null while it is active
  * @param clientSettings the client settings the proxy reported, or null if it reported none
@@ -26,8 +27,8 @@ public record PlayerSession(
         @Nullable String addressHash,
         int clientVersion,
         boolean onlineMode,
-        String loginTime,
-        @Nullable String logoutTime,
+        Instant loginTime,
+        @Nullable Instant logoutTime,
         @Nullable Long durationSeconds,
         @Nullable PlayerClientSettings clientSettings) {
 
@@ -100,7 +101,7 @@ public record PlayerSession(
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public String getLoginTime() {
-        return loginTime;
+        return loginTime.toString();
     }
 
     /**
@@ -109,7 +110,7 @@ public record PlayerSession(
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     @Nullable public String getLogoutTime() {
-        return logoutTime;
+        return logoutTime == null ? null : logoutTime.toString();
     }
 
     /**

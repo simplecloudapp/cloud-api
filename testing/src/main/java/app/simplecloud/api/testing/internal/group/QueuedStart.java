@@ -2,6 +2,7 @@ package app.simplecloud.api.testing.internal.group;
 
 import app.simplecloud.api.group.GroupStartQueueItem;
 import app.simplecloud.api.group.GroupStartQueueItemStatus;
+import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
 
 public final class QueuedStart {
@@ -19,6 +20,6 @@ public final class QueuedStart {
     }
 
     public GroupStartQueueItem toItem() {
-        return new GroupStartQueueItem(createdAt, failureReason, id, status);
+        return new GroupStartQueueItem(Instant.parse(createdAt), failureReason, id, status);
     }
 }

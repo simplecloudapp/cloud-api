@@ -39,7 +39,7 @@ class EventTest {
 
         ServerDeletedEvent event = deleted.single();
         assertEquals(cloud.networkId(), event.getNetworkId());
-        assertEquals(cloud.now().toString(), event.getTimestamp());
+        assertEquals(cloud.now(), event.timestamp());
         assertTrue(server.isRunning());
     }
 
@@ -101,6 +101,6 @@ class EventTest {
 
         cloud.createGroup("lobby").startServer();
 
-        assertEquals(cloud.now().toString(), started.single().getTimestamp());
+        assertEquals(cloud.now(), started.single().timestamp());
     }
 }

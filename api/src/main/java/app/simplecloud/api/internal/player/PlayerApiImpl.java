@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.player;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.ApiContext;
+import app.simplecloud.api.internal.util.Timestamps;
 import app.simplecloud.api.internal.util.ValidationUtil;
 import app.simplecloud.api.internal.web.ApiCalls;
 import app.simplecloud.api.internal.web.ApiExceptions;
@@ -576,7 +577,7 @@ public final class PlayerApiImpl implements PlayerApi {
                 UUID.fromString(Objects.requireNonNull(response.getPlayerId())),
                 response.getName(),
                 emptyToNull(response.getTexture()),
-                response.getCreatedAt());
+                Timestamps.parse(response.getCreatedAt()));
     }
 
     private PlayerSession convertSession(
@@ -588,8 +589,8 @@ public final class PlayerApiImpl implements PlayerApi {
                 emptyToNull(response.getAddressHash()),
                 response.getClientVersion() != null ? response.getClientVersion() : 0,
                 Boolean.TRUE.equals(response.getOnlineMode()),
-                response.getLoginTime(),
-                emptyToNull(response.getLogoutTime()),
+                Timestamps.parse(response.getLoginTime()),
+                Timestamps.parse(response.getLogoutTime()),
                 response.getDurationSeconds() != null
                         ? response.getDurationSeconds().longValue()
                         : null,

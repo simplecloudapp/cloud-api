@@ -1,6 +1,8 @@
 package app.simplecloud.api.event.group;
 
 import app.simplecloud.api.group.Group;
+import java.time.Instant;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Event fired when a server group is created.
@@ -30,9 +32,18 @@ public interface GroupCreatedEvent {
     Group getGroup();
 
     /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
+     * @deprecated use {@link #timestamp()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getTimestamp();
+
+    /**
+     * Returns the time when this event occurred.
+     *
+     * @return the time
+     */
+    default Instant timestamp() {
+        return Instant.parse(getTimestamp());
+    }
 }

@@ -3,8 +3,10 @@ package app.simplecloud.api.base;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -78,18 +80,36 @@ public interface ServerBase {
     GroupServerType getType();
 
     /**
-     * Returns the timestamp when this was created (ISO 8601 format).
-     *
-     * @return the creation timestamp
+     * @deprecated use {@link #createdAt()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getCreatedAt();
 
     /**
-     * Returns the timestamp when this was last updated (ISO 8601 format).
+     * Returns the time when this was created.
      *
-     * @return the update timestamp
+     * @return the creation time
      */
+    default Instant createdAt() {
+        return Instant.parse(getCreatedAt());
+    }
+
+    /**
+     * @deprecated use {@link #updatedAt()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getUpdatedAt();
+
+    /**
+     * Returns the time when this was last updated.
+     *
+     * @return the update time
+     */
+    default Instant updatedAt() {
+        return Instant.parse(getUpdatedAt());
+    }
 
     /**
      * Returns whether this is a group configuration.

@@ -15,8 +15,8 @@ public record BlueprintImpl(
         String softwareVersion,
         @Nullable RuntimeConfig runtimeConfig,
         List<String> workflowSteps,
-        String createdAt,
-        String updatedAt)
+        String createdAtValue,
+        String updatedAtValue)
         implements Blueprint {
 
     @Override
@@ -66,11 +66,11 @@ public record BlueprintImpl(
 
     @Override
     public String getCreatedAt() {
-        return createdAt;
+        return createdAtValue;
     }
 
     @Override
     public String getUpdatedAt() {
-        return updatedAt;
+        return updatedAtValue;
     }
 }

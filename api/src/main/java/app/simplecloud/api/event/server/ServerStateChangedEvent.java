@@ -2,6 +2,8 @@ package app.simplecloud.api.event.server;
 
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
+import java.time.Instant;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Event fired when a server's state changes.
@@ -47,9 +49,18 @@ public interface ServerStateChangedEvent {
     Server getServer();
 
     /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
+     * @deprecated use {@link #timestamp()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getTimestamp();
+
+    /**
+     * Returns the time when this event occurred.
+     *
+     * @return the time
+     */
+    default Instant timestamp() {
+        return Instant.parse(getTimestamp());
+    }
 }

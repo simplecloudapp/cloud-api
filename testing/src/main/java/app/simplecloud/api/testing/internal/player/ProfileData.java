@@ -8,6 +8,6 @@ import org.jetbrains.annotations.Nullable;
 public record ProfileData(String id, String name, @Nullable String texture, Instant createdAt) {
 
     public PlayerProfile toProfile(UUID playerId) {
-        return new PlayerProfile(id, playerId, name, texture, createdAt.toString());
+        return new PlayerProfile(id, playerId, name, texture, createdAt);
     }
 }

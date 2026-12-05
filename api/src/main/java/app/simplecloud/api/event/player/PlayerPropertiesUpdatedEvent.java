@@ -1,8 +1,10 @@
 package app.simplecloud.api.event.player;
 
 import app.simplecloud.api.player.CloudPlayer;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -46,9 +48,18 @@ public interface PlayerPropertiesUpdatedEvent {
     @Nullable CloudPlayer getPlayer();
 
     /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
+     * @deprecated use {@link #timestamp()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getTimestamp();
+
+    /**
+     * Returns the time when this event occurred.
+     *
+     * @return the time
+     */
+    default Instant timestamp() {
+        return Instant.parse(getTimestamp());
+    }
 }

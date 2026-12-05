@@ -1,6 +1,8 @@
 package app.simplecloud.api.blueprint;
 
+import java.time.Instant;
 import java.util.List;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -77,16 +79,36 @@ public interface Blueprint {
     @Nullable List<String> getWorkflowSteps();
 
     /**
-     * Returns the timestamp when this blueprint was created (ISO 8601 format).
-     *
-     * @return the creation timestamp, or null if not available, for example in update events
+     * @deprecated use {@link #createdAt()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     @Nullable String getCreatedAt();
 
     /**
-     * Returns the timestamp when this blueprint was last updated (ISO 8601 format).
+     * Returns the time when this blueprint was created.
      *
-     * @return the update timestamp, or null if not available
+     * @return the creation time, or null if not available, for example in update events
      */
+    @Nullable default Instant createdAt() {
+        String value = getCreatedAt();
+        return value == null ? null : Instant.parse(value);
+    }
+
+    /**
+     * @deprecated use {@link #updatedAt()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     @Nullable String getUpdatedAt();
+
+    /**
+     * Returns the time when this blueprint was last updated.
+     *
+     * @return the update time, or null if not available
+     */
+    @Nullable default Instant updatedAt() {
+        String value = getUpdatedAt();
+        return value == null ? null : Instant.parse(value);
+    }
 }

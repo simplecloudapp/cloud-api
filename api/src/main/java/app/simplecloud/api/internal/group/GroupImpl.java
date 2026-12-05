@@ -38,8 +38,8 @@ public record GroupImpl(
         @Nullable WorkflowsConfig workflows,
         @Nullable Map<String, Object> properties,
         @Nullable List<String> tags,
-        @Nullable String createdAt,
-        @Nullable String updatedAt)
+        @Nullable String createdAtValue,
+        @Nullable String updatedAtValue)
         implements Group {
 
     private static final Gson GSON = new Gson();
@@ -221,12 +221,12 @@ public record GroupImpl(
 
     @Override
     public String getCreatedAt() {
-        return require(createdAt, "Created at timestamp");
+        return require(createdAtValue, "Created at timestamp");
     }
 
     @Override
     public String getUpdatedAt() {
-        return require(updatedAt, "Updated at timestamp");
+        return require(updatedAtValue, "Updated at timestamp");
     }
 
     private static @Nullable ModelsDeploymentConfig deployment(ModelsServerGroupInfo info) {

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import app.simplecloud.api.server.ServerState;
 import build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class ServerStateChangedEventImplTest {
@@ -21,7 +22,7 @@ class ServerStateChangedEventImplTest {
         assertEquals("server-1", event.getServerId());
         assertEquals(ServerState.STARTING, event.getOldState());
         assertEquals(ServerState.AVAILABLE, event.getNewState());
-        assertEquals("2023-11-14T22:13:20Z", event.getTimestamp());
+        assertEquals(Instant.parse("2023-11-14T22:13:20Z"), event.timestamp());
     }
 
     @Test

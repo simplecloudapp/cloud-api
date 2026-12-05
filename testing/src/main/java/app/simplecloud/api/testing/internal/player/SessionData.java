@@ -37,8 +37,8 @@ public final class SessionData {
                 null,
                 CLIENT_VERSION,
                 true,
-                loginTime.toString(),
-                logoutTime != null ? logoutTime.toString() : null,
+                loginTime,
+                logoutTime,
                 logoutTime != null ? durationSeconds(logoutTime) : null,
                 settings);
     }

@@ -49,7 +49,7 @@ public final class SimulatedEvents {
     }
 
     public record GroupCreated(
-            @Nullable String networkId, @Nullable String timestamp, Group group)
+            @Nullable String networkId, @Nullable String time, Group group)
             implements GroupCreatedEvent, Stampable {
 
         @Override
@@ -69,17 +69,17 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public GroupCreated stamp(String networkId, String timestamp) {
-            return new GroupCreated(orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), group);
+            return new GroupCreated(orElse(this.networkId, networkId), orElse(this.time, timestamp), group);
         }
     }
 
     public record GroupUpdated(
-            @Nullable String networkId, @Nullable String timestamp, Group group)
+            @Nullable String networkId, @Nullable String time, Group group)
             implements GroupUpdatedEvent, Stampable {
 
         @Override
@@ -99,18 +99,18 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public GroupUpdated stamp(String networkId, String timestamp) {
-            return new GroupUpdated(orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), group);
+            return new GroupUpdated(orElse(this.networkId, networkId), orElse(this.time, timestamp), group);
         }
     }
 
     public record GroupDeleted(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             String serverGroupId,
             @Nullable String name,
             @Nullable Group group) implements GroupDeletedEvent, Stampable {
@@ -137,14 +137,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public GroupDeleted stamp(String networkId, String timestamp) {
             return new GroupDeleted(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     serverGroupId,
                     name,
                     group);
@@ -152,7 +152,7 @@ public final class SimulatedEvents {
     }
 
     public record ServerStarted(
-            @Nullable String networkId, @Nullable String timestamp, Server server)
+            @Nullable String networkId, @Nullable String time, Server server)
             implements ServerStartedEvent, Stampable {
 
         @Override
@@ -177,17 +177,17 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public ServerStarted stamp(String networkId, String timestamp) {
-            return new ServerStarted(orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), server);
+            return new ServerStarted(orElse(this.networkId, networkId), orElse(this.time, timestamp), server);
         }
     }
 
     public record ServerUpdated(
-            @Nullable String networkId, @Nullable String timestamp, Server server)
+            @Nullable String networkId, @Nullable String time, Server server)
             implements ServerUpdatedEvent, Stampable {
 
         @Override
@@ -212,17 +212,17 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public ServerUpdated stamp(String networkId, String timestamp) {
-            return new ServerUpdated(orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), server);
+            return new ServerUpdated(orElse(this.networkId, networkId), orElse(this.time, timestamp), server);
         }
     }
 
     public record ServerDeleted(
-            @Nullable String networkId, @Nullable String timestamp, Server server)
+            @Nullable String networkId, @Nullable String time, Server server)
             implements ServerDeletedEvent, Stampable {
 
         @Override
@@ -247,18 +247,18 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public ServerDeleted stamp(String networkId, String timestamp) {
-            return new ServerDeleted(orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), server);
+            return new ServerDeleted(orElse(this.networkId, networkId), orElse(this.time, timestamp), server);
         }
     }
 
     public record ServerStopped(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             Server server,
             boolean crashed,
             @Nullable Integer exitCode,
@@ -302,14 +302,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public ServerStopped stamp(String networkId, String timestamp) {
             return new ServerStopped(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     server,
                     crashed,
                     exitCode,
@@ -319,7 +319,7 @@ public final class SimulatedEvents {
 
     public record ServerStateChanged(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             Server server,
             ServerState oldState,
             ServerState newState)
@@ -352,19 +352,19 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public ServerStateChanged stamp(String networkId, String timestamp) {
             return new ServerStateChanged(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), server, oldState, newState);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), server, oldState, newState);
         }
     }
 
     public record PlayerLogin(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             CloudPlayer player,
             @Nullable String proxyName,
             @Nullable String sessionId,
@@ -409,14 +409,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PlayerLogin stamp(String networkId, String timestamp) {
             return new PlayerLogin(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     player,
                     proxyName,
                     sessionId,
@@ -427,7 +427,7 @@ public final class SimulatedEvents {
 
     public record PlayerDisconnect(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             CloudPlayer player,
             @Nullable String proxyName,
             @Nullable String serverName,
@@ -466,14 +466,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PlayerDisconnect stamp(String networkId, String timestamp) {
             return new PlayerDisconnect(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     player,
                     proxyName,
                     serverName,
@@ -483,7 +483,7 @@ public final class SimulatedEvents {
 
     public record PlayerServerSwitch(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             CloudPlayer player,
             @Nullable String previousServerName,
             String newServerName)
@@ -516,14 +516,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PlayerServerSwitch stamp(String networkId, String timestamp) {
             return new PlayerServerSwitch(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     player,
                     previousServerName,
                     newServerName);
@@ -532,7 +532,7 @@ public final class SimulatedEvents {
 
     public record PlayerKick(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             CloudPlayer player,
             @Nullable String serverName,
             @Nullable Component reason)
@@ -565,19 +565,19 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PlayerKick stamp(String networkId, String timestamp) {
             return new PlayerKick(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), player, serverName, reason);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), player, serverName, reason);
         }
     }
 
     public record PlayerProfileChanged(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             UUID playerId,
             @Nullable PlayerProfile oldProfile,
             @Nullable PlayerProfile newProfile)
@@ -605,14 +605,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PlayerProfileChanged stamp(String networkId, String timestamp) {
             return new PlayerProfileChanged(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     playerId,
                     oldProfile,
                     newProfile);
@@ -621,7 +621,7 @@ public final class SimulatedEvents {
 
     public record PlayerClientSettingsUpdated(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             UUID playerId,
             @Nullable String sessionId,
             @Nullable PlayerClientSettings settings)
@@ -649,14 +649,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PlayerClientSettingsUpdated stamp(String networkId, String timestamp) {
             return new PlayerClientSettingsUpdated(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     playerId,
                     sessionId,
                     settings);
@@ -665,7 +665,7 @@ public final class SimulatedEvents {
 
     public record PlayerPropertiesUpdated(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             CloudPlayer player,
             Map<String, String> oldProperties,
             Map<String, String> properties)
@@ -703,14 +703,14 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PlayerPropertiesUpdated stamp(String networkId, String timestamp) {
             return new PlayerPropertiesUpdated(
                     orElse(this.networkId, networkId),
-                    orElse(this.timestamp, timestamp),
+                    orElse(this.time, timestamp),
                     player,
                     oldProperties,
                     properties);
@@ -719,7 +719,7 @@ public final class SimulatedEvents {
 
     public record PersistentServerCreated(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             String persistentServerId,
             @Nullable String name) implements PersistentServerCreatedEvent, Stampable {
 
@@ -740,19 +740,19 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PersistentServerCreated stamp(String networkId, String timestamp) {
             return new PersistentServerCreated(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), persistentServerId, name);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, name);
         }
     }
 
     public record PersistentServerUpdated(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             String persistentServerId,
             @Nullable String name) implements PersistentServerUpdatedEvent, Stampable {
 
@@ -773,19 +773,19 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PersistentServerUpdated stamp(String networkId, String timestamp) {
             return new PersistentServerUpdated(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), persistentServerId, name);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, name);
         }
     }
 
     public record PersistentServerDeleted(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             String persistentServerId,
             @Nullable String name) implements PersistentServerDeletedEvent, Stampable {
 
@@ -806,19 +806,19 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PersistentServerDeleted stamp(String networkId, String timestamp) {
             return new PersistentServerDeleted(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), persistentServerId, name);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, name);
         }
     }
 
     public record PersistentServerStarted(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             String persistentServerId,
             @Nullable String serverId)
             implements PersistentServerStartedEvent, Stampable {
@@ -840,19 +840,19 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PersistentServerStarted stamp(String networkId, String timestamp) {
             return new PersistentServerStarted(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), persistentServerId, serverId);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, serverId);
         }
     }
 
     public record PersistentServerStopped(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             String persistentServerId,
             @Nullable String serverId)
             implements PersistentServerStoppedEvent, Stampable {
@@ -874,18 +874,18 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public PersistentServerStopped stamp(String networkId, String timestamp) {
             return new PersistentServerStopped(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), persistentServerId, serverId);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, serverId);
         }
     }
 
     public record BlueprintCreated(
-            @Nullable String networkId, @Nullable String timestamp, Blueprint blueprint)
+            @Nullable String networkId, @Nullable String time, Blueprint blueprint)
             implements BlueprintCreatedEvent, Stampable {
 
         @Override
@@ -905,18 +905,18 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public BlueprintCreated stamp(String networkId, String timestamp) {
             return new BlueprintCreated(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), blueprint);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), blueprint);
         }
     }
 
     public record BlueprintUpdated(
-            @Nullable String networkId, @Nullable String timestamp, Blueprint blueprint)
+            @Nullable String networkId, @Nullable String time, Blueprint blueprint)
             implements BlueprintUpdatedEvent, Stampable {
 
         @Override
@@ -936,19 +936,19 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public BlueprintUpdated stamp(String networkId, String timestamp) {
             return new BlueprintUpdated(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), blueprint);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), blueprint);
         }
     }
 
     public record BlueprintDeleted(
             @Nullable String networkId,
-            @Nullable String timestamp,
+            @Nullable String time,
             String blueprintId,
             @Nullable String name,
             @Nullable Blueprint blueprint)
@@ -976,13 +976,13 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return timestamp;
+            return time;
         }
 
         @Override
         public BlueprintDeleted stamp(String networkId, String timestamp) {
             return new BlueprintDeleted(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), blueprintId, name, blueprint);
+                    orElse(this.networkId, networkId), orElse(this.time, timestamp), blueprintId, name, blueprint);
         }
     }
 }

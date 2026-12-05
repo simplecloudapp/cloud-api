@@ -1,5 +1,6 @@
 package app.simplecloud.api.group;
 
+import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -7,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * @param serverGroupId the server group ID
  * @param active        whether a rolling restart is running
- * @param timestamp     the controller timestamp of the running rolling restart, or null if none is running
+ * @param timestamp     when the running rolling restart started, or null if none is running
  */
 public record RollingRestartStatus(
-        String serverGroupId, boolean active, @Nullable String timestamp) {}
+        String serverGroupId, boolean active, @Nullable Instant timestamp) {}

@@ -1,5 +1,6 @@
 package app.simplecloud.api.player;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -71,18 +72,38 @@ public interface CloudPlayer extends Audience {
     String getSessionId();
 
     /**
-     * Returns the first seen timestamp as returned by the controller.
-     *
-     * @return ISO-8601 timestamp string, or null if unavailable
+     * @deprecated use {@link #firstSeen()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getFirstSeen();
 
     /**
-     * Returns the last seen timestamp as returned by the controller.
+     * Returns the first seen time.
      *
-     * @return ISO-8601 timestamp string, or null if unavailable
+     * @return the time, or null if unavailable
      */
+    @Nullable default Instant firstSeen() {
+        String value = getFirstSeen();
+        return value == null ? null : Instant.parse(value);
+    }
+
+    /**
+     * @deprecated use {@link #lastSeen()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getLastSeen();
+
+    /**
+     * Returns the last seen time.
+     *
+     * @return the time, or null if unavailable
+     */
+    @Nullable default Instant lastSeen() {
+        String value = getLastSeen();
+        return value == null ? null : Instant.parse(value);
+    }
 
     /**
      * Returns custom player properties.

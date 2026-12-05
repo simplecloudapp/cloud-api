@@ -8,6 +8,7 @@ import app.simplecloud.api.player.CloudPlayer;
 import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 import build.buf.gen.simplecloud.player.v2.PlayerConnectionConfig;
 import build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,8 @@ class PlayerPropertiesUpdatedEventImplTest {
 
         CloudPlayer player = event.getPlayer();
         assertEquals("Steve", player.getName());
-        assertEquals("2023-11-14T22:13:20Z", player.getFirstSeen());
-        assertEquals("2023-11-14T22:14:20Z", player.getLastSeen());
+        assertEquals(Instant.parse("2023-11-14T22:13:20Z"), player.firstSeen());
+        assertEquals(Instant.parse("2023-11-14T22:14:20Z"), player.lastSeen());
         assertEquals(Map.of("rank", "admin"), player.getProperties());
         assertTrue(player.isOnline());
     }

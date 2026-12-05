@@ -40,7 +40,7 @@ final class PlayerEventModelMapper {
                 UUID.fromString(proto.getPlayerId()),
                 proto.getName(),
                 emptyToNull(proto.getTexture()),
-                toIsoTimestamp(proto.getCreatedAt()));
+                proto.getCreatedAt() > 0 ? Instant.ofEpochMilli(proto.getCreatedAt()) : null);
     }
 
     static PlayerClientSettings mapClientSettings(build.buf.gen.simplecloud.player.v2.PlayerClientSettings proto) {

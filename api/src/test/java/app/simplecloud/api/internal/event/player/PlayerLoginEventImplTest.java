@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 import build.buf.gen.simplecloud.player.v2.PlayerLoginEvent;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ class PlayerLoginEventImplTest {
                 .setIsNewPlayer(true));
 
         assertEquals(PLAYER_ID, event.getPlayerId());
-        assertEquals("2023-11-14T22:13:20Z", event.getTimestamp());
+        assertEquals(Instant.parse("2023-11-14T22:13:20Z"), event.timestamp());
         assertTrue(event.isNewPlayer());
     }
 

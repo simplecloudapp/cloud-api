@@ -1,5 +1,6 @@
 package app.simplecloud.api.player;
 
+import java.time.Instant;
 import java.util.UUID;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
@@ -12,14 +13,14 @@ import org.jetbrains.annotations.Nullable;
  * @param playerId the player's UUID
  * @param name the player's name at that time
  * @param texture the Base64 skin texture value, or null if the player had none
- * @param createdAt when the profile was recorded, as an ISO-8601 timestamp, or null if unknown
+ * @param createdAt when the profile was recorded, or null if unknown
  */
 public record PlayerProfile(
         String id,
         UUID playerId,
         String name,
         @Nullable String texture,
-        @Nullable String createdAt) {
+        @Nullable Instant createdAt) {
 
     /**
      * @deprecated use {@link #id()}; will be removed in 1.0.0
@@ -63,6 +64,6 @@ public record PlayerProfile(
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     @Nullable public String getCreatedAt() {
-        return createdAt;
+        return createdAt == null ? null : createdAt.toString();
     }
 }

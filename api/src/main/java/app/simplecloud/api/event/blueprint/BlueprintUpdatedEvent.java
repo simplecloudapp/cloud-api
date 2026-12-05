@@ -1,6 +1,8 @@
 package app.simplecloud.api.event.blueprint;
 
 import app.simplecloud.api.blueprint.Blueprint;
+import java.time.Instant;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Event fired when a blueprint is updated.
@@ -30,9 +32,18 @@ public interface BlueprintUpdatedEvent {
     Blueprint getBlueprint();
 
     /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
+     * @deprecated use {@link #timestamp()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getTimestamp();
+
+    /**
+     * Returns the time when this event occurred.
+     *
+     * @return the time
+     */
+    default Instant timestamp() {
+        return Instant.parse(getTimestamp());
+    }
 }
