@@ -1,6 +1,8 @@
 package app.simplecloud.api.internal.event.persistentserver;
 
 import app.simplecloud.api.event.persistentserver.PersistentServerCreatedEvent;
+import app.simplecloud.api.internal.event.server.ServerEventModelMapper;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,5 +35,14 @@ final class PersistentServerCreatedEventImpl implements PersistentServerCreatedE
     @Override
     public String getTimestamp() {
         return Instant.ofEpochSecond(delegate.getTimestamp()).toString();
+    }
+
+    @Override
+    @Nullable public PersistentServer getPersistentServer() {
+        if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
+            return null;
+        }
+        return ServerEventModelMapper.mapPersistentServer(
+                delegate.getPersistentServerId(), delegate.getConfig(), delegate.getTimestamp());
     }
 }

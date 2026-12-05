@@ -25,6 +25,7 @@ import app.simplecloud.api.event.server.ServerStateChangedEvent;
 import app.simplecloud.api.event.server.ServerStoppedEvent;
 import app.simplecloud.api.event.server.ServerUpdatedEvent;
 import app.simplecloud.api.group.Group;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerProfile;
@@ -721,7 +722,13 @@ public final class SimulatedEvents {
             @Nullable String networkId,
             @Nullable String time,
             String persistentServerId,
-            @Nullable String name) implements PersistentServerCreatedEvent, Stampable {
+            @Nullable String name,
+            @Nullable PersistentServer persistentServer) implements PersistentServerCreatedEvent, Stampable {
+
+        @Override
+        public @Nullable PersistentServer getPersistentServer() {
+            return persistentServer;
+        }
 
         @Override
         public String getNetworkId() {
@@ -746,7 +753,11 @@ public final class SimulatedEvents {
         @Override
         public PersistentServerCreated stamp(String networkId, String timestamp) {
             return new PersistentServerCreated(
-                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, name);
+                    orElse(this.networkId, networkId),
+                    orElse(this.time, timestamp),
+                    persistentServerId,
+                    name,
+                    persistentServer);
         }
     }
 
@@ -754,7 +765,13 @@ public final class SimulatedEvents {
             @Nullable String networkId,
             @Nullable String time,
             String persistentServerId,
-            @Nullable String name) implements PersistentServerUpdatedEvent, Stampable {
+            @Nullable String name,
+            @Nullable PersistentServer persistentServer) implements PersistentServerUpdatedEvent, Stampable {
+
+        @Override
+        public @Nullable PersistentServer getPersistentServer() {
+            return persistentServer;
+        }
 
         @Override
         public String getNetworkId() {
@@ -779,7 +796,11 @@ public final class SimulatedEvents {
         @Override
         public PersistentServerUpdated stamp(String networkId, String timestamp) {
             return new PersistentServerUpdated(
-                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, name);
+                    orElse(this.networkId, networkId),
+                    orElse(this.time, timestamp),
+                    persistentServerId,
+                    name,
+                    persistentServer);
         }
     }
 
@@ -787,7 +808,13 @@ public final class SimulatedEvents {
             @Nullable String networkId,
             @Nullable String time,
             String persistentServerId,
-            @Nullable String name) implements PersistentServerDeletedEvent, Stampable {
+            @Nullable String name,
+            @Nullable PersistentServer persistentServer) implements PersistentServerDeletedEvent, Stampable {
+
+        @Override
+        public @Nullable PersistentServer getPersistentServer() {
+            return persistentServer;
+        }
 
         @Override
         public String getNetworkId() {
@@ -812,7 +839,11 @@ public final class SimulatedEvents {
         @Override
         public PersistentServerDeleted stamp(String networkId, String timestamp) {
             return new PersistentServerDeleted(
-                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, name);
+                    orElse(this.networkId, networkId),
+                    orElse(this.time, timestamp),
+                    persistentServerId,
+                    name,
+                    persistentServer);
         }
     }
 
@@ -820,8 +851,14 @@ public final class SimulatedEvents {
             @Nullable String networkId,
             @Nullable String time,
             String persistentServerId,
-            @Nullable String serverId)
+            @Nullable String serverId,
+            @Nullable PersistentServer persistentServer)
             implements PersistentServerStartedEvent, Stampable {
+
+        @Override
+        public @Nullable PersistentServer getPersistentServer() {
+            return persistentServer;
+        }
 
         @Override
         public String getNetworkId() {
@@ -846,7 +883,11 @@ public final class SimulatedEvents {
         @Override
         public PersistentServerStarted stamp(String networkId, String timestamp) {
             return new PersistentServerStarted(
-                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, serverId);
+                    orElse(this.networkId, networkId),
+                    orElse(this.time, timestamp),
+                    persistentServerId,
+                    serverId,
+                    persistentServer);
         }
     }
 
@@ -854,8 +895,32 @@ public final class SimulatedEvents {
             @Nullable String networkId,
             @Nullable String time,
             String persistentServerId,
-            @Nullable String serverId)
+            @Nullable String serverId,
+            @Nullable PersistentServer persistentServer,
+            @Nullable String reason,
+            boolean crashed,
+            @Nullable Integer exitCode)
             implements PersistentServerStoppedEvent, Stampable {
+
+        @Override
+        public @Nullable PersistentServer getPersistentServer() {
+            return persistentServer;
+        }
+
+        @Override
+        public @Nullable String getReason() {
+            return reason;
+        }
+
+        @Override
+        public boolean isCrashed() {
+            return crashed;
+        }
+
+        @Override
+        public @Nullable Integer getExitCode() {
+            return exitCode;
+        }
 
         @Override
         public String getNetworkId() {
@@ -880,7 +945,14 @@ public final class SimulatedEvents {
         @Override
         public PersistentServerStopped stamp(String networkId, String timestamp) {
             return new PersistentServerStopped(
-                    orElse(this.networkId, networkId), orElse(this.time, timestamp), persistentServerId, serverId);
+                    orElse(this.networkId, networkId),
+                    orElse(this.time, timestamp),
+                    persistentServerId,
+                    serverId,
+                    persistentServer,
+                    reason,
+                    crashed,
+                    exitCode);
         }
     }
 

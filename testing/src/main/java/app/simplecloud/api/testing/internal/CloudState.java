@@ -442,7 +442,7 @@ public final class CloudState {
             group.deleted = true;
             events.add(new GroupDeleted(networkId, now, group.id, group.name, group.snapshot()));
             persistentServers.put(server.id, server);
-            events.add(new PersistentServerCreated(networkId, now, server.id, server.name));
+            events.add(new PersistentServerCreated(networkId, now, server.id, server.name, server.snapshot()));
             return server;
         });
     }
@@ -601,7 +601,8 @@ public final class CloudState {
         server.blueprint = blueprintOf(persistent.source);
         persistent.server = server;
         launchLocked(server, persistent.minMemory, persistent.maxMemory, persistent.maxPlayers, events);
-        events.add(new PersistentServerStarted(networkId, server.createdAt, persistent.id, server.id));
+        events.add(new PersistentServerStarted(
+                networkId, server.createdAt, persistent.id, server.id, persistent.snapshot()));
         return server;
     }
 
@@ -737,7 +738,15 @@ public final class CloudState {
         events.add(new ServerStopped(networkId, now, snapshot, crashed, exitCode, reason));
         if (server.persistent != null && server.persistent.server == server) {
             server.persistent.server = null;
-            events.add(new PersistentServerStopped(networkId, now, server.persistent.id, server.id));
+            events.add(new PersistentServerStopped(
+                    networkId,
+                    now,
+                    server.persistent.id,
+                    server.id,
+                    server.persistent.snapshot(),
+                    reason,
+                    crashed,
+                    exitCode));
         }
     }
 
@@ -880,7 +889,7 @@ public final class CloudState {
                 server.tags.addAll(request.getTags());
             }
             persistentServers.put(server.id, server);
-            events.add(new PersistentServerCreated(networkId, now, server.id, server.name));
+            events.add(new PersistentServerCreated(networkId, now, server.id, server.name, server.snapshot()));
             return server;
         });
     }
@@ -1029,7 +1038,7 @@ public final class CloudState {
 
             persistentServers.remove(server.id);
             server.deleted = true;
-            events.add(new PersistentServerDeleted(networkId, now, server.id, server.name));
+            events.add(new PersistentServerDeleted(networkId, now, server.id, server.name, server.snapshot()));
             groups.put(group.id, group);
             events.add(new GroupCreated(networkId, now, group.snapshot()));
             return group;
@@ -1046,7 +1055,8 @@ public final class CloudState {
             PersistentServerData server = requirePersistentServer(id);
             change.accept(server);
             server.updatedAt = timestamp();
-            events.add(new PersistentServerUpdated(networkId, server.updatedAt, server.id, server.name));
+            events.add(new PersistentServerUpdated(
+                    networkId, server.updatedAt, server.id, server.name, server.snapshot()));
             return server;
         });
     }
@@ -1059,7 +1069,7 @@ public final class CloudState {
             }
             persistentServers.remove(server.id);
             server.deleted = true;
-            events.add(new PersistentServerDeleted(networkId, timestamp(), server.id, server.name));
+            events.add(new PersistentServerDeleted(networkId, timestamp(), server.id, server.name, server.snapshot()));
             deleteUnusedBlueprintLocked(server.source, events);
             return null;
         });

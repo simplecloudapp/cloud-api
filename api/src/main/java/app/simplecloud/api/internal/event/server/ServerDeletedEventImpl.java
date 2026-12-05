@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.event.server;
 import app.simplecloud.api.event.server.ServerDeletedEvent;
 import app.simplecloud.api.server.Server;
 import java.time.Instant;
+import org.jetbrains.annotations.Nullable;
 
 final class ServerDeletedEventImpl implements ServerDeletedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerDeletedEvent delegate;
@@ -23,8 +24,9 @@ final class ServerDeletedEventImpl implements ServerDeletedEvent {
     }
 
     @Override
-    public String getServerGroupId() {
-        return delegate.getServerGroupId();
+    @Nullable public String getServerGroupId() {
+        String serverGroupId = delegate.getServerGroupId();
+        return serverGroupId.isEmpty() ? null : serverGroupId;
     }
 
     @Override

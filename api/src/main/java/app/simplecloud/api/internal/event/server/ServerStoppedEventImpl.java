@@ -24,8 +24,9 @@ final class ServerStoppedEventImpl implements ServerStoppedEvent {
     }
 
     @Override
-    public String getServerGroupId() {
-        return delegate.getServerGroupId();
+    @Nullable public String getServerGroupId() {
+        String serverGroupId = delegate.getServerGroupId();
+        return serverGroupId.isEmpty() ? null : serverGroupId;
     }
 
     @Override

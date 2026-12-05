@@ -1,5 +1,6 @@
 package app.simplecloud.api.event.persistentserver;
 
+import app.simplecloud.api.persistentserver.PersistentServer;
 import java.time.Instant;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
@@ -22,6 +23,13 @@ public interface PersistentServerCreatedEvent {
      * @return the persistent server ID
      */
     String getPersistentServerId();
+
+    /**
+     * Returns the persistent server as this event describes it.
+     *
+     * @return the persistent server, or null if the controller didn't send it
+     */
+    @Nullable PersistentServer getPersistentServer();
 
     /**
      * Returns the name of the created persistent server.

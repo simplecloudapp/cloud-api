@@ -3,6 +3,7 @@ package app.simplecloud.api.event.server;
 import app.simplecloud.api.server.Server;
 import java.time.Instant;
 import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Event fired when a server is updated.
@@ -26,9 +27,9 @@ public interface ServerUpdatedEvent {
     /**
      * Returns the server group ID this server belongs to.
      *
-     * @return the server group ID
+     * @return the server group ID, or null if the server belongs to a persistent server
      */
-    String getServerGroupId();
+    @Nullable String getServerGroupId();
 
     /**
      * Returns the updated server.

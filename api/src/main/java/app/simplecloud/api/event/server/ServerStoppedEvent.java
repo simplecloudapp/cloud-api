@@ -27,9 +27,9 @@ public interface ServerStoppedEvent {
     /**
      * Returns the server group ID this server belongs to.
      *
-     * @return the server group ID
+     * @return the server group ID, or null if the server belongs to a persistent server
      */
-    String getServerGroupId();
+    @Nullable String getServerGroupId();
 
     /**
      * Returns the stopped server.

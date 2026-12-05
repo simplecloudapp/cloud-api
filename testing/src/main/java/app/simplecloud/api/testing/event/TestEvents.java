@@ -97,27 +97,29 @@ public final class TestEvents {
 
     public static PersistentServerCreatedEvent persistentServerCreated(PersistentServer server) {
         return new SimulatedEvents.PersistentServerCreated(
-                null, null, server.getPersistentServerId(), server.getName());
+                null, null, server.getPersistentServerId(), server.getName(), server);
     }
 
     public static PersistentServerUpdatedEvent persistentServerUpdated(PersistentServer server) {
         return new SimulatedEvents.PersistentServerUpdated(
-                null, null, server.getPersistentServerId(), server.getName());
+                null, null, server.getPersistentServerId(), server.getName(), server);
     }
 
     public static PersistentServerDeletedEvent persistentServerDeleted(PersistentServer server) {
         return new SimulatedEvents.PersistentServerDeleted(
-                null, null, server.getPersistentServerId(), server.getName());
+                null, null, server.getPersistentServerId(), server.getName(), server);
     }
 
     public static PersistentServerStartedEvent persistentServerStarted(
             PersistentServer server, @Nullable String serverId) {
-        return new SimulatedEvents.PersistentServerStarted(null, null, server.getPersistentServerId(), serverId);
+        return new SimulatedEvents.PersistentServerStarted(
+                null, null, server.getPersistentServerId(), serverId, server);
     }
 
     public static PersistentServerStoppedEvent persistentServerStopped(
             PersistentServer server, @Nullable String serverId) {
-        return new SimulatedEvents.PersistentServerStopped(null, null, server.getPersistentServerId(), serverId);
+        return new SimulatedEvents.PersistentServerStopped(
+                null, null, server.getPersistentServerId(), serverId, server, null, false, null);
     }
 
     public static BlueprintCreatedEvent blueprintCreated(Blueprint blueprint) {

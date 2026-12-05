@@ -6,6 +6,7 @@ import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.server.ServerImpl;
 import app.simplecloud.api.internal.util.ProtoConversionUtil;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.web.models.ModelsBlueprintInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
@@ -89,6 +90,11 @@ public final class ServerEventModelMapper {
 
     public static Group mapGroup(String serverGroupId, ServerGroupConfig config, long timestamp) {
         return GroupImpl.from(toGroupInfo(serverGroupId, config, timestamp), config.getBaseConfig());
+    }
+
+    public static PersistentServer mapPersistentServer(
+            String persistentServerId, PersistentServerConfig config, long timestamp) {
+        return PersistentServerImpl.from(toPersistentServerInfo(persistentServerId, config, null, timestamp), 0);
     }
 
     private static void applyBaseConfig(
