@@ -1,15 +1,12 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.web.JSON;
-import app.simplecloud.api.web.models.ModelsBlueprintInfo;
 import app.simplecloud.api.web.models.ModelsListPersistentServersResponse;
 import app.simplecloud.api.web.models.ModelsListServerGroupsResponse;
 import app.simplecloud.api.web.models.ModelsListServersResponse;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
-import app.simplecloud.api.web.models.ModelsSourceInfo;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
@@ -21,12 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshot;
+import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithSlotsForEmptyScalingMode;
+import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readText;
+import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.replaceEmptyScalingModeWithSlots;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,21 +38,23 @@ class NetworkCopyTest {
     private static final String GROUP_B_ID = "0b000000-0000-4000-8000-000000000302";
     private static final String PERSISTENT_SERVER_ID = "0c000000-0000-4000-8000-000000000401";
 
-    // The only fixture without groups, so neither group statistics nor blueprints need to be removed.
+    // The only fixture without groups, so no group statistics need to be removed.
     @Test
-    void snapshotListsEqualTheControllerLists() throws IOException {
-        NetworkState snapshot = NetworkState.parseFrom(readFixtureBytes("persistent-servers", "network-state.pb"));
-        String serverListJson = readFixtureText("persistent-servers", "servers.json");
-        String groupListJson = readFixtureText("persistent-servers", "server-groups.json");
-        String persistentServerListJson = readFixtureText("persistent-servers", "persistent-servers.json");
+    void snapshotListsEqualTheControllerLists() {
+        NetworkState snapshot = readSnapshot("persistent-servers");
+        String serverListJson = readText("persistent-servers", "servers.json");
+        String groupListJson = readText("persistent-servers", "server-groups.json");
+        String persistentServerListJson = readText("persistent-servers", "persistent-servers.json");
         ModelsListServersResponse expectedServerListResponse = JSON.deserialize(serverListJson, ModelsListServersResponse.class);
         ModelsListServerGroupsResponse expectedGroupListResponse = JSON.deserialize(groupListJson, ModelsListServerGroupsResponse.class);
         ModelsListPersistentServersResponse expectedPersistentServerListResponse =
                 JSON.deserialize(persistentServerListJson, ModelsListPersistentServersResponse.class);
+        List<ModelsServerSummary> expectedServerSummaries = expectedServerListResponse.getServers();
+        removeNestedGroupsAndPersistentServers(expectedServerSummaries);
 
         NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
-        assertEquals(expectedServerListResponse.getServers(), contents.listServerSummaries(null));
+        assertEquals(expectedServerSummaries, contents.listServerSummaries(null));
         assertNull(expectedGroupListResponse.getServerGroups());
         assertEquals(List.of(), contents.listGroupSummaries(null));
         assertEquals(expectedPersistentServerListResponse.getPersistentServers(), contents.listPersistentServerSummaries(null));
@@ -62,12 +62,11 @@ class NetworkCopyTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"blueprint-sources", "nulls-and-images", "properties", "several-groups", "timestamps"})
-    void snapshotListsEqualTheControllerListsWithoutTheExpectedDifferences(String fixtureCase) throws IOException {
-        NetworkState recordedSnapshot = NetworkState.parseFrom(readFixtureBytes(fixtureCase, "network-state.pb"));
-        NetworkState snapshot = replaceEmptyScalingModeWithSlots(recordedSnapshot);
-        String serverListJson = readFixtureText(fixtureCase, "servers.json");
-        String groupListJson = replaceEmptyScalingModeWithSlots(readFixtureText(fixtureCase, "server-groups.json"));
-        String persistentServerListJson = readFixtureText(fixtureCase, "persistent-servers.json");
+    void snapshotListsEqualTheControllerListsWithoutTheExpectedDifferences(String fixtureCase) {
+        NetworkState snapshot = readSnapshotWithSlotsForEmptyScalingMode(fixtureCase);
+        String serverListJson = readText(fixtureCase, "servers.json");
+        String groupListJson = replaceEmptyScalingModeWithSlots(readText(fixtureCase, "server-groups.json"));
+        String persistentServerListJson = readText(fixtureCase, "persistent-servers.json");
         ModelsListServersResponse recordedServerListResponse = JSON.deserialize(serverListJson, ModelsListServersResponse.class);
         ModelsListServerGroupsResponse recordedGroupListResponse = JSON.deserialize(groupListJson, ModelsListServerGroupsResponse.class);
         ModelsListPersistentServersResponse recordedPersistentServerListResponse =
@@ -75,7 +74,7 @@ class NetworkCopyTest {
         List<ModelsServerSummary> expectedServerSummaries = recordedServerListResponse.getServers();
         List<ModelsServerGroupSummary> expectedGroupSummaries = recordedGroupListResponse.getServerGroups();
         List<ModelsPersistentServerSummary> expectedPersistentServerSummaries = recordedPersistentServerListResponse.getPersistentServers();
-        keepOnlyBlueprintIds(expectedServerSummaries);
+        removeNestedGroupsAndPersistentServers(expectedServerSummaries);
         removeGroupStatistics(expectedGroupSummaries);
 
         NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
@@ -86,9 +85,9 @@ class NetworkCopyTest {
     }
 
     @Test
-    void emptyScalingModeIsRefusedOnBothSides() throws IOException {
-        NetworkState snapshot = NetworkState.parseFrom(readFixtureBytes("several-groups", "network-state.pb"));
-        String groupListJson = readFixtureText("several-groups", "server-groups.json");
+    void emptyScalingModeIsRefusedOnBothSides() {
+        NetworkState snapshot = readSnapshot("several-groups");
+        String groupListJson = readText("several-groups", "server-groups.json");
 
         assertThrows(RuntimeException.class, () -> JSON.deserialize(groupListJson, ModelsListServerGroupsResponse.class));
         assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1));
@@ -156,26 +155,6 @@ class NetworkCopyTest {
     }
 
     @Test
-    void serverGroupInfoShowsTheGroupsBlueprintById() {
-        String blueprintId = "0e000000-0000-4000-8000-000000000101";
-        String infoJson = "{\"id\":\"" + GROUP_A_ID + "\",\"source\":{\"type\":\"blueprint\"}}";
-        StateServerGroup stateServerGroup = buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z").toBuilder()
-                .setBlueprintId(toUuidBytes(blueprintId))
-                .setInfoJson(ByteString.copyFromUtf8(infoJson))
-                .build();
-        NetworkState snapshot = NetworkState.newBuilder()
-                .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000201", GROUP_A_ID, 1))
-                .addServerGroups(stateServerGroup)
-                .build();
-
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
-
-        ModelsServerSummary serverSummary = contents.listServerSummaries(null).getFirst();
-        ModelsSourceInfo source = serverSummary.getServerGroup().getSource();
-        assertEquals(blueprintId, source.getBlueprint().getId());
-    }
-
-    @Test
     void batchChangesAddsAndDeletesItemsOfEachKind() {
         String changedServerId = "00000000-0000-4000-8000-000000000201";
         String deletedServerId = "00000000-0000-4000-8000-000000000202";
@@ -215,7 +194,7 @@ class NetworkCopyTest {
         assertEquals(List.of(newServerId, changedServerId), listServerIds(contents));
         ModelsServerSummary changedServerSummary = contents.findServerSummaryById(changedServerId);
         assertEquals(7, changedServerSummary.getNumericalId());
-        assertEquals("lobby renamed", changedServerSummary.getServerGroup().getName());
+        assertEquals("lobby renamed", contents.findGroupSummaryOfServer(changedServerSummary).getName());
         assertEquals("lobby renamed", contents.findGroupSummaryById(GROUP_A_ID).getName());
         assertEquals("new group", contents.findGroupSummaryByName("new group").getName());
         assertNull(contents.findGroupSummaryById(GROUP_B_ID));
@@ -363,35 +342,13 @@ class NetworkCopyTest {
         }
     }
 
-    // The copy knows a group's blueprint only by its id: the public API reads nothing else of it.
-    private static void keepOnlyBlueprintIds(List<ModelsServerSummary> serverSummaries) {
+    // The copy's servers leave them out. A server read from the copy gets the whole group or persistent server of the
+    // lists, where HTTP shows a smaller one, so the nested ones are compared with the lists, not with HTTP.
+    private static void removeNestedGroupsAndPersistentServers(List<ModelsServerSummary> serverSummaries) {
         for (ModelsServerSummary serverSummary : serverSummaries) {
-            ModelsServerGroupInfo groupInfo = serverSummary.getServerGroup();
-            ModelsSourceInfo source = groupInfo == null ? null : groupInfo.getSource();
-            boolean showsBlueprint = source != null && source.getBlueprint() != null;
-            if (showsBlueprint) {
-                String blueprintId = source.getBlueprint().getId();
-                ModelsBlueprintInfo blueprintWithOnlyId = new ModelsBlueprintInfo().id(blueprintId);
-                source.setBlueprint(blueprintWithOnlyId);
-            }
+            serverSummary.setServerGroup(null);
+            serverSummary.setPersistentServer(null);
         }
-    }
-
-    // The controller's test groups have an empty scaling mode, which the generated group class refuses.
-    private static String replaceEmptyScalingModeWithSlots(String groupJson) {
-        return groupJson.replace("\"scaling_mode\":\"\"", "\"scaling_mode\":\"SLOTS\"");
-    }
-
-    private static NetworkState replaceEmptyScalingModeWithSlots(NetworkState snapshot) {
-        NetworkState.Builder changedSnapshot = snapshot.toBuilder().clearServerGroups();
-        for (StateServerGroup stateServerGroup : snapshot.getServerGroupsList()) {
-            String summaryJson = replaceEmptyScalingModeWithSlots(stateServerGroup.getSummaryJson().toStringUtf8());
-            StateServerGroup changedStateServerGroup = stateServerGroup.toBuilder()
-                    .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
-                    .build();
-            changedSnapshot.addServerGroups(changedStateServerGroup);
-        }
-        return changedSnapshot.build();
     }
 
     private static List<String> listServerIds(NetworkContents contents) {
@@ -400,16 +357,5 @@ class NetworkCopyTest {
             ids.add(serverSummary.getServerId());
         }
         return ids;
-    }
-
-    private static String readFixtureText(String fixtureCase, String fileName) throws IOException {
-        return new String(readFixtureBytes(fixtureCase, fileName), StandardCharsets.UTF_8);
-    }
-
-    private static byte[] readFixtureBytes(String fixtureCase, String fileName) throws IOException {
-        String path = "/network-state/" + fixtureCase + "/" + fileName;
-        try (InputStream stream = NetworkCopyTest.class.getResourceAsStream(path)) {
-            return stream.readAllBytes();
-        }
     }
 }

@@ -7,9 +7,7 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
-import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import com.google.gson.JsonArray;
@@ -437,21 +435,11 @@ class NetworkContentsTest {
                 .updatedAt(serverJson.get("updated_at").getAsString());
         if (serverJson.has("group")) {
             JsonObject groupJson = groupJsonByKey.get(serverJson.get("group").getAsString());
-            ModelsServerGroupInfo groupInfo = new ModelsServerGroupInfo()
-                    .name(groupJson.get("name").getAsString())
-                    .type(groupJson.get("type").getAsString())
-                    .tags(listTexts(groupJson.getAsJsonArray("tags")));
             summary.setServerGroupId(groupJson.get("id").getAsString());
-            summary.setServerGroup(groupInfo);
         }
         if (serverJson.has("persistent_server")) {
             JsonObject persistentServerJson = persistentServerJsonByKey.get(serverJson.get("persistent_server").getAsString());
-            ModelsPersistentServerInfo persistentServerInfo = new ModelsPersistentServerInfo()
-                    .name(persistentServerJson.get("name").getAsString())
-                    .type(persistentServerJson.get("type").getAsString())
-                    .tags(listTexts(persistentServerJson.getAsJsonArray("tags")));
             summary.setPersistentServerId(persistentServerJson.get("id").getAsString());
-            summary.setPersistentServer(persistentServerInfo);
         }
         return summary;
     }

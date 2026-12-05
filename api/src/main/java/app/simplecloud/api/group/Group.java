@@ -34,14 +34,14 @@ public interface Group extends ServerBase {
     /**
      * Returns whether this group is active.
      *
-     * @return active flag, or null if not available
+     * @return active flag, or null for the group of a server that the controller answered
      */
     @Nullable Boolean isActive();
 
     /**
      * Returns the priority for this group.
      *
-     * @return priority, or null if not available
+     * @return priority, or null for the group of a server that the controller answered
      */
     @Nullable Integer getPriority();
 

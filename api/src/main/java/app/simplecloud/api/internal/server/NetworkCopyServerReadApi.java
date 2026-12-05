@@ -1,9 +1,15 @@
 package app.simplecloud.api.internal.server;
 
+import app.simplecloud.api.group.Group;
+import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.networkcopy.ModelCopies;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
+import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
+import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,7 +66,7 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
         return CompletableFuture.completedFuture(toServers(matching));
     }
 
-    private static List<Server> toServers(List<ModelsServerSummary> summaries) {
+    private List<Server> toServers(List<ModelsServerSummary> summaries) {
         List<Server> servers = new ArrayList<>(summaries.size());
         for (ModelsServerSummary summary : summaries) {
             servers.add(toServer(summary));
@@ -69,7 +75,13 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
     }
 
     // The copy's summaries are shared with every read, so each caller gets its own, which it may change.
-    private static Server toServer(ModelsServerSummary summary) {
-        return new ServerImpl(ModelCopies.copyDeeply(summary));
+    private Server toServer(ModelsServerSummary summary) {
+        ModelsServerGroupSummary groupSummary = contents.findGroupSummaryOfServer(summary);
+        ModelsPersistentServerSummary persistentServerSummary = contents.findPersistentServerSummaryOfServer(summary);
+        Group group = groupSummary == null ? null : new GroupImpl(ModelCopies.copyDeeply(groupSummary));
+        PersistentServer persistentServer = persistentServerSummary == null
+                ? null
+                : new PersistentServerImpl(ModelCopies.copyDeeply(persistentServerSummary));
+        return new ServerImpl(ModelCopies.copyDeeply(summary), group, persistentServer);
     }
 }

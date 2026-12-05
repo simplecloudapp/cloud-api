@@ -12,6 +12,7 @@ import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import okio.Buffer;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.util.List;
 import java.util.Random;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * copy. The synchronizer gets its messages through a fake NATS connection and loads the copy from this controller,
  * which also answers the HTTP reads and writes of the API.
  */
-public final class LocalControllerWithCopy {
+public final class LocalControllerWithCopy implements Closeable {
 
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
 
@@ -106,6 +107,7 @@ public final class LocalControllerWithCopy {
         receive("batch", batch);
     }
 
+    @Override
     public void close() throws IOException {
         controllerHttp.close();
     }

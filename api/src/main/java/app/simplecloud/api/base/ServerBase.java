@@ -30,21 +30,21 @@ public interface ServerBase {
     /**
      * Returns the minimum memory allocation (in MB).
      *
-     * @return the minimum memory, or null if not set
+     * @return the minimum memory, or null for the group of a server that the controller answered
      */
     @Nullable Integer getMinMemory();
 
     /**
      * Returns the maximum memory allocation (in MB).
      *
-     * @return the maximum memory, or null if not set
+     * @return the maximum memory, or null for the group of a server that the controller answered
      */
     @Nullable Integer getMaxMemory();
 
     /**
      * Returns the maximum number of players.
      *
-     * @return the max players, or null if not set
+     * @return the max players, or null for the group of a server that the controller answered
      */
     @Nullable Integer getMaxPlayers();
 

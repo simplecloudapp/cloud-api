@@ -19,8 +19,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The servers, groups and persistent servers of one network at one revision. Servers show no heap usage. Its lists
- * never change, and nothing may change the summaries in them: contents built later hold the same objects.
+ * The servers, groups and persistent servers of one network at one revision. Servers show no heap usage, and no
+ * nested group or persistent server: those are found by id. Its lists never change, and nothing may change the
+ * summaries in them: contents built later hold the same objects.
  *
  * <p>The list reads take queries that {@link app.simplecloud.api.internal.QueryChecks} accepted.
  */
@@ -94,7 +95,9 @@ public final class NetworkContents {
         ServerFilter filter = ServerFilter.read(query);
         List<ModelsServerSummary> matching = new ArrayList<>();
         for (ModelsServerSummary serverSummary : serverSummaries) {
-            if (filter.matches(serverSummary)) {
+            ModelsServerGroupSummary groupSummary = findGroupSummaryOfServer(serverSummary);
+            ModelsPersistentServerSummary persistentServerSummary = findPersistentServerSummaryOfServer(serverSummary);
+            if (filter.matches(serverSummary, groupSummary, persistentServerSummary)) {
                 matching.add(serverSummary);
             }
         }
@@ -104,6 +107,14 @@ public final class NetworkContents {
 
     public @Nullable ModelsServerGroupSummary findGroupSummaryById(String id) {
         return groupSummariesById.get(id);
+    }
+
+    /**
+     * Null for a server of a persistent server, and for a server whose group this copy lacks.
+     */
+    public @Nullable ModelsServerGroupSummary findGroupSummaryOfServer(ModelsServerSummary serverSummary) {
+        String groupId = serverSummary.getServerGroupId();
+        return groupId == null ? null : groupSummariesById.get(groupId);
     }
 
     /**
@@ -140,6 +151,14 @@ public final class NetworkContents {
 
     public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryById(String id) {
         return persistentServerSummariesById.get(id);
+    }
+
+    /**
+     * Null for a server of a group, and for a server whose persistent server this copy lacks.
+     */
+    public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryOfServer(ModelsServerSummary serverSummary) {
+        String persistentServerId = serverSummary.getPersistentServerId();
+        return persistentServerId == null ? null : persistentServerSummariesById.get(persistentServerId);
     }
 
     /**

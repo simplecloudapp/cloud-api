@@ -53,16 +53,20 @@ final class ListFilters {
             );
         }
 
-        // A name, type or tag filter matches the group or the persistent server the server was started from.
-        boolean matches(ModelsServerSummary serverSummary) {
+        /**
+         * A name, type or tag filter matches the group or the persistent server the server was started from.
+         */
+        boolean matches(ModelsServerSummary serverSummary,
+                        @Nullable ModelsServerGroupSummary groupSummary,
+                        @Nullable ModelsPersistentServerSummary persistentServerSummary) {
             return passesIdFilter(serverSummary.getServerGroupId(), groupIds)
                     && passesIdFilter(serverSummary.getPersistentServerId(), persistentServerIds)
                     && passesIdFilter(serverSummary.getServerhostId(), serverhostIds)
                     && passesValueFilter(serverSummary.getState().getValue(), stateNames)
-                    && passesValueFilter(findGroupOrPersistentServerType(serverSummary), typeNames)
+                    && passesValueFilter(findType(groupSummary, persistentServerSummary), typeNames)
                     && passesValueFilter(serverSummary.getNumericalId(), numericalIds)
-                    && passesValueFilter(findGroupOrPersistentServerName(serverSummary), names)
-                    && passesTagFilter(findGroupOrPersistentServerTags(serverSummary), tags);
+                    && passesValueFilter(findName(groupSummary, persistentServerSummary), names)
+                    && passesTagFilter(findTags(groupSummary, persistentServerSummary), tags);
         }
     }
 
@@ -155,32 +159,35 @@ final class ListFilters {
         return false;
     }
 
-    private static @Nullable String findGroupOrPersistentServerName(ModelsServerSummary serverSummary) {
-        if (serverSummary.getServerGroup() != null) {
-            return serverSummary.getServerGroup().getName();
+    private static @Nullable String findName(@Nullable ModelsServerGroupSummary groupSummary,
+                                             @Nullable ModelsPersistentServerSummary persistentServerSummary) {
+        if (groupSummary != null) {
+            return groupSummary.getName();
         }
-        if (serverSummary.getPersistentServer() != null) {
-            return serverSummary.getPersistentServer().getName();
-        }
-        return null;
-    }
-
-    private static @Nullable String findGroupOrPersistentServerType(ModelsServerSummary serverSummary) {
-        if (serverSummary.getServerGroup() != null) {
-            return serverSummary.getServerGroup().getType();
-        }
-        if (serverSummary.getPersistentServer() != null) {
-            return serverSummary.getPersistentServer().getType();
+        if (persistentServerSummary != null) {
+            return persistentServerSummary.getName();
         }
         return null;
     }
 
-    private static @Nullable List<String> findGroupOrPersistentServerTags(ModelsServerSummary serverSummary) {
-        if (serverSummary.getServerGroup() != null) {
-            return serverSummary.getServerGroup().getTags();
+    private static @Nullable String findType(@Nullable ModelsServerGroupSummary groupSummary,
+                                             @Nullable ModelsPersistentServerSummary persistentServerSummary) {
+        if (groupSummary != null) {
+            return groupSummary.getType();
         }
-        if (serverSummary.getPersistentServer() != null) {
-            return serverSummary.getPersistentServer().getTags();
+        if (persistentServerSummary != null) {
+            return persistentServerSummary.getType();
+        }
+        return null;
+    }
+
+    private static @Nullable List<String> findTags(@Nullable ModelsServerGroupSummary groupSummary,
+                                                   @Nullable ModelsPersistentServerSummary persistentServerSummary) {
+        if (groupSummary != null) {
+            return groupSummary.getTags();
+        }
+        if (persistentServerSummary != null) {
+            return persistentServerSummary.getTags();
         }
         return null;
     }

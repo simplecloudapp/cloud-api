@@ -1,10 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.web.JSON;
-import app.simplecloud.api.web.models.ModelsBlueprintInfo;
-import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
@@ -57,21 +54,15 @@ final class NetworkCopy {
     private final Map<String, PersistentServerItem> persistentServerItemsById = new HashMap<>();
     private Map<String, StateServerMetrics> metricsByServerId = new HashMap<>();
 
-    // Keeps the message, not a built summary: a server's summary also shows its metrics and its group's or persistent
-    // server's info, which change without the server.
+    // Keeps the message, not a built summary: a server's summary also shows its metrics, which change without the
+    // server.
     private record ServerItem(StateServer stateServer, Map<String, Object> properties) {
     }
 
-    private record GroupItem(ModelsServerGroupSummary summary,
-                             ModelsServerGroupInfo infoForServerSummaries,
-                             Instant createdAt,
-                             long contentHash) {
+    private record GroupItem(ModelsServerGroupSummary summary, Instant createdAt, long contentHash) {
     }
 
-    private record PersistentServerItem(ModelsPersistentServerSummary summary,
-                                        ModelsPersistentServerInfo infoForServerSummaries,
-                                        Instant createdAt,
-                                        long contentHash) {
+    private record PersistentServerItem(ModelsPersistentServerSummary summary, Instant createdAt, long contentHash) {
     }
 
     private NetworkCopy(String networkId, long historyId, long revision, long loadNumber) {
@@ -198,29 +189,19 @@ final class NetworkCopy {
         serverItemsById.put(toUuidText(stateServer.getId()), new ServerItem(stateServer, properties));
     }
 
-    // The group's info JSON comes without its blueprint. The public API reads only the blueprint's id.
     private void putGroup(StateServerGroup stateServerGroup) {
         String summaryJson = stateServerGroup.getSummaryJson().toStringUtf8();
         ModelsServerGroupSummary summary = JSON.deserialize(summaryJson, ModelsServerGroupSummary.class);
-        String infoJson = stateServerGroup.getInfoJson().toStringUtf8();
-        ModelsServerGroupInfo info = JSON.deserialize(infoJson, ModelsServerGroupInfo.class);
-        boolean showsBlueprint = stateServerGroup.hasBlueprintId() && info.getSource() != null;
-        if (showsBlueprint) {
-            ModelsBlueprintInfo blueprint = new ModelsBlueprintInfo().id(toUuidText(stateServerGroup.getBlueprintId()));
-            info.getSource().setBlueprint(blueprint);
-        }
         Instant createdAt = Instant.parse(summary.getCreatedAt());
-        GroupItem groupItem = new GroupItem(summary, info, createdAt, stateServerGroup.getContentHash());
+        GroupItem groupItem = new GroupItem(summary, createdAt, stateServerGroup.getContentHash());
         groupItemsById.put(toUuidText(stateServerGroup.getId()), groupItem);
     }
 
     private void putPersistentServer(StatePersistentServer statePersistentServer) {
         String summaryJson = statePersistentServer.getSummaryJson().toStringUtf8();
         ModelsPersistentServerSummary summary = JSON.deserialize(summaryJson, ModelsPersistentServerSummary.class);
-        String infoJson = statePersistentServer.getInfoJson().toStringUtf8();
-        ModelsPersistentServerInfo info = JSON.deserialize(infoJson, ModelsPersistentServerInfo.class);
         Instant createdAt = Instant.parse(summary.getCreatedAt());
-        PersistentServerItem persistentServerItem = new PersistentServerItem(summary, info, createdAt, statePersistentServer.getContentHash());
+        PersistentServerItem persistentServerItem = new PersistentServerItem(summary, createdAt, statePersistentServer.getContentHash());
         persistentServerItemsById.put(toUuidText(statePersistentServer.getId()), persistentServerItem);
     }
 
@@ -231,20 +212,10 @@ final class NetworkCopy {
         summary.setServerId(id);
         summary.setNetworkId(networkId);
         if (stateServer.hasServerGroupId()) {
-            String groupId = toUuidText(stateServer.getServerGroupId());
-            summary.setServerGroupId(groupId);
-            GroupItem groupItem = groupItemsById.get(groupId);
-            if (groupItem != null) {
-                summary.setServerGroup(groupItem.infoForServerSummaries());
-            }
+            summary.setServerGroupId(toUuidText(stateServer.getServerGroupId()));
         }
         if (stateServer.hasPersistentServerId()) {
-            String persistentServerId = toUuidText(stateServer.getPersistentServerId());
-            summary.setPersistentServerId(persistentServerId);
-            PersistentServerItem persistentServerItem = persistentServerItemsById.get(persistentServerId);
-            if (persistentServerItem != null) {
-                summary.setPersistentServer(persistentServerItem.infoForServerSummaries());
-            }
+            summary.setPersistentServerId(toUuidText(stateServer.getPersistentServerId()));
         }
         if (stateServer.hasServerhostId()) {
             summary.setServerhostId(toUuidText(stateServer.getServerhostId()));

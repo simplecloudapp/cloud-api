@@ -24,6 +24,16 @@ public class ServerImpl implements Server {
         this.delegate = delegate;
     }
 
+    /**
+     * For a summary without a nested group or persistent server; {@code group} and {@code persistentServer} take
+     * their place.
+     */
+    public ServerImpl(ModelsServerSummary delegate, @Nullable Group group, @Nullable PersistentServer persistentServer) {
+        this.delegate = delegate;
+        this.group = group;
+        this.persistentServer = persistentServer;
+    }
+
     public void setPersistentServer(PersistentServer persistentServer) {
         this.persistentServer = persistentServer;
     }
