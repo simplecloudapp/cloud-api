@@ -22,6 +22,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class RequestDefaults {
     private static final int DEFAULT_MAX_PLAYERS = 50;
+    private static final int DEFAULT_MIN_SERVERS = 1;
     private static final int DEFAULT_MAX_SERVERS = 1;
     private static final double DEFAULT_PLAYER_THRESHOLD = 0.75d;
     private static final String DEFAULT_SCALE_DOWN_IDLE_TIME = "3m";
@@ -82,7 +83,7 @@ public final class RequestDefaults {
     public ScalingConfig defaultGroupScaling(@Nullable ScalingConfig scaling) {
         if (scaling == null) {
             return ScalingConfig.builder()
-                    .minServers(0)
+                    .minServers(DEFAULT_MIN_SERVERS)
                     .maxServers(DEFAULT_MAX_SERVERS)
                     .playerThreshold(DEFAULT_PLAYER_THRESHOLD)
                     .scalingMode(ScalingMode.SLOTS)
@@ -95,10 +96,14 @@ public final class RequestDefaults {
             throw new IllegalArgumentException("playerThreshold must be greater than 0 and at most 1");
         }
 
+        int maxServers = scaling.maxServers() != null ? scaling.maxServers() : DEFAULT_MAX_SERVERS;
         return ScalingConfig.builder()
                 .availableSlots(orZero(scaling.availableSlots()))
-                .minServers(orZero(scaling.minServers()))
-                .maxServers(scaling.maxServers() != null ? scaling.maxServers() : DEFAULT_MAX_SERVERS)
+                .minServers(
+                        scaling.minServers() != null
+                                ? scaling.minServers()
+                                : Math.min(DEFAULT_MIN_SERVERS, maxServers))
+                .maxServers(maxServers)
                 .playerThreshold(playerThreshold)
                 .scalingMode(scaling.scalingMode() != null ? scaling.scalingMode() : ScalingMode.SLOTS)
                 .scaleDown(defaultScaleDown(scaling.scaleDown()))

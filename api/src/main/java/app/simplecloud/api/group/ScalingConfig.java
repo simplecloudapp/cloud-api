@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
  * @param minServers the fewest servers to keep, 0 to 1000; with {@link ScalingMode#PLAYERS} the number of free
  *     servers to keep
  * @param playerThreshold with {@link ScalingMode#PLAYERS}, the share of {@code maxPlayers} from which a server no
- *     longer counts as free, such as {@code 0.8}; values outside 0 to 1 turn it off
+ *     longer counts as free, such as {@code 0.8}; must be greater than 0 and at most 1, where 1 turns it off
  * @param scaleDown when the controller stops servers again
  * @param scalingMode how the controller decides when to start new servers
  */

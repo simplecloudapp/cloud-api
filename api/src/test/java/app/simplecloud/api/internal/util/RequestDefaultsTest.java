@@ -25,7 +25,7 @@ class RequestDefaultsTest {
     void groupScalingDefaultsWhenNothingIsSet() {
         ScalingConfig scaling = defaults.defaultGroupScaling(null);
 
-        assertEquals(new ScalingConfig(null, 1, 0, 0.75, new ScaleDownConfig("3m", true), ScalingMode.SLOTS), scaling);
+        assertEquals(new ScalingConfig(null, 1, 1, 0.75, new ScaleDownConfig("3m", true), ScalingMode.SLOTS), scaling);
     }
 
     @Test

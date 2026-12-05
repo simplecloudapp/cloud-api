@@ -100,7 +100,7 @@ class GroupApiImplTest {
         assertEquals(50, body.get("max_players").getAsInt());
         assertTrue(body.get("active").getAsBoolean());
         assertEquals(JsonParser.parseString("[\"Lobby\"]"), body.get("tags"));
-        assertEquals(0, body.getAsJsonObject("scaling").get("min_servers").getAsInt());
+        assertEquals(1, body.getAsJsonObject("scaling").get("min_servers").getAsInt());
         assertEquals(1, body.getAsJsonObject("scaling").get("max_servers").getAsInt());
         assertEquals(
                 "blacklist", body.getAsJsonObject("deployment").get("strategy").getAsString());
