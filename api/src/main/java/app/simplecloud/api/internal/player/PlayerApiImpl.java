@@ -542,6 +542,8 @@ public final class PlayerApiImpl implements PlayerApi {
             case ConnectResultNoServerAvailable -> ConnectStatus.NO_SERVER_AVAILABLE;
             case ConnectResultServerNotFound -> ConnectStatus.SERVER_NOT_REGISTERED;
             case ConnectResultFailed -> ConnectStatus.FAILED;
+            case UNKNOWN_DEFAULT_OPEN_API ->
+                throw unreadableAnswer("The controller sent a connect result this version doesn't know", null);
         };
     }
 
