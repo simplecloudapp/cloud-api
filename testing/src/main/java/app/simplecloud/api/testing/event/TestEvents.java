@@ -63,11 +63,11 @@ public final class TestEvents {
     }
 
     public static GroupDeletedEvent groupDeleted(Group group) {
-        return groupDeleted(group.getServerGroupId(), group.getName());
+        return new SimulatedEvents.GroupDeleted(null, null, group.getServerGroupId(), group.getName(), snapshot(group));
     }
 
     public static GroupDeletedEvent groupDeleted(String serverGroupId, @Nullable String name) {
-        return new SimulatedEvents.GroupDeleted(null, null, serverGroupId, name);
+        return new SimulatedEvents.GroupDeleted(null, null, serverGroupId, name, null);
     }
 
     public static ServerStartedEvent serverStarted(Server server) {

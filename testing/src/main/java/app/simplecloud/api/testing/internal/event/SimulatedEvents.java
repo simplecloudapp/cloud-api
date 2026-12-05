@@ -112,7 +112,13 @@ public final class SimulatedEvents {
             @Nullable String networkId,
             @Nullable String timestamp,
             String serverGroupId,
-            @Nullable String name) implements GroupDeletedEvent, Stampable {
+            @Nullable String name,
+            @Nullable Group group) implements GroupDeletedEvent, Stampable {
+
+        @Override
+        public @Nullable Group getGroup() {
+            return group;
+        }
 
         @Override
         public String getNetworkId() {
@@ -137,7 +143,11 @@ public final class SimulatedEvents {
         @Override
         public GroupDeleted stamp(String networkId, String timestamp) {
             return new GroupDeleted(
-                    orElse(this.networkId, networkId), orElse(this.timestamp, timestamp), serverGroupId, name);
+                    orElse(this.networkId, networkId),
+                    orElse(this.timestamp, timestamp),
+                    serverGroupId,
+                    name,
+                    group);
         }
     }
 

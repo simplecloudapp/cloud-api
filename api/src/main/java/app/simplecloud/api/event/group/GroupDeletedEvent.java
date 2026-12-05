@@ -1,5 +1,6 @@
 package app.simplecloud.api.event.group;
 
+import app.simplecloud.api.group.Group;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -27,6 +28,13 @@ public interface GroupDeletedEvent {
      * @return the group name, or null if not available
      */
     @Nullable String getName();
+
+    /**
+     * Returns the server group as it was before it was deleted.
+     *
+     * @return the group, or null if the controller didn't send it
+     */
+    @Nullable Group getGroup();
 
     /**
      * Returns the timestamp when this event occurred (ISO 8601 format).

@@ -440,7 +440,7 @@ public final class CloudState {
 
             groups.remove(group.id);
             group.deleted = true;
-            events.add(new GroupDeleted(networkId, now, group.id, group.name));
+            events.add(new GroupDeleted(networkId, now, group.id, group.name, group.snapshot()));
             persistentServers.put(server.id, server);
             events.add(new PersistentServerCreated(networkId, now, server.id, server.name));
             return server;
@@ -515,7 +515,7 @@ public final class CloudState {
             startQueue.removeIf(start -> start.group == group);
             groups.remove(group.id);
             group.deleted = true;
-            events.add(new GroupDeleted(networkId, timestamp(), group.id, group.name));
+            events.add(new GroupDeleted(networkId, timestamp(), group.id, group.name, group.snapshot()));
             deleteUnusedBlueprintLocked(group.source, events);
             return null;
         });
