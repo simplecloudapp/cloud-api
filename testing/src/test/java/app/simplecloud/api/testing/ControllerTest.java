@@ -1,13 +1,17 @@
 package app.simplecloud.api.testing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.GroupStartQueue;
 import app.simplecloud.api.group.GroupStartQueueItemStatus;
 import app.simplecloud.api.testing.group.TestGroup;
 import app.simplecloud.api.testing.server.TestServer;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
 
 @CloudTest
@@ -20,6 +24,26 @@ class ControllerTest {
         cloud.api().group().requestServerStart(lobby).join();
 
         assertEquals(1, lobby.getServers().size());
+    }
+
+    @Test
+    void serverStartCanBeRequestedByGroupName(TestCloud cloud) {
+        TestGroup lobby = cloud.createGroup("lobby");
+        cloud.createGroup("game");
+
+        cloud.api().group().requestServerStartByName("lobby").join();
+
+        assertEquals(1, lobby.getServers().size());
+    }
+
+    @Test
+    void serverStartForAnUnknownGroupNameFails(TestCloud cloud) {
+        CompletionException failure = assertThrows(
+                CompletionException.class,
+                () -> cloud.api().group().requestServerStartByName("missing").join());
+
+        CloudApiException exception = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.NOT_FOUND, exception.getReason());
     }
 
     @Test

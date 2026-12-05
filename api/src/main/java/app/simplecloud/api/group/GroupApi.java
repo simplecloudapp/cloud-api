@@ -40,6 +40,17 @@ public interface GroupApi {
     }
 
     /**
+     * Requests one server start for the group with the given name.
+     *
+     * @param name the group name
+     * @return a CompletableFuture that completes when the start request was accepted, failing with
+     *     {@code NOT_FOUND} if no group has that name
+     */
+    default CompletableFuture<Void> requestServerStartByName(String name) {
+        return getGroupByName(name).thenCompose(this::requestServerStart);
+    }
+
+    /**
      * Clears all queued starts for one server group.
      *
      * @param serverGroupId the server group ID
