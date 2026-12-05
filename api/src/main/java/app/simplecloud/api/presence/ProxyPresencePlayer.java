@@ -1,6 +1,5 @@
 package app.simplecloud.api.presence;
 
-import build.buf.gen.simplecloud.controller.v2.ProxyPresencePlayerSnapshot;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
@@ -69,35 +68,6 @@ public record ProxyPresencePlayer(
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public String getConnectedServerName() {
         return connectedServerName;
-    }
-
-    /**
-     * Returns the fields that make the proxy send a new report when they change.
-     *
-     * @return the player ID and the server name, separated by a unit separator
-     */
-    public String hashRecord() {
-        return playerId + '\u001f' + connectedServerName;
-    }
-
-    /**
-     * Converts this player to the protobuf message sent to the controller.
-     *
-     * @return the protobuf message
-     */
-    public ProxyPresencePlayerSnapshot toProto() {
-        return ProxyPresencePlayerSnapshot.newBuilder()
-                .setPlayerId(playerId)
-                .setName(name)
-                .setDisplayName(displayName)
-                .setConnectedServerName(connectedServerName)
-                .setConnectedProxyName(connectedProxyName)
-                .setLoginTimestampUnixMillis(loginTimestampUnixMillis)
-                .setClientLanguage(clientLanguage)
-                .setClientVersion(clientVersion)
-                .setOnlineMode(onlineMode)
-                .setSessionId(sessionId)
-                .build();
     }
 
     private static String normalize(String value) {

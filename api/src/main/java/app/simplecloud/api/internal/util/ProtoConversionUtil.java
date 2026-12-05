@@ -1,6 +1,10 @@
 package app.simplecloud.api.internal.util;
 
+import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.server.ServerState;
+import app.simplecloud.api.web.models.ModelsServerSummary;
+import build.buf.gen.simplecloud.controller.v2.ProxyPresencePlayerSnapshot;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Utility class for converting protobuf enums to API models.
@@ -43,6 +47,17 @@ public final class ProtoConversionUtil {
         }
     }
 
+    public static ServerState convertServerState(@Nullable ModelsServerSummary.StateEnum state) {
+        if (state == null) {
+            return ServerState.UNKNOWN_STATE;
+        }
+        try {
+            return ServerState.parse(state.getValue());
+        } catch (IllegalArgumentException ignored) {
+            return ServerState.UNKNOWN_STATE;
+        }
+    }
+
     public static String convertServerTypeToString(build.buf.gen.simplecloud.controller.v2.ServerType protoType) {
         if (protoType == null) {
             return null;
@@ -58,6 +73,21 @@ public final class ProtoConversionUtil {
         }
 
         return name;
+    }
+
+    public static ProxyPresencePlayerSnapshot toProto(ProxyPresencePlayer player) {
+        return ProxyPresencePlayerSnapshot.newBuilder()
+                .setPlayerId(player.playerId())
+                .setName(player.name())
+                .setDisplayName(player.displayName())
+                .setConnectedServerName(player.connectedServerName())
+                .setConnectedProxyName(player.connectedProxyName())
+                .setLoginTimestampUnixMillis(player.loginTimestampUnixMillis())
+                .setClientLanguage(player.clientLanguage())
+                .setClientVersion(player.clientVersion())
+                .setOnlineMode(player.onlineMode())
+                .setSessionId(player.sessionId())
+                .build();
     }
 
     public static String convertChatModeToString(build.buf.gen.simplecloud.player.v2.ChatMode protoChatMode) {

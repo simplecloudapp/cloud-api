@@ -1,6 +1,7 @@
 package app.simplecloud.api.player;
 
 import java.util.List;
+import java.util.Locale;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -113,7 +114,7 @@ public record PlayerClientSettings(
                 return UNKNOWN;
             }
             try {
-                return valueOf(chatMode.toUpperCase().replace("CHAT_MODE_", ""));
+                return valueOf(chatMode.toUpperCase(Locale.ROOT).replace("CHAT_MODE_", ""));
             } catch (IllegalArgumentException e) {
                 return UNKNOWN;
             }
@@ -139,7 +140,7 @@ public record PlayerClientSettings(
                 return UNKNOWN;
             }
             try {
-                return valueOf(mainHand.toUpperCase().replace("MAIN_HAND_", ""));
+                return valueOf(mainHand.toUpperCase(Locale.ROOT).replace("MAIN_HAND_", ""));
             } catch (IllegalArgumentException e) {
                 return UNKNOWN;
             }

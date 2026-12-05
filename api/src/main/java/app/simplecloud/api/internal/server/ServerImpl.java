@@ -6,6 +6,7 @@ import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.blueprint.BlueprintImpl;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
+import app.simplecloud.api.internal.util.ProtoConversionUtil;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
@@ -134,15 +135,7 @@ public final class ServerImpl implements Server {
 
     @Override
     public ServerState getState() {
-        ModelsServerSummary.StateEnum stateStr = delegate.getState();
-        if (stateStr == null) {
-            return ServerState.UNKNOWN_STATE;
-        }
-        try {
-            return ServerState.parse(stateStr);
-        } catch (IllegalArgumentException e) {
-            return ServerState.UNKNOWN_STATE;
-        }
+        return ProtoConversionUtil.convertServerState(delegate.getState());
     }
 
     @Override

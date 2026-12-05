@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.integration.presence;
 
+import app.simplecloud.api.internal.util.ProtoConversionUtil;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import build.buf.gen.simplecloud.controller.v2.PresenceCompareRequest;
@@ -82,7 +83,7 @@ public final class ProxyPresenceResponder {
 
             if (!match) {
                 response.addAllPlayers(
-                        players.stream().map(ProxyPresencePlayer::toProto).toList());
+                        players.stream().map(ProtoConversionUtil::toProto).toList());
             }
 
             nats.publish(replyTo, response.build().toByteArray());
@@ -104,7 +105,7 @@ public final class ProxyPresenceResponder {
 
         return suppliedPlayers.stream()
                 .filter(Objects::nonNull)
-                .sorted(Comparator.comparing(ProxyPresencePlayer::hashRecord))
+                .sorted(Comparator.comparing(ProxyPresenceResponder::hashRecord))
                 .toList();
     }
 
@@ -115,12 +116,16 @@ public final class ProxyPresenceResponder {
 
         int hash = FNV_32A_OFFSET_BASIS;
         for (ProxyPresencePlayer player : players) {
-            byte[] bytes = player.hashRecord().getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = hashRecord(player).getBytes(StandardCharsets.UTF_8);
             for (byte currentByte : bytes) {
                 hash ^= currentByte & 0xff;
                 hash *= FNV_32A_PRIME;
             }
         }
         return hash;
+    }
+
+    private static String hashRecord(ProxyPresencePlayer player) {
+        return player.playerId() + '\u001f' + player.connectedServerName();
     }
 }
