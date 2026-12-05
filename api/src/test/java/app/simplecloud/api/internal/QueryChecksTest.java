@@ -74,8 +74,8 @@ class QueryChecksTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"lobby", "Lobby", "lobby-1", "my lobby", "my\u00A0lobby", "lobby\u0000"})
-    void aNameOrTagWithoutCommaOrOuterWhitespacePasses(String name) {
+    @ValueSource(strings = {"lobby", "Lobby", "lobby-1", "my lobby", "my\u00A0lobby", "lob\u0000by"})
+    void aNameOrTagWithoutCommaOrOuterWhitespaceOrControlCharacterPasses(String name) {
         assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
         assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));
         assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag(name)));
@@ -86,8 +86,8 @@ class QueryChecksTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "\t", ",", "lobby,bedwars", "lobby,", " lobby", "lobby ", "lobby\n", "\u2003lobby",
-            "\u00A0lobby", "lobby\u202F", "\u2007lobby", "\u001Flobby"})
-    void aBlankNameOrTagOrOneWithACommaOrOuterWhitespaceIsRefused(String name) {
+            "\u00A0lobby", "lobby\u202F", "\u2007lobby", "\u001Flobby", "\u0085lobby", "lobby\u0000", "\u0007lobby", "lobby\u007F"})
+    void aBlankNameOrTagOrOneWithACommaOrOuterWhitespaceOrControlCharacterIsRefused(String name) {
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));
         assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag(name)));

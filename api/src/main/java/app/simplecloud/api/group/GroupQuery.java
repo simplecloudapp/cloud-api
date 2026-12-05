@@ -41,8 +41,8 @@ public class GroupQuery {
     }
 
     /**
-     * Filter by one tag. The tag is not blank, has no comma, and has no whitespace at its start or end. Null removes
-     * the tag filter.
+     * Filter by one tag. The tag is not blank, has no comma, and has no whitespace or control character at its start or
+     * end. Null removes the tag filter.
      *
      * @param tag the tag to filter by
      * @return this query for chaining

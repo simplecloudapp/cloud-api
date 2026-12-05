@@ -74,8 +74,8 @@ public interface GroupApi {
     }
 
     /**
-     * Retrieves a server group by its name. A blank name, or one with a comma or with whitespace at its start or end,
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * Retrieves a server group by its name. A blank name, or one with a comma or with whitespace or a control character
+     * at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or fails with a
@@ -84,8 +84,8 @@ public interface GroupApi {
     CompletableFuture<Group> getGroupByName(String name);
 
     /**
-     * Finds a server group by its name. A blank name, or one with a comma or with whitespace at its start or end,
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * Finds a server group by its name. A blank name, or one with a comma or with whitespace or a control character at
+     * its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or an empty Optional if it does not exist

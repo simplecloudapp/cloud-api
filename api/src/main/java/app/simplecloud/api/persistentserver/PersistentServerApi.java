@@ -50,8 +50,8 @@ public interface PersistentServerApi {
     CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id);
 
     /**
-     * Retrieves a persistent server by its name. A blank name, or one with a comma or with whitespace at its start or end,
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * Retrieves a persistent server by its name. A blank name, or one with a comma or with whitespace or a control
+     * character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or fails with a
@@ -60,8 +60,8 @@ public interface PersistentServerApi {
     CompletableFuture<PersistentServer> getPersistentServerByName(String name);
 
     /**
-     * Finds a persistent server by its name. A blank name, or one with a comma or with whitespace at its start or end,
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * Finds a persistent server by its name. A blank name, or one with a comma or with whitespace or a control
+     * character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or an empty Optional if it does not exist

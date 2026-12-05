@@ -28,7 +28,7 @@ public class PersistentServerQuery {
 
     /**
      * Filter by one or more tags (matches if any tag matches). Each tag is not blank, has no comma, and has no
-     * whitespace at its start or end.
+     * whitespace or control character at its start or end.
      *
      * @param tags the tags to filter by
      * @return this query for chaining
