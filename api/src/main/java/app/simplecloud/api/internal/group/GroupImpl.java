@@ -159,8 +159,8 @@ public record GroupImpl(
         String value = require(type, "Group type");
         try {
             return GroupServerType.valueOf(value);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Invalid group type: " + value, e);
+        } catch (IllegalArgumentException ignored) {
+            return GroupServerType.UNKNOWN_SERVER;
         }
     }
 

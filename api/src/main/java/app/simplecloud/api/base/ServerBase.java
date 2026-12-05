@@ -73,7 +73,7 @@ public interface ServerBase {
     /**
      * Returns the type (SERVER or PROXY).
      *
-     * @return the server type
+     * @return the server type, or {@link GroupServerType#UNKNOWN_SERVER} if this version doesn't know it
      */
     GroupServerType getType();
 

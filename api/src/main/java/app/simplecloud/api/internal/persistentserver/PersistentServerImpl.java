@@ -127,8 +127,8 @@ public record PersistentServerImpl(
         String value = require(type, "Persistent server type");
         try {
             return GroupServerType.valueOf(value);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Invalid persistent server type: " + value, e);
+        } catch (IllegalArgumentException ignored) {
+            return GroupServerType.UNKNOWN_SERVER;
         }
     }
 

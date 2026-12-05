@@ -79,7 +79,8 @@ openApiGenerate {
         "library" to "okhttp-gson",
         "serializationLibrary" to "gson",
         "useJakartaEe" to "true",
-        "disallowAdditionalPropertiesIfNotPresent" to "false"
+        "disallowAdditionalPropertiesIfNotPresent" to "false",
+        "enumUnknownDefaultCase" to "true"
     )
 }
 
