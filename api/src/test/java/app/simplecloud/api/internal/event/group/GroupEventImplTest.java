@@ -69,8 +69,9 @@ class GroupEventImplTest {
 
     @Test
     void deletedEventWithoutConfigHasNoGroup() {
-        assertNull(new GroupDeletedEventImpl(
-                        ServerGroupDeletedEvent.newBuilder().setServerGroupId("group-1").build())
+        assertNull(new GroupDeletedEventImpl(ServerGroupDeletedEvent.newBuilder()
+                        .setServerGroupId("group-1")
+                        .build())
                 .getGroup());
     }
 

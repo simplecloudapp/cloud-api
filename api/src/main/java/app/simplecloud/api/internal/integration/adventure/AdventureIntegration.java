@@ -267,7 +267,11 @@ public final class AdventureIntegration {
         return (playerId, player) -> {
             BossBar shownBar = trackedBossBar(config.getId(), playerId);
             if (shownBar != null) {
-                shownBar.name(name).progress(config.getProgress()).color(color).overlay(overlay).flags(flags);
+                shownBar.name(name)
+                        .progress(config.getProgress())
+                        .color(color)
+                        .overlay(overlay)
+                        .flags(flags);
                 return;
             }
             trackBossBar(config.getId(), playerId, bossBar);

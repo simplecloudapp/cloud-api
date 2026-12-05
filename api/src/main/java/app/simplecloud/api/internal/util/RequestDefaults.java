@@ -116,9 +116,7 @@ public final class RequestDefaults {
         return ScalingConfig.builder()
                 .availableSlots(orZero(scaling.availableSlots()))
                 .minServers(
-                        scaling.minServers() != null
-                                ? scaling.minServers()
-                                : Math.min(DEFAULT_MIN_SERVERS, maxServers))
+                        scaling.minServers() != null ? scaling.minServers() : Math.min(DEFAULT_MIN_SERVERS, maxServers))
                 .maxServers(maxServers)
                 .playerThreshold(playerThreshold)
                 .scalingMode(scaling.scalingMode() != null ? scaling.scalingMode() : ScalingMode.SLOTS)

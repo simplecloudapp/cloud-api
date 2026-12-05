@@ -183,7 +183,8 @@ public final class RemoteAudience implements Audience {
     public void showBossBar(@NonNull BossBar bar) {
         publishBossBar(bar);
         synchronized (BOSS_BAR_LISTENERS) {
-            Map<String, BossBar.Listener> listeners = BOSS_BAR_LISTENERS.computeIfAbsent(bar, ignored -> new HashMap<>());
+            Map<String, BossBar.Listener> listeners =
+                    BOSS_BAR_LISTENERS.computeIfAbsent(bar, ignored -> new HashMap<>());
             if (!listeners.containsKey(subjectPrefix)) {
                 BossBar.Listener listener = new BossBarUpdates();
                 listeners.put(subjectPrefix, listener);

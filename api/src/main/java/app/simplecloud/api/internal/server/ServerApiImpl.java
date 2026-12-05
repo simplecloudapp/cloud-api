@@ -110,7 +110,10 @@ public final class ServerApiImpl implements ServerApi {
     private @Nullable Server lookUpByName(String name) throws ApiException {
         int dash = name.lastIndexOf('-');
         String number = name.substring(dash + 1);
-        if (dash > 0 && !number.isEmpty() && number.length() < 10 && number.chars().allMatch(Character::isDigit)) {
+        if (dash > 0
+                && !number.isEmpty()
+                && number.length() < 10
+                && number.chars().allMatch(Character::isDigit)) {
             int numericalId = Integer.parseInt(number);
             ServerQuery query = ServerQuery.create()
                     .filterByServerGroupName(name.substring(0, dash))

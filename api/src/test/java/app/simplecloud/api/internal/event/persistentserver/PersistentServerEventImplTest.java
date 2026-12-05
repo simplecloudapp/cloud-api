@@ -39,8 +39,10 @@ class PersistentServerEventImplTest {
 
     @Test
     void stoppedEventWithoutConfigHasNoPersistentServer() {
-        PersistentServerStoppedEventImpl event = new PersistentServerStoppedEventImpl(
-                PersistentServerStoppedEvent.newBuilder().setPersistentServerId("persistent-1").build());
+        PersistentServerStoppedEventImpl event =
+                new PersistentServerStoppedEventImpl(PersistentServerStoppedEvent.newBuilder()
+                        .setPersistentServerId("persistent-1")
+                        .build());
 
         assertNull(event.getPersistentServer());
         assertNull(event.getExitCode());

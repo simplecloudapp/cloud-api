@@ -35,8 +35,9 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 public final class ServerEventModelMapper {
-    private static final Gson GSON =
-            new GsonBuilder().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create();
+    private static final Gson GSON = new GsonBuilder()
+            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+            .create();
 
     private ServerEventModelMapper() {}
 

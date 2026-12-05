@@ -13,7 +13,9 @@ public class PersistentServerQuery {
     private List<String> tags;
     private Boolean active;
     private String serverhostId;
+
     @Nullable private GroupServerType type;
+
     private String name;
     private String blueprintId;
     private Integer limit;

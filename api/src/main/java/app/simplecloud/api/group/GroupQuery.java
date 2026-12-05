@@ -167,7 +167,6 @@ public class GroupQuery {
         return this;
     }
 
-
     /**
      * @deprecated the controller does not support sorting groups, this value is ignored; will be removed in 1.0.0
      */

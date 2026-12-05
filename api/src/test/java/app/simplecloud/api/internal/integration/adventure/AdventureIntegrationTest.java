@@ -116,7 +116,8 @@ class AdventureIntegrationTest {
         bar.progress(0.5f).addFlag(BossBar.Flag.DARKEN_SCREEN);
 
         Await.until(
-                () -> shown.progress() == 0.5f && shown.hasFlag(BossBar.Flag.DARKEN_SCREEN), "the boss bar was updated");
+                () -> shown.progress() == 0.5f && shown.hasFlag(BossBar.Flag.DARKEN_SCREEN),
+                "the boss bar was updated");
         assertTrue(shownBossBars.isEmpty());
     }
 

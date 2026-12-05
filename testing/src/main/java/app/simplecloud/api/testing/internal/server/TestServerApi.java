@@ -136,7 +136,9 @@ public final class TestServerApi implements ServerApi {
         if (server.getGroup() != null) {
             return server.getGroup().getName() + "-" + server.getNumericalId();
         }
-        return server.getPersistentServer() != null ? server.getPersistentServer().getName() : null;
+        return server.getPersistentServer() != null
+                ? server.getPersistentServer().getName()
+                : null;
     }
 
     private Optional<Server> findByNumericalId(String groupName, int numericalId) {

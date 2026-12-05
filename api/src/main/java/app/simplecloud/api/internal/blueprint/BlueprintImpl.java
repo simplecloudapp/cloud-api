@@ -11,8 +11,8 @@ import app.simplecloud.api.web.models.ModelsUpdateBlueprintResponse;
 import build.buf.gen.simplecloud.controller.v2.BlueprintConfig;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.ToNumberPolicy;
 import com.google.gson.JsonParseException;
+import com.google.gson.ToNumberPolicy;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,8 +33,9 @@ public record BlueprintImpl(
         @Nullable String updatedAtValue)
         implements Blueprint {
 
-    private static final Gson GSON =
-            new GsonBuilder().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create();
+    private static final Gson GSON = new GsonBuilder()
+            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+            .create();
 
     public static BlueprintImpl from(ModelsBlueprintSummary summary) {
         return new BlueprintImpl(

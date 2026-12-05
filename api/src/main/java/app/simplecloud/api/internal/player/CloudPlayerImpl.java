@@ -25,13 +25,20 @@ public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Si
     private final UUID uniqueId;
     private final String name;
     private final String displayName;
+
     @Nullable private final String connectedProxyName;
+
     @Nullable private final String connectedServerName;
+
     private final boolean online;
     private final long onlineTimeSeconds;
+
     @Nullable private final String sessionId;
+
     @Nullable private final String firstSeen;
+
     @Nullable private final String lastSeen;
+
     private final Map<String, String> properties;
 
     public CloudPlayerImpl(

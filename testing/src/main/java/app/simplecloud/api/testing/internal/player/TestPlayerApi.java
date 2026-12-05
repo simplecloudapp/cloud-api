@@ -94,10 +94,10 @@ public final class TestPlayerApi implements PlayerApi {
 
     @Override
     public CompletableFuture<Integer> getOnlinePlayerCount(String groupName) {
-        return Futures.call(() -> cloud.read(() -> cloud.servers(ServerQuery.create().filterByServerGroupName(groupName))
-                .stream()
-                .mapToInt(server -> server.playerCount)
-                .sum()));
+        return Futures.call(() ->
+                cloud.read(() -> cloud.servers(ServerQuery.create().filterByServerGroupName(groupName)).stream()
+                        .mapToInt(server -> server.playerCount)
+                        .sum()));
     }
 
     @Override
