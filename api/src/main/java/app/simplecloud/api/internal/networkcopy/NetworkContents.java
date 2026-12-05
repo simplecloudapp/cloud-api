@@ -19,9 +19,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The servers, groups and persistent servers of one network at one revision,
- * as the controller's list routes return them, except that servers show no heap usage. Its lists never change, and
- * nothing may change the summaries in them: contents built later hold the same objects.
+ * The servers, groups and persistent servers of one network at one revision. Servers show no heap usage. Its lists
+ * never change, and nothing may change the summaries in them: contents built later hold the same objects.
+ *
+ * <p>The list reads take queries that {@link app.simplecloud.api.internal.QueryChecks} accepted.
  */
 public final class NetworkContents {
     private final long historyId;
@@ -35,7 +36,8 @@ public final class NetworkContents {
     private final Map<String, ModelsPersistentServerSummary> persistentServerSummariesById = new HashMap<>();
 
     /**
-     * The lists must be in the controller's default order.
+     * The lists must be in the default order. Servers are ordered by group id, then numerical id, then id; servers
+     * without a group come last. Groups and persistent servers are ordered newest first, then by id.
      */
     NetworkContents(long historyId,
                     long revision,
@@ -76,18 +78,14 @@ public final class NetworkContents {
     }
 
     /**
-     * Exact match on the id text, as the HTTP path does.
+     * Matches the exact id text only, so an id in upper case finds nothing.
      */
     public @Nullable ModelsServerSummary findServerSummaryById(String id) {
         return serverSummariesById.get(id);
     }
 
     /**
-     * The servers that match, in the order the controller's list route returns them.
-     *
-     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a filter the controller's
-     *                                               list route refuses, an unknown sort field or a sort order other
-     *                                               than asc or desc
+     * The servers that match, in the default order, or sorted by the asked field with ties in the default order.
      */
     public List<ModelsServerSummary> listServerSummaries(@Nullable ServerQuery query) {
         if (query == null) {
@@ -121,9 +119,8 @@ public final class NetworkContents {
     }
 
     /**
-     * Filters by type, tag and limit. Sort field and sort order are ignored, as the HTTP path ignores them.
-     *
-     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a limit outside 1 to 500
+     * The groups that match the type and the tag, in the default order, up to the limit. The query's sort field and
+     * sort order have no effect.
      */
     public List<ModelsServerGroupSummary> listGroupSummaries(@Nullable GroupQuery query) {
         if (query == null) {
@@ -158,10 +155,8 @@ public final class NetworkContents {
     }
 
     /**
-     * Filters by tags, active, serverhost id and limit.
-     *
-     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a serverhost id that is no
-     *                                               UUID or a limit outside 1 to 500
+     * The persistent servers that match the tags, the active flag and the serverhost id, in the default order, up to
+     * the limit.
      */
     public List<ModelsPersistentServerSummary> listPersistentServerSummaries(@Nullable PersistentServerQuery query) {
         if (query == null) {

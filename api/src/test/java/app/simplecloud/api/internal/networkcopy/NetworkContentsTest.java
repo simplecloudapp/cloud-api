@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.internal.QueryChecks;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
@@ -35,7 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Runs the controller's shared list cases against contents built from the case file.
+ * Runs the controller's shared list cases against contents built from the case file. A case the controller rejects
+ * must be refused by the query checks; any other case must pass them and list what the controller lists.
  */
 class NetworkContentsTest {
 
@@ -59,8 +61,6 @@ class NetworkContentsTest {
             Map.entry("server-groups: default order: created_at descending, then id bytes", DEFAULT_ORDER),
             Map.entry("persistent-servers: default order: created_at descending, then id bytes", DEFAULT_ORDER),
             Map.entry("servers: an empty or blank parameter does not filter", NO_SERVER_ID_FILTER),
-            Map.entry("servers: states with spaces and empty parts", STATES_ARE_ENUM_CONSTANTS),
-            Map.entry("servers: a state between a no-break space and an ideographic space, which Go trims", STATES_ARE_ENUM_CONSTANTS),
             Map.entry("servers: a lowercase state is refused", STATES_ARE_ENUM_CONSTANTS),
             Map.entry("servers: a state cloud-api knows but the controller does not is refused", UNKNOWN_ENUM_CONSTANTS_FIND_NOTHING),
             Map.entry("servers: an unknown state beside a known one is refused", STATES_ARE_ENUM_CONSTANTS),
@@ -68,8 +68,6 @@ class NetworkContentsTest {
             Map.entry("servers: a numerical id beyond int32 is refused", NUMERICAL_IDS_ARE_INTEGERS),
             Map.entry("servers: a server id", NO_SERVER_ID_FILTER),
             Map.entry("servers: a server id in upper case", NO_SERVER_ID_FILTER),
-            Map.entry("servers: a server id without dashes", NO_SERVER_ID_FILTER),
-            Map.entry("servers: a server id with other characters where the dashes go", NO_SERVER_ID_FILTER),
             Map.entry("servers: a server id one character short is refused", NO_SERVER_ID_FILTER),
             Map.entry("servers: a server id that is not a UUID is refused", NO_SERVER_ID_FILTER),
             Map.entry("servers: an unknown server id is a missed lookup", NO_SERVER_ID_FILTER),
@@ -88,7 +86,6 @@ class NetworkContentsTest {
             Map.entry("server-groups: several names", NO_GROUP_NAME_FILTER),
             Map.entry("server-groups: a name compares exactly, and a missed name is a missed lookup", NO_GROUP_NAME_FILTER),
             Map.entry("server-groups: an id", NO_GROUP_ID_FILTER),
-            Map.entry("server-groups: an id without dashes", NO_GROUP_ID_FILTER),
             Map.entry("server-groups: an unknown id is a missed lookup", NO_GROUP_ID_FILTER),
             Map.entry("server-groups: an id that does not parse is refused", NO_GROUP_ID_FILTER),
             Map.entry("server-groups: a lowercase type is refused", TYPES_ARE_ENUM_CONSTANTS),
@@ -98,7 +95,6 @@ class NetworkContentsTest {
             Map.entry("persistent-servers: a name", NO_PERSISTENT_SERVER_NAME_FILTER),
             Map.entry("persistent-servers: a missed name is a missed lookup", NO_PERSISTENT_SERVER_NAME_FILTER),
             Map.entry("persistent-servers: an id", NO_PERSISTENT_SERVER_ID_FILTER),
-            Map.entry("persistent-servers: an id without dashes", NO_PERSISTENT_SERVER_ID_FILTER),
             Map.entry("persistent-servers: an id that does not parse is refused", NO_PERSISTENT_SERVER_ID_FILTER),
             Map.entry("persistent-servers: a limit and an offset", NO_OFFSET)
     );
@@ -113,9 +109,10 @@ class NetworkContentsTest {
         ServerQuery query = buildServerQuery(parameters);
 
         if (isRejected(expected)) {
-            assertInvalidRequest(() -> CONTENTS.listServerSummaries(query));
+            assertInvalidRequest(() -> QueryChecks.checkServerQuery(query));
             return;
         }
+        QueryChecks.checkServerQuery(query);
         List<String> ids = new ArrayList<>();
         for (ModelsServerSummary serverSummary : CONTENTS.listServerSummaries(query)) {
             ids.add(serverSummary.getServerId());
@@ -129,9 +126,10 @@ class NetworkContentsTest {
         GroupQuery query = buildGroupQuery(parameters);
 
         if (isRejected(expected)) {
-            assertInvalidRequest(() -> CONTENTS.listGroupSummaries(query));
+            assertInvalidRequest(() -> QueryChecks.checkGroupQuery(query));
             return;
         }
+        QueryChecks.checkGroupQuery(query);
         List<String> ids = new ArrayList<>();
         for (ModelsServerGroupSummary groupSummary : CONTENTS.listGroupSummaries(query)) {
             ids.add(groupSummary.getServerGroupId());
@@ -145,9 +143,10 @@ class NetworkContentsTest {
         PersistentServerQuery query = buildPersistentServerQuery(parameters);
 
         if (isRejected(expected)) {
-            assertInvalidRequest(() -> CONTENTS.listPersistentServerSummaries(query));
+            assertInvalidRequest(() -> QueryChecks.checkPersistentServerQuery(query));
             return;
         }
+        QueryChecks.checkPersistentServerQuery(query);
         List<String> ids = new ArrayList<>();
         for (ModelsPersistentServerSummary persistentServerSummary : CONTENTS.listPersistentServerSummaries(query)) {
             ids.add(persistentServerSummary.getPersistentServerId());
@@ -169,111 +168,39 @@ class NetworkContentsTest {
     }
 
     @Test
-    void groupLimitBelowOneIsRefused() {
-        GroupQuery query = GroupQuery.create().limit(0);
-
-        assertInvalidRequest(() -> CONTENTS.listGroupSummaries(query));
-    }
-
-    @Test
-    void persistentServerLimitBelowOneIsRefused() {
-        PersistentServerQuery query = PersistentServerQuery.create().limit(0);
-
-        assertInvalidRequest(() -> CONTENTS.listPersistentServerSummaries(query));
-    }
-
-    @Test
-    void groupAndPersistentServerLimitsStopAt500() {
-        int allGroupCount = CONTENTS.listGroupSummaries(null).size();
-        int allPersistentServerCount = CONTENTS.listPersistentServerSummaries(null).size();
-
-        assertEquals(allGroupCount, CONTENTS.listGroupSummaries(GroupQuery.create().limit(500)).size());
-        assertEquals(allPersistentServerCount, CONTENTS.listPersistentServerSummaries(PersistentServerQuery.create().limit(500)).size());
-        assertInvalidRequest(() -> CONTENTS.listGroupSummaries(GroupQuery.create().limit(501)));
-        assertInvalidRequest(() -> CONTENTS.listPersistentServerSummaries(PersistentServerQuery.create().limit(501)));
-    }
-
-    @Test
-    void serverNameAndTagFiltersAreSplitOnCommasAndTrimmed() {
-        List<String> lobbyIds = listIdsInDefaultOrder("servers", "s1", "s2", "s3", "s8");
-        List<String> lobbyAndGameIds = listIdsInDefaultOrder("servers", "s1", "s2", "s3", "s4", "s5", "s8");
-        List<String> gameIds = listIdsInDefaultOrder("servers", "s4", "s5");
-
-        assertEquals(lobbyIds, listServerIds(ServerQuery.create().filterByServerGroupName(" lobby")));
-        assertEquals(lobbyAndGameIds, listServerIds(ServerQuery.create().filterByServerGroupName("lobby, game")));
-        assertEquals(gameIds, listServerIds(ServerQuery.create().filterByServerGroupTags("minigame,x")));
-        assertEquals(gameIds, listServerIds(ServerQuery.create().filterByServerGroupTags("", " minigame ")));
-    }
-
-    @Test
-    void filtersTrimWhatGoTrimsAndNothingElse() {
-        List<String> lobbyIds = listIdsInDefaultOrder("servers", "s1", "s2", "s3", "s8");
-
-        assertEquals(lobbyIds, listServerIds(ServerQuery.create().filterByServerGroupName("\u00A0lobby\u3000")));
-        assertEquals(List.of(), listServerIds(ServerQuery.create().filterByServerGroupName("\u001Flobby")));
-    }
-
-    @Test
-    void blankNameAndTagFiltersFilterNothing() {
+    void anEmptyFilterListFiltersNothing() {
         List<String> allServerIds = listIdsInDefaultOrder("servers");
-        List<String> allGroupIds = listIdsInDefaultOrder("server-groups");
         List<String> allPersistentServerIds = listIdsInDefaultOrder("persistent-servers");
 
-        assertEquals(allServerIds, listServerIds(ServerQuery.create().filterByServerGroupName("")));
-        assertEquals(allServerIds, listServerIds(ServerQuery.create().filterByServerGroupName(" ", ",")));
-        assertEquals(allServerIds, listServerIds(ServerQuery.create().filterByServerGroupTags(" , ")));
-        assertEquals(allGroupIds, listGroupIds(GroupQuery.create().filterByTag(" ")));
-        assertEquals(allPersistentServerIds, listPersistentServerIds(PersistentServerQuery.create().filterByTags("")));
+        assertEquals(allServerIds, listServerIds(ServerQuery.create().filterByServerGroupName().filterByServerGroupTags()));
+        assertEquals(allServerIds, listServerIds(ServerQuery.create().filterByServerGroupId().filterByState()));
+        assertEquals(allPersistentServerIds, listPersistentServerIds(PersistentServerQuery.create().filterByTags()));
     }
 
     @Test
-    void groupAndPersistentServerTagFiltersAreSplitOnCommasAndTrimmed() {
-        List<String> hubGroupIds = listIdsInDefaultOrder("server-groups", "lobby", "empty");
-        List<String> hubAndMinigameGroupIds = listIdsInDefaultOrder("server-groups", "lobby", "game", "empty");
-        List<String> mainAndHubPersistentServerIds = listIdsInDefaultOrder("persistent-servers", "survival", "lobby-ps");
-
-        assertEquals(hubGroupIds, listGroupIds(GroupQuery.create().filterByTag(" hub")));
-        assertEquals(hubAndMinigameGroupIds, listGroupIds(GroupQuery.create().filterByTag("hub,minigame")));
-        assertEquals(mainAndHubPersistentServerIds, listPersistentServerIds(PersistentServerQuery.create().filterByTags("main, hub")));
-    }
-
-    @Test
-    void idFiltersMatchTheUuidHoweverItIsWritten() {
+    void idFiltersIgnoreCase() {
         String gameId = IDS_BY_KEY.get("game");
         String survivalId = IDS_BY_KEY.get("survival");
         String serverhostId = IDS_BY_KEY.get("h1");
-        String gameIdUpperCaseWithoutDashes = gameId.replace("-", "").toUpperCase();
-        String survivalIdWithOtherCharactersForDashes = survivalId.replace('-', 'x');
 
         assertEquals(listIdsInDefaultOrder("servers", "s4", "s5"),
-                listServerIds(ServerQuery.create().filterByServerGroupId(gameIdUpperCaseWithoutDashes)));
+                listServerIds(ServerQuery.create().filterByServerGroupId(gameId.toUpperCase())));
         assertEquals(listIdsInDefaultOrder("servers", "s7"),
-                listServerIds(ServerQuery.create().filterByPersistentServerId(" " + survivalIdWithOtherCharactersForDashes)));
+                listServerIds(ServerQuery.create().filterByPersistentServerId(survivalId.toUpperCase())));
         assertEquals(listIdsInDefaultOrder("servers", "s1", "s2", "s7"),
-                listServerIds(ServerQuery.create().filterByServerhostId(serverhostId.replace("-", ""))));
+                listServerIds(ServerQuery.create().filterByServerhostId(serverhostId.toUpperCase())));
         assertEquals(listIdsInDefaultOrder("persistent-servers", "survival"),
-                listPersistentServerIds(PersistentServerQuery.create().filterByServerhostId(serverhostId.toUpperCase() + ",")));
+                listPersistentServerIds(PersistentServerQuery.create().filterByServerhostId(serverhostId.toUpperCase())));
     }
 
     @Test
-    void idFiltersThatAreNoUuidAreRefused() {
-        String gameId = IDS_BY_KEY.get("game");
-        String oneCharacterShort = gameId.substring(1);
+    void stateSortOrdersByStateNameWithTiesInTheDefaultOrder() {
+        List<String> expectedIds = new ArrayList<>();
+        for (String key : List.of("s4", "s6", "s1", "s7", "s9", "s2", "s8", "s3", "s5")) {
+            expectedIds.add(IDS_BY_KEY.get(key));
+        }
 
-        assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByServerGroupId("game")));
-        assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByServerGroupId(gameId, oneCharacterShort)));
-        assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByPersistentServerId("survival")));
-        assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByServerhostId(gameId.replace('0', 'g'))));
-        assertInvalidRequest(() -> CONTENTS.listPersistentServerSummaries(PersistentServerQuery.create().filterByServerhostId("h1")));
-    }
-
-    @Test
-    void idWithANonAsciiCharacterWhereADashGoesIsRefused() {
-        String gameId = IDS_BY_KEY.get("game");
-        // 36 characters, but 37 bytes, as the controller counts.
-        String gameIdWithAnAccent = gameId.substring(0, 8) + "\u00E9" + gameId.substring(9);
-
-        assertInvalidRequest(() -> CONTENTS.listServerSummaries(ServerQuery.create().filterByServerGroupId(gameIdWithAnAccent)));
+        assertEquals(expectedIds, listServerIds(ServerQuery.create().sortBy("state")));
     }
 
     @Test

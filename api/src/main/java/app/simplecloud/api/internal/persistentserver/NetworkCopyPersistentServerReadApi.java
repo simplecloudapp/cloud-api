@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.persistentserver;
 
-import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.networkcopy.ModelCopies;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -46,12 +45,8 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
 
     @Override
     public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
-        try {
-            List<ModelsPersistentServerSummary> matching = contents.listPersistentServerSummaries(query);
-            return CompletableFuture.completedFuture(toPersistentServers(matching));
-        } catch (CloudApiException invalidQuery) {
-            return CompletableFuture.failedFuture(invalidQuery);
-        }
+        List<ModelsPersistentServerSummary> matching = contents.listPersistentServerSummaries(query);
+        return CompletableFuture.completedFuture(toPersistentServers(matching));
     }
 
     private static List<PersistentServer> toPersistentServers(List<ModelsPersistentServerSummary> summaries) {

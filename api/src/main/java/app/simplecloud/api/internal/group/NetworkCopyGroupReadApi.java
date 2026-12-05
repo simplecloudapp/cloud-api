@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.group;
 
-import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.networkcopy.ModelCopies;
@@ -46,12 +45,8 @@ final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
-        try {
-            List<ModelsServerGroupSummary> matching = contents.listGroupSummaries(query);
-            return CompletableFuture.completedFuture(toGroups(matching));
-        } catch (CloudApiException invalidQuery) {
-            return CompletableFuture.failedFuture(invalidQuery);
-        }
+        List<ModelsServerGroupSummary> matching = contents.listGroupSummaries(query);
+        return CompletableFuture.completedFuture(toGroups(matching));
     }
 
     private static List<Group> toGroups(List<ModelsServerGroupSummary> summaries) {

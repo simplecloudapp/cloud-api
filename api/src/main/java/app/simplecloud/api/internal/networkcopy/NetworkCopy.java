@@ -163,7 +163,7 @@ final class NetworkCopy {
     }
 
     /**
-     * Builds the three lists from this copy, in the controller's default order.
+     * Builds the three lists from this copy, each in its default order.
      */
     NetworkContents buildContents() {
         List<ModelsServerSummary> serverSummaries = new ArrayList<>(serverItemsById.size());

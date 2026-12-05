@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.server;
 
-import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.networkcopy.ModelCopies;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.server.Server;
@@ -57,12 +56,8 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
-        try {
-            List<ModelsServerSummary> matching = contents.listServerSummaries(query);
-            return CompletableFuture.completedFuture(toServers(matching));
-        } catch (CloudApiException invalidQuery) {
-            return CompletableFuture.failedFuture(invalidQuery);
-        }
+        List<ModelsServerSummary> matching = contents.listServerSummaries(query);
+        return CompletableFuture.completedFuture(toServers(matching));
     }
 
     private static List<Server> toServers(List<ModelsServerSummary> summaries) {

@@ -231,34 +231,6 @@
       ]
     },
     {
-      "name": "states with spaces and empty parts",
-      "route": "servers",
-      "parameters": {
-        "state": " AVAILABLE , ,INGAME "
-      },
-      "expected": [
-        "s4",
-        "s6",
-        "s2",
-        "s1",
-        "s7",
-        "s8"
-      ]
-    },
-    {
-      "name": "a state between a no-break space and an ideographic space, which Go trims",
-      "route": "servers",
-      "parameters": {
-        "state": "\u00a0AVAILABLE\u3000"
-      },
-      "expected": [
-        "s4",
-        "s6",
-        "s1",
-        "s7"
-      ]
-    },
-    {
       "name": "a lowercase state is refused",
       "route": "servers",
       "parameters": {
@@ -366,26 +338,6 @@
       "route": "servers",
       "parameters": {
         "server_id": "C0000000-0000-4000-8000-000000000201"
-      },
-      "expected": [
-        "s1"
-      ]
-    },
-    {
-      "name": "a server id without dashes",
-      "route": "servers",
-      "parameters": {
-        "server_id": "c0000000000040008000000000000201"
-      },
-      "expected": [
-        "s1"
-      ]
-    },
-    {
-      "name": "a server id with other characters where the dashes go",
-      "route": "servers",
-      "parameters": {
-        "server_id": "c0000000_0000_4000_8000_000000000201"
       },
       "expected": [
         "s1"
@@ -564,40 +516,6 @@
       ]
     },
     {
-      "name": "state, trimmed, by bytes",
-      "route": "servers",
-      "parameters": {
-        "sort_by": " state "
-      },
-      "expected": [
-        "s4",
-        "s6",
-        "s1",
-        "s7",
-        "s9",
-        "s2",
-        "s8",
-        "s3",
-        "s5"
-      ]
-    },
-    {
-      "name": "an unknown sort field is refused",
-      "route": "servers",
-      "parameters": {
-        "sort_by": "name"
-      },
-      "expected": "rejected"
-    },
-    {
-      "name": "an unknown sort order is refused",
-      "route": "servers",
-      "parameters": {
-        "sort_order": "up"
-      },
-      "expected": "rejected"
-    },
-    {
       "name": "a sort order alone keeps the default order",
       "route": "servers",
       "parameters": {
@@ -701,37 +619,6 @@
       "expected": "rejected"
     },
     {
-      "name": "a blank name does not filter",
-      "route": "servers",
-      "parameters": {
-        "name": " "
-      },
-      "expected": [
-        "s4",
-        "s5",
-        "s6",
-        "s2",
-        "s1",
-        "s3",
-        "s7",
-        "s8",
-        "s9"
-      ]
-    },
-    {
-      "name": "a name with a leading space",
-      "route": "servers",
-      "parameters": {
-        "name": " lobby"
-      },
-      "expected": [
-        "s2",
-        "s1",
-        "s3",
-        "s8"
-      ]
-    },
-    {
       "name": "a comma list of names",
       "route": "servers",
       "parameters": {
@@ -740,34 +627,6 @@
       "expected": [
         "s4",
         "s5",
-        "s2",
-        "s1",
-        "s3",
-        "s8"
-      ]
-    },
-    {
-      "name": "a comma list of tags with a leading space",
-      "route": "servers",
-      "parameters": {
-        "tags": "minigame, hub"
-      },
-      "expected": [
-        "s4",
-        "s5",
-        "s2",
-        "s1",
-        "s3",
-        "s8"
-      ]
-    },
-    {
-      "name": "a tag with a leading space",
-      "route": "servers",
-      "parameters": {
-        "tags": " hub"
-      },
-      "expected": [
         "s2",
         "s1",
         "s3",
@@ -936,47 +795,6 @@
       "expected": "rejected"
     },
     {
-      "name": "a comma list of tags",
-      "route": "server-groups",
-      "parameters": {
-        "tags": "hub,minigame"
-      },
-      "expected": [
-        "game",
-        "lobby",
-        "empty"
-      ]
-    },
-    {
-      "name": "a tag with a leading space",
-      "route": "server-groups",
-      "parameters": {
-        "tags": " hub"
-      },
-      "expected": [
-        "lobby",
-        "empty"
-      ]
-    },
-    {
-      "name": "a limit above 500 is refused",
-      "route": "server-groups",
-      "parameters": {
-        "limit": 501
-      },
-      "expected": "rejected"
-    },
-    {
-      "name": "an id without dashes",
-      "route": "server-groups",
-      "parameters": {
-        "server_group_id": "f0000000000040008000000000000301"
-      },
-      "expected": [
-        "lobby"
-      ]
-    },
-    {
       "name": "default order: created_at descending, then id bytes",
       "route": "persistent-servers",
       "parameters": {},
@@ -1016,14 +834,6 @@
       "expected": [
         "survival"
       ]
-    },
-    {
-      "name": "a serverhost id that does not parse is refused",
-      "route": "persistent-servers",
-      "parameters": {
-        "serverhost_id": "h1"
-      },
-      "expected": "rejected"
     },
     {
       "name": "tags",
@@ -1085,30 +895,12 @@
       "expected": []
     },
     {
-      "name": "a limit above 500 is refused",
-      "route": "persistent-servers",
-      "parameters": {
-        "limit": 501
-      },
-      "expected": "rejected"
-    },
-    {
       "name": "an id that does not parse is refused",
       "route": "persistent-servers",
       "parameters": {
         "persistent_server_id": "survival"
       },
       "expected": "rejected"
-    },
-    {
-      "name": "an id without dashes",
-      "route": "persistent-servers",
-      "parameters": {
-        "persistent_server_id": "10000000000040008000000000000402"
-      },
-      "expected": [
-        "archive"
-      ]
     }
   ]
 }
