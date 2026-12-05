@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.WorkflowWhen;
 import app.simplecloud.api.group.WorkflowsConfig;
@@ -123,7 +124,9 @@ class PersistentServerApiImplTest {
                                         .build())
                         .join());
 
-        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertEquals(
+                CloudApiException.Reason.INVALID_REQUEST,
+                assertInstanceOf(CloudApiException.class, failure.getCause()).getReason());
         assertTrue(controller.requests().isEmpty());
     }
 

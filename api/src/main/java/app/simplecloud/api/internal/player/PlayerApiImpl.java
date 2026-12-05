@@ -392,7 +392,12 @@ public final class PlayerApiImpl implements PlayerApi {
     public CompletableFuture<ConnectOutcome> connectTo(UUID uniqueId, ConnectTarget target) {
         Objects.requireNonNull(uniqueId, "uniqueId");
         Objects.requireNonNull(target, "target");
-        ConnectTargetImpl targetImpl = requireFactoryTarget(target);
+        if (!(target instanceof ConnectTargetImpl targetImpl)) {
+            return CompletableFuture.failedFuture(new CloudApiException(
+                    CloudApiException.Reason.INVALID_REQUEST,
+                    "A ConnectTarget must come from its factory methods, but was "
+                            + target.getClass().getName()));
+        }
         String nameOrId = targetImpl.nameOrId();
         return switch (targetImpl.kind()) {
             case REGISTERED_SERVER_NAME -> connectViaProxy(uniqueId, nameOrId);
@@ -424,15 +429,6 @@ public final class PlayerApiImpl implements PlayerApi {
                 yield connectViaController(uniqueId, request);
             }
         };
-    }
-
-    private static ConnectTargetImpl requireFactoryTarget(ConnectTarget target) {
-        if (target instanceof ConnectTargetImpl targetImpl) {
-            return targetImpl;
-        }
-        String message = "A ConnectTarget must come from its factory methods, but was "
-                + target.getClass().getName();
-        throw new IllegalArgumentException(message);
     }
 
     private static @Nullable String selectionModeName(ConnectTargetImpl target) {

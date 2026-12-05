@@ -180,7 +180,9 @@ class GroupApiImplTest {
                                 .build())
                         .join());
 
-        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertEquals(
+                CloudApiException.Reason.INVALID_REQUEST,
+                assertInstanceOf(CloudApiException.class, failure.getCause()).getReason());
         assertTrue(controller.requests().isEmpty());
     }
 

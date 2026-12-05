@@ -1,5 +1,6 @@
 package app.simplecloud.api;
 
+import java.util.Optional;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -22,7 +23,7 @@ public class CloudApiException extends RuntimeException {
         CONFLICT,
 
         /**
-         * The controller rejected the request as invalid.
+         * The request is invalid. Either this API rejected it before sending it, or the controller did.
          */
         INVALID_REQUEST,
 
@@ -67,6 +68,24 @@ public class CloudApiException extends RuntimeException {
         super(message, cause);
         this.reason = reason;
         this.statusCode = statusCode;
+    }
+
+    /**
+     * Finds the {@code CloudApiException} in a failure, for example the {@link java.util.concurrent.CompletionException}
+     * of a failed future.
+     *
+     * @param failure the failure, or null
+     * @return the exception itself or its nearest cause that is a {@code CloudApiException}, or empty if there is none
+     */
+    public static Optional<CloudApiException> from(@Nullable Throwable failure) {
+        Throwable current = failure;
+        while (current != null) {
+            if (current instanceof CloudApiException exception) {
+                return Optional.of(exception);
+            }
+            current = current.getCause();
+        }
+        return Optional.empty();
     }
 
     /**

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.RuntimeConfig;
 import app.simplecloud.api.blueprint.UpdateBlueprintRequest;
@@ -72,7 +73,9 @@ class BlueprintApiImplTest {
                                 .build())
                         .join());
 
-        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertEquals(
+                CloudApiException.Reason.INVALID_REQUEST,
+                assertInstanceOf(CloudApiException.class, failure.getCause()).getReason());
         assertTrue(controller.requests().isEmpty());
     }
 
@@ -84,7 +87,9 @@ class BlueprintApiImplTest {
                                 CreateBlueprintRequest.builder().name(" ").build())
                         .join());
 
-        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertEquals(
+                CloudApiException.Reason.INVALID_REQUEST,
+                assertInstanceOf(CloudApiException.class, failure.getCause()).getReason());
         assertTrue(controller.requests().isEmpty());
     }
 
@@ -110,7 +115,9 @@ class BlueprintApiImplTest {
                                         .build())
                         .join());
 
-        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertEquals(
+                CloudApiException.Reason.INVALID_REQUEST,
+                assertInstanceOf(CloudApiException.class, failure.getCause()).getReason());
         assertTrue(controller.requests().isEmpty());
     }
 

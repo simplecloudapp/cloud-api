@@ -1,5 +1,6 @@
 package app.simplecloud.api.testing.internal.player;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.player.ConnectTargetImpl;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
@@ -216,8 +217,10 @@ public final class TestPlayerApi implements PlayerApi {
         Objects.requireNonNull(uniqueId, "uniqueId");
         Objects.requireNonNull(target, "target");
         if (!(target instanceof ConnectTargetImpl targetImpl)) {
-            throw new IllegalArgumentException("A ConnectTarget must come from its factory methods, but was "
-                    + target.getClass().getName());
+            return CompletableFuture.failedFuture(new CloudApiException(
+                    CloudApiException.Reason.INVALID_REQUEST,
+                    "A ConnectTarget must come from its factory methods, but was "
+                            + target.getClass().getName()));
         }
         return Futures.call(() -> cloud.connectTo(uniqueId, targetImpl));
     }

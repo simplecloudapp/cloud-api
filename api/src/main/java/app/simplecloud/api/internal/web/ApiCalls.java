@@ -1,11 +1,13 @@
 package app.simplecloud.api.internal.web;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.web.ApiException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * Runs generated client calls and converts their {@link ApiException}s with {@link ApiExceptions#from(ApiException)}.
+ * Runs generated client calls and converts their {@link ApiException}s with {@link ApiExceptions#from(ApiException)}
+ * and invalid arguments to {@link CloudApiException.Reason#INVALID_REQUEST}.
  */
 public final class ApiCalls {
 
@@ -24,6 +26,8 @@ public final class ApiCalls {
             return call.call();
         } catch (ApiException e) {
             throw ApiExceptions.from(e);
+        } catch (IllegalArgumentException e) {
+            throw invalidRequest(e);
         }
     }
 
@@ -32,7 +36,13 @@ public final class ApiCalls {
             action.run();
         } catch (ApiException e) {
             throw ApiExceptions.from(e);
+        } catch (IllegalArgumentException e) {
+            throw invalidRequest(e);
         }
+    }
+
+    private static CloudApiException invalidRequest(IllegalArgumentException exception) {
+        return new CloudApiException(CloudApiException.Reason.INVALID_REQUEST, 0, exception.getMessage(), exception);
     }
 
     @FunctionalInterface

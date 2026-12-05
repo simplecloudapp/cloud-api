@@ -234,7 +234,9 @@ class PlayerApiImplTest {
     void connectToRejectsTargetsNotMadeByTheFactoryMethods() {
         ConnectTarget pluginTarget = new ConnectTarget() {};
 
-        assertThrows(IllegalArgumentException.class, () -> api.connectTo(PLAYER_ID, pluginTarget));
+        CloudApiException failure = connectFailure(api, pluginTarget);
+
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, failure.getReason());
         assertTrue(controller.requests().isEmpty());
     }
 
