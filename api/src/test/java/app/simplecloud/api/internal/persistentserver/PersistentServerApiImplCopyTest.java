@@ -139,14 +139,12 @@ class PersistentServerApiImplCopyTest {
     void aRefusedQueryFailsItsFutureOverHttpAndFromTheCopyWithoutARequest() throws InterruptedException {
         PersistentServerQuery zeroLimitQuery = PersistentServerQuery.create().limit(0);
 
-        CompletableFuture<List<PersistentServer>> httpPersistentServersFuture =
-                assertDoesNotThrow(() -> api.getAllPersistentServers(zeroLimitQuery));
+        List<CompletableFuture<?>> httpFutures = runEachRefusedRead(zeroLimitQuery);
         localController.receive("pulse", buildPulseAtRevision5());
-        CompletableFuture<List<PersistentServer>> copyPersistentServersFuture =
-                assertDoesNotThrow(() -> api.getAllPersistentServers(zeroLimitQuery));
+        List<CompletableFuture<?>> copyFutures = runEachRefusedRead(zeroLimitQuery);
 
-        assertInvalidRequest(httpPersistentServersFuture);
-        assertInvalidRequest(copyPersistentServersFuture);
+        httpFutures.forEach(PersistentServerApiImplCopyTest::assertInvalidRequest);
+        copyFutures.forEach(PersistentServerApiImplCopyTest::assertInvalidRequest);
         assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
@@ -312,6 +310,15 @@ class PersistentServerApiImplCopyTest {
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
         assertNull(synchronizer.findAnsweringContents());
+    }
+
+    private List<CompletableFuture<?>> runEachRefusedRead(PersistentServerQuery refusedQuery) {
+        return assertDoesNotThrow(() -> List.of(
+                api.getAllPersistentServers(refusedQuery),
+                api.getAllPersistentServers(PersistentServerQuery.create().filterByTags("main", " hub")),
+                api.findPersistentServerByName("survival,archive"),
+                api.getPersistentServerByName(" ")
+        ));
     }
 
     private void runEachWrite() {

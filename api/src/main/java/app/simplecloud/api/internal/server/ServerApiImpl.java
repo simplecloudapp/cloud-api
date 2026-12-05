@@ -101,11 +101,21 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+        try {
+            QueryChecks.checkGroupName(groupName);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
         return selectServerReadApi().findServerByNumericalId(groupName, numericalId);
     }
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
+        try {
+            QueryChecks.checkGroupName(groupName);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
         return selectServerReadApi().getServersByGroup(groupName);
     }
 

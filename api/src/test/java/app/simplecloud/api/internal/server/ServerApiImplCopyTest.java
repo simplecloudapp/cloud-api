@@ -159,12 +159,12 @@ class ServerApiImplCopyTest {
     void aRefusedQueryFailsItsFutureOverHttpAndFromTheCopyWithoutARequest() throws InterruptedException {
         ServerQuery unknownSortQuery = ServerQuery.create().sortBy("player_count");
 
-        CompletableFuture<List<Server>> httpServersFuture = assertDoesNotThrow(() -> api.getAllServers(unknownSortQuery));
+        List<CompletableFuture<?>> httpFutures = runEachRefusedRead(unknownSortQuery);
         localController.receive("pulse", buildPulseAtRevision5());
-        CompletableFuture<List<Server>> copyServersFuture = assertDoesNotThrow(() -> api.getAllServers(unknownSortQuery));
+        List<CompletableFuture<?>> copyFutures = runEachRefusedRead(unknownSortQuery);
 
-        assertInvalidRequest(httpServersFuture);
-        assertInvalidRequest(copyServersFuture);
+        httpFutures.forEach(ServerApiImplCopyTest::assertInvalidRequest);
+        copyFutures.forEach(ServerApiImplCopyTest::assertInvalidRequest);
         assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
@@ -330,6 +330,15 @@ class ServerApiImplCopyTest {
             }
         }
         return snapshotLoads;
+    }
+
+    private List<CompletableFuture<?>> runEachRefusedRead(ServerQuery refusedQuery) {
+        return assertDoesNotThrow(() -> List.of(
+                api.getAllServers(refusedQuery),
+                api.getServersByGroup("lobby,game"),
+                api.findServerByNumericalId(" lobby", 1),
+                api.getServerByNumericalId("", 1)
+        ));
     }
 
     private void runEachWrite() {

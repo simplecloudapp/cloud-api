@@ -11,8 +11,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The rules of the list queries. A read checks its query before it picks the local copy or the controller, so both
- * refuse the same queries. A check changes nothing in the query, and a null query passes.
+ * The rules of the list queries and of the lookups by name. A read checks its query or name before it picks the local
+ * copy or the controller, so both refuse the same reads. A check changes nothing in the query, and a null query passes.
  *
  * <p>Each check throws a {@link app.simplecloud.api.CloudApiException} with reason {@code INVALID_REQUEST} for the
  * first broken rule.
@@ -32,6 +32,8 @@ public final class QueryChecks {
         checkIds("group id", query.getServerGroupIds());
         checkIdIfSet("persistent server id", query.getPersistentServerId());
         checkIdIfSet("serverhost id", query.getServerhostId());
+        checkNames("group name", query.getServerGroupNames());
+        checkNames("group tag", query.getServerGroupTags());
         checkSortField(query.getSortBy());
         checkSortOrder(query.getSortOrder());
     }
@@ -39,6 +41,9 @@ public final class QueryChecks {
     public static void checkGroupQuery(@Nullable GroupQuery query) {
         if (query == null) {
             return;
+        }
+        if (query.getTag() != null) {
+            checkName("group tag", query.getTag());
         }
         checkLimit(query.getLimit());
     }
@@ -48,7 +53,16 @@ public final class QueryChecks {
             return;
         }
         checkIdIfSet("serverhost id", query.getServerhostId());
+        checkNames("tag", query.getTags());
         checkLimit(query.getLimit());
+    }
+
+    public static void checkGroupName(@Nullable String groupName) {
+        checkName("group name", groupName);
+    }
+
+    public static void checkPersistentServerName(@Nullable String persistentServerName) {
+        checkName("persistent server name", persistentServerName);
     }
 
     private static void checkIds(String idKind, @Nullable List<String> ids) {
@@ -76,6 +90,27 @@ public final class QueryChecks {
         }
         if (!isUsualUuidForm) {
             throw ApiErrors.invalidRequest(idKind + " \"" + id + "\" is not a UUID such as 123e4567-e89b-12d3-a456-426614174000");
+        }
+    }
+
+    private static void checkNames(String nameKind, @Nullable List<String> names) {
+        if (names == null) {
+            return;
+        }
+        for (String name : names) {
+            checkName(nameKind, name);
+        }
+    }
+
+    private static void checkName(String nameKind, @Nullable String name) {
+        if (name == null || name.isBlank()) {
+            throw ApiErrors.invalidRequest(nameKind + " must not be blank");
+        }
+        if (name.contains(",")) {
+            throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma; pass several " + nameKind + "s as separate values");
+        }
+        if (!name.equals(name.strip())) {
+            throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" starts or ends with whitespace");
         }
     }
 

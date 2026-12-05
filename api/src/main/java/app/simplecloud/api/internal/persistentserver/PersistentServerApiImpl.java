@@ -143,6 +143,11 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
+        try {
+            QueryChecks.checkPersistentServerName(name);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
         return selectPersistentServerReadApi().findPersistentServerByName(name);
     }
 

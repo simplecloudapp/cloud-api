@@ -64,6 +64,36 @@ class QueryChecksTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"lobby", "Lobby", "lobby-1", "my lobby", "\u00A0lobby", "lobby\u0000"})
+    void aNameOrTagWithoutCommaOrOuterWhitespacePasses(String name) {
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));
+        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag(name)));
+        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags(name)));
+        assertDoesNotThrow(() -> QueryChecks.checkGroupName(name));
+        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerName(name));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\t", ",", "lobby,bedwars", "lobby,", " lobby", "lobby ", "lobby\n", "\u2003lobby"})
+    void aBlankNameOrTagOrOneWithACommaOrOuterWhitespaceIsRefused(String name) {
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));
+        assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag(name)));
+        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags(name)));
+        assertRefused(() -> QueryChecks.checkGroupName(name));
+        assertRefused(() -> QueryChecks.checkPersistentServerName(name));
+    }
+
+    @Test
+    void aNullNameIsRefusedAndOneBadNameAmongGoodOnesIsRefused() {
+        assertRefused(() -> QueryChecks.checkGroupName(null));
+        assertRefused(() -> QueryChecks.checkPersistentServerName(null));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName("lobby", " game")));
+        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags("hub", "")));
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {1, 2, 499, 500})
     void aLimitFrom1To500Passes(int limit) {
         assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().limit(limit)));

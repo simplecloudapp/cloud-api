@@ -137,12 +137,12 @@ class GroupApiImplCopyTest {
     void aRefusedQueryFailsItsFutureOverHttpAndFromTheCopyWithoutARequest() throws InterruptedException {
         GroupQuery zeroLimitQuery = GroupQuery.create().limit(0);
 
-        CompletableFuture<List<Group>> httpGroupsFuture = assertDoesNotThrow(() -> api.getAllGroups(zeroLimitQuery));
+        List<CompletableFuture<?>> httpFutures = runEachRefusedRead(zeroLimitQuery);
         localController.receive("pulse", buildPulseAtRevision5());
-        CompletableFuture<List<Group>> copyGroupsFuture = assertDoesNotThrow(() -> api.getAllGroups(zeroLimitQuery));
+        List<CompletableFuture<?>> copyFutures = runEachRefusedRead(zeroLimitQuery);
 
-        assertInvalidRequest(httpGroupsFuture);
-        assertInvalidRequest(copyGroupsFuture);
+        httpFutures.forEach(GroupApiImplCopyTest::assertInvalidRequest);
+        copyFutures.forEach(GroupApiImplCopyTest::assertInvalidRequest);
         assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
@@ -306,6 +306,15 @@ class GroupApiImplCopyTest {
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
         assertNull(synchronizer.findAnsweringContents());
+    }
+
+    private List<CompletableFuture<?>> runEachRefusedRead(GroupQuery refusedQuery) {
+        return assertDoesNotThrow(() -> List.of(
+                api.getAllGroups(refusedQuery),
+                api.getAllGroups(GroupQuery.create().filterByTag("hub,minigame")),
+                api.findGroupByName("lobby "),
+                api.getGroupByName("")
+        ));
     }
 
     private void runEachWrite() {

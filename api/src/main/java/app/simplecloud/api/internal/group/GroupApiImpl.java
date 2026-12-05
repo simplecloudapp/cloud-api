@@ -193,6 +193,11 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
+        try {
+            QueryChecks.checkGroupName(name);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
         return selectGroupReadApi().findGroupByName(name);
     }
 

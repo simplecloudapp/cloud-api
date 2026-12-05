@@ -134,7 +134,8 @@ public class ServerQuery {
     }
 
     /**
-     * Filter by one or more server group names.
+     * Filter by one or more server group names. A server matches the name of its group or of the persistent server
+     * it was started from, exactly. Each name is not blank, has no comma, and has no whitespace at its start or end.
      *
      * @param names the server group names to filter by
      * @return this query for chaining
@@ -153,7 +154,8 @@ public class ServerQuery {
     }
 
     /**
-     * Filter by one or more server group tags (matches if any tag matches).
+     * Filter by one or more server group tags (matches if any tag matches). Each tag is not blank, has no comma, and
+     * has no whitespace at its start or end.
      *
      * @param tags the tags to filter by
      * @return this query for chaining

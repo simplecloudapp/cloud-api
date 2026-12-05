@@ -48,7 +48,8 @@ public interface ServerApi {
     CompletableFuture<Optional<Server>> findServerById(String id);
 
     /**
-     * Retrieves a server by its numerical ID.
+     * Retrieves a server by its numerical ID. A blank name, or one with a comma or with whitespace at its start or end,
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -58,7 +59,8 @@ public interface ServerApi {
     CompletableFuture<Server> getServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Finds a server by its numerical ID.
+     * Finds a server by its numerical ID. A blank name, or one with a comma or with whitespace at its start or end,
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -67,7 +69,8 @@ public interface ServerApi {
     CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Retrieves all servers belonging to a specific group.
+     * Retrieves all servers belonging to a specific group. A blank name, or one with a comma or with whitespace at its start or end,
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @return a CompletableFuture that completes with a list of servers in the specified group
