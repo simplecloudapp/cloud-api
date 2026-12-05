@@ -105,6 +105,9 @@ public final class QueryChecks {
             return;
         }
         for (String name : names) {
+            if (name != null && name.contains(",")) {
+                throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma; pass several " + nameKind + "s as separate values");
+            }
             checkName(nameKind, name);
         }
     }
@@ -114,7 +117,7 @@ public final class QueryChecks {
             throw ApiErrors.invalidRequest(nameKind + " must not be blank");
         }
         if (name.contains(",")) {
-            throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma; pass several " + nameKind + "s as separate values");
+            throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma");
         }
         if (isSpace(name.codePointAt(0)) || isSpace(name.codePointBefore(name.length()))) {
             throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" starts or ends with whitespace");

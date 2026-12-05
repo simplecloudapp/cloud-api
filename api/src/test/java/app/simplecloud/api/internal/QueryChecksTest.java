@@ -13,7 +13,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class QueryChecksTest {
 
@@ -105,6 +107,19 @@ class QueryChecksTest {
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.UNKNOWN_STATE)));
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER)));
         assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER)));
+    }
+
+    @Test
+    void onlyAFilterThatTakesSeveralNamesSuggestsPassingThemSeparately() {
+        CloudApiException listRefusal = assertThrows(CloudApiException.class,
+                () -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags("hub,minigame")));
+        CloudApiException singleTagRefusal = assertThrows(CloudApiException.class,
+                () -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag("hub,minigame")));
+        CloudApiException lookupRefusal = assertThrows(CloudApiException.class, () -> QueryChecks.checkGroupName("lobby,game"));
+
+        assertTrue(listRefusal.getMessage().contains("pass several"));
+        assertFalse(singleTagRefusal.getMessage().contains("pass several"));
+        assertFalse(lookupRefusal.getMessage().contains("pass several"));
     }
 
     @ParameterizedTest
