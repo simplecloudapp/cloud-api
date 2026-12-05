@@ -14,32 +14,35 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The filters of the list queries, read from queries that {@link app.simplecloud.api.internal.QueryChecks} accepted.
+ * The list queries as the local copy applies them, read from queries that
+ * {@link app.simplecloud.api.internal.QueryChecks} accepted.
  * A null or empty list filters nothing. Ids compare as UUIDs, so their case does not matter; names, types, states and
  * tags compare exactly. A tag filter matches an item that has any of the asked tags.
  */
-final class ListFilters {
+final class ListQueries {
 
-    private ListFilters() {
+    private ListQueries() {
     }
 
     /**
+     * A checked server query's filters and order.
+     *
      * @param sortField empty for the default order
      * @param sortOrder empty, asc or desc
      */
-    record ServerFilter(List<UUID> groupIds,
-                        List<UUID> persistentServerIds,
-                        List<UUID> serverhostIds,
-                        List<String> stateNames,
-                        List<String> typeNames,
-                        List<Integer> numericalIds,
-                        List<String> names,
-                        List<String> tags,
-                        String sortField,
-                        String sortOrder) {
+    record ServerListQuery(List<UUID> groupIds,
+                           List<UUID> persistentServerIds,
+                           List<UUID> serverhostIds,
+                           List<String> stateNames,
+                           List<String> typeNames,
+                           List<Integer> numericalIds,
+                           List<String> names,
+                           List<String> tags,
+                           String sortField,
+                           String sortOrder) {
 
-        static ServerFilter read(ServerQuery query) {
-            return new ServerFilter(
+        static ServerListQuery read(ServerQuery query) {
+            return new ServerListQuery(
                     parseIds(query.getServerGroupIds()),
                     parseIdIfSet(query.getPersistentServerId()),
                     parseIdIfSet(query.getServerhostId()),
@@ -70,11 +73,14 @@ final class ListFilters {
         }
     }
 
-    record GroupFilter(@Nullable String typeName, @Nullable String tag, @Nullable Integer limit) {
+    /**
+     * A checked group query's filters and limit.
+     */
+    record GroupListQuery(@Nullable String typeName, @Nullable String tag, @Nullable Integer limit) {
 
-        static GroupFilter read(GroupQuery query) {
+        static GroupListQuery read(GroupQuery query) {
             String typeName = query.getType() == null ? null : query.getType().name();
-            return new GroupFilter(typeName, query.getTag(), query.getLimit());
+            return new GroupListQuery(typeName, query.getTag(), query.getLimit());
         }
 
         boolean matches(ModelsServerGroupSummary groupSummary) {
@@ -84,13 +90,16 @@ final class ListFilters {
         }
     }
 
-    record PersistentServerFilter(List<String> tags,
-                                  @Nullable Boolean active,
-                                  List<UUID> serverhostIds,
-                                  @Nullable Integer limit) {
+    /**
+     * A checked persistent server query's filters and limit.
+     */
+    record PersistentServerListQuery(List<String> tags,
+                                     @Nullable Boolean active,
+                                     List<UUID> serverhostIds,
+                                     @Nullable Integer limit) {
 
-        static PersistentServerFilter read(PersistentServerQuery query) {
-            return new PersistentServerFilter(
+        static PersistentServerListQuery read(PersistentServerQuery query) {
+            return new PersistentServerListQuery(
                     copyOrEmpty(query.getTags()),
                     query.getActive(),
                     parseIdIfSet(query.getServerhostId()),

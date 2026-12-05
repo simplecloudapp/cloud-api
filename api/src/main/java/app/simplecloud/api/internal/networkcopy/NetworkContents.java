@@ -1,9 +1,9 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.group.GroupQuery;
-import app.simplecloud.api.internal.networkcopy.ListFilters.GroupFilter;
-import app.simplecloud.api.internal.networkcopy.ListFilters.PersistentServerFilter;
-import app.simplecloud.api.internal.networkcopy.ListFilters.ServerFilter;
+import app.simplecloud.api.internal.networkcopy.ListQueries.GroupListQuery;
+import app.simplecloud.api.internal.networkcopy.ListQueries.PersistentServerListQuery;
+import app.simplecloud.api.internal.networkcopy.ListQueries.ServerListQuery;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
@@ -92,16 +92,16 @@ public final class NetworkContents {
         if (query == null) {
             return serverSummaries;
         }
-        ServerFilter filter = ServerFilter.read(query);
+        ServerListQuery listQuery = ServerListQuery.read(query);
         List<ModelsServerSummary> matching = new ArrayList<>();
         for (ModelsServerSummary serverSummary : serverSummaries) {
             ModelsServerGroupSummary groupSummary = findGroupSummaryOfServer(serverSummary);
             ModelsPersistentServerSummary persistentServerSummary = findPersistentServerSummaryOfServer(serverSummary);
-            if (filter.matches(serverSummary, groupSummary, persistentServerSummary)) {
+            if (listQuery.matches(serverSummary, groupSummary, persistentServerSummary)) {
                 matching.add(serverSummary);
             }
         }
-        sortAsAsked(matching, filter.sortField(), filter.sortOrder());
+        sortAsAsked(matching, listQuery.sortField(), listQuery.sortOrder());
         return List.copyOf(matching);
     }
 
@@ -137,14 +137,14 @@ public final class NetworkContents {
         if (query == null) {
             return groupSummaries;
         }
-        GroupFilter filter = GroupFilter.read(query);
+        GroupListQuery listQuery = GroupListQuery.read(query);
         List<ModelsServerGroupSummary> matching = new ArrayList<>();
         for (ModelsServerGroupSummary groupSummary : groupSummaries) {
-            if (filter.matches(groupSummary)) {
+            if (listQuery.matches(groupSummary)) {
                 matching.add(groupSummary);
             }
         }
-        int keptCount = countUpToLimit(matching.size(), filter.limit());
+        int keptCount = countUpToLimit(matching.size(), listQuery.limit());
         List<ModelsServerGroupSummary> kept = matching.subList(0, keptCount);
         return List.copyOf(kept);
     }
@@ -181,14 +181,14 @@ public final class NetworkContents {
         if (query == null) {
             return persistentServerSummaries;
         }
-        PersistentServerFilter filter = PersistentServerFilter.read(query);
+        PersistentServerListQuery listQuery = PersistentServerListQuery.read(query);
         List<ModelsPersistentServerSummary> matching = new ArrayList<>();
         for (ModelsPersistentServerSummary persistentServerSummary : persistentServerSummaries) {
-            if (filter.matches(persistentServerSummary)) {
+            if (listQuery.matches(persistentServerSummary)) {
                 matching.add(persistentServerSummary);
             }
         }
-        int keptCount = countUpToLimit(matching.size(), filter.limit());
+        int keptCount = countUpToLimit(matching.size(), listQuery.limit());
         List<ModelsPersistentServerSummary> kept = matching.subList(0, keptCount);
         return List.copyOf(kept);
     }
