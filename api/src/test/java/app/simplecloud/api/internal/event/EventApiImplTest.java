@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.event;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -96,6 +97,32 @@ class EventApiImplTest {
         publish(networkId, "group.updated", groupUpdated("group-1"));
 
         assertEquals("group-1", TestNats.next(received).getServerGroupId());
+    }
+
+    @Test
+    void handlersOfOneEventRunInRegistrationOrder() throws Exception {
+        BlockingQueue<String> calls = new LinkedBlockingQueue<>();
+        events.group().onUpdated(event -> calls.add("first"));
+        events.group().onUpdated(event -> calls.add("second"));
+        flush();
+
+        for (int i = 0; i < 20; i++) {
+            publish(networkId, "group.updated", groupUpdated("group-" + i));
+        }
+
+        for (int i = 0; i < 20; i++) {
+            assertEquals("first", TestNats.next(calls));
+            assertEquals("second", TestNats.next(calls));
+        }
+    }
+
+    @Test
+    void unsubscribingAfterTheConnectionClosedDoesNothing() throws Exception {
+        Subscription subscription = events.group().onUpdated(event -> {});
+
+        apiConnection.close();
+
+        assertDoesNotThrow(subscription::unsubscribe);
     }
 
     private void flush() throws Exception {
