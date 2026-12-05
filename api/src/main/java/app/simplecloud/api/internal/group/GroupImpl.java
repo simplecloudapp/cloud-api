@@ -17,6 +17,7 @@ import app.simplecloud.api.web.models.ModelsSourceConfig;
 import app.simplecloud.api.web.models.ModelsSourceInfo;
 import app.simplecloud.api.web.models.ModelsUpdateServerGroupResponse;
 import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
+import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
 import com.google.gson.Gson;
 import java.util.List;
 import java.util.Map;
@@ -104,15 +105,35 @@ public record GroupImpl(
     }
 
     public static GroupImpl from(ModelsServerGroupInfo info) {
+        return from(info, null, null, null, null, null);
+    }
+
+    public static GroupImpl from(ModelsServerGroupInfo info, BaseServerConfig config) {
+        return from(
+                info,
+                config.getMinMemory(),
+                config.getMaxMemory(),
+                config.getMaxPlayers(),
+                config.getActive(),
+                config.hasPriority() ? config.getPriority() : null);
+    }
+
+    private static GroupImpl from(
+            ModelsServerGroupInfo info,
+            @Nullable Integer minMemory,
+            @Nullable Integer maxMemory,
+            @Nullable Integer maxPlayers,
+            @Nullable Boolean active,
+            @Nullable Integer priority) {
         return new GroupImpl(
                 info.getId(),
                 info.getName(),
                 info.getType(),
-                null,
-                null,
-                null,
-                null,
-                null,
+                minMemory,
+                maxMemory,
+                maxPlayers,
+                active,
+                priority,
                 ModelConversionUtil.fromModel(deployment(info)),
                 ModelConversionUtil.fromModel(fromMap(info.getScalingConfig(), ModelsScalingConfig.class)),
                 ModelConversionUtil.fromModel(source(info.getSource())),

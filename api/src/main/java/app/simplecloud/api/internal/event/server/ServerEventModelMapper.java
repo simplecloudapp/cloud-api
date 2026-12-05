@@ -1,6 +1,8 @@
 package app.simplecloud.api.internal.event.server;
 
+import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.blueprint.BlueprintImpl;
+import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.server.ServerImpl;
 import app.simplecloud.api.internal.util.ProtoConversionUtil;
@@ -29,7 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
-final class ServerEventModelMapper {
+public final class ServerEventModelMapper {
     private static final Gson GSON = new Gson();
 
     private ServerEventModelMapper() {}
@@ -80,6 +82,10 @@ final class ServerEventModelMapper {
         }
 
         return server;
+    }
+
+    public static Group mapGroup(String serverGroupId, ServerGroupConfig config, long timestamp) {
+        return GroupImpl.from(toGroupInfo(serverGroupId, config, timestamp), config.getBaseConfig());
     }
 
     private static void applyBaseConfig(

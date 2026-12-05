@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.event.group;
 
 import app.simplecloud.api.event.group.GroupCreatedEvent;
 import app.simplecloud.api.group.Group;
+import app.simplecloud.api.internal.event.server.ServerEventModelMapper;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import java.time.Instant;
 
@@ -24,8 +25,11 @@ final class GroupCreatedEventImpl implements GroupCreatedEvent {
 
     @Override
     public Group getGroup() {
-        throw new IllegalStateException(
-                "Group data is not available in GroupCreatedEvent. Use CloudApi.group().getGroup(serverGroupId) to fetch the group.");
+        if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
+            throw new IllegalStateException("Group data is not available in GroupCreatedEvent");
+        }
+        return ServerEventModelMapper.mapGroup(
+                delegate.getServerGroupId(), delegate.getConfig(), delegate.getTimestamp());
     }
 
     @Override
