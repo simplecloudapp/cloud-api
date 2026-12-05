@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
@@ -11,6 +12,7 @@ import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.server.UpdateServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateServer;
@@ -165,6 +167,21 @@ class ServerApiImplCopyTest {
 
         httpFutures.forEach(ServerApiImplCopyTest::assertInvalidRequest);
         copyFutures.forEach(ServerApiImplCopyTest::assertInvalidRequest);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void aNullInAFilterListFailsTheFutureWhenTheCopyAnswers() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        List<ServerQuery> queriesWithANull = List.of(
+                ServerQuery.create().filterByState(ServerState.AVAILABLE, null),
+                ServerQuery.create().filterByServerGroupType((GroupServerType) null),
+                ServerQuery.create().filterByNumericalId(1, null));
+
+        for (ServerQuery queryWithANull : queriesWithANull) {
+            CompletableFuture<List<Server>> servers = assertDoesNotThrow(() -> api.getAllServers(queryWithANull));
+            assertInvalidRequest(servers);
+        }
         assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 

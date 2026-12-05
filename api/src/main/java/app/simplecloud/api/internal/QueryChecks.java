@@ -31,6 +31,12 @@ public final class QueryChecks {
         if (query == null) {
             return;
         }
+        checkNoNulls("group ids", query.getServerGroupIds());
+        checkNoNulls("group names", query.getServerGroupNames());
+        checkNoNulls("group tags", query.getServerGroupTags());
+        checkNoNulls("states", query.getStates());
+        checkNoNulls("group types", query.getServerGroupTypes());
+        checkNoNulls("numerical ids", query.getNumericalIds());
         checkIds("group id", query.getServerGroupIds());
         checkIdIfSet("persistent server id", query.getPersistentServerId());
         checkIdIfSet("serverhost id", query.getServerhostId());
@@ -59,6 +65,7 @@ public final class QueryChecks {
         if (query == null) {
             return;
         }
+        checkNoNulls("tags", query.getTags());
         checkIdIfSet("serverhost id", query.getServerhostId());
         checkNames("tag", query.getTags());
         checkLimit(query.getLimit());
@@ -70,6 +77,13 @@ public final class QueryChecks {
 
     public static void checkPersistentServerName(@Nullable String persistentServerName) {
         checkName("persistent server name", persistentServerName);
+    }
+
+    // A null in a list would make the local copy's filter throw instead of refusing the query.
+    private static void checkNoNulls(String listKind, @Nullable List<?> values) {
+        if (values != null && values.contains(null)) {
+            throw ApiErrors.invalidRequest(listKind + " must not contain null");
+        }
     }
 
     private static void checkIds(String idKind, @Nullable List<String> ids) {
@@ -88,10 +102,10 @@ public final class QueryChecks {
     }
 
     // UUID.fromString also reads short forms such as 1-2-3-4-5, which the written-back text then differs from.
-    private static void checkId(String idKind, @Nullable String id) {
+    private static void checkId(String idKind, String id) {
         boolean isUsualUuidForm;
         try {
-            isUsualUuidForm = id != null && UUID.fromString(id).toString().equalsIgnoreCase(id);
+            isUsualUuidForm = UUID.fromString(id).toString().equalsIgnoreCase(id);
         } catch (IllegalArgumentException notAUuid) {
             isUsualUuidForm = false;
         }

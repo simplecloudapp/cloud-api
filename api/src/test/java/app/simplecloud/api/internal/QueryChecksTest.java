@@ -63,8 +63,14 @@ class QueryChecksTest {
     }
 
     @Test
-    void aNullGroupIdInTheListIsRefused() {
+    void aNullInAnyListIsRefused() {
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupId((String) null)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName("lobby", null)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags((String) null)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByState(ServerState.AVAILABLE, null)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupType((GroupServerType) null)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByNumericalId(1, null)));
+        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags((String) null)));
     }
 
     @ParameterizedTest
