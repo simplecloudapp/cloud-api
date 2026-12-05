@@ -11,6 +11,7 @@ import app.simplecloud.api.player.PlayerProfile;
 import app.simplecloud.api.player.PlayerQuery;
 import app.simplecloud.api.player.PlayerSession;
 import app.simplecloud.api.player.UpdateClientSettingsRequest;
+import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.testing.internal.CloudState;
 import app.simplecloud.api.testing.internal.Futures;
 import java.util.List;
@@ -89,6 +90,14 @@ public final class TestPlayerApi implements PlayerApi {
     public CompletableFuture<Integer> getOnlinePlayerCount() {
         return Futures.call(() -> cloud.read(
                 () -> cloud.players(PlayerQuery.create().filterByOnline(true)).size()));
+    }
+
+    @Override
+    public CompletableFuture<Integer> getOnlinePlayerCount(String groupName) {
+        return Futures.call(() -> cloud.read(() -> cloud.servers(ServerQuery.create().filterByServerGroupName(groupName))
+                .stream()
+                .mapToInt(server -> server.playerCount)
+                .sum()));
     }
 
     @Override

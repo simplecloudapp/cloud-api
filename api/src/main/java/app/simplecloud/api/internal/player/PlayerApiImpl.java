@@ -17,6 +17,8 @@ import app.simplecloud.api.player.PlayerQuery;
 import app.simplecloud.api.player.PlayerSession;
 import app.simplecloud.api.player.ServerSelectionMode;
 import app.simplecloud.api.player.UpdateClientSettingsRequest;
+import app.simplecloud.api.server.Server;
+import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.PlayersApi;
 import app.simplecloud.api.web.models.ModelsConnectPlayerRequest;
@@ -70,15 +72,17 @@ public final class PlayerApiImpl implements PlayerApi {
 
     private final ApiContext context;
     private final Connection nats;
+    private final ServerApi servers;
     private final PlayersApi api;
 
-    public PlayerApiImpl(ApiContext context, Connection nats) {
-        this(context, nats, context.api(PlayersApi::new));
+    public PlayerApiImpl(ApiContext context, Connection nats, ServerApi servers) {
+        this(context, nats, servers, context.api(PlayersApi::new));
     }
 
-    PlayerApiImpl(ApiContext context, Connection nats, PlayersApi api) {
+    PlayerApiImpl(ApiContext context, Connection nats, ServerApi servers, PlayersApi api) {
         this.context = context;
         this.nats = nats;
+        this.servers = servers;
         this.api = api;
     }
 
@@ -176,6 +180,13 @@ public final class PlayerApiImpl implements PlayerApi {
             ModelsOnlinePlayerCountResponse response = api.getOnlinePlayerCount(context.networkId());
             return response.getCount() != null ? response.getCount() : 0;
         });
+    }
+
+    @Override
+    public CompletableFuture<Integer> getOnlinePlayerCount(String groupName) {
+        return servers.getServersByGroup(groupName)
+                .thenApply(groupServers ->
+                        groupServers.stream().mapToInt(Server::getPlayerCount).sum());
     }
 
     @Override

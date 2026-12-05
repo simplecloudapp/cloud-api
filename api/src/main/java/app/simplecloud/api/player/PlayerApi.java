@@ -1,5 +1,6 @@
 package app.simplecloud.api.player;
 
+import app.simplecloud.api.group.Group;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -81,6 +82,24 @@ public interface PlayerApi {
      * @return a future containing the online player count
      */
     CompletableFuture<Integer> getOnlinePlayerCount();
+
+    /**
+     * Gets the number of players online on the servers of a group, as the servers report it.
+     *
+     * @param groupName the name of the group
+     * @return a future containing the online player count of the group, 0 if it has no running servers
+     */
+    CompletableFuture<Integer> getOnlinePlayerCount(String groupName);
+
+    /**
+     * Gets the number of players online on the servers of a group, as the servers report it.
+     *
+     * @param group the group
+     * @return a future containing the online player count of the group, 0 if it has no running servers
+     */
+    default CompletableFuture<Integer> getOnlinePlayerCount(Group group) {
+        return getOnlinePlayerCount(group.getName());
+    }
 
     /**
      * Gets the accumulated online time for a player in seconds.

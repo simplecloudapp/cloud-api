@@ -77,9 +77,9 @@ public final class CloudApiImpl implements CloudApi {
 
             this.client = ApiClientFactory.create(options);
             ApiContext context = new ApiContext(options, queryCache, client, executor);
-            this.playerApi = new PlayerApiImpl(context, nats);
-            this.eventApi = new EventApiImpl(nats, options.getNetworkId(), playerApi);
             this.serverApi = new ServerApiImpl(context);
+            this.playerApi = new PlayerApiImpl(context, nats, serverApi);
+            this.eventApi = new EventApiImpl(nats, options.getNetworkId(), playerApi);
             ManifestServerUrlResolver serverUrlResolver =
                     new ManifestServerUrlResolver(options, client.getHttpClient());
             this.groupApi = new GroupApiImpl(context, serverUrlResolver);

@@ -133,6 +133,16 @@ class PlayerTest {
     }
 
     @Test
+    void onlinePlayerCountOfAGroupCountsAllItsServers(TestCloud cloud) {
+        TestGroup lobby = cloud.createGroup("lobby");
+        cloud.createPlayer("Steve").join(lobby.startServer());
+        cloud.createPlayer("Alex").join(lobby.startServer());
+        cloud.createPlayer("Herobrine").join(cloud.createGroup("game").startServer());
+
+        assertEquals(2, cloud.api().player().getOnlinePlayerCount("lobby").join());
+    }
+
+    @Test
     void onlinePlayersCanBeFilteredByServer(TestCloud cloud) {
         TestServer lobby = cloud.createGroup("lobby").startServer();
         TestServer game = cloud.createGroup("game").startServer();

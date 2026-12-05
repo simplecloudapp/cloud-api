@@ -9,8 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.ApiContext;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
-import app.simplecloud.api.player.CloudPlayer;
+import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.player.CloudPlayer.ConnectResult;
+import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectStatus;
 import app.simplecloud.api.player.ConnectTarget;
@@ -62,6 +63,14 @@ class PlayerApiImplTest {
         controller.on("GET", "/v0/players/id", 404, "{\"error\":\"player not found\"}");
 
         assertEquals(Optional.empty(), api.find(PLAYER_ID).join());
+    }
+
+    @Test
+    void onlinePlayerCountOfAGroupSumsItsServers() {
+        controller.on("GET", "/v0/servers", "{\"servers\":[" + lobbyServer(1, 3) + "," + lobbyServer(2, 4) + "]}");
+
+        assertEquals(7, api.getOnlinePlayerCount("lobby").join());
+        assertEquals("lobby", controller.onlyRequest("GET", "/v0/servers").query("name"));
     }
 
     @Test
@@ -311,8 +320,15 @@ class PlayerApiImplTest {
                 ConnectPlayerResponse.newBuilder().setResult(result).build().toByteArray());
     }
 
+    private static String lobbyServer(int numericalId, int playerCount) {
+        return "{\"server_id\":\"server-" + numericalId + "\",\"numerical_id\":" + numericalId
+                + ",\"player_count\":" + playerCount + ",\"state\":\"AVAILABLE\""
+                + ",\"server_group_id\":\"group-1\",\"server_group\":{\"id\":\"group-1\",\"name\":\"lobby\"}"
+                + ",\"created_at\":\"2026-01-01T00:00:00Z\",\"updated_at\":\"2026-01-01T00:00:00Z\"}";
+    }
+
     private PlayerApiImpl api(Connection natsConnection) {
         ApiContext context = TestContexts.create(controller);
-        return new PlayerApiImpl(context, natsConnection, context.api(PlayersApi::new));
+        return new PlayerApiImpl(context, natsConnection, new ServerApiImpl(context), context.api(PlayersApi::new));
     }
 }

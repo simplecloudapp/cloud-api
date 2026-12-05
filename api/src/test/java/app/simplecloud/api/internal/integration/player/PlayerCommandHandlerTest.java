@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.simplecloud.api.internal.ApiContext;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
+import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.proxy.ProxyServerNames;
 import app.simplecloud.api.support.NatsTest;
@@ -74,7 +76,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectDirectReachesThePlayersProxy() {
-        PlayerApiImpl api = new PlayerApiImpl(TestContexts.forNetwork(networkId), controller);
+        PlayerApiImpl api = playerApi();
 
         CloudPlayer.ConnectResult result =
                 api.connectDirect(PLAYER_ID, "lobby-1").join();
@@ -87,7 +89,7 @@ class PlayerCommandHandlerTest {
     void connectDirectFailsWhenNoProxyKnowsThePlayer() throws Exception {
         handler.stop();
         proxyConnection.flush(TestNats.TIMEOUT);
-        PlayerApiImpl api = new PlayerApiImpl(TestContexts.forNetwork(networkId), controller);
+        PlayerApiImpl api = playerApi();
 
         assertEquals(
                 CloudPlayer.ConnectResult.CONNECTION_FAILED,
@@ -143,6 +145,11 @@ class PlayerCommandHandlerTest {
 
         assertNull(controller.request(
                 networkId + ".player." + otherPlayer + ".kick", request.toByteArray(), Duration.ofMillis(500)));
+    }
+
+    private PlayerApiImpl playerApi() {
+        ApiContext context = TestContexts.forNetwork(networkId);
+        return new PlayerApiImpl(context, controller, new ServerApiImpl(context));
     }
 
     private ConnectPlayerResponse connect(ConnectPlayerRequest.Builder request) throws Exception {
