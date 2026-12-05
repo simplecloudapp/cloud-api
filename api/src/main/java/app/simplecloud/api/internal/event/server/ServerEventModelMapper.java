@@ -21,6 +21,8 @@ import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
 import build.buf.gen.simplecloud.controller.v2.ServerState;
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.ToNumberPolicy;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -32,7 +34,8 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 public final class ServerEventModelMapper {
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON =
+            new GsonBuilder().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create();
 
     private ServerEventModelMapper() {}
 

@@ -137,6 +137,19 @@ class ServerApiImplTest {
         assertEquals("group-1", server.getServerGroupId());
     }
 
+    @Test
+    void wholeNumberPropertiesAreReadAsLongs() {
+        String properties = ",\"properties\":{\"slots\":5,\"ratio\":0.5}";
+        controller.on("GET", SERVERS, servers(server(1).replaceFirst("}$", properties + "}")));
+
+        Server server = new ServerApiImpl(TestContexts.create(controller))
+                .getServerByNumericalId("lobby", 1)
+                .join();
+
+        assertEquals(5L, server.getProperties().get("slots"));
+        assertEquals(0.5, server.getProperties().get("ratio"));
+    }
+
     private static String servers(String... servers) {
         return "{\"servers\":[" + String.join(",", servers) + "]}";
     }

@@ -3,8 +3,10 @@ package app.simplecloud.api.internal.web;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.JSON;
 import app.simplecloud.api.web.auth.ApiKeyAuth;
 import com.google.gson.JsonParseException;
+import com.google.gson.ToNumberPolicy;
 import java.lang.reflect.Type;
 import java.time.Duration;
 import okhttp3.Response;
@@ -13,6 +15,13 @@ import okhttp3.Response;
  * Helpers for configuring the generated {@link ApiClient}.
  */
 public final class ApiClientFactory {
+
+    static {
+        JSON.setGson(JSON.getGson()
+                .newBuilder()
+                .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+                .create());
+    }
 
     private ApiClientFactory() {}
 

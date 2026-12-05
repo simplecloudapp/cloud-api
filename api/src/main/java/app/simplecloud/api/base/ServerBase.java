@@ -57,7 +57,7 @@ public interface ServerBase {
     @Nullable WorkflowsConfig getWorkflows();
 
     /**
-     * Returns custom properties.
+     * Returns custom properties. Whole numbers are returned as {@link Long}, other numbers as {@link Double}.
      *
      * @return the properties map, or null if none set
      */

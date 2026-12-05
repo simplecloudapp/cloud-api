@@ -148,7 +148,7 @@ public interface Server {
     @Nullable String getLastActivity();
 
     /**
-     * Returns custom properties attached to this server.
+     * Returns custom properties attached to this server. Whole numbers are returned as {@link Long}, other numbers as {@link Double}.
      *
      * @return the properties map, or null if none set
      */
