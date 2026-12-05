@@ -91,19 +91,13 @@ public final class ServerImpl implements Server {
     @Override
     public Integer getMinMemory() {
         Integer minMemory = delegate.getMinMemory();
-        if (minMemory == null) {
-            throw new IllegalStateException("Min memory is null");
-        }
-        return minMemory;
+        return minMemory != null ? minMemory : 0;
     }
 
     @Override
     public Integer getMaxMemory() {
         Integer maxMemory = delegate.getMaxMemory();
-        if (maxMemory == null) {
-            throw new IllegalStateException("Max memory is null");
-        }
-        return maxMemory;
+        return maxMemory != null ? maxMemory : 0;
     }
 
     @Override
@@ -127,10 +121,7 @@ public final class ServerImpl implements Server {
     @Override
     public Integer getMaxPlayers() {
         Integer maxPlayers = delegate.getMaxPlayers();
-        if (maxPlayers == null) {
-            throw new IllegalStateException("Max players is null");
-        }
-        return maxPlayers;
+        return maxPlayers != null ? maxPlayers : 0;
     }
 
     @Override

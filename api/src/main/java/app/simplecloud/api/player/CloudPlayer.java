@@ -41,14 +41,14 @@ public interface CloudPlayer extends Audience {
      *
      * @return the proxy name, or null if unavailable
      */
-    String getConnectedProxyName();
+    @Nullable String getConnectedProxyName();
 
     /**
      * Returns the name of the server the player is currently on.
      *
      * @return the server name, or null if not connected to a backend server
      */
-    String getConnectedServerName();
+    @Nullable String getConnectedServerName();
 
     /**
      * Returns whether the player is currently online.
@@ -69,14 +69,14 @@ public interface CloudPlayer extends Audience {
      *
      * @return session ID, or null if unavailable
      */
-    String getSessionId();
+    @Nullable String getSessionId();
 
     /**
      * @deprecated use {@link #firstSeen()}; will be removed in 1.0.0
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    String getFirstSeen();
+    @Nullable String getFirstSeen();
 
     /**
      * Returns the first seen time.
@@ -93,7 +93,7 @@ public interface CloudPlayer extends Audience {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    String getLastSeen();
+    @Nullable String getLastSeen();
 
     /**
      * Returns the last seen time.

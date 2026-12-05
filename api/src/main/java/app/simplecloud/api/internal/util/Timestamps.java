@@ -18,8 +18,4 @@ public final class Timestamps {
             return null;
         }
     }
-
-    public static @Nullable String format(@Nullable Instant value) {
-        return value == null ? null : value.toString();
-    }
 }

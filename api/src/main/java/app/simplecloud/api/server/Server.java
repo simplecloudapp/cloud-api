@@ -81,14 +81,14 @@ public interface Server {
     /**
      * Returns the minimum memory allocation for this server (in MB).
      *
-     * @return the minimum memory
+     * @return the minimum memory, or 0 if unknown
      */
     Integer getMinMemory();
 
     /**
      * Returns the maximum memory allocation for this server (in MB).
      *
-     * @return the maximum memory
+     * @return the maximum memory, or 0 if unknown
      */
     Integer getMaxMemory();
 
@@ -116,7 +116,7 @@ public interface Server {
     /**
      * Returns the maximum number of players allowed on this server.
      *
-     * @return the max players
+     * @return the max players, or 0 if unknown
      */
     Integer getMaxPlayers();
 

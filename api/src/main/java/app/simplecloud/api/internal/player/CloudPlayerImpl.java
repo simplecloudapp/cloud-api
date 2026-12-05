@@ -25,13 +25,13 @@ public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Si
     private final UUID uniqueId;
     private final String name;
     private final String displayName;
-    private final String connectedProxyName;
-    private final String connectedServerName;
+    @Nullable private final String connectedProxyName;
+    @Nullable private final String connectedServerName;
     private final boolean online;
     private final long onlineTimeSeconds;
-    private final String sessionId;
-    private final String firstSeen;
-    private final String lastSeen;
+    @Nullable private final String sessionId;
+    @Nullable private final String firstSeen;
+    @Nullable private final String lastSeen;
     private final Map<String, String> properties;
 
     public CloudPlayerImpl(
@@ -89,12 +89,12 @@ public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Si
     }
 
     @Override
-    public String getConnectedProxyName() {
+    @Nullable public String getConnectedProxyName() {
         return connectedProxyName;
     }
 
     @Override
-    public String getConnectedServerName() {
+    @Nullable public String getConnectedServerName() {
         return connectedServerName;
     }
 
@@ -109,17 +109,17 @@ public final class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Si
     }
 
     @Override
-    public String getSessionId() {
+    @Nullable public String getSessionId() {
         return sessionId;
     }
 
     @Override
-    public String getFirstSeen() {
+    @Nullable public String getFirstSeen() {
         return firstSeen;
     }
 
     @Override
-    public String getLastSeen() {
+    @Nullable public String getLastSeen() {
         return lastSeen;
     }
 
