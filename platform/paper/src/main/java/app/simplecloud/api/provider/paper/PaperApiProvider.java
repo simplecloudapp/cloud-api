@@ -25,6 +25,7 @@ public class PaperApiProvider extends JavaPlugin {
         this.adventureIntegration = new AdventureIntegration(
                 cloudApi, new PaperPlayerAudiences(this), serverId, groupName.isBlank() ? serverId : groupName);
         adventureIntegration.start();
+        Bukkit.getOnlinePlayers().forEach(player -> adventureIntegration.trackPlayer(player.getUniqueId()));
         Bukkit.getPluginManager().registerEvents(new PlayerConnectionListener(adventureIntegration), this);
 
         this.heapUsageReporter = new HeapUsageReporter(cloudApi);

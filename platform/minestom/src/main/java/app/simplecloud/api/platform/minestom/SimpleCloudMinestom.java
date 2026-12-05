@@ -8,6 +8,7 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerSpawnEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -80,6 +81,12 @@ public final class SimpleCloudMinestom {
 
     private void start() {
         adventureIntegration.start();
+        MinecraftServer.getConnectionManager()
+                .getOnlinePlayers()
+                .forEach(player -> adventureIntegration.trackPlayer(player.getUuid()));
+        node.addListener(
+                PlayerSpawnEvent.class,
+                event -> adventureIntegration.trackPlayer(event.getPlayer().getUuid()));
         node.addListener(
                 PlayerDisconnectEvent.class,
                 event -> adventureIntegration.forgetPlayer(event.getPlayer().getUuid()));

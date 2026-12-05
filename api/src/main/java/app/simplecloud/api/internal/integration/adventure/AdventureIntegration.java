@@ -28,6 +28,7 @@ import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import io.nats.client.MessageHandler;
+import io.nats.client.Subscription;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -74,8 +75,9 @@ public final class AdventureIntegration {
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final Map<String, Map<UUID, BossBar>> activeBossBars = new ConcurrentHashMap<>();
+    private final Map<UUID, Subscription> playerSubscriptions = new ConcurrentHashMap<>();
 
-    private Dispatcher dispatcher;
+    private volatile Dispatcher dispatcher;
 
     public AdventureIntegration(
             CloudApiImpl cloudApi, PlayerAudiences playerAudiences, String serverId, String groupName) {
@@ -95,9 +97,6 @@ public final class AdventureIntegration {
         if (!running.compareAndSet(false, true)) return;
 
         dispatcher = nats.createDispatcher(null);
-
-        String playerPrefix = networkId + ".adventure.player.*.";
-        subscribeActions(playerPrefix, this::handlePlayerMessage);
 
         String serverPrefix = networkId + ".adventure.server." + serverId + ".";
         subscribeActions(serverPrefix, this::handleBroadcastMessage);
@@ -123,9 +122,23 @@ public final class AdventureIntegration {
             }
         }
         activeBossBars.clear();
+        playerSubscriptions.clear();
+    }
+
+    public void trackPlayer(UUID playerId) {
+        Dispatcher current = dispatcher;
+        if (!running.get() || current == null) return;
+        playerSubscriptions.computeIfAbsent(
+                playerId,
+                id -> current.subscribe(networkId + ".adventure.player." + id + ".*", this::handlePlayerMessage));
     }
 
     public void forgetPlayer(UUID playerId) {
+        Subscription subscription = playerSubscriptions.remove(playerId);
+        Dispatcher current = dispatcher;
+        if (subscription != null && current != null && current.isActive()) {
+            current.unsubscribe(subscription);
+        }
         for (String bossBarId : activeBossBars.keySet()) {
             untrackBossBar(bossBarId, playerId);
         }

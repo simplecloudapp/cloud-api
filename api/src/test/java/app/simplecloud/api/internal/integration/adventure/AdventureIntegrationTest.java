@@ -59,6 +59,7 @@ class AdventureIntegrationTest {
         };
         integration = new AdventureIntegration(serverConnection, networkId, players, "server-1", "lobby");
         integration.start();
+        integration.trackPlayer(ONLINE_PLAYER);
         serverConnection.flush(TestNats.TIMEOUT);
     }
 
@@ -74,6 +75,18 @@ class AdventureIntegrationTest {
         audiences().forPlayer(ONLINE_PLAYER).sendMessage(Component.text("hello"));
 
         assertEquals(Component.text("hello"), TestNats.next(messages));
+    }
+
+    @Test
+    void forgottenPlayerNoLongerReceivesMessages() throws Exception {
+        integration.forgetPlayer(ONLINE_PLAYER);
+        serverConnection.flush(TestNats.TIMEOUT);
+
+        audiences().forPlayer(ONLINE_PLAYER).sendMessage(Component.text("gone"));
+        audiences().forServer("server-1").sendMessage(Component.text("still here"));
+
+        assertEquals(Component.text("still here"), TestNats.next(messages));
+        assertTrue(messages.isEmpty());
     }
 
     @Test
