@@ -136,16 +136,18 @@ class PersistentServerApiImplCopyTest {
     }
 
     @Test
-    void getAllPersistentServersWithALimitBelowOneFailsItsFuture() throws InterruptedException {
-        localController.receive("pulse", buildPulseAtRevision5());
+    void aRefusedQueryFailsItsFutureOverHttpAndFromTheCopyWithoutARequest() throws InterruptedException {
         PersistentServerQuery zeroLimitQuery = PersistentServerQuery.create().limit(0);
 
-        CompletableFuture<List<PersistentServer>> persistentServersFuture =
+        CompletableFuture<List<PersistentServer>> httpPersistentServersFuture =
+                assertDoesNotThrow(() -> api.getAllPersistentServers(zeroLimitQuery));
+        localController.receive("pulse", buildPulseAtRevision5());
+        CompletableFuture<List<PersistentServer>> copyPersistentServersFuture =
                 assertDoesNotThrow(() -> api.getAllPersistentServers(zeroLimitQuery));
 
-        CompletionException failure = assertThrows(CompletionException.class, persistentServersFuture::join);
-        CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
-        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+        assertInvalidRequest(httpPersistentServersFuture);
+        assertInvalidRequest(copyPersistentServersFuture);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test
@@ -372,6 +374,12 @@ class PersistentServerApiImplCopyTest {
                 .setSummaryJson(ByteString.copyFromUtf8(summaryJson))
                 .setInfoJson(ByteString.copyFromUtf8(infoJson))
                 .build();
+    }
+
+    private static void assertInvalidRequest(CompletableFuture<?> future) {
+        CompletionException failure = assertThrows(CompletionException.class, future::join);
+        CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
     }
 
     private static List<String> listPersistentServerIds(List<PersistentServer> persistentServers) {

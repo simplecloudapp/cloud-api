@@ -2,6 +2,12 @@ package app.simplecloud.api.group;
 
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Query parameters for filtering group lists.
+ *
+ * <p>A read with a query that breaks a rule of a builder method fails with a
+ * {@link app.simplecloud.api.CloudApiException} ({@link app.simplecloud.api.CloudApiException.Reason#INVALID_REQUEST}).
+ */
 public class GroupQuery {
     @Nullable
     private GroupServerType type;
@@ -58,6 +64,12 @@ public class GroupQuery {
         return limit;
     }
 
+    /**
+     * Limit the number of results to a number from 1 to 500. Null removes the limit.
+     *
+     * @param limit maximum number of results to return
+     * @return this query for chaining
+     */
     public GroupQuery limit(Integer limit) {
         this.limit = limit;
         return this;

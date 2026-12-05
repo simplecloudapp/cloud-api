@@ -1,0 +1,115 @@
+package app.simplecloud.api.internal;
+
+import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.persistentserver.PersistentServerQuery;
+import app.simplecloud.api.server.ServerQuery;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class QueryChecksTest {
+
+    @Test
+    void aNullQueryAndAnEmptyQueryPass() {
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(null));
+        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(null));
+        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(null));
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create()));
+        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create()));
+        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "0a000000-0000-4000-8000-000000000302",
+            "0A000000-0000-4000-8000-00000000030F",
+            "00000000-0000-0000-0000-000000000000"
+    })
+    void anIdInTheUsualFormPasses(String id) {
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupId(id)));
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByPersistentServerId(id)));
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerhostId(id)));
+        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByServerhostId(id)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "",
+            "lobby",
+            "1-2-3-4-5",
+            "0a000000000040008000000000000302",
+            "0a000000_0000_4000_8000_000000000302",
+            " 0a000000-0000-4000-8000-000000000302",
+            "0a000000-0000-4000-8000-00000000030",
+            "0a000000-0000-4000-8000-0000000003020",
+            "0g000000-0000-4000-8000-000000000302",
+            "0a000000-0000-4000-8000-000000000302,05000000-0000-4000-8000-000000000304"
+    })
+    void anIdInAnyOtherFormIsRefused(String id) {
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupId(id)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByPersistentServerId(id)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerhostId(id)));
+        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByServerhostId(id)));
+    }
+
+    @Test
+    void aNullGroupIdInTheListIsRefused() {
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupId((String) null)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 499, 500})
+    void aLimitFrom1To500Passes(int limit) {
+        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().limit(limit)));
+        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().limit(limit)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {Integer.MIN_VALUE, -1, 0, 501, Integer.MAX_VALUE})
+    void aLimitOutside1To500IsRefused(int limit) {
+        assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().limit(limit)));
+        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().limit(limit)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"created_at", "updated_at", "numerical_id", "state"})
+    void aKnownSortFieldPasses(String sortField) {
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortBy(sortField)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "name", "player_count", "STATE", " state", "created_at,state"})
+    void anyOtherSortFieldIsRefused(String sortField) {
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortBy(sortField)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"asc", "desc"})
+    void ascAndDescPassAsSortOrder(String sortOrder) {
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortOrder(sortOrder)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "up", "ASC", "desc "})
+    void anyOtherSortOrderIsRefused(String sortOrder) {
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortOrder(sortOrder)));
+    }
+
+    @Test
+    void aSortFieldAndOrderSetBackToNullPass() {
+        ServerQuery query = ServerQuery.create().sortBy("state").sortOrder("desc").sortBy(null).sortOrder(null);
+
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(query));
+    }
+
+    private static void assertRefused(Executable check) {
+        CloudApiException refusal = assertThrows(CloudApiException.class, check);
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+    }
+}

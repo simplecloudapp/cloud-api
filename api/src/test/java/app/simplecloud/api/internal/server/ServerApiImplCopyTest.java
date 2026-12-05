@@ -156,15 +156,16 @@ class ServerApiImplCopyTest {
     }
 
     @Test
-    void getAllServersWithAnUnknownSortFieldFailsItsFuture() throws InterruptedException {
-        localController.receive("pulse", buildPulseAtRevision5());
+    void aRefusedQueryFailsItsFutureOverHttpAndFromTheCopyWithoutARequest() throws InterruptedException {
         ServerQuery unknownSortQuery = ServerQuery.create().sortBy("player_count");
 
-        CompletableFuture<List<Server>> serversFuture = assertDoesNotThrow(() -> api.getAllServers(unknownSortQuery));
+        CompletableFuture<List<Server>> httpServersFuture = assertDoesNotThrow(() -> api.getAllServers(unknownSortQuery));
+        localController.receive("pulse", buildPulseAtRevision5());
+        CompletableFuture<List<Server>> copyServersFuture = assertDoesNotThrow(() -> api.getAllServers(unknownSortQuery));
 
-        CompletionException failure = assertThrows(CompletionException.class, serversFuture::join);
-        CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
-        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+        assertInvalidRequest(httpServersFuture);
+        assertInvalidRequest(copyServersFuture);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test
@@ -391,6 +392,12 @@ class ServerApiImplCopyTest {
                 .setState("AVAILABLE")
                 .setPropertiesJson(ByteString.copyFromUtf8("{}"))
                 .build();
+    }
+
+    private static void assertInvalidRequest(CompletableFuture<?> future) {
+        CompletionException failure = assertThrows(CompletionException.class, future::join);
+        CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
     }
 
     private static List<String> listServerIds(List<Server> servers) {

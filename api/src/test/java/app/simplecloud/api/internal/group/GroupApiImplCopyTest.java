@@ -134,15 +134,16 @@ class GroupApiImplCopyTest {
     }
 
     @Test
-    void getAllGroupsWithALimitBelowOneFailsItsFuture() throws InterruptedException {
-        localController.receive("pulse", buildPulseAtRevision5());
+    void aRefusedQueryFailsItsFutureOverHttpAndFromTheCopyWithoutARequest() throws InterruptedException {
         GroupQuery zeroLimitQuery = GroupQuery.create().limit(0);
 
-        CompletableFuture<List<Group>> groupsFuture = assertDoesNotThrow(() -> api.getAllGroups(zeroLimitQuery));
+        CompletableFuture<List<Group>> httpGroupsFuture = assertDoesNotThrow(() -> api.getAllGroups(zeroLimitQuery));
+        localController.receive("pulse", buildPulseAtRevision5());
+        CompletableFuture<List<Group>> copyGroupsFuture = assertDoesNotThrow(() -> api.getAllGroups(zeroLimitQuery));
 
-        CompletionException failure = assertThrows(CompletionException.class, groupsFuture::join);
-        CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
-        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
+        assertInvalidRequest(httpGroupsFuture);
+        assertInvalidRequest(copyGroupsFuture);
+        assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
     }
 
     @Test
@@ -357,6 +358,12 @@ class GroupApiImplCopyTest {
                 .addServerGroups(buildStateServerGroup(LOBBY_GROUP_ID, "lobby", "2026-11-17T09:00:00Z"))
                 .addServerGroups(buildStateServerGroup(GAME_GROUP_ID, "game", "2026-11-17T10:00:00Z"))
                 .build();
+    }
+
+    private static void assertInvalidRequest(CompletableFuture<?> future) {
+        CompletionException failure = assertThrows(CompletionException.class, future::join);
+        CloudApiException refusal = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, refusal.getReason());
     }
 
     private static List<String> listGroupIds(List<Group> groups) {

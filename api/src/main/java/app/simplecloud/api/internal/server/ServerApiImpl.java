@@ -5,6 +5,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.QueryChecks;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
@@ -110,6 +111,11 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
+        try {
+            QueryChecks.checkServerQuery(query);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
         return selectServerReadApi().getAllServers(query);
     }
 

@@ -13,12 +13,15 @@ import java.util.List;
  * <p>Use the builder methods to construct queries. Example:
  * <pre>
  * ServerQuery query = ServerQuery.create()
- *     .filterByServerGroupId("group-123")
- *     .filterByState(ServerState.RUNNING, ServerState.STARTING)
+ *     .filterByServerGroupId("0a7d1b2c-3e4f-4a5b-8c6d-7e8f9a0b1c2d")
+ *     .filterByState(ServerState.AVAILABLE, ServerState.STARTING)
  *     .filterByNumericalId(1, 5, 10)
  *     .sortBy("created_at")
  *     .sortOrder("desc");
  * </pre>
+ *
+ * <p>A read with a query that breaks a rule of a builder method fails with a
+ * {@link app.simplecloud.api.CloudApiException} ({@link app.simplecloud.api.CloudApiException.Reason#INVALID_REQUEST}).
  */
 public class ServerQuery {
     private List<String> serverGroupIds;
@@ -41,7 +44,8 @@ public class ServerQuery {
     }
 
     /**
-     * Filter by one or more server group IDs.
+     * Filter by one or more server group IDs. Each ID is a UUID in its usual 36-character form, such as
+     * {@code 0a7d1b2c-3e4f-4a5b-8c6d-7e8f9a0b1c2d}, in lower or upper case.
      *
      * @param serverGroupIds the server group IDs to filter by
      * @return this query for chaining
@@ -79,7 +83,7 @@ public class ServerQuery {
     }
 
     /**
-     * Filter by serverhost ID.
+     * Filter by serverhost ID. The ID is a UUID in its usual 36-character form, in lower or upper case.
      *
      * @param serverhostId the serverhost ID to filter by
      * @return this query for chaining
@@ -95,7 +99,7 @@ public class ServerQuery {
     }
 
     /**
-     * Filter by persistent server ID.
+     * Filter by persistent server ID. The ID is a UUID in its usual 36-character form, in lower or upper case.
      *
      * @param persistentServerId the persistent server ID to filter by
      * @return this query for chaining
@@ -187,9 +191,10 @@ public class ServerQuery {
     }
 
     /**
-     * Set the field to sort by.
+     * Set the field to sort by: {@code created_at}, {@code updated_at}, {@code numerical_id} or {@code state}.
+     * Servers that are equal in this field keep their order without a sort field. Null removes the sort field.
      *
-     * @param sortBy the field name (e.g., "created_at", "updated_at", "numerical_id", "state")
+     * @param sortBy the field name
      * @return this query for chaining
      */
     public ServerQuery sortBy(String sortBy) {
@@ -203,7 +208,8 @@ public class ServerQuery {
     }
 
     /**
-     * Set the sort order.
+     * Set the sort order: {@code asc} or {@code desc}. Without a sort order, servers are sorted ascending. Null
+     * removes the sort order.
      *
      * @param sortOrder "asc" for ascending or "desc" for descending
      * @return this query for chaining
