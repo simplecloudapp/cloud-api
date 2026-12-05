@@ -24,6 +24,14 @@ public class GroupQuery {
         return type;
     }
 
+    /**
+     * Filter by one type. No group has the type {@link GroupServerType#UNKNOWN_SERVER}: the local copy finds none, and
+     * the controller refuses the read with {@link app.simplecloud.api.CloudApiException.Reason#INVALID_REQUEST}. Null
+     * removes the type filter.
+     *
+     * @param type the type to filter by
+     * @return this query for chaining
+     */
     public GroupQuery filterByType(@Nullable GroupServerType type) {
         this.type = type;
         return this;

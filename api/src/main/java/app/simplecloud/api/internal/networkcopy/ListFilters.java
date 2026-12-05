@@ -23,9 +23,6 @@ import java.util.Set;
  */
 final class ListFilters {
     private static final int LARGEST_LIMIT = 500;
-    private static final Set<String> SERVER_STATE_NAMES =
-            Set.of("QUEUED", "PREPARING", "STARTING", "AVAILABLE", "INGAME", "STOPPING", "CLEANUP", "STOPPED");
-    private static final Set<String> SERVER_TYPE_NAMES = Set.of("SERVER", "PROXY");
     private static final Set<String> SERVER_SORT_FIELDS = Set.of("created_at", "updated_at", "numerical_id", "state");
 
     private ListFilters() {
@@ -48,15 +45,15 @@ final class ListFilters {
 
         /**
          * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for an id that is no UUID,
-         *                                               an unknown state or type, an unknown sort field or a sort order
-         *                                               other than asc or desc, as the controller refuses them
+         *                                               an unknown sort field or a sort order other than asc or desc,
+         *                                               as the controller refuses them
          */
         static ServerFilter read(ServerQuery query) {
             List<String> groupIdHexDigits = readUuids("server_group_id", joinWithCommas(query.getServerGroupIds()));
             List<String> persistentServerIdHexDigits = readUuids("persistent_server_id", query.getPersistentServerId());
             List<String> serverhostIdHexDigits = readUuids("serverhost_id", query.getServerhostId());
-            List<String> stateNames = readKnownValues("state", joinEnumNames(query.getStates()), SERVER_STATE_NAMES);
-            List<String> typeNames = readKnownValues("type", joinEnumNames(query.getServerGroupTypes()), SERVER_TYPE_NAMES);
+            List<String> stateNames = splitCsvValues(joinEnumNames(query.getStates()));
+            List<String> typeNames = splitCsvValues(joinEnumNames(query.getServerGroupTypes()));
             List<Integer> numericalIds = query.getNumericalIds() == null ? List.of() : List.copyOf(query.getNumericalIds());
             List<String> names = splitCsvValues(joinWithCommas(query.getServerGroupNames()));
             List<String> tags = splitCsvValues(joinWithCommas(query.getServerGroupTags()));
@@ -83,12 +80,10 @@ final class ListFilters {
     record GroupFilter(List<String> typeNames, List<String> tags, @Nullable Integer limit) {
 
         /**
-         * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for an unknown type or a
-         *                                               limit outside 1 to 500
+         * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a limit outside 1 to 500
          */
         static GroupFilter read(GroupQuery query) {
-            String typeName = query.getType() == null ? null : query.getType().name();
-            List<String> typeNames = readKnownValues("type", typeName, SERVER_TYPE_NAMES);
+            List<String> typeNames = query.getType() == null ? List.of() : List.of(query.getType().name());
             List<String> tags = splitCsvValues(query.getTag());
             Integer limit = readLimit(query.getLimit());
             return new GroupFilter(typeNames, tags, limit);
@@ -172,16 +167,6 @@ final class ListFilters {
             names.add(value.name());
         }
         return String.join(",", names);
-    }
-
-    private static List<String> readKnownValues(String parameter, @Nullable String joinedValues, Set<String> knownValues) {
-        List<String> values = splitCsvValues(joinedValues);
-        for (String value : values) {
-            if (!knownValues.contains(value)) {
-                throw ApiErrors.invalidRequest("invalid " + parameter + " value \"" + value + "\"");
-            }
-        }
-        return values;
     }
 
     private static List<String> readUuids(String parameter, @Nullable String joinedIds) {

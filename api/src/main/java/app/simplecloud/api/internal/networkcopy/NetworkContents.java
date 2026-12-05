@@ -123,8 +123,7 @@ public final class NetworkContents {
     /**
      * Filters by type, tag and limit. Sort field and sort order are ignored, as the HTTP path ignores them.
      *
-     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for an unknown type or a limit
-     *                                               outside 1 to 500
+     * @throws app.simplecloud.api.CloudApiException with reason {@code INVALID_REQUEST} for a limit outside 1 to 500
      */
     public List<ModelsServerGroupSummary> listGroupSummaries(@Nullable GroupQuery query) {
         if (query == null) {
