@@ -2,9 +2,9 @@ package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.web.JSON;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsScalingConfig;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsSourceConfig;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import com.google.protobuf.ByteString;
@@ -15,6 +15,7 @@ import java.util.List;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SummaryBuildersTest {
 
@@ -26,7 +27,7 @@ class SummaryBuildersTest {
     private static final long CREATED_AT_MICROS = 1_794_906_000_123_456L;
     private static final long UPDATED_AT_MICROS = 1_794_997_800_000_000L;
     private static final String PROPERTIES_JSON = "{\"motd\":\"hello\",\"slots\":2}";
-    private static final String DEPLOYMENT_JSON = "{\"strategy\":\"ROLLING\",\"hosts\":[{\"name\":\"host-a\",\"priority\":1}]}";
+    private static final String DEPLOYMENT_JSON = "{\"strategy\":\"whitelist\",\"hosts\":[{\"name\":\"host-a\",\"priority\":1}]}";
     private static final String SCALING_JSON = "{\"min_servers\":1,\"max_servers\":4,\"scaling_mode\":\"SLOTS\",\"available_slots\":5,"
             + "\"player_threshold\":0.8,\"scale_down\":{\"idle_time\":\"5m\",\"ignore_players\":true}}";
     private static final String WORKFLOWS_JSON = "{\"when\":{\"start\":[\"prepare\"],\"stop\":[\"save\"]},\"manual\":[\"backup\"]}";
@@ -45,7 +46,7 @@ class SummaryBuildersTest {
                 .setActive(true)
                 .addTags("a")
                 .addTags("b")
-                .setDeploymentStrategy("ROLLING")
+                .setDeploymentStrategy("whitelist")
                 .setSourceType("blueprint")
                 .setBlueprintId(toUuidBytes(BLUEPRINT_ID))
                 .setImage("lobby:latest")
@@ -128,16 +129,39 @@ class SummaryBuildersTest {
         assertEquals(List.of(), summary.getTags());
     }
 
+    // The controller's encoding of a config column that is {}: each key with Go's zero value.
     @Test
-    void sparseConfigKeepsOnlyTheKeysItHas() {
+    void emptyDeploymentAndWorkflowsColumnsGiveConfigsWithoutValues() {
         StateServerGroup stateServerGroup = StateServerGroup.newBuilder()
                 .setId(toUuidBytes(GROUP_ID))
                 .setSourceType("image")
-                .setScalingJson(ByteString.copyFromUtf8("{\"min_servers\":2}"))
+                .setDeploymentJson(ByteString.copyFromUtf8("{\"strategy\":\"\",\"hosts\":null}"))
+                .setWorkflowsJson(ByteString.copyFromUtf8("{\"when\":{\"start\":null,\"stop\":null},\"manual\":null}"))
                 .build();
 
-        ModelsScalingConfig scaling = NetworkCopy.buildGroupSummary(stateServerGroup).getScaling();
+        ModelsServerGroupSummary summary = NetworkCopy.buildGroupSummary(stateServerGroup);
 
-        assertEquals(new ModelsScalingConfig().minServers(2), scaling);
+        assertEquals("", summary.getDeployment().getStrategy());
+        assertNull(summary.getDeployment().getHosts());
+        assertNull(summary.getWorkflows().getWhen().getStart());
+        assertNull(summary.getWorkflows().getWhen().getStop());
+        assertNull(summary.getWorkflows().getManual());
+    }
+
+    // The controller sends an empty scaling mode for a scaling column that is {}, which the generated enum refuses:
+    // the copy cannot be built and the client keeps reading over HTTP.
+    @Test
+    void anEmptyScalingColumnCannotBeRead() {
+        String emptyScalingJson = "{\"min_servers\":0,\"max_servers\":0,\"scaling_mode\":\"\",\"available_slots\":0,"
+                + "\"player_threshold\":0,\"scale_down\":{\"idle_time\":\"\",\"ignore_players\":false}}";
+        StateServerGroup stateServerGroup = StateServerGroup.newBuilder()
+                .setId(toUuidBytes(GROUP_ID))
+                .setSourceType("image")
+                .setScalingJson(ByteString.copyFromUtf8(emptyScalingJson))
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder().addServerGroups(stateServerGroup).build();
+
+        assertThrows(IllegalArgumentException.class, () -> NetworkCopy.buildGroupSummary(stateServerGroup));
+        assertThrows(IllegalArgumentException.class, () -> NetworkCopy.createFromSnapshot(snapshot, "0d000000-0000-4000-8000-000000000001", 1));
     }
 }

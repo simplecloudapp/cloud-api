@@ -25,8 +25,9 @@ public final class NetworkStateFixtures {
         }
     }
 
-    // The controller's test groups have an empty scaling mode, which the generated group class refuses.
-    public static NetworkState readSnapshotWithSlotsForEmptyScalingMode(String fixtureCase) {
+    // The fixture's groups are seed rows without a scaling mode, so the controller sends an empty one, which the
+    // generated enum refuses. A group written through the API always has a mode, so these groups get SLOTS.
+    public static NetworkState readSnapshotWithScalingModeForSeedGroups(String fixtureCase) {
         NetworkState snapshot = readSnapshot(fixtureCase);
         NetworkState.Builder changedSnapshot = snapshot.toBuilder().clearServerGroups();
         for (StateServerGroup stateServerGroup : snapshot.getServerGroupsList()) {

@@ -26,7 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithSlotsForEmptyScalingMode;
+import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithScalingModeForSeedGroups;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -39,7 +39,7 @@ class ServerFromCopyTest {
     @ParameterizedTest
     @ValueSource(strings = {"blueprint-sources", "nulls-and-images", "persistent-servers", "properties", "several-groups", "timestamps"})
     void aServerShowsTheGroupAndPersistentServerOfTheLists(String fixtureCase) throws IOException, InterruptedException {
-        NetworkState snapshot = readSnapshotWithSlotsForEmptyScalingMode(fixtureCase);
+        NetworkState snapshot = readSnapshotWithScalingModeForSeedGroups(fixtureCase);
         try (LocalControllerWithCopy localController = startAnswering(snapshot)) {
             CloudApiOptions options = buildOptions(localController);
             ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getSynchronizer());
@@ -70,7 +70,7 @@ class ServerFromCopyTest {
 
     @Test
     void eachReadGetsItsOwnGroup() throws IOException, InterruptedException {
-        NetworkState snapshot = readSnapshotWithSlotsForEmptyScalingMode("several-groups");
+        NetworkState snapshot = readSnapshotWithScalingModeForSeedGroups("several-groups");
         try (LocalControllerWithCopy localController = startAnswering(snapshot)) {
             CloudApiOptions options = buildOptions(localController);
             ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getSynchronizer());

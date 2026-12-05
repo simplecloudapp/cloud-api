@@ -22,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshot;
-import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithSlotsForEmptyScalingMode;
+import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithScalingModeForSeedGroups;
 import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readText;
 import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.replaceEmptyScalingModeWithSlots;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
@@ -64,7 +64,7 @@ class NetworkCopyTest {
     @ParameterizedTest
     @ValueSource(strings = {"blueprint-sources", "nulls-and-images", "properties", "several-groups", "timestamps"})
     void snapshotListsEqualTheControllerListsWithoutTheExpectedDifferences(String fixtureCase) {
-        NetworkState snapshot = readSnapshotWithSlotsForEmptyScalingMode(fixtureCase);
+        NetworkState snapshot = readSnapshotWithScalingModeForSeedGroups(fixtureCase);
         String serverListJson = readText(fixtureCase, "servers.json");
         String groupListJson = replaceEmptyScalingModeWithSlots(readText(fixtureCase, "server-groups.json"));
         String persistentServerListJson = readText(fixtureCase, "persistent-servers.json");
