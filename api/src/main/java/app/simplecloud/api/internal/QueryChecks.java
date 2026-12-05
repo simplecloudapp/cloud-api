@@ -1,9 +1,11 @@
 package app.simplecloud.api.internal;
 
 import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -34,6 +36,8 @@ public final class QueryChecks {
         checkIdIfSet("serverhost id", query.getServerhostId());
         checkNames("group name", query.getServerGroupNames());
         checkNames("group tag", query.getServerGroupTags());
+        checkStates(query.getStates());
+        checkTypes(query.getServerGroupTypes());
         checkSortField(query.getSortBy());
         checkSortOrder(query.getSortOrder());
     }
@@ -44,6 +48,9 @@ public final class QueryChecks {
         }
         if (query.getTag() != null) {
             checkName("group tag", query.getTag());
+        }
+        if (query.getType() != null) {
+            checkTypes(List.of(query.getType()));
         }
         checkLimit(query.getLimit());
     }
@@ -111,6 +118,19 @@ public final class QueryChecks {
         }
         if (!name.equals(name.strip())) {
             throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" starts or ends with whitespace");
+        }
+    }
+
+    // The placeholders stand for values this library does not know, so no item has them.
+    private static void checkStates(@Nullable List<ServerState> states) {
+        if (states != null && states.contains(ServerState.UNKNOWN_STATE)) {
+            throw ApiErrors.invalidRequest("state UNKNOWN_STATE cannot be filtered by; use a known state");
+        }
+    }
+
+    private static void checkTypes(@Nullable List<GroupServerType> types) {
+        if (types != null && types.contains(GroupServerType.UNKNOWN_SERVER)) {
+            throw ApiErrors.invalidRequest("type UNKNOWN_SERVER cannot be filtered by; use SERVER or PROXY");
         }
     }
 

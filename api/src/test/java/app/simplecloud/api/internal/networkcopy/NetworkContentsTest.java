@@ -53,7 +53,6 @@ class NetworkContentsTest {
     private static final String NO_PERSISTENT_SERVER_ID_FILTER = "PersistentServerQuery has no id filter";
     private static final String NO_PERSISTENT_SERVER_NAME_FILTER = "PersistentServerQuery has no name filter";
     private static final String ONLY_POSTGRES_REFUSES = "only Postgres refuses it, as it cannot store a NUL character; the copy finds no such name";
-    private static final String UNKNOWN_ENUM_CONSTANTS_FIND_NOTHING = "the library checks no ServerState constant; the copy finds no server in UNKNOWN_STATE";
 
     // The cases the replay leaves out, each with the reason.
     private static final Map<String, String> REASONS_BY_LEFT_OUT_CASE = Map.ofEntries(
@@ -62,7 +61,6 @@ class NetworkContentsTest {
             Map.entry("persistent-servers: default order: created_at descending, then id bytes", DEFAULT_ORDER),
             Map.entry("servers: an empty or blank parameter does not filter", NO_SERVER_ID_FILTER),
             Map.entry("servers: a lowercase state is refused", STATES_ARE_ENUM_CONSTANTS),
-            Map.entry("servers: a state cloud-api knows but the controller does not is refused", UNKNOWN_ENUM_CONSTANTS_FIND_NOTHING),
             Map.entry("servers: an unknown state beside a known one is refused", STATES_ARE_ENUM_CONSTANTS),
             Map.entry("servers: a numerical id with a non-ASCII digit is refused", NUMERICAL_IDS_ARE_INTEGERS),
             Map.entry("servers: a numerical id beyond int32 is refused", NUMERICAL_IDS_ARE_INTEGERS),
@@ -201,16 +199,6 @@ class NetworkContentsTest {
         }
 
         assertEquals(expectedIds, listServerIds(ServerQuery.create().sortBy("state")));
-    }
-
-    @Test
-    void unknownStatesAndTypesMatchNothing() {
-        List<String> availableIds = listServerIds(ServerQuery.create().filterByState(ServerState.AVAILABLE));
-
-        assertEquals(availableIds, listServerIds(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.UNKNOWN_STATE)));
-        assertEquals(List.of(), listServerIds(ServerQuery.create().filterByState(ServerState.UNKNOWN_STATE)));
-        assertEquals(List.of(), listServerIds(ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER)));
-        assertEquals(List.of(), listGroupIds(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER)));
     }
 
     @Test

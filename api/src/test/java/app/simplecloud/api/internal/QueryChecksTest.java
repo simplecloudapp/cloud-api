@@ -2,8 +2,10 @@ package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -91,6 +93,17 @@ class QueryChecksTest {
         assertRefused(() -> QueryChecks.checkPersistentServerName(null));
         assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName("lobby", " game")));
         assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags("hub", "")));
+    }
+
+    @Test
+    void knownStatesAndTypesPassAndThePlaceholdersAreRefused() {
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.STOPPED)));
+        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupType(GroupServerType.SERVER, GroupServerType.PROXY)));
+        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByType(GroupServerType.PROXY)));
+
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.UNKNOWN_STATE)));
+        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER)));
+        assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER)));
     }
 
     @ParameterizedTest

@@ -66,8 +66,7 @@ public class ServerQuery {
     /**
      * Filter by one or more server states.
      *
-     * <p>No server is in {@link ServerState#UNKNOWN_STATE}: the local copy finds none, and the controller refuses
-     * the read with {@link app.simplecloud.api.CloudApiException.Reason#INVALID_REQUEST}.
+     * <p>{@link ServerState#UNKNOWN_STATE} is not allowed.
      *
      * @param states the states to filter by (e.g., AVAILABLE, STARTING)
      * @return this query for chaining
@@ -120,8 +119,7 @@ public class ServerQuery {
     /**
      * Filter by one or more server group types.
      *
-     * <p>No server has the type {@link GroupServerType#UNKNOWN_SERVER}: the local copy finds none, and the controller
-     * refuses the read with {@link app.simplecloud.api.CloudApiException.Reason#INVALID_REQUEST}.
+     * <p>{@link GroupServerType#UNKNOWN_SERVER} is not allowed.
      *
      * @param types the server group types to filter by (e.g., SERVER, PROXY)
      * @return this query for chaining
