@@ -417,6 +417,7 @@ public final class NatsConnectionManager {
                 Dispatcher dispatcher = delegateRef.get();
                 if (dispatcher == null) {
                     return switch (method.getName()) {
+                        case "isActive" -> dispatchers.contains(this);
                         case "toString" -> "NATS dispatcher proxy (disconnected)";
                         case "hashCode" -> System.identityHashCode(this.proxy);
                         case "equals" -> args != null && args.length > 0 && proxy == args[0];

@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,6 +40,19 @@ class NatsConnectionManagerTest {
 
         assertEquals(CloudApiException.Reason.UNAVAILABLE, exception.getReason());
         assertEquals(Connection.Status.DISCONNECTED, manager.getConnection().getStatus());
+    }
+
+    @Test
+    void dispatcherCanUnsubscribeBeforeTheFirstConnect() {
+        manager = new NatsConnectionManager("nats://127.0.0.1:1", "network-1", "secret", Duration.ofSeconds(30));
+        Dispatcher dispatcher = manager.getConnection().createDispatcher(null);
+        Subscription subscription = dispatcher.subscribe("network-1.test", message -> {});
+
+        assertTrue(dispatcher.isActive());
+        dispatcher.unsubscribe(subscription);
+        manager.getConnection().closeDispatcher(dispatcher);
+
+        assertFalse(dispatcher.isActive());
     }
 
     @Test
