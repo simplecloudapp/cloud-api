@@ -98,9 +98,9 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Returns the view distance in chunks, between 0 and 32, or null if it is not changed.
+     * Returns the view distance in chunks, between 2 and 32 or 0 for unknown, or null if it is not changed.
      *
-     * @return the view distance in chunks, between 0 and 32, or null if it is not changed
+     * @return the view distance in chunks, between 2 and 32 or 0 for unknown, or null if it is not changed
      */
     @Nullable public Integer getViewDistance() {
         return viewDistance;
@@ -216,9 +216,9 @@ public class UpdateClientSettingsRequest {
         }
 
         /**
-         * Sets the view distance in chunks, between 0 and 32.
+         * Sets the view distance in chunks, between 2 and 32 or 0 for unknown.
          *
-         * @param viewDistance the view distance in chunks, between 0 and 32
+         * @param viewDistance the view distance in chunks, between 2 and 32 or 0 for unknown
          * @return this builder
          */
         public Builder viewDistance(Integer viewDistance) {

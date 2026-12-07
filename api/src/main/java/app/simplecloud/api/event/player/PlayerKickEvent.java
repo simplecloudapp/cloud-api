@@ -7,7 +7,9 @@ import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Event fired when a player is kicked from the network.
+ * Event fired when a player is kicked through the controller, for example with
+ * {@link app.simplecloud.api.player.PlayerApi#kick(UUID, Component)}. Kicks done directly on a proxy or by a plugin
+ * fire no such event. It can arrive after the player's disconnect event.
  */
 public interface PlayerKickEvent extends CloudEvent {
 
