@@ -46,6 +46,7 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
     private final ProxyPresenceResponder proxyPresenceResponder;
     private final HeapUsageReporter heapUsageReporter;
     private LuckPermsSynchronizer luckPermsSynchronizer = LuckPermsSynchronizer.DISABLED;
+    private ProxyPlayerSessions playerSessions;
 
     @Inject
     public CloudApiVelocityPlugin(Logger logger, ProxyServer proxyServer) {
@@ -65,12 +66,9 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
     public void onProxyInitialize(ProxyInitializeEvent event) {
         logger.info("SimpleCloud v3 API provider initialized!");
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
-        proxyServer
-                .getEventManager()
-                .register(
-                        this,
-                        new PlayerConnectionListener(new ProxyPlayerSessions(
-                                playerSessionReporter, proxyPresenceTracker, proxyName, luckPermsSynchronizer)));
+        this.playerSessions = new ProxyPlayerSessions(
+                playerSessionReporter, proxyPresenceTracker, proxyName, luckPermsSynchronizer);
+        proxyServer.getEventManager().register(this, new PlayerConnectionListener(playerSessions));
 
         playerCommandHandler.start();
         proxyPresenceResponder.start();
@@ -84,6 +82,9 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
         heapUsageReporter.stop();
         proxyPresenceResponder.stop();
         playerCommandHandler.stop();
+        if (playerSessions != null) {
+            playerSessions.awaitPendingReports();
+        }
         cloudApi.close();
     }
 

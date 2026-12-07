@@ -17,7 +17,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -29,6 +31,7 @@ public final class ProxyPlayerSessions {
 
     private static final Logger LOGGER = Logger.getLogger(ProxyPlayerSessions.class.getName());
     private static final Duration LOGIN_WAIT = Duration.ofSeconds(5);
+    private static final Duration SHUTDOWN_WAIT = Duration.ofSeconds(5);
 
     private final PlayerSessionReporter sessionReporter;
     private final ProxyPresenceTracker presenceTracker;
@@ -114,6 +117,23 @@ public final class ProxyPlayerSessions {
             return;
         }
         sendClientSettings(playerName, sessionId, settings);
+    }
+
+    public void awaitPendingReports() {
+        awaitPendingReports(SHUTDOWN_WAIT);
+    }
+
+    void awaitPendingReports(Duration timeout) {
+        CompletableFuture<?>[] pending = reports.values().stream()
+                .map(report -> report.handle((ignored, failure) -> null))
+                .toArray(CompletableFuture[]::new);
+        try {
+            CompletableFuture.allOf(pending).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            LOGGER.log(Level.FINE, "Player reports still pending at shutdown", e);
+        }
     }
 
     private PlayerLogin toPlayerLogin(ConnectingPlayer player) {

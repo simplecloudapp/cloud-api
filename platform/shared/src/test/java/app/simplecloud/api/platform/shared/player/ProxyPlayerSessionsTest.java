@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -292,6 +293,31 @@ class ProxyPlayerSessionsTest {
         firstSwitch.complete(null);
 
         verify(reporter).reportServerSwitch(playerId, "game-1");
+    }
+
+    @Test
+    void shutdownWaitsForThePendingDisconnectReport() {
+        CompletableFuture<Void> disconnectReport = new CompletableFuture<>();
+        when(reporter.reportDisconnect(playerId)).thenReturn(disconnectReport);
+        sessions.login(player(Locale.GERMANY), CONNECTION, () -> null);
+        loginReport.complete(LoginResult.success("session-1"));
+        sessions.disconnect(playerId, "Player", CONNECTION);
+        CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS).execute(() -> disconnectReport.complete(null));
+
+        sessions.awaitPendingReports(Duration.ofSeconds(5));
+
+        assertTrue(disconnectReport.isDone());
+    }
+
+    @Test
+    void shutdownStopsWaitingForAnUnansweredReportAfterTheTimeout() {
+        when(reporter.reportDisconnect(playerId)).thenReturn(new CompletableFuture<>());
+        sessions.login(player(Locale.GERMANY), CONNECTION, () -> null);
+        loginReport.complete(LoginResult.success("session-1"));
+        sessions.disconnect(playerId, "Player", CONNECTION);
+
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(2), () -> sessions.awaitPendingReports(Duration.ofMillis(100)));
     }
 
     private ProxyPlayerSessions sessions(String proxyName, Duration loginWait) {

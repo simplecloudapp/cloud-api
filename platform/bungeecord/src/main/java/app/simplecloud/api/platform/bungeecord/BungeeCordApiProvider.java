@@ -29,6 +29,7 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
     private ProxyPresenceResponder proxyPresenceResponder;
     private LuckPermsSynchronizer luckPermsSynchronizer = LuckPermsSynchronizer.DISABLED;
     private HeapUsageReporter heapUsageReporter;
+    private ProxyPlayerSessions playerSessions;
 
     @Override
     public void onEnable() {
@@ -44,17 +45,9 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
                 cloudApi.getNatsConnection(), cloudApi.getNetworkId(), SimpleCloudRuntime.serverId(), this);
 
         getLogger().info("SimpleCloud v3 API provider initialized!");
-        getProxy()
-                .getPluginManager()
-                .registerListener(
-                        this,
-                        new PlayerConnectionListener(
-                                this,
-                                new ProxyPlayerSessions(
-                                        playerSessionReporter,
-                                        proxyPresenceTracker,
-                                        proxyName,
-                                        luckPermsSynchronizer)));
+        this.playerSessions = new ProxyPlayerSessions(
+                playerSessionReporter, proxyPresenceTracker, proxyName, luckPermsSynchronizer);
+        getProxy().getPluginManager().registerListener(this, new PlayerConnectionListener(this, playerSessions));
 
         playerCommandHandler.start();
         proxyPresenceResponder.start();
@@ -72,6 +65,9 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
         }
         if (playerCommandHandler != null) {
             playerCommandHandler.stop();
+        }
+        if (playerSessions != null) {
+            playerSessions.awaitPendingReports();
         }
         if (cloudApi != null) {
             cloudApi.close();
