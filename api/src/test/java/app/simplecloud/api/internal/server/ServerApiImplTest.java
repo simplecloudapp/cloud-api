@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import app.simplecloud.api.CloudApiException;
@@ -180,6 +181,17 @@ class ServerApiImplTest {
 
         assertEquals(5L, server.getProperties().get("slots"));
         assertEquals(0.5, server.getProperties().get("ratio"));
+    }
+
+    @Test
+    void serverWithoutRecentActivityHasNoLastActivity() {
+        controller.on("GET", SERVERS, servers(server(1).replaceFirst("}$", ",\"last_activity\":\"\"}")));
+
+        Server server = new ServerApiImpl(TestContexts.create(controller))
+                .getServerByNumericalId("lobby", 1)
+                .join();
+
+        assertNull(server.lastActivity());
     }
 
     private static String servers(String... servers) {

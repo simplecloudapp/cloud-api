@@ -155,7 +155,8 @@ public final class ServerImpl implements Server {
 
     @Override
     @Nullable public String getLastActivity() {
-        return delegate.getLastActivity();
+        String lastActivity = delegate.getLastActivity();
+        return lastActivity == null || lastActivity.isBlank() ? null : lastActivity;
     }
 
     @Override
