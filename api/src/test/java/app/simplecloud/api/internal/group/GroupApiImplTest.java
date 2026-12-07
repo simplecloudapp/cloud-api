@@ -242,6 +242,17 @@ class GroupApiImplTest {
     }
 
     @Test
+    void serverStartByNameLeavesTheNameLookupToTheController() {
+        controller.on("POST", GROUPS + "/start-queue", 202, "{}");
+
+        api().requestServerStartByName("Lobby").join();
+
+        JsonObject body = controller.onlyRequest("POST", GROUPS + "/start-queue").json();
+        assertEquals("Lobby", body.get("server_group_name").getAsString());
+        assertEquals(0, controller.requests("GET", GROUPS).size());
+    }
+
+    @Test
     void cachedGroupListIsFetchedAgainAfterAChange() {
         QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
         try {

@@ -116,6 +116,18 @@ public final class GroupApiImpl implements GroupApi {
     }
 
     @Override
+    public CompletableFuture<Void> requestServerStartByName(String name) {
+        Objects.requireNonNull(name, "name");
+        return ApiCalls.runAsync(
+                () -> {
+                    ModelsQueueServerGroupStartRequest request = new ModelsQueueServerGroupStartRequest();
+                    request.setServerGroupName(name);
+                    api.queueServerGroupStart(context.networkId(), request);
+                },
+                context.executor());
+    }
+
+    @Override
     public CompletableFuture<Void> clearServerStartQueue(String serverGroupId) {
         return ApiCalls.runAsync(
                 () -> api.clearServerGroupStartQueue(context.networkId(), requireServerGroupId(serverGroupId)),

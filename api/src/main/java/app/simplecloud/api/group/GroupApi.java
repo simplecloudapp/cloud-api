@@ -42,7 +42,7 @@ public interface GroupApi {
     /**
      * Requests one server start for the group with the given name.
      *
-     * @param name the group name
+     * @param name the group name, matched case-insensitively
      * @return a CompletableFuture that completes when the start request was accepted, failing with
      *     {@code NOT_FOUND} if no group has that name
      */
