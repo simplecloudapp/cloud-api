@@ -32,6 +32,10 @@ public final class ServerImpl implements Server {
         this.blueprint = blueprint;
     }
 
+    public void setGroup(Group group) {
+        this.group = group;
+    }
+
     public void setPersistentServer(PersistentServer persistentServer) {
         this.persistentServer = persistentServer;
     }

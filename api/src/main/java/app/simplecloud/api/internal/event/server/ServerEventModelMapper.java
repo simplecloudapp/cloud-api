@@ -71,7 +71,9 @@ public final class ServerEventModelMapper {
         ServerImpl server = new ServerImpl(summary);
 
         if (groupConfig != null && groupConfig.hasBaseConfig()) {
-            summary.setServerGroup(toGroupInfo(serverGroupId, groupConfig, timestamp));
+            ModelsServerGroupInfo group = toGroupInfo(serverGroupId, groupConfig, timestamp);
+            summary.setServerGroup(group);
+            server.setGroup(GroupImpl.from(group, groupConfig.getBaseConfig()));
         }
         if (persistentServerConfig != null && persistentServerConfig.hasBaseConfig()) {
             ModelsPersistentServerInfo persistentServer =

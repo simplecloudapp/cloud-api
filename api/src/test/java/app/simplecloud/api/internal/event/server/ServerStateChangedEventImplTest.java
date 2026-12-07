@@ -3,7 +3,10 @@ package app.simplecloud.api.internal.event.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import app.simplecloud.api.group.Group;
 import app.simplecloud.api.server.ServerState;
+import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
+import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -32,6 +35,25 @@ class ServerStateChangedEventImplTest {
                 .build());
 
         assertEquals(ServerState.UNKNOWN_STATE, event.getNewState());
+    }
+
+    @Test
+    void serverGroupKeepsTheConfigOfTheEvent() {
+        ServerStateChangedEventImpl event = new ServerStateChangedEventImpl(ServerStateChangedEvent.newBuilder()
+                .setServerId("server-1")
+                .setServerGroupId("group-1")
+                .setGroupConfig(ServerGroupConfig.newBuilder()
+                        .setBaseConfig(BaseServerConfig.newBuilder()
+                                .setName("lobby")
+                                .setMaxMemory(2048)
+                                .setMaxPlayers(50)))
+                .build());
+
+        Group group = event.getServer().getGroup();
+
+        assertEquals("lobby", group.getName());
+        assertEquals(2048, group.getMaxMemory());
+        assertEquals(50, group.getMaxPlayers());
     }
 
     @Test
