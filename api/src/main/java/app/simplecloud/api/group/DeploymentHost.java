@@ -16,7 +16,7 @@ public record DeploymentHost(@Nullable String name, int priority) {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         return name;
     }
 
@@ -42,7 +42,7 @@ public record DeploymentHost(@Nullable String name, int priority) {
      * Builds a {@link DeploymentHost}.
      */
     public static class Builder {
-        private String name;
+        private @Nullable String name;
         private int priority;
 
         /**
@@ -51,7 +51,7 @@ public record DeploymentHost(@Nullable String name, int priority) {
          * @param name the name of the serverhost
          * @return this builder
          */
-        public Builder name(String name) {
+        public Builder name(@Nullable String name) {
             this.name = name;
             return this;
         }

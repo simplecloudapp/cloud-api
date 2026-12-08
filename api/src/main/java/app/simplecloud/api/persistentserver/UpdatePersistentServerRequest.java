@@ -11,18 +11,18 @@ import org.jetbrains.annotations.Nullable;
  * Changes a persistent server. Fields left null keep their current value.
  */
 public final class UpdatePersistentServerRequest {
-    private final String name;
-    private final Integer minMemory;
-    private final Integer maxMemory;
-    private final Integer maxPlayers;
-    private final Boolean active;
-    private final Integer priority;
-    private final String serverhostId;
-    private final GroupServerType type;
-    private final SourceConfig source;
-    private final WorkflowsConfig workflows;
-    private final Map<String, Object> properties;
-    private final List<String> tags;
+    private final @Nullable String name;
+    private final @Nullable Integer minMemory;
+    private final @Nullable Integer maxMemory;
+    private final @Nullable Integer maxPlayers;
+    private final @Nullable Boolean active;
+    private final @Nullable Integer priority;
+    private final @Nullable String serverhostId;
+    private final @Nullable GroupServerType type;
+    private final @Nullable SourceConfig source;
+    private final @Nullable WorkflowsConfig workflows;
+    private final @Nullable Map<String, Object> properties;
+    private final @Nullable List<String> tags;
 
     private UpdatePersistentServerRequest(Builder builder) {
         this.name = builder.name;
@@ -44,7 +44,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the name of the persistent server, or null if it is not changed
      */
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         return name;
     }
 
@@ -53,7 +53,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the minimum memory in MB, or null if it is not changed
      */
-    @Nullable public Integer getMinMemory() {
+    public @Nullable Integer getMinMemory() {
         return minMemory;
     }
 
@@ -62,7 +62,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the maximum memory in MB, or null if it is not changed
      */
-    @Nullable public Integer getMaxMemory() {
+    public @Nullable Integer getMaxMemory() {
         return maxMemory;
     }
 
@@ -71,7 +71,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the maximum player count, or null if it is not changed
      */
-    @Nullable public Integer getMaxPlayers() {
+    public @Nullable Integer getMaxPlayers() {
         return maxPlayers;
     }
 
@@ -80,7 +80,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return whether the controller keeps the server running, or null if it is not changed
      */
-    @Nullable public Boolean getActive() {
+    public @Nullable Boolean getActive() {
         return active;
     }
 
@@ -89,7 +89,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the priority, or null if it is not changed
      */
-    @Nullable public Integer getPriority() {
+    public @Nullable Integer getPriority() {
         return priority;
     }
 
@@ -98,7 +98,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the ID of the serverhost that runs the server, or null if it is not changed
      */
-    @Nullable public String getServerhostId() {
+    public @Nullable String getServerhostId() {
         return serverhostId;
     }
 
@@ -107,7 +107,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the server type, or null if it is not changed
      */
-    @Nullable public GroupServerType getType() {
+    public @Nullable GroupServerType getType() {
         return type;
     }
 
@@ -116,7 +116,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return where the server files come from, or null if it is not changed
      */
-    @Nullable public SourceConfig getSource() {
+    public @Nullable SourceConfig getSource() {
         return source;
     }
 
@@ -125,7 +125,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the workflows, or null if it is not changed
      */
-    @Nullable public WorkflowsConfig getWorkflows() {
+    public @Nullable WorkflowsConfig getWorkflows() {
         return workflows;
     }
 
@@ -134,7 +134,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the properties to merge into the current ones, or null if it is not changed
      */
-    @Nullable public Map<String, Object> getProperties() {
+    public @Nullable Map<String, Object> getProperties() {
         return properties;
     }
 
@@ -143,7 +143,7 @@ public final class UpdatePersistentServerRequest {
      *
      * @return the tags, replacing all current ones, or null if it is not changed
      */
-    @Nullable public List<String> getTags() {
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
@@ -160,18 +160,18 @@ public final class UpdatePersistentServerRequest {
      * Builds an {@link UpdatePersistentServerRequest}.
      */
     public static class Builder {
-        private String name;
-        private Integer minMemory;
-        private Integer maxMemory;
-        private Integer maxPlayers;
-        private Boolean active;
-        private Integer priority;
-        private String serverhostId;
-        private GroupServerType type;
-        private SourceConfig source;
-        private WorkflowsConfig workflows;
-        private Map<String, Object> properties;
-        private List<String> tags;
+        private @Nullable String name;
+        private @Nullable Integer minMemory;
+        private @Nullable Integer maxMemory;
+        private @Nullable Integer maxPlayers;
+        private @Nullable Boolean active;
+        private @Nullable Integer priority;
+        private @Nullable String serverhostId;
+        private @Nullable GroupServerType type;
+        private @Nullable SourceConfig source;
+        private @Nullable WorkflowsConfig workflows;
+        private @Nullable Map<String, Object> properties;
+        private @Nullable List<String> tags;
 
         /**
          * Sets the name of the persistent server.
@@ -179,7 +179,7 @@ public final class UpdatePersistentServerRequest {
          * @param name the name of the persistent server
          * @return this builder
          */
-        public Builder name(String name) {
+        public Builder name(@Nullable String name) {
             this.name = name;
             return this;
         }
@@ -190,7 +190,7 @@ public final class UpdatePersistentServerRequest {
          * @param minMemory the minimum memory in MB
          * @return this builder
          */
-        public Builder minMemory(Integer minMemory) {
+        public Builder minMemory(@Nullable Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
@@ -201,7 +201,7 @@ public final class UpdatePersistentServerRequest {
          * @param maxMemory the maximum memory in MB
          * @return this builder
          */
-        public Builder maxMemory(Integer maxMemory) {
+        public Builder maxMemory(@Nullable Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
@@ -212,7 +212,7 @@ public final class UpdatePersistentServerRequest {
          * @param maxPlayers the maximum player count
          * @return this builder
          */
-        public Builder maxPlayers(Integer maxPlayers) {
+        public Builder maxPlayers(@Nullable Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }
@@ -223,7 +223,7 @@ public final class UpdatePersistentServerRequest {
          * @param active whether the controller keeps the server running
          * @return this builder
          */
-        public Builder active(Boolean active) {
+        public Builder active(@Nullable Boolean active) {
             this.active = active;
             return this;
         }
@@ -234,7 +234,7 @@ public final class UpdatePersistentServerRequest {
          * @param priority the priority
          * @return this builder
          */
-        public Builder priority(Integer priority) {
+        public Builder priority(@Nullable Integer priority) {
             this.priority = priority;
             return this;
         }
@@ -245,7 +245,7 @@ public final class UpdatePersistentServerRequest {
          * @param serverhostId the ID of the serverhost that runs the server
          * @return this builder
          */
-        public Builder serverhostId(String serverhostId) {
+        public Builder serverhostId(@Nullable String serverhostId) {
             this.serverhostId = serverhostId;
             return this;
         }
@@ -256,7 +256,7 @@ public final class UpdatePersistentServerRequest {
          * @param type the server type
          * @return this builder
          */
-        public Builder type(GroupServerType type) {
+        public Builder type(@Nullable GroupServerType type) {
             this.type = type;
             return this;
         }
@@ -267,7 +267,7 @@ public final class UpdatePersistentServerRequest {
          * @param source where the server files come from
          * @return this builder
          */
-        public Builder source(SourceConfig source) {
+        public Builder source(@Nullable SourceConfig source) {
             this.source = source;
             return this;
         }
@@ -278,7 +278,7 @@ public final class UpdatePersistentServerRequest {
          * @param workflows the workflows
          * @return this builder
          */
-        public Builder workflows(WorkflowsConfig workflows) {
+        public Builder workflows(@Nullable WorkflowsConfig workflows) {
             this.workflows = workflows;
             return this;
         }
@@ -289,7 +289,7 @@ public final class UpdatePersistentServerRequest {
          * @param properties the properties to merge into the current ones
          * @return this builder
          */
-        public Builder properties(Map<String, Object> properties) {
+        public Builder properties(@Nullable Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
@@ -300,7 +300,7 @@ public final class UpdatePersistentServerRequest {
          * @param tags the tags, replacing all current ones
          * @return this builder
          */
-        public Builder tags(List<String> tags) {
+        public Builder tags(@Nullable List<String> tags) {
             this.tags = tags;
             return this;
         }

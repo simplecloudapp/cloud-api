@@ -18,7 +18,7 @@ public record WorkflowWhen(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public List<String> getStart() {
+    public @Nullable List<String> getStart() {
         return start;
     }
 
@@ -27,7 +27,7 @@ public record WorkflowWhen(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public List<String> getStop() {
+    public @Nullable List<String> getStop() {
         return stop;
     }
 
@@ -44,8 +44,8 @@ public record WorkflowWhen(
      * Builds a {@link WorkflowWhen}.
      */
     public static class Builder {
-        private List<String> start;
-        private List<String> stop;
+        private @Nullable List<String> start;
+        private @Nullable List<String> stop;
 
         /**
          * Sets the workflows that run when a server starts.
@@ -53,7 +53,7 @@ public record WorkflowWhen(
          * @param start the workflows that run when a server starts
          * @return this builder
          */
-        public Builder start(List<String> start) {
+        public Builder start(@Nullable List<String> start) {
             this.start = start;
             return this;
         }
@@ -64,7 +64,7 @@ public record WorkflowWhen(
          * @param stop the workflows that run when a server stops
          * @return this builder
          */
-        public Builder stop(List<String> stop) {
+        public Builder stop(@Nullable List<String> stop) {
             this.stop = stop;
             return this;
         }

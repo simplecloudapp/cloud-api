@@ -49,7 +49,7 @@ public record GroupStartQueueEntry(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getServerGroupId() {
+    public @Nullable String getServerGroupId() {
         return serverGroupId;
     }
 
@@ -58,7 +58,7 @@ public record GroupStartQueueEntry(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getServerGroupName() {
+    public @Nullable String getServerGroupName() {
         return serverGroupName;
     }
 

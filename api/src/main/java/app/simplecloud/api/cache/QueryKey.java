@@ -2,6 +2,7 @@ package app.simplecloud.api.cache;
 
 import java.util.Arrays;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A cache key made of parts, such as {@code QueryKey.of("server", id)}. Two keys are equal when all parts are equal.
@@ -30,7 +31,7 @@ public final class QueryKey {
     /**
      * Returns the entity type inferred from this key, or null if unknown.
      */
-    public EntityType getEntityType() {
+    public @Nullable EntityType getEntityType() {
         if (parts.length == 0 || parts[0] == null) {
             return null;
         }

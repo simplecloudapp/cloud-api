@@ -73,7 +73,7 @@ public record PlayerSession(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getAddressHash() {
+    public @Nullable String getAddressHash() {
         return addressHash;
     }
 
@@ -109,7 +109,7 @@ public record PlayerSession(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getLogoutTime() {
+    public @Nullable String getLogoutTime() {
         return logoutTime == null ? null : logoutTime.toString();
     }
 
@@ -118,7 +118,7 @@ public record PlayerSession(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public Long getDurationSeconds() {
+    public @Nullable Long getDurationSeconds() {
         return durationSeconds;
     }
 
@@ -127,7 +127,7 @@ public record PlayerSession(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public PlayerClientSettings getClientSettings() {
+    public @Nullable PlayerClientSettings getClientSettings() {
         return clientSettings;
     }
 }

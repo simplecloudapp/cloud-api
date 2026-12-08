@@ -21,7 +21,7 @@ public record RuntimeConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public RuntimeType getType() {
+    public @Nullable RuntimeType getType() {
         return type;
     }
 
@@ -30,7 +30,7 @@ public record RuntimeConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public Map<String, Object> getWith() {
+    public @Nullable Map<String, Object> getWith() {
         return with;
     }
 
@@ -47,8 +47,8 @@ public record RuntimeConfig(
      * Builds a {@link RuntimeConfig}.
      */
     public static class Builder {
-        private RuntimeType type;
-        private Map<String, Object> with;
+        private @Nullable RuntimeType type;
+        private @Nullable Map<String, Object> with;
 
         /**
          * Sets how the process is started.
@@ -56,7 +56,7 @@ public record RuntimeConfig(
          * @param type how the process is started
          * @return this builder
          */
-        public Builder type(RuntimeType type) {
+        public Builder type(@Nullable RuntimeType type) {
             this.type = type;
             return this;
         }
@@ -67,7 +67,7 @@ public record RuntimeConfig(
          * @param with the settings for the runtime
          * @return this builder
          */
-        public Builder with(Map<String, Object> with) {
+        public Builder with(@Nullable Map<String, Object> with) {
             this.with = with;
             return this;
         }

@@ -73,7 +73,7 @@ public record GroupStartQueue(
      * @param serverGroupId the id of the group
      * @return the entry, or null if the group has no starts in the queue
      */
-    @Nullable public GroupStartQueueEntry findByServerGroupId(String serverGroupId) {
+    public @Nullable GroupStartQueueEntry findByServerGroupId(String serverGroupId) {
         for (GroupStartQueueEntry item : items) {
             if (serverGroupId.equals(item.serverGroupId())) {
                 return item;
@@ -88,7 +88,7 @@ public record GroupStartQueue(
      * @param serverGroupName the name of the group
      * @return the entry, or null if the group has no starts in the queue
      */
-    @Nullable public GroupStartQueueEntry findByServerGroupName(String serverGroupName) {
+    public @Nullable GroupStartQueueEntry findByServerGroupName(String serverGroupName) {
         for (GroupStartQueueEntry item : items) {
             if (serverGroupName.equals(item.serverGroupName())) {
                 return item;

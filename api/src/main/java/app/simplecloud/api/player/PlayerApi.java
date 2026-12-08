@@ -490,7 +490,7 @@ public interface PlayerApi {
      */
     private static CloudPlayer.ConnectResult toDirectConnectResult(
             @Nullable ConnectOutcome outcome, @Nullable Throwable failure) {
-        if (failure != null) {
+        if (failure != null || outcome == null) {
             return CloudPlayer.ConnectResult.CONNECTION_FAILED;
         }
         return toConnectResult(outcome.status());

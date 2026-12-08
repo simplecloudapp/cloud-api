@@ -178,7 +178,7 @@ public interface Server {
      *
      * @return the last activity time, or null if not available
      */
-    @Nullable default Instant lastActivity() {
+    default @Nullable Instant lastActivity() {
         String value = getLastActivity();
         return value == null ? null : Instant.parse(value);
     }

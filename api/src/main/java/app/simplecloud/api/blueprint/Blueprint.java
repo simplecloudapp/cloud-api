@@ -90,7 +90,7 @@ public interface Blueprint {
      *
      * @return the creation time, or null if not available, for example in update events
      */
-    @Nullable default Instant createdAt() {
+    default @Nullable Instant createdAt() {
         String value = getCreatedAt();
         return value == null ? null : Instant.parse(value);
     }
@@ -107,7 +107,7 @@ public interface Blueprint {
      *
      * @return the update time, or null if not available
      */
-    @Nullable default Instant updatedAt() {
+    default @Nullable Instant updatedAt() {
         String value = getUpdatedAt();
         return value == null ? null : Instant.parse(value);
     }

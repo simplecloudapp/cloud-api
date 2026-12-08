@@ -8,17 +8,17 @@ import org.jetbrains.annotations.Nullable;
  * Changes a server. Fields left null keep their current value.
  */
 public class UpdateServerRequest {
-    @Nullable private Integer playerCount;
+    private @Nullable Integer playerCount;
 
-    @Nullable private ServerState state;
+    private @Nullable ServerState state;
 
-    @Nullable private Map<String, Object> properties;
+    private @Nullable Map<String, Object> properties;
 
-    @Nullable private Integer minMemory;
+    private @Nullable Integer minMemory;
 
-    @Nullable private Integer maxMemory;
+    private @Nullable Integer maxMemory;
 
-    @Nullable private Integer maxPlayers;
+    private @Nullable Integer maxPlayers;
 
     /**
      * @deprecated use {@link #builder()}; will be removed in 1.0.0
@@ -42,7 +42,7 @@ public class UpdateServerRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public Integer getPlayerCount() {
+    public @Nullable Integer getPlayerCount() {
         return playerCount;
     }
 
@@ -61,7 +61,7 @@ public class UpdateServerRequest {
      *
      * @return the new state, or null if it is not changed
      */
-    @Nullable public ServerState getState() {
+    public @Nullable ServerState getState() {
         return state;
     }
 
@@ -79,7 +79,7 @@ public class UpdateServerRequest {
      *
      * @return the properties to set, merged by top-level key into the current ones, or null if it is not changed
      */
-    @Nullable public Map<String, Object> getProperties() {
+    public @Nullable Map<String, Object> getProperties() {
         return properties;
     }
 
@@ -97,7 +97,7 @@ public class UpdateServerRequest {
      *
      * @return the minimum memory in MB, or null if it is not changed
      */
-    @Nullable public Integer getMinMemory() {
+    public @Nullable Integer getMinMemory() {
         return minMemory;
     }
 
@@ -115,7 +115,7 @@ public class UpdateServerRequest {
      *
      * @return the maximum memory in MB, or null if it is not changed
      */
-    @Nullable public Integer getMaxMemory() {
+    public @Nullable Integer getMaxMemory() {
         return maxMemory;
     }
 
@@ -133,7 +133,7 @@ public class UpdateServerRequest {
      *
      * @return the maximum player count, or null if it is not changed
      */
-    @Nullable public Integer getMaxPlayers() {
+    public @Nullable Integer getMaxPlayers() {
         return maxPlayers;
     }
 
@@ -150,12 +150,12 @@ public class UpdateServerRequest {
      * Builds an {@link UpdateServerRequest}.
      */
     public static class Builder {
-        private Integer playerCount;
-        private ServerState state;
-        private Map<String, Object> properties;
-        private Integer minMemory;
-        private Integer maxMemory;
-        private Integer maxPlayers;
+        private @Nullable Integer playerCount;
+        private @Nullable ServerState state;
+        private @Nullable Map<String, Object> properties;
+        private @Nullable Integer minMemory;
+        private @Nullable Integer maxMemory;
+        private @Nullable Integer maxPlayers;
 
         /**
          * @deprecated The player count is never sent with a server update. The controller takes it from the
@@ -163,7 +163,7 @@ public class UpdateServerRequest {
          */
         @Deprecated(forRemoval = true)
         @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-        public Builder playerCount(Integer playerCount) {
+        public Builder playerCount(@Nullable Integer playerCount) {
             this.playerCount = playerCount;
             return this;
         }
@@ -174,7 +174,7 @@ public class UpdateServerRequest {
          * @param state the new state
          * @return this builder
          */
-        public Builder state(ServerState state) {
+        public Builder state(@Nullable ServerState state) {
             this.state = state;
             return this;
         }
@@ -185,7 +185,7 @@ public class UpdateServerRequest {
          * @param properties the properties to set, merged by top-level key into the current ones
          * @return this builder
          */
-        public Builder properties(Map<String, Object> properties) {
+        public Builder properties(@Nullable Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
@@ -196,7 +196,7 @@ public class UpdateServerRequest {
          * @param minMemory the minimum memory in MB
          * @return this builder
          */
-        public Builder minMemory(Integer minMemory) {
+        public Builder minMemory(@Nullable Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
@@ -207,7 +207,7 @@ public class UpdateServerRequest {
          * @param maxMemory the maximum memory in MB
          * @return this builder
          */
-        public Builder maxMemory(Integer maxMemory) {
+        public Builder maxMemory(@Nullable Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
@@ -218,7 +218,7 @@ public class UpdateServerRequest {
          * @param maxPlayers the maximum player count
          * @return this builder
          */
-        public Builder maxPlayers(Integer maxPlayers) {
+        public Builder maxPlayers(@Nullable Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }

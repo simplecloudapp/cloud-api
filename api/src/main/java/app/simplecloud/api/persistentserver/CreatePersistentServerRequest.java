@@ -6,6 +6,7 @@ import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -18,21 +19,21 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class CreatePersistentServerRequest {
     private final String name;
-    private final Integer minMemory;
-    private final Integer maxMemory;
-    private final Integer maxPlayers;
-    private final Boolean active;
-    private final Integer priority;
-    private final String serverhostId;
-    private final GroupServerType type;
-    private final SourceConfig source;
-    private final CreateBlueprintRequest createBlueprint;
-    private final WorkflowsConfig workflows;
-    private final Map<String, Object> properties;
-    private final List<String> tags;
+    private final @Nullable Integer minMemory;
+    private final @Nullable Integer maxMemory;
+    private final @Nullable Integer maxPlayers;
+    private final @Nullable Boolean active;
+    private final @Nullable Integer priority;
+    private final @Nullable String serverhostId;
+    private final @Nullable GroupServerType type;
+    private final @Nullable SourceConfig source;
+    private final @Nullable CreateBlueprintRequest createBlueprint;
+    private final @Nullable WorkflowsConfig workflows;
+    private final @Nullable Map<String, Object> properties;
+    private final @Nullable List<String> tags;
 
     private CreatePersistentServerRequest(Builder builder) {
-        this.name = builder.name;
+        this.name = Objects.requireNonNull(builder.name);
         this.minMemory = builder.minMemory;
         this.maxMemory = builder.maxMemory;
         this.maxPlayers = builder.maxPlayers;
@@ -61,7 +62,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the minimum memory in MB, or null if not set
      */
-    @Nullable public Integer getMinMemory() {
+    public @Nullable Integer getMinMemory() {
         return minMemory;
     }
 
@@ -70,7 +71,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the maximum memory in MB, or null if not set
      */
-    @Nullable public Integer getMaxMemory() {
+    public @Nullable Integer getMaxMemory() {
         return maxMemory;
     }
 
@@ -79,7 +80,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the maximum player count, or null if not set
      */
-    @Nullable public Integer getMaxPlayers() {
+    public @Nullable Integer getMaxPlayers() {
         return maxPlayers;
     }
 
@@ -88,7 +89,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return whether the controller keeps the server running, or null if not set
      */
-    @Nullable public Boolean getActive() {
+    public @Nullable Boolean getActive() {
         return active;
     }
 
@@ -97,7 +98,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the priority, or null if not set
      */
-    @Nullable public Integer getPriority() {
+    public @Nullable Integer getPriority() {
         return priority;
     }
 
@@ -106,7 +107,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the ID of the serverhost that runs the server, or null if not set
      */
-    @Nullable public String getServerhostId() {
+    public @Nullable String getServerhostId() {
         return serverhostId;
     }
 
@@ -115,7 +116,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the server type, or null if not set
      */
-    @Nullable public GroupServerType getType() {
+    public @Nullable GroupServerType getType() {
         return type;
     }
 
@@ -124,7 +125,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return where the server files come from, or null if not set
      */
-    @Nullable public SourceConfig getSource() {
+    public @Nullable SourceConfig getSource() {
         return source;
     }
 
@@ -133,7 +134,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return a blueprint to create together with the persistent server and use as its source, or null if not set
      */
-    @Nullable public CreateBlueprintRequest getCreateBlueprint() {
+    public @Nullable CreateBlueprintRequest getCreateBlueprint() {
         return createBlueprint;
     }
 
@@ -142,7 +143,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the workflows, or null if not set
      */
-    @Nullable public WorkflowsConfig getWorkflows() {
+    public @Nullable WorkflowsConfig getWorkflows() {
         return workflows;
     }
 
@@ -151,7 +152,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the properties, or null if not set
      */
-    @Nullable public Map<String, Object> getProperties() {
+    public @Nullable Map<String, Object> getProperties() {
         return properties;
     }
 
@@ -160,7 +161,7 @@ public final class CreatePersistentServerRequest {
      *
      * @return the tags, or null if not set
      */
-    @Nullable public List<String> getTags() {
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
@@ -177,19 +178,19 @@ public final class CreatePersistentServerRequest {
      * Builds a {@link CreatePersistentServerRequest}.
      */
     public static class Builder {
-        private String name;
-        private Integer minMemory;
-        private Integer maxMemory;
-        private Integer maxPlayers;
-        private Boolean active;
-        private Integer priority;
-        private String serverhostId;
-        private GroupServerType type;
-        private SourceConfig source;
-        private CreateBlueprintRequest createBlueprint;
-        private WorkflowsConfig workflows;
-        private Map<String, Object> properties;
-        private List<String> tags;
+        private @Nullable String name;
+        private @Nullable Integer minMemory;
+        private @Nullable Integer maxMemory;
+        private @Nullable Integer maxPlayers;
+        private @Nullable Boolean active;
+        private @Nullable Integer priority;
+        private @Nullable String serverhostId;
+        private @Nullable GroupServerType type;
+        private @Nullable SourceConfig source;
+        private @Nullable CreateBlueprintRequest createBlueprint;
+        private @Nullable WorkflowsConfig workflows;
+        private @Nullable Map<String, Object> properties;
+        private @Nullable List<String> tags;
 
         /**
          * Sets the name of the persistent server.
@@ -208,7 +209,7 @@ public final class CreatePersistentServerRequest {
          * @param minMemory the minimum memory in MB
          * @return this builder
          */
-        public Builder minMemory(Integer minMemory) {
+        public Builder minMemory(@Nullable Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
@@ -219,7 +220,7 @@ public final class CreatePersistentServerRequest {
          * @param maxMemory the maximum memory in MB
          * @return this builder
          */
-        public Builder maxMemory(Integer maxMemory) {
+        public Builder maxMemory(@Nullable Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
@@ -230,7 +231,7 @@ public final class CreatePersistentServerRequest {
          * @param maxPlayers the maximum player count
          * @return this builder
          */
-        public Builder maxPlayers(Integer maxPlayers) {
+        public Builder maxPlayers(@Nullable Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }
@@ -241,7 +242,7 @@ public final class CreatePersistentServerRequest {
          * @param active whether the controller keeps the server running
          * @return this builder
          */
-        public Builder active(Boolean active) {
+        public Builder active(@Nullable Boolean active) {
             this.active = active;
             return this;
         }
@@ -252,7 +253,7 @@ public final class CreatePersistentServerRequest {
          * @param priority the priority
          * @return this builder
          */
-        public Builder priority(Integer priority) {
+        public Builder priority(@Nullable Integer priority) {
             this.priority = priority;
             return this;
         }
@@ -263,7 +264,7 @@ public final class CreatePersistentServerRequest {
          * @param serverhostId the ID of the serverhost that runs the server
          * @return this builder
          */
-        public Builder serverhostId(String serverhostId) {
+        public Builder serverhostId(@Nullable String serverhostId) {
             this.serverhostId = serverhostId;
             return this;
         }
@@ -274,7 +275,7 @@ public final class CreatePersistentServerRequest {
          * @param type the server type
          * @return this builder
          */
-        public Builder type(GroupServerType type) {
+        public Builder type(@Nullable GroupServerType type) {
             this.type = type;
             return this;
         }
@@ -285,7 +286,7 @@ public final class CreatePersistentServerRequest {
          * @param source where the server files come from
          * @return this builder
          */
-        public Builder source(SourceConfig source) {
+        public Builder source(@Nullable SourceConfig source) {
             this.source = source;
             return this;
         }
@@ -296,7 +297,7 @@ public final class CreatePersistentServerRequest {
          * @param createBlueprint a blueprint to create together with the persistent server and use as its source
          * @return this builder
          */
-        public Builder createBlueprint(CreateBlueprintRequest createBlueprint) {
+        public Builder createBlueprint(@Nullable CreateBlueprintRequest createBlueprint) {
             this.createBlueprint = createBlueprint;
             return this;
         }
@@ -307,7 +308,7 @@ public final class CreatePersistentServerRequest {
          * @param workflows the workflows
          * @return this builder
          */
-        public Builder workflows(WorkflowsConfig workflows) {
+        public Builder workflows(@Nullable WorkflowsConfig workflows) {
             this.workflows = workflows;
             return this;
         }
@@ -318,7 +319,7 @@ public final class CreatePersistentServerRequest {
          * @param properties the properties
          * @return this builder
          */
-        public Builder properties(Map<String, Object> properties) {
+        public Builder properties(@Nullable Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
@@ -329,7 +330,7 @@ public final class CreatePersistentServerRequest {
          * @param tags the tags
          * @return this builder
          */
-        public Builder tags(List<String> tags) {
+        public Builder tags(@Nullable List<String> tags) {
             this.tags = tags;
             return this;
         }

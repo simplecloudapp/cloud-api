@@ -40,7 +40,7 @@ public record DeploymentConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public DeploymentStrategy getStrategy() {
+    public @Nullable DeploymentStrategy getStrategy() {
         return strategy;
     }
 
@@ -57,8 +57,8 @@ public record DeploymentConfig(
      * Builds a {@link DeploymentConfig}.
      */
     public static class Builder {
-        private List<DeploymentHost> hosts;
-        private DeploymentStrategy strategy;
+        private @Nullable List<DeploymentHost> hosts;
+        private @Nullable DeploymentStrategy strategy;
 
         /**
          * Sets the hosts the strategy applies to.
@@ -66,7 +66,7 @@ public record DeploymentConfig(
          * @param hosts the hosts the strategy applies to
          * @return this builder
          */
-        public Builder hosts(DeploymentHost... hosts) {
+        public Builder hosts(@Nullable DeploymentHost... hosts) {
             this.hosts = hosts != null ? List.of(hosts) : List.of();
             return this;
         }
@@ -77,7 +77,7 @@ public record DeploymentConfig(
          * @param hosts the hosts the strategy applies to
          * @return this builder
          */
-        public Builder hosts(List<DeploymentHost> hosts) {
+        public Builder hosts(@Nullable List<DeploymentHost> hosts) {
             this.hosts = hosts != null ? hosts : List.of();
             return this;
         }
@@ -88,7 +88,7 @@ public record DeploymentConfig(
          * @param strategy the deployment strategy
          * @return this builder
          */
-        public Builder strategy(DeploymentStrategy strategy) {
+        public Builder strategy(@Nullable DeploymentStrategy strategy) {
             this.strategy = strategy;
             return this;
         }

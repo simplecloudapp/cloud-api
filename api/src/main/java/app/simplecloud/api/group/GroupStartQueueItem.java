@@ -24,7 +24,7 @@ public record GroupStartQueueItem(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getCreatedAt() {
+    public @Nullable String getCreatedAt() {
         return createdAt == null ? null : createdAt.toString();
     }
 
@@ -33,7 +33,7 @@ public record GroupStartQueueItem(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getFailureReason() {
+    public @Nullable String getFailureReason() {
         return failureReason;
     }
 
@@ -42,7 +42,7 @@ public record GroupStartQueueItem(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getId() {
+    public @Nullable String getId() {
         return id;
     }
 

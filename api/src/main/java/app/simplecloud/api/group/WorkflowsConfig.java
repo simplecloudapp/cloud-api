@@ -18,7 +18,7 @@ public record WorkflowsConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public List<String> getManual() {
+    public @Nullable List<String> getManual() {
         return manual;
     }
 
@@ -27,7 +27,7 @@ public record WorkflowsConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public WorkflowWhen getWhen() {
+    public @Nullable WorkflowWhen getWhen() {
         return when;
     }
 
@@ -44,8 +44,8 @@ public record WorkflowsConfig(
      * Builds a {@link WorkflowsConfig}.
      */
     public static class Builder {
-        private List<String> manual;
-        private WorkflowWhen when;
+        private @Nullable List<String> manual;
+        private @Nullable WorkflowWhen when;
 
         /**
          * Sets the workflows that only run when started by hand.
@@ -53,7 +53,7 @@ public record WorkflowsConfig(
          * @param manual the workflows that only run when started by hand
          * @return this builder
          */
-        public Builder manual(List<String> manual) {
+        public Builder manual(@Nullable List<String> manual) {
             this.manual = manual;
             return this;
         }
@@ -64,7 +64,7 @@ public record WorkflowsConfig(
          * @param when the workflows that run when a server starts or stops
          * @return this builder
          */
-        public Builder when(WorkflowWhen when) {
+        public Builder when(@Nullable WorkflowWhen when) {
             this.when = when;
             return this;
         }

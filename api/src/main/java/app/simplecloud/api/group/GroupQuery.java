@@ -10,16 +10,16 @@ import org.jetbrains.annotations.Nullable;
  * Filters for {@link GroupApi#getAllGroups(GroupQuery)}. All filters are combined with AND. Without a limit the controller returns all groups.
  */
 public class GroupQuery {
-    @Nullable private GroupServerType type;
+    private @Nullable GroupServerType type;
 
-    private List<String> tags;
-    private String name;
-    private Boolean active;
-    private String blueprintId;
-    private String sortBy;
-    private String sortOrder;
-    private Integer limit;
-    private Integer offset;
+    private @Nullable List<String> tags;
+    private @Nullable String name;
+    private @Nullable Boolean active;
+    private @Nullable String blueprintId;
+    private @Nullable String sortBy;
+    private @Nullable String sortOrder;
+    private @Nullable Integer limit;
+    private @Nullable Integer offset;
 
     /**
      * Creates an empty query. Prefer {@link #create()}.
@@ -31,7 +31,7 @@ public class GroupQuery {
      *
      * @return the type filter, or null if not set
      */
-    @Nullable public GroupServerType getType() {
+    public @Nullable GroupServerType getType() {
         return type;
     }
 
@@ -51,7 +51,7 @@ public class GroupQuery {
      *
      * @return the tags, or null if not set
      */
-    @Nullable public List<String> getTags() {
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
@@ -74,7 +74,7 @@ public class GroupQuery {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getTag() {
+    public @Nullable String getTag() {
         return tags == null || tags.isEmpty() ? null : tags.getFirst();
     }
 
@@ -92,7 +92,7 @@ public class GroupQuery {
      *
      * @return the active filter, or null if not set
      */
-    @Nullable public Boolean getActive() {
+    public @Nullable Boolean getActive() {
         return active;
     }
 
@@ -112,7 +112,7 @@ public class GroupQuery {
      *
      * @return the name, or null if not set
      */
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         return name;
     }
 
@@ -132,7 +132,7 @@ public class GroupQuery {
      *
      * @return the blueprint ID, or null if not set
      */
-    @Nullable public String getBlueprintId() {
+    public @Nullable String getBlueprintId() {
         return blueprintId;
     }
 
@@ -152,7 +152,7 @@ public class GroupQuery {
      *
      * @return the number of groups to skip, or null if not set
      */
-    @Nullable public Integer getOffset() {
+    public @Nullable Integer getOffset() {
         return offset;
     }
 
@@ -172,7 +172,7 @@ public class GroupQuery {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getSortBy() {
+    public @Nullable String getSortBy() {
         return sortBy;
     }
 
@@ -191,7 +191,7 @@ public class GroupQuery {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getSortOrder() {
+    public @Nullable String getSortOrder() {
         return sortOrder;
     }
 
@@ -210,7 +210,7 @@ public class GroupQuery {
      *
      * @return the limit, or null for no limit
      */
-    @Nullable public Integer getLimit() {
+    public @Nullable Integer getLimit() {
         return limit;
     }
 

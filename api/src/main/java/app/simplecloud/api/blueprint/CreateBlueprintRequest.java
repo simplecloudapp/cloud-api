@@ -11,14 +11,14 @@ import org.jetbrains.annotations.Nullable;
  * persistent servers use the name of the group or persistent server when no name is set.
  */
 public class CreateBlueprintRequest {
-    private String name;
-    private String configurator;
-    private String minecraftVersion;
-    private RuntimeConfig runtimeConfig;
-    private String serverSoftware;
-    private String serverUrl;
-    private String softwareVersion;
-    private List<String> workflowSteps;
+    private @Nullable String name;
+    private @Nullable String configurator;
+    private @Nullable String minecraftVersion;
+    private @Nullable RuntimeConfig runtimeConfig;
+    private @Nullable String serverSoftware;
+    private @Nullable String serverUrl;
+    private @Nullable String softwareVersion;
+    private @Nullable List<String> workflowSteps;
 
     /**
      * @deprecated use {@link #builder()}; will be removed in 1.0.0
@@ -41,7 +41,7 @@ public class CreateBlueprintRequest {
      *
      * @return the name of the blueprint, or null if not set
      */
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         return name;
     }
 
@@ -60,7 +60,7 @@ public class CreateBlueprintRequest {
      *
      * @return the configurator that sets up the server files, or null if not set
      */
-    @Nullable public String getConfigurator() {
+    public @Nullable String getConfigurator() {
         return configurator;
     }
 
@@ -79,7 +79,7 @@ public class CreateBlueprintRequest {
      *
      * @return the Minecraft version, such as {@code 1.21.4}, or null if not set
      */
-    @Nullable public String getMinecraftVersion() {
+    public @Nullable String getMinecraftVersion() {
         return minecraftVersion;
     }
 
@@ -98,7 +98,7 @@ public class CreateBlueprintRequest {
      *
      * @return how the server process is run, or null if not set
      */
-    @Nullable public RuntimeConfig getRuntimeConfig() {
+    public @Nullable RuntimeConfig getRuntimeConfig() {
         return runtimeConfig;
     }
 
@@ -117,7 +117,7 @@ public class CreateBlueprintRequest {
      *
      * @return the server software, such as {@code paper}, or null if not set
      */
-    @Nullable public String getServerSoftware() {
+    public @Nullable String getServerSoftware() {
         return serverSoftware;
     }
 
@@ -136,7 +136,7 @@ public class CreateBlueprintRequest {
      *
      * @return the download URL of the server software, or null if not set
      */
-    @Nullable public String getServerUrl() {
+    public @Nullable String getServerUrl() {
         return serverUrl;
     }
 
@@ -155,7 +155,7 @@ public class CreateBlueprintRequest {
      *
      * @return the version of the server software, or null if not set
      */
-    @Nullable public String getSoftwareVersion() {
+    public @Nullable String getSoftwareVersion() {
         return softwareVersion;
     }
 
@@ -174,7 +174,7 @@ public class CreateBlueprintRequest {
      *
      * @return the workflow steps that prepare the server files, or null if not set
      */
-    @Nullable public List<String> getWorkflowSteps() {
+    public @Nullable List<String> getWorkflowSteps() {
         return workflowSteps;
     }
 
@@ -192,14 +192,14 @@ public class CreateBlueprintRequest {
      * Builds a {@link CreateBlueprintRequest}.
      */
     public static class Builder {
-        private String name;
-        private String configurator;
-        private String minecraftVersion;
-        private RuntimeConfig runtimeConfig;
-        private String serverSoftware;
-        private String serverUrl;
-        private String softwareVersion;
-        private List<String> workflowSteps;
+        private @Nullable String name;
+        private @Nullable String configurator;
+        private @Nullable String minecraftVersion;
+        private @Nullable RuntimeConfig runtimeConfig;
+        private @Nullable String serverSoftware;
+        private @Nullable String serverUrl;
+        private @Nullable String softwareVersion;
+        private @Nullable List<String> workflowSteps;
 
         /**
          * Sets the name of the blueprint.
@@ -207,7 +207,7 @@ public class CreateBlueprintRequest {
          * @param name the name of the blueprint
          * @return this builder
          */
-        public Builder name(String name) {
+        public Builder name(@Nullable String name) {
             this.name = name;
             return this;
         }
@@ -218,7 +218,7 @@ public class CreateBlueprintRequest {
          * @param configurator the configurator that sets up the server files
          * @return this builder
          */
-        public Builder configurator(String configurator) {
+        public Builder configurator(@Nullable String configurator) {
             this.configurator = configurator;
             return this;
         }
@@ -229,7 +229,7 @@ public class CreateBlueprintRequest {
          * @param minecraftVersion the Minecraft version, such as {@code 1.21.4}
          * @return this builder
          */
-        public Builder minecraftVersion(String minecraftVersion) {
+        public Builder minecraftVersion(@Nullable String minecraftVersion) {
             this.minecraftVersion = minecraftVersion;
             return this;
         }
@@ -240,7 +240,7 @@ public class CreateBlueprintRequest {
          * @param runtimeConfig how the server process is run
          * @return this builder
          */
-        public Builder runtimeConfig(RuntimeConfig runtimeConfig) {
+        public Builder runtimeConfig(@Nullable RuntimeConfig runtimeConfig) {
             this.runtimeConfig = runtimeConfig;
             return this;
         }
@@ -251,7 +251,7 @@ public class CreateBlueprintRequest {
          * @param serverSoftware the server software, such as {@code paper}
          * @return this builder
          */
-        public Builder serverSoftware(String serverSoftware) {
+        public Builder serverSoftware(@Nullable String serverSoftware) {
             this.serverSoftware = serverSoftware;
             return this;
         }
@@ -262,7 +262,7 @@ public class CreateBlueprintRequest {
          * @param serverUrl the download URL of the server software
          * @return this builder
          */
-        public Builder serverUrl(String serverUrl) {
+        public Builder serverUrl(@Nullable String serverUrl) {
             this.serverUrl = serverUrl;
             return this;
         }
@@ -273,7 +273,7 @@ public class CreateBlueprintRequest {
          * @param softwareVersion the version of the server software
          * @return this builder
          */
-        public Builder softwareVersion(String softwareVersion) {
+        public Builder softwareVersion(@Nullable String softwareVersion) {
             this.softwareVersion = softwareVersion;
             return this;
         }
@@ -284,7 +284,7 @@ public class CreateBlueprintRequest {
          * @param workflowSteps the workflow steps that prepare the server files
          * @return this builder
          */
-        public Builder workflowSteps(List<String> workflowSteps) {
+        public Builder workflowSteps(@Nullable List<String> workflowSteps) {
             this.workflowSteps = workflowSteps;
             return this;
         }

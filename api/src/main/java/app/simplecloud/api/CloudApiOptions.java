@@ -25,7 +25,7 @@ public final class CloudApiOptions {
     private final String natsUrl;
     private final Duration natsFailoverReconnectAfter;
     private final String controllerUrl;
-    private final String component;
+    private final @Nullable String component;
     private final String networkId;
     private final String networkSecret;
     private final String serverVersionManifestUrl;
@@ -80,7 +80,7 @@ public final class CloudApiOptions {
      *
      * @return the component, or null if not set
      */
-    @Nullable public String getComponent() {
+    public @Nullable String getComponent() {
         return component;
     }
 
@@ -163,7 +163,7 @@ public final class CloudApiOptions {
         private String natsUrl;
         private Duration natsFailoverReconnectAfter;
         private String controllerUrl;
-        private String component;
+        private @Nullable String component;
         private String networkId;
         private String networkSecret;
         private String serverVersionManifestUrl;
@@ -244,7 +244,7 @@ public final class CloudApiOptions {
          * @param component the component, such as {@code velocity}
          * @return this builder
          */
-        public Builder component(String component) {
+        public Builder component(@Nullable String component) {
             this.component = component;
             return this;
         }

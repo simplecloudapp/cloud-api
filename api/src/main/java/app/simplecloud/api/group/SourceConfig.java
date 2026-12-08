@@ -20,7 +20,7 @@ public record SourceConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public SourceType getType() {
+    public @Nullable SourceType getType() {
         return type;
     }
 
@@ -29,7 +29,7 @@ public record SourceConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getBlueprint() {
+    public @Nullable String getBlueprint() {
         return blueprint;
     }
 
@@ -38,7 +38,7 @@ public record SourceConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getImage() {
+    public @Nullable String getImage() {
         return image;
     }
 
@@ -55,9 +55,9 @@ public record SourceConfig(
      * Builds a {@link SourceConfig}.
      */
     public static class Builder {
-        private SourceType type;
-        private String blueprint;
-        private String image;
+        private @Nullable SourceType type;
+        private @Nullable String blueprint;
+        private @Nullable String image;
 
         /**
          * Sets the source type.
@@ -65,7 +65,7 @@ public record SourceConfig(
          * @param type the source type
          * @return this builder
          */
-        public Builder type(SourceType type) {
+        public Builder type(@Nullable SourceType type) {
             this.type = type;
             return this;
         }
@@ -76,7 +76,7 @@ public record SourceConfig(
          * @param blueprint the id of the blueprint
          * @return this builder
          */
-        public Builder blueprint(String blueprint) {
+        public Builder blueprint(@Nullable String blueprint) {
             this.blueprint = blueprint;
             return this;
         }
@@ -87,7 +87,7 @@ public record SourceConfig(
          * @param image the container image
          * @return this builder
          */
-        public Builder image(String image) {
+        public Builder image(@Nullable String image) {
             this.image = image;
             return this;
         }

@@ -100,7 +100,7 @@ public record ScalingConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public ScaleDownConfig getScaleDown() {
+    public @Nullable ScaleDownConfig getScaleDown() {
         return scaleDown;
     }
 
@@ -109,7 +109,7 @@ public record ScalingConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public ScalingMode getScalingMode() {
+    public @Nullable ScalingMode getScalingMode() {
         return scalingMode;
     }
 
@@ -126,12 +126,12 @@ public record ScalingConfig(
      * Builds a {@link ScalingConfig}.
      */
     public static class Builder {
-        private Integer availableSlots;
-        private Integer maxServers;
-        private Integer minServers;
-        private Double playerThreshold;
-        private ScaleDownConfig scaleDown;
-        private ScalingMode scalingMode;
+        private @Nullable Integer availableSlots;
+        private @Nullable Integer maxServers;
+        private @Nullable Integer minServers;
+        private @Nullable Double playerThreshold;
+        private @Nullable ScaleDownConfig scaleDown;
+        private @Nullable ScalingMode scalingMode;
 
         /**
          * Sets the free player slots to keep with {@link ScalingMode#SLOTS}.
@@ -183,7 +183,7 @@ public record ScalingConfig(
          * @param scaleDown when servers are stopped again
          * @return this builder
          */
-        public Builder scaleDown(ScaleDownConfig scaleDown) {
+        public Builder scaleDown(@Nullable ScaleDownConfig scaleDown) {
             this.scaleDown = scaleDown;
             return this;
         }
@@ -194,7 +194,7 @@ public record ScalingConfig(
          * @param scalingMode the scaling mode
          * @return this builder
          */
-        public Builder scalingMode(ScalingMode scalingMode) {
+        public Builder scalingMode(@Nullable ScalingMode scalingMode) {
             this.scalingMode = scalingMode;
             return this;
         }

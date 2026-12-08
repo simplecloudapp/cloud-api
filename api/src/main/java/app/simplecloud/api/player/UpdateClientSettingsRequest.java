@@ -10,19 +10,19 @@ import org.jetbrains.annotations.Nullable;
  * Fields left null keep their stored value.
  */
 public class UpdateClientSettingsRequest {
-    @Nullable private PlayerClientSettings.ChatMode chatMode;
+    private @Nullable PlayerClientSettings.ChatMode chatMode;
 
-    @Nullable private String locale;
+    private @Nullable String locale;
 
-    @Nullable private PlayerClientSettings.MainHand mainHand;
+    private @Nullable PlayerClientSettings.MainHand mainHand;
 
-    @Nullable private Integer viewDistance;
+    private @Nullable Integer viewDistance;
 
-    @Nullable private Boolean chatColors;
+    private @Nullable Boolean chatColors;
 
-    @Nullable private Boolean clientListingAllowed;
+    private @Nullable Boolean clientListingAllowed;
 
-    @Nullable private List<String> skinParts;
+    private @Nullable List<String> skinParts;
 
     /**
      * @deprecated use {@link #builder()}; will be removed in 1.0.0
@@ -45,7 +45,7 @@ public class UpdateClientSettingsRequest {
      *
      * @return the chat mode, or null if it is not changed
      */
-    @Nullable public PlayerClientSettings.ChatMode getChatMode() {
+    public @Nullable PlayerClientSettings.ChatMode getChatMode() {
         return chatMode;
     }
 
@@ -66,7 +66,7 @@ public class UpdateClientSettingsRequest {
      *
      * @return the client language, such as {@code en_us}, or null if it is not changed
      */
-    @Nullable public String getLocale() {
+    public @Nullable String getLocale() {
         return locale;
     }
 
@@ -84,7 +84,7 @@ public class UpdateClientSettingsRequest {
      *
      * @return the main hand, or null if it is not changed
      */
-    @Nullable public PlayerClientSettings.MainHand getMainHand() {
+    public @Nullable PlayerClientSettings.MainHand getMainHand() {
         return mainHand;
     }
 
@@ -105,7 +105,7 @@ public class UpdateClientSettingsRequest {
      *
      * @return the view distance in chunks, between 2 and 32 or 0 for unknown, or null if it is not changed
      */
-    @Nullable public Integer getViewDistance() {
+    public @Nullable Integer getViewDistance() {
         return viewDistance;
     }
 
@@ -123,7 +123,7 @@ public class UpdateClientSettingsRequest {
      *
      * @return whether the client shows chat colors, or null if it is not changed
      */
-    @Nullable public Boolean getChatColors() {
+    public @Nullable Boolean getChatColors() {
         return chatColors;
     }
 
@@ -141,7 +141,7 @@ public class UpdateClientSettingsRequest {
      *
      * @return whether the player may be listed in the server list player sample, or null if it is not changed
      */
-    @Nullable public Boolean getClientListingAllowed() {
+    public @Nullable Boolean getClientListingAllowed() {
         return clientListingAllowed;
     }
 
@@ -159,7 +159,7 @@ public class UpdateClientSettingsRequest {
      *
      * @return the visible skin parts, such as {@code CAPE}, or null if it is not changed
      */
-    @Nullable public List<String> getSkinParts() {
+    public @Nullable List<String> getSkinParts() {
         return skinParts;
     }
 
@@ -176,13 +176,13 @@ public class UpdateClientSettingsRequest {
      * Builds an {@link UpdateClientSettingsRequest}.
      */
     public static class Builder {
-        private PlayerClientSettings.ChatMode chatMode;
-        private String locale;
-        private PlayerClientSettings.MainHand mainHand;
-        private Integer viewDistance;
-        private Boolean chatColors;
-        private Boolean clientListingAllowed;
-        private List<String> skinParts;
+        private @Nullable PlayerClientSettings.ChatMode chatMode;
+        private @Nullable String locale;
+        private @Nullable PlayerClientSettings.MainHand mainHand;
+        private @Nullable Integer viewDistance;
+        private @Nullable Boolean chatColors;
+        private @Nullable Boolean clientListingAllowed;
+        private @Nullable List<String> skinParts;
 
         /**
          * Sets the chat mode.
@@ -190,7 +190,7 @@ public class UpdateClientSettingsRequest {
          * @param chatMode the chat mode
          * @return this builder
          */
-        public Builder chatMode(PlayerClientSettings.ChatMode chatMode) {
+        public Builder chatMode(@Nullable PlayerClientSettings.ChatMode chatMode) {
             this.chatMode = chatMode;
             return this;
         }
@@ -201,7 +201,7 @@ public class UpdateClientSettingsRequest {
          * @param locale the client language, such as {@code en_us}
          * @return this builder
          */
-        public Builder locale(String locale) {
+        public Builder locale(@Nullable String locale) {
             this.locale = locale;
             return this;
         }
@@ -212,7 +212,7 @@ public class UpdateClientSettingsRequest {
          * @param mainHand the main hand
          * @return this builder
          */
-        public Builder mainHand(PlayerClientSettings.MainHand mainHand) {
+        public Builder mainHand(@Nullable PlayerClientSettings.MainHand mainHand) {
             this.mainHand = mainHand;
             return this;
         }
@@ -223,7 +223,7 @@ public class UpdateClientSettingsRequest {
          * @param viewDistance the view distance in chunks, between 2 and 32 or 0 for unknown
          * @return this builder
          */
-        public Builder viewDistance(Integer viewDistance) {
+        public Builder viewDistance(@Nullable Integer viewDistance) {
             this.viewDistance = viewDistance;
             return this;
         }
@@ -234,7 +234,7 @@ public class UpdateClientSettingsRequest {
          * @param chatColors whether the client shows chat colors
          * @return this builder
          */
-        public Builder chatColors(Boolean chatColors) {
+        public Builder chatColors(@Nullable Boolean chatColors) {
             this.chatColors = chatColors;
             return this;
         }
@@ -245,7 +245,7 @@ public class UpdateClientSettingsRequest {
          * @param clientListingAllowed whether the player may be listed in the server list player sample
          * @return this builder
          */
-        public Builder clientListingAllowed(Boolean clientListingAllowed) {
+        public Builder clientListingAllowed(@Nullable Boolean clientListingAllowed) {
             this.clientListingAllowed = clientListingAllowed;
             return this;
         }
@@ -256,7 +256,7 @@ public class UpdateClientSettingsRequest {
          * @param skinParts the visible skin parts, such as {@code CAPE}
          * @return this builder
          */
-        public Builder skinParts(List<String> skinParts) {
+        public Builder skinParts(@Nullable List<String> skinParts) {
             this.skinParts = skinParts;
             return this;
         }

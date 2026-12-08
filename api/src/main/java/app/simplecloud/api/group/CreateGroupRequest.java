@@ -19,20 +19,20 @@ import org.jetbrains.annotations.Nullable;
 public class CreateGroupRequest {
     private final String name;
 
-    @Nullable private GroupServerType type;
+    private @Nullable GroupServerType type;
 
-    private Integer minMemory;
-    private Integer maxMemory;
-    private Integer maxPlayers;
-    private Boolean active;
-    private Integer priority;
-    private DeploymentConfig deployment;
-    private ScalingConfig scaling;
-    private SourceConfig source;
-    private CreateBlueprintRequest createBlueprint;
-    private WorkflowsConfig workflows;
-    private Map<String, Object> properties;
-    private List<String> tags;
+    private @Nullable Integer minMemory;
+    private @Nullable Integer maxMemory;
+    private @Nullable Integer maxPlayers;
+    private @Nullable Boolean active;
+    private @Nullable Integer priority;
+    private @Nullable DeploymentConfig deployment;
+    private @Nullable ScalingConfig scaling;
+    private @Nullable SourceConfig source;
+    private @Nullable CreateBlueprintRequest createBlueprint;
+    private @Nullable WorkflowsConfig workflows;
+    private @Nullable Map<String, Object> properties;
+    private @Nullable List<String> tags;
 
     /**
      * @deprecated use {@link #builder()}; will be removed in 1.0.0
@@ -66,7 +66,7 @@ public class CreateGroupRequest {
      *
      * @return the server type, or null if not set
      */
-    @Nullable public GroupServerType getType() {
+    public @Nullable GroupServerType getType() {
         return type;
     }
 
@@ -85,7 +85,7 @@ public class CreateGroupRequest {
      *
      * @return the minimum memory of each server in MB, or null if not set
      */
-    @Nullable public Integer getMinMemory() {
+    public @Nullable Integer getMinMemory() {
         return minMemory;
     }
 
@@ -104,7 +104,7 @@ public class CreateGroupRequest {
      *
      * @return the maximum memory of each server in MB, or null if not set
      */
-    @Nullable public Integer getMaxMemory() {
+    public @Nullable Integer getMaxMemory() {
         return maxMemory;
     }
 
@@ -123,7 +123,7 @@ public class CreateGroupRequest {
      *
      * @return the maximum player count of each server, or null if not set
      */
-    @Nullable public Integer getMaxPlayers() {
+    public @Nullable Integer getMaxPlayers() {
         return maxPlayers;
     }
 
@@ -142,7 +142,7 @@ public class CreateGroupRequest {
      *
      * @return whether the controller runs servers for the group, or null if not set
      */
-    @Nullable public Boolean getActive() {
+    public @Nullable Boolean getActive() {
         return active;
     }
 
@@ -161,7 +161,7 @@ public class CreateGroupRequest {
      *
      * @return the priority, or null if not set
      */
-    @Nullable public Integer getPriority() {
+    public @Nullable Integer getPriority() {
         return priority;
     }
 
@@ -180,7 +180,7 @@ public class CreateGroupRequest {
      *
      * @return the serverhosts that may run the servers, or null if not set
      */
-    @Nullable public DeploymentConfig getDeployment() {
+    public @Nullable DeploymentConfig getDeployment() {
         return deployment;
     }
 
@@ -199,7 +199,7 @@ public class CreateGroupRequest {
      *
      * @return the scaling config, or null if not set
      */
-    @Nullable public ScalingConfig getScaling() {
+    public @Nullable ScalingConfig getScaling() {
         return scaling;
     }
 
@@ -218,7 +218,7 @@ public class CreateGroupRequest {
      *
      * @return where the files of new servers come from, or null if not set
      */
-    @Nullable public SourceConfig getSource() {
+    public @Nullable SourceConfig getSource() {
         return source;
     }
 
@@ -237,7 +237,7 @@ public class CreateGroupRequest {
      *
      * @return a blueprint to create together with the group and use as its source, or null if not set
      */
-    @Nullable public CreateBlueprintRequest getCreateBlueprint() {
+    public @Nullable CreateBlueprintRequest getCreateBlueprint() {
         return createBlueprint;
     }
 
@@ -256,7 +256,7 @@ public class CreateGroupRequest {
      *
      * @return the workflows, or null if not set
      */
-    @Nullable public WorkflowsConfig getWorkflows() {
+    public @Nullable WorkflowsConfig getWorkflows() {
         return workflows;
     }
 
@@ -275,7 +275,7 @@ public class CreateGroupRequest {
      *
      * @return the properties, or null if not set
      */
-    @Nullable public Map<String, Object> getProperties() {
+    public @Nullable Map<String, Object> getProperties() {
         return properties;
     }
 
@@ -294,7 +294,7 @@ public class CreateGroupRequest {
      *
      * @return the tags, or null if not set
      */
-    @Nullable public List<String> getTags() {
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
@@ -312,20 +312,20 @@ public class CreateGroupRequest {
      * Builds a {@link CreateGroupRequest}.
      */
     public static class Builder {
-        private String name;
-        private GroupServerType type;
-        private Integer minMemory;
-        private Integer maxMemory;
-        private Integer maxPlayers;
-        private Boolean active;
-        private Integer priority;
-        private DeploymentConfig deployment;
-        private ScalingConfig scaling;
-        private SourceConfig source;
-        private CreateBlueprintRequest createBlueprint;
-        private WorkflowsConfig workflows;
-        private Map<String, Object> properties;
-        private List<String> tags;
+        private @Nullable String name;
+        private @Nullable GroupServerType type;
+        private @Nullable Integer minMemory;
+        private @Nullable Integer maxMemory;
+        private @Nullable Integer maxPlayers;
+        private @Nullable Boolean active;
+        private @Nullable Integer priority;
+        private @Nullable DeploymentConfig deployment;
+        private @Nullable ScalingConfig scaling;
+        private @Nullable SourceConfig source;
+        private @Nullable CreateBlueprintRequest createBlueprint;
+        private @Nullable WorkflowsConfig workflows;
+        private @Nullable Map<String, Object> properties;
+        private @Nullable List<String> tags;
 
         /**
          * Sets the name of the group.
@@ -344,7 +344,7 @@ public class CreateGroupRequest {
          * @param type the server type
          * @return this builder
          */
-        public Builder type(GroupServerType type) {
+        public Builder type(@Nullable GroupServerType type) {
             this.type = type;
             return this;
         }
@@ -355,7 +355,7 @@ public class CreateGroupRequest {
          * @param minMemory the minimum memory of each server in MB
          * @return this builder
          */
-        public Builder minMemory(Integer minMemory) {
+        public Builder minMemory(@Nullable Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
@@ -366,7 +366,7 @@ public class CreateGroupRequest {
          * @param maxMemory the maximum memory of each server in MB
          * @return this builder
          */
-        public Builder maxMemory(Integer maxMemory) {
+        public Builder maxMemory(@Nullable Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
@@ -377,7 +377,7 @@ public class CreateGroupRequest {
          * @param maxPlayers the maximum player count of each server
          * @return this builder
          */
-        public Builder maxPlayers(Integer maxPlayers) {
+        public Builder maxPlayers(@Nullable Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }
@@ -388,7 +388,7 @@ public class CreateGroupRequest {
          * @param active whether the controller runs servers for the group
          * @return this builder
          */
-        public Builder active(Boolean active) {
+        public Builder active(@Nullable Boolean active) {
             this.active = active;
             return this;
         }
@@ -399,7 +399,7 @@ public class CreateGroupRequest {
          * @param priority the priority
          * @return this builder
          */
-        public Builder priority(Integer priority) {
+        public Builder priority(@Nullable Integer priority) {
             this.priority = priority;
             return this;
         }
@@ -410,7 +410,7 @@ public class CreateGroupRequest {
          * @param deployment the serverhosts that may run the servers
          * @return this builder
          */
-        public Builder deployment(DeploymentConfig deployment) {
+        public Builder deployment(@Nullable DeploymentConfig deployment) {
             this.deployment = deployment;
             return this;
         }
@@ -421,7 +421,7 @@ public class CreateGroupRequest {
          * @param scaling the scaling config
          * @return this builder
          */
-        public Builder scaling(ScalingConfig scaling) {
+        public Builder scaling(@Nullable ScalingConfig scaling) {
             this.scaling = scaling;
             return this;
         }
@@ -432,7 +432,7 @@ public class CreateGroupRequest {
          * @param source where the files of new servers come from
          * @return this builder
          */
-        public Builder source(SourceConfig source) {
+        public Builder source(@Nullable SourceConfig source) {
             this.source = source;
             return this;
         }
@@ -443,7 +443,7 @@ public class CreateGroupRequest {
          * @param createBlueprint a blueprint to create together with the group and use as its source
          * @return this builder
          */
-        public Builder createBlueprint(CreateBlueprintRequest createBlueprint) {
+        public Builder createBlueprint(@Nullable CreateBlueprintRequest createBlueprint) {
             this.createBlueprint = createBlueprint;
             return this;
         }
@@ -454,7 +454,7 @@ public class CreateGroupRequest {
          * @param workflows the workflows
          * @return this builder
          */
-        public Builder workflows(WorkflowsConfig workflows) {
+        public Builder workflows(@Nullable WorkflowsConfig workflows) {
             this.workflows = workflows;
             return this;
         }
@@ -465,7 +465,7 @@ public class CreateGroupRequest {
          * @param properties the properties
          * @return this builder
          */
-        public Builder properties(Map<String, Object> properties) {
+        public Builder properties(@Nullable Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
@@ -476,7 +476,7 @@ public class CreateGroupRequest {
          * @param tags the tags
          * @return this builder
          */
-        public Builder tags(List<String> tags) {
+        public Builder tags(@Nullable List<String> tags) {
             this.tags = tags;
             return this;
         }

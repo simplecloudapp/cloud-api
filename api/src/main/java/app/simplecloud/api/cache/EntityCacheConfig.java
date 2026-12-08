@@ -19,7 +19,7 @@ public record EntityCacheConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public Duration getStaleTime() {
+    public @Nullable Duration getStaleTime() {
         return staleTime;
     }
 
@@ -28,7 +28,7 @@ public record EntityCacheConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public Duration getCacheTime() {
+    public @Nullable Duration getCacheTime() {
         return cacheTime;
     }
 
@@ -54,8 +54,8 @@ public record EntityCacheConfig(
      * Builds an {@link EntityCacheConfig}.
      */
     public static class Builder {
-        private Duration staleTime = null;
-        private Duration cacheTime = null;
+        private @Nullable Duration staleTime;
+        private @Nullable Duration cacheTime;
         private boolean enabled = true;
 
         /**
@@ -65,7 +65,7 @@ public record EntityCacheConfig(
          * @param staleTime the stale time
          * @return this builder
          */
-        public Builder staleTime(Duration staleTime) {
+        public Builder staleTime(@Nullable Duration staleTime) {
             this.staleTime = staleTime;
             return this;
         }
@@ -77,7 +77,7 @@ public record EntityCacheConfig(
          * @param cacheTime the cache time
          * @return this builder
          */
-        public Builder cacheTime(Duration cacheTime) {
+        public Builder cacheTime(@Nullable Duration cacheTime) {
             this.cacheTime = cacheTime;
             return this;
         }

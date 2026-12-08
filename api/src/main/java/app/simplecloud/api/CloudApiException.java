@@ -64,7 +64,7 @@ public class CloudApiException extends RuntimeException {
      * @param message the error message
      * @param cause the cause, or null
      */
-    public CloudApiException(Reason reason, int statusCode, String message, @Nullable Throwable cause) {
+    public CloudApiException(Reason reason, int statusCode, @Nullable String message, @Nullable Throwable cause) {
         super(message, cause);
         this.reason = reason;
         this.statusCode = statusCode;

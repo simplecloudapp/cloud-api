@@ -27,21 +27,21 @@ public class PlayerQuery {
      */
     public static final int MAX_LIMIT = 1000;
 
-    private Boolean online;
-    private String serverName;
-    private String proxyName;
-    private List<UUID> playerIds;
-    private Instant firstSeenFrom;
-    private Instant firstSeenTo;
-    private Instant lastSeenFrom;
-    private Instant lastSeenTo;
-    private Long onlineTimeSecondsMin;
-    private Long onlineTimeSecondsMax;
-    private String search;
-    private SortField sortBy;
-    private SortOrder sortOrder;
-    private Integer limit;
-    private Integer offset;
+    private @Nullable Boolean online;
+    private @Nullable String serverName;
+    private @Nullable String proxyName;
+    private @Nullable List<UUID> playerIds;
+    private @Nullable Instant firstSeenFrom;
+    private @Nullable Instant firstSeenTo;
+    private @Nullable Instant lastSeenFrom;
+    private @Nullable Instant lastSeenTo;
+    private @Nullable Long onlineTimeSecondsMin;
+    private @Nullable Long onlineTimeSecondsMax;
+    private @Nullable String search;
+    private @Nullable SortField sortBy;
+    private @Nullable SortOrder sortOrder;
+    private @Nullable Integer limit;
+    private @Nullable Integer offset;
 
     /**
      * Creates an empty query. Prefer {@link #create()}.
@@ -227,7 +227,7 @@ public class PlayerQuery {
      *
      * @return the online filter, or null if not set
      */
-    @Nullable public Boolean getOnline() {
+    public @Nullable Boolean getOnline() {
         return online;
     }
 
@@ -236,7 +236,7 @@ public class PlayerQuery {
      *
      * @return the server name filter, or null if not set
      */
-    @Nullable public String getServerName() {
+    public @Nullable String getServerName() {
         return serverName;
     }
 
@@ -245,7 +245,7 @@ public class PlayerQuery {
      *
      * @return the proxy name filter, or null if not set
      */
-    @Nullable public String getProxyName() {
+    public @Nullable String getProxyName() {
         return proxyName;
     }
 
@@ -254,7 +254,7 @@ public class PlayerQuery {
      *
      * @return the player UUID filter, or null if not set
      */
-    @Nullable public List<UUID> getPlayerIds() {
+    public @Nullable List<UUID> getPlayerIds() {
         return playerIds;
     }
 
@@ -263,7 +263,7 @@ public class PlayerQuery {
      *
      * @return the lower first seen bound, or null if not set
      */
-    @Nullable public Instant getFirstSeenFrom() {
+    public @Nullable Instant getFirstSeenFrom() {
         return firstSeenFrom;
     }
 
@@ -272,7 +272,7 @@ public class PlayerQuery {
      *
      * @return the upper first seen bound, or null if not set
      */
-    @Nullable public Instant getFirstSeenTo() {
+    public @Nullable Instant getFirstSeenTo() {
         return firstSeenTo;
     }
 
@@ -281,7 +281,7 @@ public class PlayerQuery {
      *
      * @return the lower last seen bound, or null if not set
      */
-    @Nullable public Instant getLastSeenFrom() {
+    public @Nullable Instant getLastSeenFrom() {
         return lastSeenFrom;
     }
 
@@ -290,7 +290,7 @@ public class PlayerQuery {
      *
      * @return the upper last seen bound, or null if not set
      */
-    @Nullable public Instant getLastSeenTo() {
+    public @Nullable Instant getLastSeenTo() {
         return lastSeenTo;
     }
 
@@ -299,7 +299,7 @@ public class PlayerQuery {
      *
      * @return the lower online time bound in seconds, or null if not set
      */
-    @Nullable public Long getOnlineTimeSecondsMin() {
+    public @Nullable Long getOnlineTimeSecondsMin() {
         return onlineTimeSecondsMin;
     }
 
@@ -308,7 +308,7 @@ public class PlayerQuery {
      *
      * @return the upper online time bound in seconds, or null if not set
      */
-    @Nullable public Long getOnlineTimeSecondsMax() {
+    public @Nullable Long getOnlineTimeSecondsMax() {
         return onlineTimeSecondsMax;
     }
 
@@ -317,7 +317,7 @@ public class PlayerQuery {
      *
      * @return the name search text, or null if not set
      */
-    @Nullable public String getSearch() {
+    public @Nullable String getSearch() {
         return search;
     }
 
@@ -326,7 +326,7 @@ public class PlayerQuery {
      *
      * @return the sort field, or null for the default
      */
-    @Nullable public SortField getSortBy() {
+    public @Nullable SortField getSortBy() {
         return sortBy;
     }
 
@@ -335,7 +335,7 @@ public class PlayerQuery {
      *
      * @return the sort order, or null for the default
      */
-    @Nullable public SortOrder getSortOrder() {
+    public @Nullable SortOrder getSortOrder() {
         return sortOrder;
     }
 
@@ -344,7 +344,7 @@ public class PlayerQuery {
      *
      * @return the limit, or null for the default
      */
-    @Nullable public Integer getLimit() {
+    public @Nullable Integer getLimit() {
         return limit;
     }
 
@@ -353,7 +353,7 @@ public class PlayerQuery {
      *
      * @return the offset, or null for none
      */
-    @Nullable public Integer getOffset() {
+    public @Nullable Integer getOffset() {
         return offset;
     }
 

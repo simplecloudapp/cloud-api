@@ -10,16 +10,16 @@ import org.jetbrains.annotations.Nullable;
  * Filters for listing persistent servers. All filters are combined with AND. Without a limit the controller returns all persistent servers.
  */
 public class PersistentServerQuery {
-    private List<String> tags;
-    private Boolean active;
-    private String serverhostId;
+    private @Nullable List<String> tags;
+    private @Nullable Boolean active;
+    private @Nullable String serverhostId;
 
-    @Nullable private GroupServerType type;
+    private @Nullable GroupServerType type;
 
-    private String name;
-    private String blueprintId;
-    private Integer limit;
-    private Integer offset;
+    private @Nullable String name;
+    private @Nullable String blueprintId;
+    private @Nullable Integer limit;
+    private @Nullable Integer offset;
 
     /**
      * Creates an empty query. Prefer {@link #create()}.
@@ -31,7 +31,7 @@ public class PersistentServerQuery {
      *
      * @return the tags, or null if not set
      */
-    @Nullable public List<String> getTags() {
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
@@ -54,7 +54,7 @@ public class PersistentServerQuery {
      *
      * @return the active filter, or null if not set
      */
-    @Nullable public Boolean getActive() {
+    public @Nullable Boolean getActive() {
         return active;
     }
 
@@ -74,7 +74,7 @@ public class PersistentServerQuery {
      *
      * @return the serverhost ID, or null if not set
      */
-    @Nullable public String getServerhostId() {
+    public @Nullable String getServerhostId() {
         return serverhostId;
     }
 
@@ -94,7 +94,7 @@ public class PersistentServerQuery {
      *
      * @return the type filter, or null if not set
      */
-    @Nullable public GroupServerType getType() {
+    public @Nullable GroupServerType getType() {
         return type;
     }
 
@@ -114,7 +114,7 @@ public class PersistentServerQuery {
      *
      * @return the name, or null if not set
      */
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         return name;
     }
 
@@ -134,7 +134,7 @@ public class PersistentServerQuery {
      *
      * @return the blueprint ID, or null if not set
      */
-    @Nullable public String getBlueprintId() {
+    public @Nullable String getBlueprintId() {
         return blueprintId;
     }
 
@@ -154,7 +154,7 @@ public class PersistentServerQuery {
      *
      * @return the number of persistent servers to skip, or null if not set
      */
-    @Nullable public Integer getOffset() {
+    public @Nullable Integer getOffset() {
         return offset;
     }
 
@@ -174,7 +174,7 @@ public class PersistentServerQuery {
      *
      * @return the limit, or null for no limit
      */
-    @Nullable public Integer getLimit() {
+    public @Nullable Integer getLimit() {
         return limit;
     }
 

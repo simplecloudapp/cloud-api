@@ -45,7 +45,7 @@ public record PlayerClientSettings(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getLocale() {
+    public @Nullable String getLocale() {
         return locale;
     }
 

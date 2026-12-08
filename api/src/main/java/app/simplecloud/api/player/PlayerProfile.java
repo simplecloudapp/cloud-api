@@ -54,7 +54,7 @@ public record PlayerProfile(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getTexture() {
+    public @Nullable String getTexture() {
         return texture;
     }
 
@@ -63,7 +63,7 @@ public record PlayerProfile(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getCreatedAt() {
+    public @Nullable String getCreatedAt() {
         return createdAt == null ? null : createdAt.toString();
     }
 }

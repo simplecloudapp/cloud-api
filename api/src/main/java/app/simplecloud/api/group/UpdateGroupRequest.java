@@ -10,21 +10,21 @@ import org.jetbrains.annotations.Nullable;
  * servers of the group. Properties are merged into the current ones by top-level key.
  */
 public class UpdateGroupRequest {
-    private String name;
+    private @Nullable String name;
 
-    @Nullable private GroupServerType type;
+    private @Nullable GroupServerType type;
 
-    private Integer minMemory;
-    private Integer maxMemory;
-    private Integer maxPlayers;
-    private Boolean active;
-    private Integer priority;
-    private DeploymentConfig deployment;
-    private ScalingConfig scaling;
-    private SourceConfig source;
-    private WorkflowsConfig workflows;
-    private Map<String, Object> properties;
-    private List<String> tags;
+    private @Nullable Integer minMemory;
+    private @Nullable Integer maxMemory;
+    private @Nullable Integer maxPlayers;
+    private @Nullable Boolean active;
+    private @Nullable Integer priority;
+    private @Nullable DeploymentConfig deployment;
+    private @Nullable ScalingConfig scaling;
+    private @Nullable SourceConfig source;
+    private @Nullable WorkflowsConfig workflows;
+    private @Nullable Map<String, Object> properties;
+    private @Nullable List<String> tags;
 
     /**
      * @deprecated use {@link #builder()}; will be removed in 1.0.0
@@ -47,7 +47,7 @@ public class UpdateGroupRequest {
      *
      * @return the name of the group, or null if it is not changed
      */
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         return name;
     }
 
@@ -66,7 +66,7 @@ public class UpdateGroupRequest {
      *
      * @return the server type, or null if it is not changed
      */
-    @Nullable public GroupServerType getType() {
+    public @Nullable GroupServerType getType() {
         return type;
     }
 
@@ -85,7 +85,7 @@ public class UpdateGroupRequest {
      *
      * @return the minimum memory of each server in MB, or null if it is not changed
      */
-    @Nullable public Integer getMinMemory() {
+    public @Nullable Integer getMinMemory() {
         return minMemory;
     }
 
@@ -104,7 +104,7 @@ public class UpdateGroupRequest {
      *
      * @return the maximum memory of each server in MB, or null if it is not changed
      */
-    @Nullable public Integer getMaxMemory() {
+    public @Nullable Integer getMaxMemory() {
         return maxMemory;
     }
 
@@ -123,7 +123,7 @@ public class UpdateGroupRequest {
      *
      * @return the maximum player count of each server, or null if it is not changed
      */
-    @Nullable public Integer getMaxPlayers() {
+    public @Nullable Integer getMaxPlayers() {
         return maxPlayers;
     }
 
@@ -142,7 +142,7 @@ public class UpdateGroupRequest {
      *
      * @return whether the controller runs servers for the group, or null if it is not changed
      */
-    @Nullable public Boolean getActive() {
+    public @Nullable Boolean getActive() {
         return active;
     }
 
@@ -161,7 +161,7 @@ public class UpdateGroupRequest {
      *
      * @return the priority, or null if it is not changed
      */
-    @Nullable public Integer getPriority() {
+    public @Nullable Integer getPriority() {
         return priority;
     }
 
@@ -180,7 +180,7 @@ public class UpdateGroupRequest {
      *
      * @return the serverhosts that may run the servers, or null if it is not changed
      */
-    @Nullable public DeploymentConfig getDeployment() {
+    public @Nullable DeploymentConfig getDeployment() {
         return deployment;
     }
 
@@ -199,7 +199,7 @@ public class UpdateGroupRequest {
      *
      * @return the scaling config, or null if it is not changed
      */
-    @Nullable public ScalingConfig getScaling() {
+    public @Nullable ScalingConfig getScaling() {
         return scaling;
     }
 
@@ -218,7 +218,7 @@ public class UpdateGroupRequest {
      *
      * @return where the files of new servers come from, or null if it is not changed
      */
-    @Nullable public SourceConfig getSource() {
+    public @Nullable SourceConfig getSource() {
         return source;
     }
 
@@ -237,7 +237,7 @@ public class UpdateGroupRequest {
      *
      * @return the workflows, or null if it is not changed
      */
-    @Nullable public WorkflowsConfig getWorkflows() {
+    public @Nullable WorkflowsConfig getWorkflows() {
         return workflows;
     }
 
@@ -256,7 +256,7 @@ public class UpdateGroupRequest {
      *
      * @return the properties to merge into the current ones, or null if it is not changed
      */
-    @Nullable public Map<String, Object> getProperties() {
+    public @Nullable Map<String, Object> getProperties() {
         return properties;
     }
 
@@ -275,7 +275,7 @@ public class UpdateGroupRequest {
      *
      * @return the tags, replacing all current ones, or null if it is not changed
      */
-    @Nullable public List<String> getTags() {
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
@@ -293,19 +293,19 @@ public class UpdateGroupRequest {
      * Builds an {@link UpdateGroupRequest}.
      */
     public static class Builder {
-        private String name;
-        private GroupServerType type;
-        private Integer minMemory;
-        private Integer maxMemory;
-        private Integer maxPlayers;
-        private Boolean active;
-        private Integer priority;
-        private DeploymentConfig deployment;
-        private ScalingConfig scaling;
-        private SourceConfig source;
-        private WorkflowsConfig workflows;
-        private Map<String, Object> properties;
-        private List<String> tags;
+        private @Nullable String name;
+        private @Nullable GroupServerType type;
+        private @Nullable Integer minMemory;
+        private @Nullable Integer maxMemory;
+        private @Nullable Integer maxPlayers;
+        private @Nullable Boolean active;
+        private @Nullable Integer priority;
+        private @Nullable DeploymentConfig deployment;
+        private @Nullable ScalingConfig scaling;
+        private @Nullable SourceConfig source;
+        private @Nullable WorkflowsConfig workflows;
+        private @Nullable Map<String, Object> properties;
+        private @Nullable List<String> tags;
 
         /**
          * Sets the name of the group.
@@ -313,7 +313,7 @@ public class UpdateGroupRequest {
          * @param name the name of the group
          * @return this builder
          */
-        public Builder name(String name) {
+        public Builder name(@Nullable String name) {
             this.name = name;
             return this;
         }
@@ -324,7 +324,7 @@ public class UpdateGroupRequest {
          * @param type the server type
          * @return this builder
          */
-        public Builder type(GroupServerType type) {
+        public Builder type(@Nullable GroupServerType type) {
             this.type = type;
             return this;
         }
@@ -335,7 +335,7 @@ public class UpdateGroupRequest {
          * @param minMemory the minimum memory of each server in MB
          * @return this builder
          */
-        public Builder minMemory(Integer minMemory) {
+        public Builder minMemory(@Nullable Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
@@ -346,7 +346,7 @@ public class UpdateGroupRequest {
          * @param maxMemory the maximum memory of each server in MB
          * @return this builder
          */
-        public Builder maxMemory(Integer maxMemory) {
+        public Builder maxMemory(@Nullable Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
@@ -357,7 +357,7 @@ public class UpdateGroupRequest {
          * @param maxPlayers the maximum player count of each server
          * @return this builder
          */
-        public Builder maxPlayers(Integer maxPlayers) {
+        public Builder maxPlayers(@Nullable Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }
@@ -368,7 +368,7 @@ public class UpdateGroupRequest {
          * @param active whether the controller runs servers for the group
          * @return this builder
          */
-        public Builder active(Boolean active) {
+        public Builder active(@Nullable Boolean active) {
             this.active = active;
             return this;
         }
@@ -379,7 +379,7 @@ public class UpdateGroupRequest {
          * @param priority the priority
          * @return this builder
          */
-        public Builder priority(Integer priority) {
+        public Builder priority(@Nullable Integer priority) {
             this.priority = priority;
             return this;
         }
@@ -390,7 +390,7 @@ public class UpdateGroupRequest {
          * @param deployment the serverhosts that may run the servers
          * @return this builder
          */
-        public Builder deployment(DeploymentConfig deployment) {
+        public Builder deployment(@Nullable DeploymentConfig deployment) {
             this.deployment = deployment;
             return this;
         }
@@ -401,7 +401,7 @@ public class UpdateGroupRequest {
          * @param scaling the scaling config
          * @return this builder
          */
-        public Builder scaling(ScalingConfig scaling) {
+        public Builder scaling(@Nullable ScalingConfig scaling) {
             this.scaling = scaling;
             return this;
         }
@@ -412,7 +412,7 @@ public class UpdateGroupRequest {
          * @param source where the files of new servers come from
          * @return this builder
          */
-        public Builder source(SourceConfig source) {
+        public Builder source(@Nullable SourceConfig source) {
             this.source = source;
             return this;
         }
@@ -423,7 +423,7 @@ public class UpdateGroupRequest {
          * @param workflows the workflows
          * @return this builder
          */
-        public Builder workflows(WorkflowsConfig workflows) {
+        public Builder workflows(@Nullable WorkflowsConfig workflows) {
             this.workflows = workflows;
             return this;
         }
@@ -434,7 +434,7 @@ public class UpdateGroupRequest {
          * @param properties the properties to merge into the current ones
          * @return this builder
          */
-        public Builder properties(Map<String, Object> properties) {
+        public Builder properties(@Nullable Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
@@ -445,7 +445,7 @@ public class UpdateGroupRequest {
          * @param tags the tags, replacing all current ones
          * @return this builder
          */
-        public Builder tags(List<String> tags) {
+        public Builder tags(@Nullable List<String> tags) {
             this.tags = tags;
             return this;
         }

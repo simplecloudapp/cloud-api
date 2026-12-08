@@ -26,7 +26,7 @@ public record ScaleDownConfig(
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public String getIdleTime() {
+    public @Nullable String getIdleTime() {
         return idleTime;
     }
 
@@ -52,8 +52,8 @@ public record ScaleDownConfig(
      * Builds a {@link ScaleDownConfig}.
      */
     public static class Builder {
-        private String idleTime;
-        private Boolean ignorePlayers;
+        private @Nullable String idleTime;
+        private @Nullable Boolean ignorePlayers;
 
         /**
          * Sets how long a server must be unused before it is stopped, such as {@code 3m}.
@@ -61,7 +61,7 @@ public record ScaleDownConfig(
          * @param idleTime how long a server must be unused before it is stopped, such as {@code 3m}
          * @return this builder
          */
-        public Builder idleTime(String idleTime) {
+        public Builder idleTime(@Nullable String idleTime) {
             this.idleTime = idleTime;
             return this;
         }

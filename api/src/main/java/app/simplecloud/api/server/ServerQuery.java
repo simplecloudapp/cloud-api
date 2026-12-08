@@ -20,18 +20,18 @@ import org.jetbrains.annotations.Nullable;
  * }</pre>
  */
 public class ServerQuery {
-    private List<String> serverGroupIds;
-    private List<ServerState> states;
-    private String serverhostId;
-    private String persistentServerId;
-    private List<GroupServerType> serverGroupTypes;
-    private List<String> serverGroupNames;
-    private List<String> serverGroupTags;
-    private List<Integer> numericalIds;
-    private String sortBy;
-    private String sortOrder;
-    private Integer limit;
-    private Integer offset;
+    private @Nullable List<String> serverGroupIds;
+    private @Nullable List<ServerState> states;
+    private @Nullable String serverhostId;
+    private @Nullable String persistentServerId;
+    private @Nullable List<GroupServerType> serverGroupTypes;
+    private @Nullable List<String> serverGroupNames;
+    private @Nullable List<String> serverGroupTags;
+    private @Nullable List<Integer> numericalIds;
+    private @Nullable String sortBy;
+    private @Nullable String sortOrder;
+    private @Nullable Integer limit;
+    private @Nullable Integer offset;
 
     /**
      * Creates an empty query. Prefer {@link #create()}.
@@ -43,7 +43,7 @@ public class ServerQuery {
      *
      * @return the group ID filter, or null if not set
      */
-    @Nullable public List<String> getServerGroupIds() {
+    public @Nullable List<String> getServerGroupIds() {
         return serverGroupIds;
     }
 
@@ -66,7 +66,7 @@ public class ServerQuery {
      *
      * @return the state filter, or null if not set
      */
-    @Nullable public List<ServerState> getStates() {
+    public @Nullable List<ServerState> getStates() {
         return states;
     }
 
@@ -89,7 +89,7 @@ public class ServerQuery {
      *
      * @return the serverhost filter, or null if not set
      */
-    @Nullable public String getServerhostId() {
+    public @Nullable String getServerhostId() {
         return serverhostId;
     }
 
@@ -109,7 +109,7 @@ public class ServerQuery {
      *
      * @return the persistent server filter, or null if not set
      */
-    @Nullable public String getPersistentServerId() {
+    public @Nullable String getPersistentServerId() {
         return persistentServerId;
     }
 
@@ -129,7 +129,7 @@ public class ServerQuery {
      *
      * @return the type filter, or null if not set
      */
-    @Nullable public List<GroupServerType> getServerGroupTypes() {
+    public @Nullable List<GroupServerType> getServerGroupTypes() {
         return serverGroupTypes;
     }
 
@@ -152,7 +152,7 @@ public class ServerQuery {
      *
      * @return the group name filter, or null if not set
      */
-    @Nullable public List<String> getServerGroupNames() {
+    public @Nullable List<String> getServerGroupNames() {
         return serverGroupNames;
     }
 
@@ -176,7 +176,7 @@ public class ServerQuery {
      *
      * @return the tag filter, or null if not set
      */
-    @Nullable public List<String> getTags() {
+    public @Nullable List<String> getTags() {
         return serverGroupTags;
     }
 
@@ -200,7 +200,7 @@ public class ServerQuery {
      *
      * @return the numerical ID filter, or null if not set
      */
-    @Nullable public List<Integer> getNumericalIds() {
+    public @Nullable List<Integer> getNumericalIds() {
         return numericalIds;
     }
 
@@ -224,7 +224,7 @@ public class ServerQuery {
      *
      * @return the sort field value, or null if not set
      */
-    @Nullable public String getSortBy() {
+    public @Nullable String getSortBy() {
         return sortBy;
     }
 
@@ -258,7 +258,7 @@ public class ServerQuery {
      *
      * @return the sort order value, or null if not set
      */
-    @Nullable public String getSortOrder() {
+    public @Nullable String getSortOrder() {
         return sortOrder;
     }
 
@@ -292,7 +292,7 @@ public class ServerQuery {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    @Nullable public List<String> getServerGroupTags() {
+    public @Nullable List<String> getServerGroupTags() {
         return getTags();
     }
 
@@ -310,7 +310,7 @@ public class ServerQuery {
      *
      * @return the limit, or null for no limit
      */
-    @Nullable public Integer getLimit() {
+    public @Nullable Integer getLimit() {
         return limit;
     }
 
@@ -330,7 +330,7 @@ public class ServerQuery {
      *
      * @return the number of servers to skip, or null if not set
      */
-    @Nullable public Integer getOffset() {
+    public @Nullable Integer getOffset() {
         return offset;
     }
 

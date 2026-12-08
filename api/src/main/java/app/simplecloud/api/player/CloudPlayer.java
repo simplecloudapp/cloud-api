@@ -32,9 +32,9 @@ public interface CloudPlayer extends Audience {
     /**
      * Returns the player's display name.
      *
-     * @return the display name
+     * @return the display name, or {@code null} if none is set
      */
-    String getDisplayName();
+    @Nullable String getDisplayName();
 
     /**
      * Returns the name of the proxy the player is connected through.
@@ -83,7 +83,7 @@ public interface CloudPlayer extends Audience {
      *
      * @return the time, or null if unavailable
      */
-    @Nullable default Instant firstSeen() {
+    default @Nullable Instant firstSeen() {
         String value = getFirstSeen();
         return value == null ? null : Instant.parse(value);
     }
@@ -100,7 +100,7 @@ public interface CloudPlayer extends Audience {
      *
      * @return the time, or null if unavailable
      */
-    @Nullable default Instant lastSeen() {
+    default @Nullable Instant lastSeen() {
         String value = getLastSeen();
         return value == null ? null : Instant.parse(value);
     }
