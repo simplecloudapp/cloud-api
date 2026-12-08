@@ -1,4 +1,6 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import net.ltgt.gradle.errorprone.CheckSeverity
+import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.accessors.dm.LibrariesForLibs
 import org.gradle.authentication.http.BasicAuthentication
 
@@ -7,6 +9,7 @@ plugins {
     id("maven-publish")
     id("com.gradleup.shadow")
     id("com.diffplug.spotless")
+    id("net.ltgt.errorprone")
     checkstyle
 }
 
@@ -30,6 +33,27 @@ java {
 dependencies {
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    errorprone(libs.errorprone.core)
+    errorprone(libs.nullaway)
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.errorprone {
+        disableWarningsInGeneratedCode = true
+        excludedPaths = ".*/build/generated/.*"
+        disable(
+            "EmptyCatch",
+            "FutureReturnValueIgnored",
+            "InlineMeSuggester",
+            "MissingSummary",
+            "ReferenceEquality",
+            "StringSplitter",
+            "TypeParameterUnusedInFormals",
+        )
+        check("NullAway", if (name == "compileJava") CheckSeverity.WARN else CheckSeverity.OFF)
+        option("NullAway:AnnotatedPackages", "app.simplecloud")
+        option("NullAway:UnannotatedSubPackages", "app.simplecloud.api.web")
+    }
 }
 
 spotless {

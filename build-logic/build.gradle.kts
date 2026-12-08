@@ -8,6 +8,7 @@ dependencies {
     implementation(plugin(libs.plugins.minotaur))
     implementation(plugin(libs.plugins.blossom))
     implementation(plugin(libs.plugins.spotless))
+    implementation(plugin(libs.plugins.errorprone))
 }
 
 fun plugin(plugin: Provider<PluginDependency>): String {

@@ -8,6 +8,8 @@ testcontainers = "2.0.5"
 spotless = "8.9.0"
 palantir-java-format = "2.103.0"
 checkstyle = "14.4.0"
+errorprone = "2.53.0"
+nullaway = "0.14.4"
 
 controller-proto = "36.2.0.1.20261118152751.97f4272700d8"
 adventure-proto = "36.2.0.1.20260902113455.2e6f3d5e83b3"
@@ -50,6 +52,8 @@ caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "c
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
 
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
@@ -67,6 +71,7 @@ adventure-bungeecord = { module = "net.kyori:adventure-platform-bungeecord", ver
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
 minotaur = { id = "com.modrinth.minotaur", version.ref = "minotaur" }
 blossom = { id = "net.kyori.blossom", version.ref = "blossom" }
 openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }

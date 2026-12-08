@@ -9,6 +9,10 @@
     <property name="fileExtensions" value="java"/>
 
     <module name="SuppressWarningsFilter"/>
+    <module name="SuppressionSingleFilter">
+        <property name="files" value="[\/]src[\/]test[\/]"/>
+        <property name="checks" value="IllegalInstantiation"/>
+    </module>
 
     <module name="TreeWalker">
         <module name="SuppressWarningsHolder"/>
@@ -82,5 +86,11 @@
         <module name="FinalClass"/>
         <module name="HideUtilityClassConstructor"/>
         <module name="InterfaceIsType"/>
+        <module name="UnnecessaryNullCheckWithInstanceOf"/>
+        <module name="PatternVariableAssignment"/>
+        <module name="WhenShouldBeUsed"/>
+        <module name="IllegalInstantiation">
+            <property name="classes" value="java.lang.Exception, java.lang.RuntimeException, java.lang.Throwable"/>
+        </module>
     </module>
 </module>
