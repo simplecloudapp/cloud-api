@@ -9,10 +9,11 @@ import app.simplecloud.api.internal.integration.player.ProxyPlayer;
 import app.simplecloud.api.player.CloudPlayer;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.md_5.bungee.api.Callback;
+import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.chat.BaseComponent;
-import net.md_5.bungee.api.chat.TextComponent;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import org.junit.jupiter.api.Test;
@@ -36,11 +37,12 @@ class BungeeCordPlayersTest {
         when(proxy.getPlayer(playerId)).thenReturn(player);
 
         ProxyPlayer proxyPlayer = players.findPlayer(playerId).orElseThrow();
-        proxyPlayer.kick(Component.text("Maintenance"));
+        proxyPlayer.kick(Component.text("Maintenance", NamedTextColor.RED));
 
-        ArgumentCaptor<BaseComponent[]> message = ArgumentCaptor.forClass(BaseComponent[].class);
+        ArgumentCaptor<BaseComponent> message = ArgumentCaptor.forClass(BaseComponent.class);
         verify(player).disconnect(message.capture());
-        assertEquals("Maintenance", TextComponent.toPlainText(message.getValue()));
+        assertEquals("Maintenance", message.getValue().toPlainText());
+        assertEquals(ChatColor.RED, message.getValue().getColor());
     }
 
     @Test
