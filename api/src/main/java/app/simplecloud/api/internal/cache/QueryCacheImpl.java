@@ -151,7 +151,7 @@ public final class QueryCacheImpl implements QueryCache {
         request.complete(data);
     }
 
-    private <T> CompletableFuture<?> cacheAndUnregisterIfOwner(
+    private <T> @Nullable CompletableFuture<?> cacheAndUnregisterIfOwner(
             QueryKey key, CompletableFuture<T> request, CompletableFuture<?> currentOwner, T data) {
         if (currentOwner != request) {
             return currentOwner;
@@ -249,7 +249,7 @@ public final class QueryCacheImpl implements QueryCache {
 
     @Override
     @SuppressWarnings("unchecked")
-    public <T> CacheEntry<T> get(QueryKey key) {
+    public <T> @Nullable CacheEntry<T> get(QueryKey key) {
         return (CacheEntry<T>) cache.getIfPresent(key);
     }
 

@@ -8,12 +8,13 @@ import app.simplecloud.api.provider.paper.player.PlayerConnectionListener;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.Nullable;
 
 public class PaperApiProvider extends JavaPlugin {
 
-    private CloudApiImpl cloudApi;
-    private AdventureIntegration adventureIntegration;
-    private HeapUsageReporter heapUsageReporter;
+    private @Nullable CloudApiImpl cloudApi;
+    private @Nullable AdventureIntegration adventureIntegration;
+    private @Nullable HeapUsageReporter heapUsageReporter;
 
     @Override
     public void onEnable() {
@@ -22,11 +23,12 @@ public class PaperApiProvider extends JavaPlugin {
         String serverId = SimpleCloudRuntime.findServerId().orElse("");
         String groupName = SimpleCloudRuntime.findGroupName().orElse(serverId);
 
-        this.adventureIntegration =
+        AdventureIntegration adventure =
                 new AdventureIntegration(cloudApi, new PaperPlayerAudiences(this), serverId, groupName);
-        adventureIntegration.start();
-        Bukkit.getOnlinePlayers().forEach(player -> adventureIntegration.trackPlayer(player.getUniqueId()));
-        Bukkit.getPluginManager().registerEvents(new PlayerConnectionListener(adventureIntegration), this);
+        this.adventureIntegration = adventure;
+        adventure.start();
+        Bukkit.getOnlinePlayers().forEach(player -> adventure.trackPlayer(player.getUniqueId()));
+        Bukkit.getPluginManager().registerEvents(new PlayerConnectionListener(adventure), this);
 
         this.heapUsageReporter = new HeapUsageReporter(cloudApi);
         heapUsageReporter.start();

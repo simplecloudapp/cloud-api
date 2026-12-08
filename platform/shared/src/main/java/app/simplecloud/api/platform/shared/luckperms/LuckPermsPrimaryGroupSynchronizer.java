@@ -15,6 +15,7 @@ import net.luckperms.api.LuckPerms;
 import net.luckperms.api.event.EventSubscription;
 import net.luckperms.api.event.user.UserDataRecalculateEvent;
 import net.luckperms.api.model.user.User;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Stores each player's LuckPerms primary group in their {@value #PRIMARY_GROUP_PROPERTY} cloud property
@@ -36,7 +37,7 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
     private final Set<UUID> storesInFlight = ConcurrentHashMap.newKeySet();
     private final Set<UUID> storeAgainRequested = ConcurrentHashMap.newKeySet();
 
-    private EventSubscription<UserDataRecalculateEvent> subscription;
+    private @Nullable EventSubscription<UserDataRecalculateEvent> subscription;
     private volatile boolean running;
 
     public LuckPermsPrimaryGroupSynchronizer(
@@ -114,6 +115,10 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
         }
 
         String primaryGroup = desiredPrimaryGroups.get(playerId);
+        if (primaryGroup == null) {
+            storesInFlight.remove(playerId);
+            return;
+        }
         CompletableFuture<Boolean> store = storePrimaryGroup(playerId, primaryGroup);
         store.whenComplete((stored, failure) -> finishStore(playerId, primaryGroup, stored, failure));
     }

@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.web.ApiException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Runs generated client calls and converts their {@link ApiException}s with {@link ApiExceptions#from(ApiException)}
@@ -21,7 +22,7 @@ public final class ApiCalls {
         return CompletableFuture.runAsync(() -> run(action), executor);
     }
 
-    public static <T> T call(Call<T> call) {
+    public static <T> @Nullable T call(Call<T> call) {
         try {
             return call.call();
         } catch (ApiException e) {
@@ -47,7 +48,7 @@ public final class ApiCalls {
 
     @FunctionalInterface
     public interface Call<T> {
-        T call() throws ApiException;
+        @Nullable T call() throws ApiException;
     }
 
     @FunctionalInterface

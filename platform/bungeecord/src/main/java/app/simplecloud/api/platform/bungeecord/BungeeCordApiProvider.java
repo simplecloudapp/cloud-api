@@ -20,21 +20,22 @@ import java.util.Locale;
 import net.luckperms.api.LuckPermsProvider;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
 
 public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayerProvider {
 
-    private CloudApiImpl cloudApi;
-    private PlayerCommandHandler playerCommandHandler;
-    private ProxyPresenceTracker proxyPresenceTracker;
-    private ProxyPresenceResponder proxyPresenceResponder;
+    private @Nullable CloudApiImpl cloudApi;
+    private @Nullable PlayerCommandHandler playerCommandHandler;
+    private @Nullable ProxyPresenceTracker proxyPresenceTracker;
+    private @Nullable ProxyPresenceResponder proxyPresenceResponder;
     private LuckPermsSynchronizer luckPermsSynchronizer = LuckPermsSynchronizer.DISABLED;
-    private HeapUsageReporter heapUsageReporter;
-    private ProxyPlayerSessions playerSessions;
+    private @Nullable HeapUsageReporter heapUsageReporter;
+    private @Nullable ProxyPlayerSessions playerSessions;
 
     @Override
     public void onEnable() {
         this.cloudApi = (CloudApiImpl) CloudApi.create();
-        this.luckPermsSynchronizer = startLuckPermsSynchronizer();
+        this.luckPermsSynchronizer = startLuckPermsSynchronizer(cloudApi);
         this.heapUsageReporter = new HeapUsageReporter(cloudApi);
         heapUsageReporter.start();
         String proxyName = SimpleCloudRuntime.findServerName().orElse("");
@@ -77,7 +78,7 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
         }
     }
 
-    private LuckPermsSynchronizer startLuckPermsSynchronizer() {
+    private LuckPermsSynchronizer startLuckPermsSynchronizer(CloudApi cloudApi) {
         if (getProxy().getPluginManager().getPlugin("LuckPerms") == null) {
             return LuckPermsSynchronizer.DISABLED;
         }
@@ -102,16 +103,22 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
 
     @Override
     public List<ProxyPresencePlayer> getProxyPresencePlayers() {
-        return getProxy().getPlayers().stream().map(this::toPresencePlayer).toList();
+        ProxyPresenceTracker tracker = proxyPresenceTracker;
+        if (tracker == null) {
+            return List.of();
+        }
+        return getProxy().getPlayers().stream()
+                .map(player -> toPresencePlayer(tracker, player))
+                .toList();
     }
 
-    private ProxyPresencePlayer toPresencePlayer(ProxiedPlayer player) {
+    private ProxyPresencePlayer toPresencePlayer(ProxyPresenceTracker tracker, ProxiedPlayer player) {
         String connectedServerName =
                 player.getServer() != null ? player.getServer().getInfo().getName() : "";
         Locale locale = player.getLocale();
         var pendingConnection = player.getPendingConnection();
 
-        return proxyPresenceTracker.createSnapshot(
+        return tracker.createSnapshot(
                 player.getUniqueId().toString(),
                 player.getName(),
                 player.getDisplayName(),

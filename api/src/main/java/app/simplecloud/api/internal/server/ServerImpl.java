@@ -20,9 +20,9 @@ import org.jetbrains.annotations.Nullable;
 
 public final class ServerImpl implements Server {
     private final ModelsServerSummary delegate;
-    private volatile Blueprint blueprint;
-    private volatile Group group;
-    private volatile PersistentServer persistentServer;
+    private volatile @Nullable Blueprint blueprint;
+    private volatile @Nullable Group group;
+    private volatile @Nullable PersistentServer persistentServer;
 
     public ServerImpl(ModelsServerSummary delegate) {
         this.delegate = delegate;
@@ -50,7 +50,7 @@ public final class ServerImpl implements Server {
     }
 
     @Override
-    @Nullable public String getPersistentServerId() {
+    public @Nullable String getPersistentServerId() {
         return delegate.getPersistentServerId();
     }
 
@@ -64,12 +64,12 @@ public final class ServerImpl implements Server {
     }
 
     @Override
-    @Nullable public String getServerGroupId() {
+    public @Nullable String getServerGroupId() {
         return delegate.getServerGroupId();
     }
 
     @Override
-    @Nullable public String getServerhostId() {
+    public @Nullable String getServerhostId() {
         return delegate.getServerhostId();
     }
 
@@ -83,12 +83,12 @@ public final class ServerImpl implements Server {
     }
 
     @Override
-    @Nullable public String getIp() {
+    public @Nullable String getIp() {
         return delegate.getIp();
     }
 
     @Override
-    @Nullable public Integer getPort() {
+    public @Nullable Integer getPort() {
         return delegate.getPort();
     }
 
@@ -105,19 +105,19 @@ public final class ServerImpl implements Server {
     }
 
     @Override
-    @Nullable public Double getCpuUsage() {
+    public @Nullable Double getCpuUsage() {
         BigDecimal cpuUsage = delegate.getCpuUsage();
         return cpuUsage != null ? cpuUsage.doubleValue() : null;
     }
 
     @Override
-    @Nullable public Double getMemoryUsage() {
+    public @Nullable Double getMemoryUsage() {
         BigDecimal memoryUsage = delegate.getMemoryUsage();
         return memoryUsage != null ? memoryUsage.doubleValue() : null;
     }
 
     @Override
-    @Nullable public Double getHeapUsage() {
+    public @Nullable Double getHeapUsage() {
         BigDecimal heapUsage = delegate.getHeapUsage();
         return heapUsage != null ? heapUsage.doubleValue() : null;
     }
@@ -158,18 +158,18 @@ public final class ServerImpl implements Server {
     }
 
     @Override
-    @Nullable public String getLastActivity() {
+    public @Nullable String getLastActivity() {
         String lastActivity = delegate.getLastActivity();
         return lastActivity == null || lastActivity.isBlank() ? null : lastActivity;
     }
 
     @Override
-    @Nullable public Map<String, Object> getProperties() {
+    public @Nullable Map<String, Object> getProperties() {
         return delegate.getProperties();
     }
 
     @Override
-    @Nullable public Blueprint getBlueprint() {
+    public @Nullable Blueprint getBlueprint() {
         if (blueprint == null) {
             ModelsServerGroupInfo serverGroup = delegate.getServerGroup();
             ModelsSourceInfo source = serverGroup != null ? serverGroup.getSource() : null;
@@ -201,7 +201,7 @@ public final class ServerImpl implements Server {
     }
 
     @Override
-    @Nullable public Group getGroup() {
+    public @Nullable Group getGroup() {
         if (group == null && delegate.getServerGroup() != null) {
             group = GroupImpl.from(delegate.getServerGroup());
         }
@@ -209,7 +209,7 @@ public final class ServerImpl implements Server {
     }
 
     @Override
-    @Nullable public PersistentServer getPersistentServer() {
+    public @Nullable PersistentServer getPersistentServer() {
         if (persistentServer == null && delegate.getPersistentServer() != null) {
             persistentServer = PersistentServerImpl.from(delegate.getPersistentServer(), getPlayerCount());
         }

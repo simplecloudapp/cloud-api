@@ -26,6 +26,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import java.util.List;
 import java.util.Locale;
 import net.luckperms.api.LuckPermsProvider;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 @Plugin(
@@ -46,7 +47,7 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
     private final ProxyPresenceResponder proxyPresenceResponder;
     private final HeapUsageReporter heapUsageReporter;
     private LuckPermsSynchronizer luckPermsSynchronizer = LuckPermsSynchronizer.DISABLED;
-    private ProxyPlayerSessions playerSessions;
+    private @Nullable ProxyPlayerSessions playerSessions;
 
     @Inject
     public CloudApiVelocityPlugin(Logger logger, ProxyServer proxyServer) {

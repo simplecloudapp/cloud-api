@@ -38,7 +38,7 @@ public final class ManifestServerUrlResolver implements InlineBlueprintManager.S
     private final Duration fetchTimeout;
     private final Gson gson;
 
-    private volatile CachedManifest cachedManifest;
+    private volatile @Nullable CachedManifest cachedManifest;
 
     public ManifestServerUrlResolver(CloudApiOptions options, OkHttpClient client) {
         this(options.getServerVersionManifestUrl(), client, FETCH_TIMEOUT, new Gson());

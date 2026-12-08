@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.QueryKey;
+import java.util.List;
 import java.util.Locale;
 
 public final class CacheKeys {
@@ -51,7 +52,7 @@ public final class CacheKeys {
         return QueryKey.of(SERVERS, GROUP, groupName);
     }
 
-    public static QueryKey serverQuery(Object... filters) {
+    public static QueryKey serverQuery(List<?> filters) {
         return query(SERVERS, filters);
     }
 
@@ -75,7 +76,7 @@ public final class CacheKeys {
         return QueryKey.of(GROUPS);
     }
 
-    public static QueryKey groupQuery(Object... filters) {
+    public static QueryKey groupQuery(List<?> filters) {
         return query(GROUPS, filters);
     }
 
@@ -99,7 +100,7 @@ public final class CacheKeys {
         return QueryKey.of(PERSISTENT_SERVERS);
     }
 
-    public static QueryKey persistentServerQuery(Object... filters) {
+    public static QueryKey persistentServerQuery(List<?> filters) {
         return query(PERSISTENT_SERVERS, filters);
     }
 
@@ -119,11 +120,11 @@ public final class CacheKeys {
         return QueryKey.of(BLUEPRINTS);
     }
 
-    private static QueryKey query(String list, Object... filters) {
-        Object[] parts = new Object[filters.length + 2];
+    private static QueryKey query(String list, List<?> filters) {
+        Object[] parts = new Object[filters.size() + 2];
         parts[0] = list;
         parts[1] = QUERY;
-        System.arraycopy(filters, 0, parts, 2, filters.length);
+        System.arraycopy(filters.toArray(), 0, parts, 2, filters.size());
         return QueryKey.of(parts);
     }
 

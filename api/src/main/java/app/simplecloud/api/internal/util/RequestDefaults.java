@@ -107,8 +107,9 @@ public final class RequestDefaults {
                     .build();
         }
 
-        double playerThreshold = scaling.hasPlayerThreshold() ? scaling.playerThreshold() : DEFAULT_PLAYER_THRESHOLD;
-        if (scaling.hasPlayerThreshold() && (playerThreshold <= 0 || playerThreshold > 1)) {
+        Double requestedThreshold = scaling.playerThreshold();
+        double playerThreshold = requestedThreshold != null ? requestedThreshold : DEFAULT_PLAYER_THRESHOLD;
+        if (requestedThreshold != null && (playerThreshold <= 0 || playerThreshold > 1)) {
             throw new IllegalArgumentException("playerThreshold must be greater than 0 and at most 1");
         }
 
@@ -124,7 +125,7 @@ public final class RequestDefaults {
                 .build();
     }
 
-    @Nullable public CreateBlueprintRequest defaultInlineBlueprint(
+    public @Nullable CreateBlueprintRequest defaultInlineBlueprint(
             @Nullable CreateBlueprintRequest createBlueprint, WorkflowsConfig workflows) {
         if (createBlueprint == null) {
             return null;
@@ -183,13 +184,13 @@ public final class RequestDefaults {
             runtimeWith.put("args", DEFAULT_JAVA_ARGS);
         }
 
-        boolean preserveExplicitWith = runtimeConfig != null && runtimeConfig.with() != null;
-        if (preserveExplicitWith) {
-            runtimeWith.putAll(runtimeConfig.with());
+        Map<String, Object> explicitWith = runtimeConfig != null ? runtimeConfig.with() : null;
+        if (explicitWith != null) {
+            runtimeWith.putAll(explicitWith);
         }
         return RuntimeConfig.builder()
                 .type(effectiveType)
-                .with(!runtimeWith.isEmpty() || preserveExplicitWith ? runtimeWith : null)
+                .with(!runtimeWith.isEmpty() || explicitWith != null ? runtimeWith : null)
                 .build();
     }
 

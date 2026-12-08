@@ -151,11 +151,11 @@ public final class ProxyPlayerSessions {
 
     private void applyLoginResult(
             ConnectingPlayer player, LoginResult result, Supplier<PlayerClientSettings> clientSettings) {
-        if (!result.success()) {
+        String sessionId = result.sessionId();
+        if (!result.success() || sessionId == null) {
             LOGGER.warning("Login failed for " + player.name() + ": " + result.errorMessage());
             return;
         }
-        String sessionId = result.sessionId();
         presenceTracker.updateSessionId(player.id().toString(), sessionId);
         luckPermsSynchronizer.synchronize(player.id());
         PlayerClientSettings settings = clientSettings.get();

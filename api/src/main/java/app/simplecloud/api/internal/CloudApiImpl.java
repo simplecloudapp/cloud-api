@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jetbrains.annotations.Nullable;
 
 public final class CloudApiImpl implements CloudApi {
 
@@ -46,7 +47,7 @@ public final class CloudApiImpl implements CloudApi {
     private final NatsConnectionManager connectionManager;
     private final Connection nats;
     private final QueryCache queryCache;
-    private final CacheEventListener cacheEventListener;
+    private final @Nullable CacheEventListener cacheEventListener;
     private final ServerApi serverApi;
     private final GroupApi groupApi;
     private final PersistentServerApi persistentServerApi;

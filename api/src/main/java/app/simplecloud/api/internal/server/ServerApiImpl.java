@@ -26,6 +26,7 @@ import app.simplecloud.api.web.models.ModelsSendCommandRequest;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import app.simplecloud.api.web.models.ModelsUpdatePropertiesRequest;
 import app.simplecloud.api.workflow.ServerWorkflowResult;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -349,7 +350,7 @@ public final class ServerApiImpl implements ServerApi {
         if (query == null) {
             return CacheKeys.serverLists();
         }
-        return CacheKeys.serverQuery(
+        return CacheKeys.serverQuery(Arrays.asList(
                 snapshot(query.getServerGroupIds()),
                 snapshot(query.getStates()),
                 query.getServerhostId(),
@@ -361,7 +362,7 @@ public final class ServerApiImpl implements ServerApi {
                 query.getSortBy(),
                 query.getSortOrder(),
                 query.getLimit(),
-                query.getOffset());
+                query.getOffset()));
     }
 
     private void logEmptyServerResult(@Nullable ServerQuery query, QueryKey key) {

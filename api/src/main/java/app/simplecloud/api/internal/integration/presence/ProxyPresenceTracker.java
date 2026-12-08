@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.integration.presence;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Tracks per-player metadata needed for proxy presence reconciliation.
@@ -25,7 +26,7 @@ public final class ProxyPresenceTracker {
                 normalize(playerId), (id, player) -> new TrackedPlayer(player.loginTimestampUnixMillis(), sessionId));
     }
 
-    public String getSessionId(String playerId) {
+    public @Nullable String getSessionId(String playerId) {
         TrackedPlayer player = players.get(normalize(playerId));
         if (player == null || player.sessionId().isEmpty()) {
             return null;

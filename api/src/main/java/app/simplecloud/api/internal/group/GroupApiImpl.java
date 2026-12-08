@@ -54,6 +54,7 @@ import app.simplecloud.api.web.models.ModelsUpdatePropertiesRequest;
 import app.simplecloud.api.web.models.ModelsUpdatePropertiesResponse;
 import app.simplecloud.api.web.models.ModelsUpdateServerGroupRequest;
 import app.simplecloud.api.workflow.WorkflowExecutionResult;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -460,14 +461,14 @@ public final class GroupApiImpl implements GroupApi {
         if (query == null) {
             return CacheKeys.groupLists();
         }
-        return CacheKeys.groupQuery(
+        return CacheKeys.groupQuery(Arrays.asList(
                 query.getType(),
                 query.getTags() == null ? null : List.copyOf(query.getTags()),
                 query.getName(),
                 query.getActive(),
                 query.getBlueprintId(),
                 query.getLimit(),
-                query.getOffset());
+                query.getOffset()));
     }
 
     private static @Nullable String joinTags(@Nullable List<String> tags) {

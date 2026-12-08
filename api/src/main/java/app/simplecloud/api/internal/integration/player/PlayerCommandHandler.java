@@ -16,6 +16,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Handles kick requests from the controller and connect requests from the controller or a plugin for players on this proxy, and replies to them.
@@ -30,7 +31,7 @@ public final class PlayerCommandHandler {
     private final ProxyPlayers proxyPlayers;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
-    private Dispatcher requestDispatcher;
+    private @Nullable Dispatcher requestDispatcher;
 
     public PlayerCommandHandler(CloudApiImpl cloudApi, ProxyPlayers proxyPlayers) {
         this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), cloudApi.getExecutor(), proxyPlayers);

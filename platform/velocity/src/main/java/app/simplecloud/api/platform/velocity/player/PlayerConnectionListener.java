@@ -15,6 +15,7 @@ import com.velocitypowered.api.proxy.player.SkinParts;
 import com.velocitypowered.api.util.GameProfile;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 public class PlayerConnectionListener {
 
@@ -67,7 +68,7 @@ public class PlayerConnectionListener {
                 texture(player.getGameProfile()));
     }
 
-    private static String texture(GameProfile profile) {
+    private static @Nullable String texture(GameProfile profile) {
         return profile.getProperties().stream()
                 .filter(property -> property.getName().equals("textures"))
                 .map(GameProfile.Property::getValue)

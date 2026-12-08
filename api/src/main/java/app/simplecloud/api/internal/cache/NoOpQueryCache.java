@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A no-op cache implementation used when caching is disabled.
@@ -21,7 +22,7 @@ public final class NoOpQueryCache implements QueryCache {
     }
 
     @Override
-    public <T> CacheEntry<T> get(QueryKey key) {
+    public <T> @Nullable CacheEntry<T> get(QueryKey key) {
         return null;
     }
 

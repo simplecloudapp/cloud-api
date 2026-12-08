@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jetbrains.annotations.Nullable;
 
 public final class NatsConnectionManager {
 
@@ -109,7 +110,7 @@ public final class NatsConnectionManager {
         }
     }
 
-    private static void flushAndClose(Connection connection) {
+    private static void flushAndClose(@Nullable Connection connection) {
         if (connection == null) {
             return;
         }
@@ -354,12 +355,12 @@ public final class NatsConnectionManager {
     }
 
     private final class DispatcherProxyState {
-        private final MessageHandler messageHandler;
+        private final @Nullable MessageHandler messageHandler;
         private final AtomicReference<Dispatcher> delegateRef;
         private final List<SubscriptionProxyState> subscriptions = new CopyOnWriteArrayList<>();
         private final Dispatcher proxy;
 
-        private DispatcherProxyState(MessageHandler messageHandler) {
+        private DispatcherProxyState(@Nullable MessageHandler messageHandler) {
             this.messageHandler = messageHandler;
             Connection connection = connectionRef.get();
             this.delegateRef =
@@ -431,7 +432,7 @@ public final class NatsConnectionManager {
                     Dispatcher.class.getClassLoader(), new Class<?>[] {Dispatcher.class}, handler);
         }
 
-        private Dispatcher close() {
+        private @Nullable Dispatcher close() {
             synchronized (bindLock) {
                 dispatchers.remove(this);
                 subscriptions.forEach(SubscriptionProxyState::deactivate);
@@ -440,7 +441,7 @@ public final class NatsConnectionManager {
             }
         }
 
-        private Dispatcher rebind(Connection newConnection) {
+        private @Nullable Dispatcher rebind(Connection newConnection) {
             Dispatcher newDispatcher = newConnection.createDispatcher(messageHandler);
             for (SubscriptionProxyState subscription : subscriptions) {
                 subscription.rebind(newDispatcher);
@@ -462,7 +463,7 @@ public final class NatsConnectionManager {
                 DispatcherProxyState dispatcherState,
                 String subject,
                 MessageHandler messageHandler,
-                Subscription initialDelegate) {
+                @Nullable Subscription initialDelegate) {
             this.dispatcherState = dispatcherState;
             this.subject = subject;
             this.messageHandler = messageHandler;
@@ -505,7 +506,7 @@ public final class NatsConnectionManager {
             active.set(false);
         }
 
-        private void unsubscribe(Object[] args) {
+        private void unsubscribe(@Nullable Object[] args) {
             synchronized (bindLock) {
                 if (!active.compareAndSet(true, false)) {
                     return;

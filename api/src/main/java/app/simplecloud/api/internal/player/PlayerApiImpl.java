@@ -602,7 +602,7 @@ public final class PlayerApiImpl implements PlayerApi {
                 emptyToNull(response.getAddressHash()),
                 response.getClientVersion() != null ? response.getClientVersion() : 0,
                 Boolean.TRUE.equals(response.getOnlineMode()),
-                Timestamps.parse(response.getLoginTime()),
+                Objects.requireNonNull(Timestamps.parse(response.getLoginTime())),
                 Timestamps.parse(response.getLogoutTime()),
                 response.getDurationSeconds() != null
                         ? response.getDurationSeconds().longValue()
@@ -621,7 +621,7 @@ public final class PlayerApiImpl implements PlayerApi {
                 response.getSkinParts());
     }
 
-    private static String emptyToNull(String value) {
+    private static @Nullable String emptyToNull(String value) {
         return value == null || value.isEmpty() ? null : value;
     }
 
@@ -660,11 +660,11 @@ public final class PlayerApiImpl implements PlayerApi {
         }
     }
 
-    private static OffsetDateTime toOffsetDateTime(Instant instant) {
+    private static @Nullable OffsetDateTime toOffsetDateTime(@Nullable Instant instant) {
         return instant != null ? OffsetDateTime.ofInstant(instant, ZoneOffset.UTC) : null;
     }
 
-    private static Integer toControllerOnlineTimeSeconds(Long seconds) {
+    private static @Nullable Integer toControllerOnlineTimeSeconds(@Nullable Long seconds) {
         return seconds != null ? toControllerOnlineTimeSeconds(seconds.longValue()) : null;
     }
 

@@ -46,6 +46,7 @@ import app.simplecloud.api.web.models.ModelsUpdatePropertiesRequest;
 import app.simplecloud.api.web.models.ModelsUpdatePropertiesResponse;
 import app.simplecloud.api.workflow.WorkflowExecutionResult;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -371,7 +372,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
         if (query == null) {
             return CacheKeys.persistentServerLists();
         }
-        return CacheKeys.persistentServerQuery(
+        return CacheKeys.persistentServerQuery(Arrays.asList(
                 query.getActive(),
                 query.getServerhostId(),
                 query.getTags() == null ? null : List.copyOf(query.getTags()),
@@ -379,7 +380,7 @@ public final class PersistentServerApiImpl implements PersistentServerApi {
                 query.getName(),
                 query.getBlueprintId(),
                 query.getLimit(),
-                query.getOffset());
+                query.getOffset()));
     }
 
     private static @Nullable String joinTags(@Nullable List<String> tags) {

@@ -51,7 +51,8 @@ public final class InlineBlueprintManager {
         }
     }
 
-    @Nullable public String createBlueprint(String blueprintName, @Nullable CreateBlueprintRequest request) throws ApiException {
+    public @Nullable String createBlueprint(String blueprintName, @Nullable CreateBlueprintRequest request)
+            throws ApiException {
         if (request == null) {
             return null;
         }
@@ -90,7 +91,7 @@ public final class InlineBlueprintManager {
         return new SourceConfig(type, blueprintId, null);
     }
 
-    @Nullable public String getReferencedBlueprintId(@Nullable ModelsSourceConfig source) {
+    public @Nullable String getReferencedBlueprintId(@Nullable ModelsSourceConfig source) {
         return source == null ? null : normalize(source.getBlueprint());
     }
 
@@ -140,7 +141,7 @@ public final class InlineBlueprintManager {
     }
 
     private static @Nullable String normalize(@Nullable String value) {
-        return hasText(value) ? value.trim() : null;
+        return value != null && !value.isBlank() ? value.trim() : null;
     }
 
     @FunctionalInterface

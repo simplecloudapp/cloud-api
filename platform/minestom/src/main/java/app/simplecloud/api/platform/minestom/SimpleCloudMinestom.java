@@ -10,6 +10,7 @@ import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,7 +18,7 @@ public final class SimpleCloudMinestom {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SimpleCloudMinestom.class);
 
-    private static SimpleCloudMinestom instance;
+    private static @Nullable SimpleCloudMinestom instance;
 
     private final CloudApiImpl cloudApi;
     private final AdventureIntegration adventureIntegration;

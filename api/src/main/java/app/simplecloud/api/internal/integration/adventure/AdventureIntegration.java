@@ -77,7 +77,7 @@ public final class AdventureIntegration {
     private final Map<String, Map<UUID, BossBar>> activeBossBars = new ConcurrentHashMap<>();
     private final Map<UUID, Subscription> playerSubscriptions = new ConcurrentHashMap<>();
 
-    private volatile Dispatcher dispatcher;
+    private volatile @Nullable Dispatcher dispatcher;
 
     public AdventureIntegration(
             CloudApiImpl cloudApi, PlayerAudiences playerAudiences, String serverId, String groupName) {
@@ -96,16 +96,17 @@ public final class AdventureIntegration {
     public void start() {
         if (!running.compareAndSet(false, true)) return;
 
-        dispatcher = nats.createDispatcher(null);
+        Dispatcher created = nats.createDispatcher(null);
+        dispatcher = created;
 
         String serverPrefix = networkId + ".adventure.server." + serverId + ".";
-        subscribeActions(serverPrefix, this::handleBroadcastMessage);
+        subscribeActions(created, serverPrefix, this::handleBroadcastMessage);
 
         String groupPrefix = networkId + ".adventure.group." + groupName + ".";
-        subscribeActions(groupPrefix, this::handleBroadcastMessage);
+        subscribeActions(created, groupPrefix, this::handleBroadcastMessage);
     }
 
-    private void subscribeActions(String prefix, MessageHandler handler) {
+    private void subscribeActions(Dispatcher dispatcher, String prefix, MessageHandler handler) {
         for (String action : ACTIONS) {
             dispatcher.subscribe(prefix + action, handler);
         }
@@ -170,7 +171,7 @@ public final class AdventureIntegration {
         };
     }
 
-    private UUID extractPlayerId(String subject) {
+    private @Nullable UUID extractPlayerId(String subject) {
         String[] parts = subject.split("\\.");
         if (parts.length < 2) return null;
         try {
@@ -185,7 +186,7 @@ public final class AdventureIntegration {
         return parts.length > 0 ? parts[parts.length - 1] : "";
     }
 
-    private PlayerAction prepareAction(String action, Message msg) {
+    private @Nullable PlayerAction prepareAction(String action, Message msg) {
         try {
             return switch (action) {
                 case "message" -> {
@@ -289,7 +290,7 @@ public final class AdventureIntegration {
         };
     }
 
-    private BossBar trackedBossBar(String bossBarId, UUID playerId) {
+    private @Nullable BossBar trackedBossBar(String bossBarId, UUID playerId) {
         Map<UUID, BossBar> perPlayerBossBars = activeBossBars.get(bossBarId);
         return perPlayerBossBars != null ? perPlayerBossBars.get(playerId) : null;
     }
@@ -313,7 +314,7 @@ public final class AdventureIntegration {
         return converted;
     }
 
-    @Nullable private BossBar.Flag convertBossBarFlag(BossBarFlag flag) {
+    private @Nullable BossBar.Flag convertBossBarFlag(BossBarFlag flag) {
         return switch (flag) {
             case BOSS_BAR_FLAG_DARKEN_SCREEN -> BossBar.Flag.DARKEN_SCREEN;
             case BOSS_BAR_FLAG_PLAY_BOSS_MUSIC -> BossBar.Flag.PLAY_BOSS_MUSIC;
@@ -322,7 +323,7 @@ public final class AdventureIntegration {
         };
     }
 
-    private BossBar untrackBossBar(String bossBarId, UUID playerId) {
+    private @Nullable BossBar untrackBossBar(String bossBarId, UUID playerId) {
         AtomicReference<BossBar> removed = new AtomicReference<>();
         activeBossBars.computeIfPresent(bossBarId, (ignored, perPlayerBossBars) -> {
             removed.set(perPlayerBossBars.remove(playerId));

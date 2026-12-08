@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Responds to controller presence-compare requests for a single proxy.
@@ -32,7 +33,7 @@ public final class ProxyPresenceResponder {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ProxyPresencePlayerProvider playerProvider;
 
-    private Dispatcher dispatcher;
+    private @Nullable Dispatcher dispatcher;
 
     public ProxyPresenceResponder(
             Connection nats, String networkId, String serverId, ProxyPresencePlayerProvider playerProvider) {

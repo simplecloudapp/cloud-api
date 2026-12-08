@@ -3,14 +3,15 @@ package app.simplecloud.api.internal.integration.heap;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsConnectionManager;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Reports heap usage on platforms that otherwise need no CloudApi.
  */
 public final class StandaloneHeapUsageReporter {
 
-    private NatsConnectionManager natsConnectionManager;
-    private HeapUsageReporter heapUsageReporter;
+    private @Nullable NatsConnectionManager natsConnectionManager;
+    private @Nullable HeapUsageReporter heapUsageReporter;
 
     public void start() {
         String serverId = SimpleCloudRuntime.findServerId().orElse(null);
@@ -33,6 +34,8 @@ public final class StandaloneHeapUsageReporter {
             return;
         }
         heapUsageReporter.stop();
-        natsConnectionManager.shutdown();
+        if (natsConnectionManager != null) {
+            natsConnectionManager.shutdown();
+        }
     }
 }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ class CacheKeysTest {
 
     @Test
     void listPatternCoversQueriesButNotSingleEntries() {
-        assertTrue(CacheKeys.serverLists().matches(CacheKeys.serverQuery("lobby", 1)));
+        assertTrue(CacheKeys.serverLists().matches(CacheKeys.serverQuery(List.of("lobby", 1))));
         assertTrue(CacheKeys.serverLists().matches(CacheKeys.serversOfGroup("lobby")));
         assertFalse(CacheKeys.serverLists().matches(CacheKeys.server(ID)));
     }

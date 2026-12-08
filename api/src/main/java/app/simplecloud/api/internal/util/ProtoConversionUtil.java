@@ -13,7 +13,8 @@ public final class ProtoConversionUtil {
 
     private ProtoConversionUtil() {}
 
-    public static String convertServerStateToString(build.buf.gen.simplecloud.controller.v2.ServerState protoState) {
+    public static @Nullable String convertServerStateToString(
+            build.buf.gen.simplecloud.controller.v2.ServerState protoState) {
         if (protoState == null) {
             return null;
         }
@@ -32,7 +33,7 @@ public final class ProtoConversionUtil {
 
     public static ServerState convertServerState(build.buf.gen.simplecloud.controller.v2.ServerState protoState) {
         if (protoState == null) {
-            return null;
+            return ServerState.UNKNOWN_STATE;
         }
 
         String name = protoState.name();
@@ -58,7 +59,8 @@ public final class ProtoConversionUtil {
         }
     }
 
-    public static String convertServerTypeToString(build.buf.gen.simplecloud.controller.v2.ServerType protoType) {
+    public static @Nullable String convertServerTypeToString(
+            build.buf.gen.simplecloud.controller.v2.ServerType protoType) {
         if (protoType == null) {
             return null;
         }
@@ -94,11 +96,11 @@ public final class ProtoConversionUtil {
         return convertPlayerEnumToString(protoChatMode, "CHAT_MODE_");
     }
 
-    public static String convertMainHandToString(build.buf.gen.simplecloud.player.v2.MainHand protoMainHand) {
+    public static @Nullable String convertMainHandToString(build.buf.gen.simplecloud.player.v2.MainHand protoMainHand) {
         return convertPlayerEnumToString(protoMainHand, "MAIN_HAND_");
     }
 
-    private static String convertPlayerEnumToString(Enum<?> protoEnum, String prefix) {
+    private static @Nullable String convertPlayerEnumToString(Enum<?> protoEnum, String prefix) {
         if (protoEnum == null) {
             return null;
         }

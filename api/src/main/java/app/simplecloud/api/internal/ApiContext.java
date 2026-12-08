@@ -45,11 +45,16 @@ public record ApiContext(CloudApiOptions options, QueryCache cache, ApiClient cl
         return fetchWithTransientMissRecovery(
                         key,
                         () -> ApiCalls.supplyAsync(
-                                () -> list.call().stream()
-                                        .filter(filter)
-                                        .findFirst()
-                                        .map(mapper)
-                                        .orElse(null),
+                                () -> {
+                                    List<S> values = list.call();
+                                    return values == null
+                                            ? null
+                                            : values.stream()
+                                                    .filter(filter)
+                                                    .findFirst()
+                                                    .map(mapper)
+                                                    .orElse(null);
+                                },
                                 executor),
                         Objects::isNull)
                 .thenApply(Optional::ofNullable);
