@@ -75,13 +75,14 @@ openApiGenerate {
     modelPackage = "app.simplecloud.api.web.models"
     packageName = "app.simplecloud.api.web"
 
-    configOptions = mapOf(
-        "library" to "okhttp-gson",
-        "serializationLibrary" to "gson",
-        "useJakartaEe" to "true",
-        "disallowAdditionalPropertiesIfNotPresent" to "false",
-        "enumUnknownDefaultCase" to "true"
-    )
+    configOptions =
+        mapOf(
+            "library" to "okhttp-gson",
+            "serializationLibrary" to "gson",
+            "useJakartaEe" to "true",
+            "disallowAdditionalPropertiesIfNotPresent" to "false",
+            "enumUnknownDefaultCase" to "true",
+        )
 }
 
 tasks.openApiGenerate {
@@ -104,34 +105,37 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("gen
     generateApiTests = false
     generateModelTests = false
 
-    configOptions = mapOf(
-        "enumClassPrefix" to "true",
-        "generateInterfaces" to "true",
-        "packageVersion" to version.toString(),
-        "withGoMod" to "false"
-    )
+    configOptions =
+        mapOf(
+            "enumClassPrefix" to "true",
+            "generateInterfaces" to "true",
+            "packageVersion" to version.toString(),
+            "withGoMod" to "false",
+        )
 }
 
-val prepareGeneratedSources = tasks.register("prepareGeneratedSources") {
-    group = "build"
-    description = "Generates OpenAPI sources used by the API module."
-    dependsOn("openApiGenerate")
-}
+val prepareGeneratedSources =
+    tasks.register("prepareGeneratedSources") {
+        group = "build"
+        description = "Generates OpenAPI sources used by the API module."
+        dependsOn("openApiGenerate")
+    }
 
 tasks.compileJava {
     dependsOn(prepareGeneratedSources)
 }
 
-val generateNativeImageMetadata = tasks.register<GenerateNativeImageMetadata>("generateNativeImageMetadata") {
-    classesDirs.from(sourceSets.main.map { it.output.classesDirs })
-    dependencies.from(configurations.runtimeClasspath)
-    metadataPath = "META-INF/native-image/app.simplecloud.api/api"
-    reflectiveTypes.addAll(
-        "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestEntry",
-        "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestDownloadLink",
-    )
-    outputDir = layout.buildDirectory.dir("generated/native-image")
-}
+val generateNativeImageMetadata =
+    tasks.register<GenerateNativeImageMetadata>("generateNativeImageMetadata") {
+        classesDirs.from(sourceSets.main.map { it.output.classesDirs })
+        dependencies.from(configurations.runtimeClasspath)
+        metadataPath = "META-INF/native-image/app.simplecloud.api/api"
+        reflectiveTypes.addAll(
+            "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestEntry",
+            "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestDownloadLink",
+        )
+        outputDir = layout.buildDirectory.dir("generated/native-image")
+    }
 
 sourceSets.main {
     resources.srcDir(generateNativeImageMetadata)
@@ -151,7 +155,11 @@ tasks.named<Jar>("sourcesJar") {
     dependsOn(prepareGeneratedSources)
 }
 
-val controllerProtoDependencyVersion = libs.controller.proto.get().version.toString()
+val controllerProtoDependencyVersion =
+    libs.controller.proto
+        .get()
+        .version
+        .toString()
 
 publishing {
     publications {
