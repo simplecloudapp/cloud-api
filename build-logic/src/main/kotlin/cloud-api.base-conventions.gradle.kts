@@ -50,7 +50,7 @@ tasks.withType<JavaCompile>().configureEach {
             "StringSplitter",
             "TypeParameterUnusedInFormals",
         )
-        check("NullAway", if (name == "compileJava") CheckSeverity.WARN else CheckSeverity.OFF)
+        check("NullAway", if (name == "compileJava") CheckSeverity.ERROR else CheckSeverity.OFF)
         option("NullAway:AnnotatedPackages", "app.simplecloud")
         option("NullAway:UnannotatedSubPackages", "app.simplecloud.api.web")
     }
