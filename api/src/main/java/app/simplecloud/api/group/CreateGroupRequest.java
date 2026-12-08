@@ -94,7 +94,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setMinMemory(Integer minMemory) {
+    public CreateGroupRequest setMinMemory(@Nullable Integer minMemory) {
         this.minMemory = minMemory;
         return this;
     }
@@ -113,7 +113,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setMaxMemory(Integer maxMemory) {
+    public CreateGroupRequest setMaxMemory(@Nullable Integer maxMemory) {
         this.maxMemory = maxMemory;
         return this;
     }
@@ -132,7 +132,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setMaxPlayers(Integer maxPlayers) {
+    public CreateGroupRequest setMaxPlayers(@Nullable Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
         return this;
     }
@@ -189,7 +189,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setDeployment(DeploymentConfig deployment) {
+    public CreateGroupRequest setDeployment(@Nullable DeploymentConfig deployment) {
         this.deployment = deployment;
         return this;
     }
@@ -208,7 +208,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setScaling(ScalingConfig scaling) {
+    public CreateGroupRequest setScaling(@Nullable ScalingConfig scaling) {
         this.scaling = scaling;
         return this;
     }
@@ -227,7 +227,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setSource(SourceConfig source) {
+    public CreateGroupRequest setSource(@Nullable SourceConfig source) {
         this.source = source;
         return this;
     }
@@ -265,7 +265,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setWorkflows(WorkflowsConfig workflows) {
+    public CreateGroupRequest setWorkflows(@Nullable WorkflowsConfig workflows) {
         this.workflows = workflows;
         return this;
     }
@@ -284,7 +284,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setProperties(Map<String, Object> properties) {
+    public CreateGroupRequest setProperties(@Nullable Map<String, Object> properties) {
         this.properties = properties;
         return this;
     }
@@ -303,7 +303,7 @@ public class CreateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public CreateGroupRequest setTags(List<String> tags) {
+    public CreateGroupRequest setTags(@Nullable List<String> tags) {
         this.tags = tags;
         return this;
     }

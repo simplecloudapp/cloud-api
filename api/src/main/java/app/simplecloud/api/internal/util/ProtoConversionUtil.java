@@ -92,7 +92,7 @@ public final class ProtoConversionUtil {
                 .build();
     }
 
-    public static String convertChatModeToString(build.buf.gen.simplecloud.player.v2.ChatMode protoChatMode) {
+    public static @Nullable String convertChatModeToString(build.buf.gen.simplecloud.player.v2.ChatMode protoChatMode) {
         return convertPlayerEnumToString(protoChatMode, "CHAT_MODE_");
     }
 

@@ -39,7 +39,7 @@ final class PlayerKickEventImpl implements PlayerKickEvent {
     }
 
     @Override
-    public String getServerName() {
+    public @Nullable String getServerName() {
         return PlayerEventModelMapper.emptyToNull(delegate.getServerName());
     }
 

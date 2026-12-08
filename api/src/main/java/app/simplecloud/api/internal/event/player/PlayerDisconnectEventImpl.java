@@ -37,12 +37,12 @@ final class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     }
 
     @Override
-    public String getProxyName() {
+    public @Nullable String getProxyName() {
         return PlayerEventModelMapper.emptyToNull(delegate.getProxyName());
     }
 
     @Override
-    public String getServerName() {
+    public @Nullable String getServerName() {
         return PlayerEventModelMapper.emptyToNull(delegate.getServerName());
     }
 

@@ -30,7 +30,7 @@ final class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettings
     }
 
     @Override
-    public String getSessionId() {
+    public @Nullable String getSessionId() {
         return PlayerEventModelMapper.emptyToNull(delegate.getSessionId());
     }
 

@@ -37,12 +37,12 @@ final class PlayerLoginEventImpl implements PlayerLoginEvent {
     }
 
     @Override
-    public String getProxyName() {
+    public @Nullable String getProxyName() {
         return PlayerEventModelMapper.emptyToNull(delegate.getProxyName());
     }
 
     @Override
-    public String getSessionId() {
+    public @Nullable String getSessionId() {
         String sessionId = PlayerEventModelMapper.emptyToNull(delegate.getSessionId());
         if (sessionId == null && delegate.hasConfig()) {
             return PlayerEventModelMapper.emptyToNull(delegate.getConfig().getSessionId());

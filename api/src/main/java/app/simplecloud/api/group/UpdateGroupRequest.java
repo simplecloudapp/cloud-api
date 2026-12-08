@@ -56,7 +56,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setName(String name) {
+    public UpdateGroupRequest setName(@Nullable String name) {
         this.name = name;
         return this;
     }
@@ -94,7 +94,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setMinMemory(Integer minMemory) {
+    public UpdateGroupRequest setMinMemory(@Nullable Integer minMemory) {
         this.minMemory = minMemory;
         return this;
     }
@@ -113,7 +113,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setMaxMemory(Integer maxMemory) {
+    public UpdateGroupRequest setMaxMemory(@Nullable Integer maxMemory) {
         this.maxMemory = maxMemory;
         return this;
     }
@@ -132,7 +132,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setMaxPlayers(Integer maxPlayers) {
+    public UpdateGroupRequest setMaxPlayers(@Nullable Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
         return this;
     }
@@ -189,7 +189,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setDeployment(DeploymentConfig deployment) {
+    public UpdateGroupRequest setDeployment(@Nullable DeploymentConfig deployment) {
         this.deployment = deployment;
         return this;
     }
@@ -208,7 +208,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setScaling(ScalingConfig scaling) {
+    public UpdateGroupRequest setScaling(@Nullable ScalingConfig scaling) {
         this.scaling = scaling;
         return this;
     }
@@ -227,7 +227,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setSource(SourceConfig source) {
+    public UpdateGroupRequest setSource(@Nullable SourceConfig source) {
         this.source = source;
         return this;
     }
@@ -246,7 +246,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setWorkflows(WorkflowsConfig workflows) {
+    public UpdateGroupRequest setWorkflows(@Nullable WorkflowsConfig workflows) {
         this.workflows = workflows;
         return this;
     }
@@ -265,7 +265,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setProperties(Map<String, Object> properties) {
+    public UpdateGroupRequest setProperties(@Nullable Map<String, Object> properties) {
         this.properties = properties;
         return this;
     }
@@ -284,7 +284,7 @@ public class UpdateGroupRequest {
      */
     @Deprecated(forRemoval = true)
     @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
-    public UpdateGroupRequest setTags(List<String> tags) {
+    public UpdateGroupRequest setTags(@Nullable List<String> tags) {
         this.tags = tags;
         return this;
     }

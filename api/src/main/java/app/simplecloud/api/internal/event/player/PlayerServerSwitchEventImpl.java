@@ -39,7 +39,7 @@ final class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
     }
 
     @Override
-    public String getPreviousServerName() {
+    public @Nullable String getPreviousServerName() {
         return PlayerEventModelMapper.emptyToNull(delegate.getPreviousServerName());
     }
 
