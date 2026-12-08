@@ -8,6 +8,7 @@ import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 public class ServerImpl implements Server {
@@ -23,7 +24,9 @@ public class ServerImpl implements Server {
     }
 
     public String getName() {
-        return group != null ? group.getName() + "-" + data.numericalId : persistentServer.getName();
+        return group != null
+                ? group.getName() + "-" + data.numericalId
+                : Objects.requireNonNull(persistentServer).getName();
     }
 
     @Override
@@ -42,7 +45,7 @@ public class ServerImpl implements Server {
     }
 
     @Override
-    public String getServerGroupId() {
+    public @Nullable String getServerGroupId() {
         return group == null ? null : group.getServerGroupId();
     }
 
@@ -133,7 +136,13 @@ public class ServerImpl implements Server {
 
     @Override
     public ServerBase getServerBase() {
-        return group != null ? group : persistentServer;
+        if (group != null) {
+            return group;
+        }
+        if (persistentServer != null) {
+            return persistentServer;
+        }
+        throw new IllegalStateException("Server has no base configuration (neither group nor persistent server)");
     }
 
     @Override

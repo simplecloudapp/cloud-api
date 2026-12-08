@@ -54,7 +54,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -69,7 +69,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -83,7 +83,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -98,7 +98,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -122,7 +122,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -137,7 +137,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -152,7 +152,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -161,7 +161,7 @@ public final class SimulatedEvents {
         }
 
         @Override
-        public String getServerGroupId() {
+        public @Nullable String getServerGroupId() {
             return server.getServerGroupId();
         }
 
@@ -172,7 +172,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -186,7 +186,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -195,7 +195,7 @@ public final class SimulatedEvents {
         }
 
         @Override
-        public String getServerGroupId() {
+        public @Nullable String getServerGroupId() {
             return server.getServerGroupId();
         }
 
@@ -206,7 +206,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -220,7 +220,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -229,7 +229,7 @@ public final class SimulatedEvents {
         }
 
         @Override
-        public String getServerGroupId() {
+        public @Nullable String getServerGroupId() {
             return server.getServerGroupId();
         }
 
@@ -240,7 +240,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -260,7 +260,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -269,7 +269,7 @@ public final class SimulatedEvents {
         }
 
         @Override
-        public String getServerGroupId() {
+        public @Nullable String getServerGroupId() {
             return server.getServerGroupId();
         }
 
@@ -295,7 +295,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -315,7 +315,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -340,7 +340,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -362,7 +362,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -397,7 +397,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -424,7 +424,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -454,7 +454,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -479,7 +479,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -504,7 +504,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -528,7 +528,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -553,7 +553,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -573,7 +573,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -593,7 +593,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -613,7 +613,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -633,7 +633,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -658,7 +658,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -683,7 +683,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -708,7 +708,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -723,7 +723,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -752,7 +752,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -767,7 +767,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -796,7 +796,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -811,7 +811,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -840,7 +840,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -855,7 +855,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -902,7 +902,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -917,7 +917,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -940,7 +940,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -955,7 +955,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -970,7 +970,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -985,7 +985,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override
@@ -1004,7 +1004,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getNetworkId() {
-            return networkId;
+            return orElse(networkId, "");
         }
 
         @Override
@@ -1024,7 +1024,7 @@ public final class SimulatedEvents {
 
         @Override
         public String getTimestamp() {
-            return time;
+            return orElse(time, "");
         }
 
         @Override

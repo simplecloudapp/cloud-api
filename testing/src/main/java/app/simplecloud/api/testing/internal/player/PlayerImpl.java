@@ -63,12 +63,12 @@ public final class PlayerImpl extends AbstractPlayer {
     }
 
     @Override
-    public String getConnectedProxyName() {
+    public @Nullable String getConnectedProxyName() {
         return proxyName;
     }
 
     @Override
-    public String getConnectedServerName() {
+    public @Nullable String getConnectedServerName() {
         return serverName;
     }
 
@@ -83,7 +83,7 @@ public final class PlayerImpl extends AbstractPlayer {
     }
 
     @Override
-    public String getSessionId() {
+    public @Nullable String getSessionId() {
         return sessionId;
     }
 

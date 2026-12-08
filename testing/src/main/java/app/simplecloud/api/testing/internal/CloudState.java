@@ -825,11 +825,11 @@ public final class CloudState {
                 && (group == null || !query.getServerGroupNames().contains(group.name))) {
             return false;
         }
-        GroupServerType type = group != null ? group.type : persistent.type;
+        GroupServerType type = group != null ? group.type : Objects.requireNonNull(persistent).type;
         if (query.getServerGroupTypes() != null && !query.getServerGroupTypes().contains(type)) {
             return false;
         }
-        List<String> tags = group != null ? group.tags : persistent.tags;
+        List<String> tags = group != null ? group.tags : Objects.requireNonNull(persistent).tags;
         if (query.getTags() != null && query.getTags().stream().noneMatch(tags::contains)) {
             return false;
         }
@@ -1273,7 +1273,7 @@ public final class CloudState {
             throw conflict(
                     "Blueprint '" + name + "' already exists, set another name with CreateBlueprintRequest.name");
         }
-        BlueprintData blueprint = createBlueprintLocked(name, effective, events);
+        BlueprintData blueprint = createBlueprintLocked(name, Objects.requireNonNull(effective), events);
         return SourceConfig.builder()
                 .type(SourceType.BLUEPRINT)
                 .blueprint(blueprint.id)
@@ -1777,7 +1777,14 @@ public final class CloudState {
             PlayerData player = requirePlayer(id);
             PlayerClientSettings current = player.clientSettings != null
                     ? player.clientSettings
-                    : new PlayerClientSettings(null, null, null, 0, false, false, null);
+                    : new PlayerClientSettings(
+                            PlayerClientSettings.ChatMode.UNKNOWN,
+                            null,
+                            PlayerClientSettings.MainHand.UNKNOWN,
+                            0,
+                            false,
+                            false,
+                            List.of());
             PlayerClientSettings settings = new PlayerClientSettings(
                     request.getChatMode() != null ? request.getChatMode() : current.chatMode(),
                     request.getLocale() != null ? request.getLocale() : current.locale(),
@@ -1871,10 +1878,11 @@ public final class CloudState {
             return false;
         }
         if (config.scalingMode() == ScalingMode.PLAYERS) {
-            if (!config.hasPlayerThreshold()) {
+            Double playerThreshold = config.playerThreshold();
+            if (playerThreshold == null) {
                 return false;
             }
-            double threshold = config.playerThreshold() > 1 ? config.playerThreshold() / 100 : config.playerThreshold();
+            double threshold = playerThreshold > 1 ? playerThreshold / 100 : playerThreshold;
             return running.stream().allMatch(server -> load(server) >= threshold);
         }
         int availableSlots = orZero(config.availableSlots());

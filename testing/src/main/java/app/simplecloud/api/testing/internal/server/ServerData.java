@@ -9,6 +9,7 @@ import app.simplecloud.api.testing.internal.persistentserver.PersistentServerDat
 import app.simplecloud.api.testing.internal.persistentserver.PersistentServerImpl;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 public final class ServerData {
@@ -53,11 +54,11 @@ public final class ServerData {
     }
 
     public String baseName() {
-        return group != null ? group.name : persistent.name;
+        return group != null ? group.name : Objects.requireNonNull(persistent).name;
     }
 
     public String name() {
-        return group != null ? group.name + "-" + numericalId : persistent.name;
+        return group != null ? group.name + "-" + numericalId : Objects.requireNonNull(persistent).name;
     }
 
     public ServerData copy() {
