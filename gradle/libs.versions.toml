@@ -32,7 +32,6 @@ minestom = "26_3-SNAPSHOT"
 slf4j = "2.0.20"
 
 adventure = "5.2.0"
-adventure-platform = "4.4.1"
 
 minotaur = "2.10.0"
 blossom = "2.2.0"
@@ -66,7 +65,6 @@ slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 
 adventure-api = { module = "net.kyori:adventure-api", version.ref = "adventure" }
 adventure-gson = { module = "net.kyori:adventure-text-serializer-gson", version.ref = "adventure" }
-adventure-bungeecord = { module = "net.kyori:adventure-platform-bungeecord", version.ref = "adventure-platform" }
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

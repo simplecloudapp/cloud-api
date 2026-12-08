@@ -8,11 +8,8 @@ dependencies {
     compileOnly(libs.jnats)
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.gson)
-    implementation(libs.adventure.bungeecord)
     implementation(project(":platform:shared"))
-    implementation(project(":api")) {
-        exclude(group = "net.kyori")
-    }
+    implementation(project(":api"))
 
     testImplementation(libs.mockito.core)
     testImplementation(libs.bungeecord)
