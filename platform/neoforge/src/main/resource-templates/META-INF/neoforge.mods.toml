@@ -22,6 +22,13 @@ ordering="NONE"
 side="SERVER"
 
 [[dependencies.simplecloud_api]]
+modId="adventure_platform_neoforge"
+type="optional"
+versionRange="[{{ adventurePlatformModVersion }},)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.simplecloud_api]]
 modId="minecraft"
 type="required"
 versionRange="{{ minecraftVersionRange }}"

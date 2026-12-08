@@ -27,11 +27,15 @@ paper = "1.21.4-R0.1-SNAPSHOT"
 luckperms = "5.5"
 fabric-minecraft = "26.2"
 fabric-loader = "0.20.1"
+fabric-lifecycle-events = "4.1.5+29b6eb019e"
+fabric-networking-api = "6.3.5+2989c6a09e"
 neoforge = "26.2.0.40-beta"
 minestom = "26_3-SNAPSHOT"
 slf4j = "2.0.20"
 
 adventure = "5.2.0"
+adventure-platform-mod = "7.1.1"
+kyori-option = "1.1.0"
 
 minotaur = "2.10.0"
 blossom = "2.2.0"
@@ -60,11 +64,17 @@ velocity = { module = "com.velocitypowered:velocity-api", version.ref = "velocit
 bungeecord = { module = "net.md-5:bungeecord-api", version.ref = "bungeecord" }
 luckperms = { module = "net.luckperms:api", version.ref = "luckperms" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
+fabric-lifecycle-events = { module = "net.fabricmc.fabric-api:fabric-lifecycle-events-v1", version.ref = "fabric-lifecycle-events" }
+fabric-networking-api = { module = "net.fabricmc.fabric-api:fabric-networking-api-v1", version.ref = "fabric-networking-api" }
 minestom = { module = "net.minestom:minestom", version.ref = "minestom" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 
 adventure-api = { module = "net.kyori:adventure-api", version.ref = "adventure" }
 adventure-gson = { module = "net.kyori:adventure-text-serializer-gson", version.ref = "adventure" }
+adventure-key = { module = "net.kyori:adventure-key", version.ref = "adventure" }
+adventure-json = { module = "net.kyori:adventure-text-serializer-json", version.ref = "adventure" }
+adventure-serializer-commons = { module = "net.kyori:adventure-text-serializer-commons", version.ref = "adventure" }
+kyori-option = { module = "net.kyori:option", version.ref = "kyori-option" }
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
