@@ -4,6 +4,7 @@ import app.simplecloud.api.event.player.PlayerClientSettingsUpdatedEvent;
 import app.simplecloud.api.player.PlayerClientSettings;
 import java.time.Instant;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 final class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettingsUpdatedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerClientSettingsUpdatedEvent delegate;
@@ -34,7 +35,7 @@ final class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettings
     }
 
     @Override
-    public PlayerClientSettings getSettings() {
+    public @Nullable PlayerClientSettings getSettings() {
         return delegate.hasSettings() ? PlayerEventModelMapper.mapClientSettings(delegate.getSettings()) : null;
     }
 }

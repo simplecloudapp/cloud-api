@@ -6,12 +6,13 @@ import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
 import java.time.Instant;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 final class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private volatile CloudPlayer player;
+    private volatile @Nullable CloudPlayer player;
 
     PlayerServerSwitchEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent delegate,
@@ -48,7 +49,7 @@ final class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
     }
 
     @Override
-    public CloudPlayer getPlayer() {
+    public @Nullable CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
             player = PlayerEventModelMapper.mapPlayer(
                     playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), true);

@@ -24,7 +24,7 @@ final class PersistentServerStartedEventImpl implements PersistentServerStartedE
     }
 
     @Override
-    @Nullable public String getServerId() {
+    public @Nullable String getServerId() {
         String serverId = delegate.getServerId();
         return serverId.isEmpty() ? null : serverId;
     }
@@ -35,7 +35,7 @@ final class PersistentServerStartedEventImpl implements PersistentServerStartedE
     }
 
     @Override
-    @Nullable public PersistentServer getPersistentServer() {
+    public @Nullable PersistentServer getPersistentServer() {
         if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
             return null;
         }

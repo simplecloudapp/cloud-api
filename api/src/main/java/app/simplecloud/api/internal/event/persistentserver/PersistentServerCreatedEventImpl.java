@@ -24,7 +24,7 @@ final class PersistentServerCreatedEventImpl implements PersistentServerCreatedE
     }
 
     @Override
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         if (delegate.hasConfig() && delegate.getConfig().hasBaseConfig()) {
             String name = delegate.getConfig().getBaseConfig().getName();
             return name.isEmpty() ? null : name;
@@ -38,7 +38,7 @@ final class PersistentServerCreatedEventImpl implements PersistentServerCreatedE
     }
 
     @Override
-    @Nullable public PersistentServer getPersistentServer() {
+    public @Nullable PersistentServer getPersistentServer() {
         if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
             return null;
         }

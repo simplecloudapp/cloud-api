@@ -8,12 +8,13 @@ import java.time.Instant;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import org.jetbrains.annotations.Nullable;
 
 final class PlayerKickEventImpl implements PlayerKickEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private volatile CloudPlayer player;
+    private volatile @Nullable CloudPlayer player;
 
     PlayerKickEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate, PlayerApi playerApi, Connection nats) {
@@ -43,7 +44,7 @@ final class PlayerKickEventImpl implements PlayerKickEvent {
     }
 
     @Override
-    public Component getReason() {
+    public @Nullable Component getReason() {
         if (!delegate.hasKickReason() || delegate.getKickReason().getJson().isEmpty()) {
             return null;
         }
@@ -52,7 +53,7 @@ final class PlayerKickEventImpl implements PlayerKickEvent {
     }
 
     @Override
-    public CloudPlayer getPlayer() {
+    public @Nullable CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
             player = PlayerEventModelMapper.mapPlayer(
                     playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);

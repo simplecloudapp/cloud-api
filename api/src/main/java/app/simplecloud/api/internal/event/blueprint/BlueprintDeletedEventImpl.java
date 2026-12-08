@@ -24,13 +24,13 @@ final class BlueprintDeletedEventImpl implements BlueprintDeletedEvent {
     }
 
     @Override
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         String name = delegate.getName();
         return name.isEmpty() ? null : name;
     }
 
     @Override
-    @Nullable public Blueprint getBlueprint() {
+    public @Nullable Blueprint getBlueprint() {
         return delegate.hasConfig() ? BlueprintImpl.from(delegate.getConfig(), null, null) : null;
     }
 

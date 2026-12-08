@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 final class ServerStoppedEventImpl implements ServerStoppedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStoppedEvent delegate;
-    private volatile Server server;
+    private volatile @Nullable Server server;
 
     ServerStoppedEventImpl(build.buf.gen.simplecloud.controller.v2.ServerStoppedEvent delegate) {
         this.delegate = delegate;
@@ -24,7 +24,7 @@ final class ServerStoppedEventImpl implements ServerStoppedEvent {
     }
 
     @Override
-    @Nullable public String getServerGroupId() {
+    public @Nullable String getServerGroupId() {
         String serverGroupId = delegate.getServerGroupId();
         return serverGroupId.isEmpty() ? null : serverGroupId;
     }
@@ -56,13 +56,13 @@ final class ServerStoppedEventImpl implements ServerStoppedEvent {
     }
 
     @Override
-    @Nullable public Integer getExitCode() {
+    public @Nullable Integer getExitCode() {
         int exitCode = delegate.getExitCode();
         return exitCode != 0 ? exitCode : null;
     }
 
     @Override
-    @Nullable public String getReason() {
+    public @Nullable String getReason() {
         String reason = delegate.getReason();
         return reason.isEmpty() ? null : reason;
     }

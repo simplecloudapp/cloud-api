@@ -7,12 +7,13 @@ import io.nats.client.Connection;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 final class PlayerPropertiesUpdatedEventImpl implements PlayerPropertiesUpdatedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private volatile CloudPlayer player;
+    private volatile @Nullable CloudPlayer player;
 
     PlayerPropertiesUpdatedEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent delegate,
@@ -49,7 +50,7 @@ final class PlayerPropertiesUpdatedEventImpl implements PlayerPropertiesUpdatedE
     }
 
     @Override
-    public CloudPlayer getPlayer() {
+    public @Nullable CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
             player = PlayerEventModelMapper.mapPlayer(
                     playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);

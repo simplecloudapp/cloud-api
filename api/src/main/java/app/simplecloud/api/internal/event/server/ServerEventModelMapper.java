@@ -244,7 +244,7 @@ public final class ServerEventModelMapper {
         }
     }
 
-    private static String toDeploymentStrategy(ServerGroupConfig config) {
+    private static @Nullable String toDeploymentStrategy(ServerGroupConfig config) {
         if (!config.hasDeployment()) {
             return null;
         }
@@ -313,7 +313,7 @@ public final class ServerEventModelMapper {
         return name;
     }
 
-    private static ModelsSourceConfig toSourceConfig(
+    private static @Nullable ModelsSourceConfig toSourceConfig(
             build.buf.gen.simplecloud.controller.v2.SourceConfig sourceConfig) {
         if (sourceConfig == null) {
             return null;
@@ -335,7 +335,8 @@ public final class ServerEventModelMapper {
         return result;
     }
 
-    private static ModelsSourceInfo toSourceInfo(build.buf.gen.simplecloud.controller.v2.SourceConfig sourceConfig) {
+    private static @Nullable ModelsSourceInfo toSourceInfo(
+            build.buf.gen.simplecloud.controller.v2.SourceConfig sourceConfig) {
         if (sourceConfig == null) {
             return null;
         }
@@ -392,7 +393,7 @@ public final class ServerEventModelMapper {
         return result;
     }
 
-    private static ModelsWorkflowsConfig toWorkflowsConfig(
+    private static @Nullable ModelsWorkflowsConfig toWorkflowsConfig(
             build.buf.gen.simplecloud.controller.v2.WorkflowConfig workflowConfig) {
         if (workflowConfig == null) {
             return null;

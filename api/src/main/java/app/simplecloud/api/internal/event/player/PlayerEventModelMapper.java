@@ -10,6 +10,7 @@ import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 import io.nats.client.Connection;
 import java.time.Instant;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 final class PlayerEventModelMapper {
 
@@ -54,11 +55,11 @@ final class PlayerEventModelMapper {
                 proto.getSkinPartsList());
     }
 
-    static String toIsoTimestamp(long epochMillis) {
+    static @Nullable String toIsoTimestamp(long epochMillis) {
         return epochMillis > 0 ? Instant.ofEpochMilli(epochMillis).toString() : null;
     }
 
-    static String emptyToNull(String value) {
+    static @Nullable String emptyToNull(String value) {
         return value == null || value.isEmpty() ? null : value;
     }
 }

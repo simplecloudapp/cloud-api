@@ -24,7 +24,7 @@ final class PersistentServerDeletedEventImpl implements PersistentServerDeletedE
     }
 
     @Override
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         String name = delegate.getName();
         return name.isEmpty() ? null : name;
     }
@@ -35,7 +35,7 @@ final class PersistentServerDeletedEventImpl implements PersistentServerDeletedE
     }
 
     @Override
-    @Nullable public PersistentServer getPersistentServer() {
+    public @Nullable PersistentServer getPersistentServer() {
         if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
             return null;
         }

@@ -25,13 +25,13 @@ final class GroupDeletedEventImpl implements GroupDeletedEvent {
     }
 
     @Override
-    @Nullable public String getName() {
+    public @Nullable String getName() {
         String name = delegate.getName();
         return name.isEmpty() ? null : name;
     }
 
     @Override
-    @Nullable public Group getGroup() {
+    public @Nullable Group getGroup() {
         if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
             return null;
         }

@@ -24,7 +24,7 @@ final class PersistentServerStoppedEventImpl implements PersistentServerStoppedE
     }
 
     @Override
-    @Nullable public String getServerId() {
+    public @Nullable String getServerId() {
         String serverId = delegate.getServerId();
         return serverId.isEmpty() ? null : serverId;
     }
@@ -35,7 +35,7 @@ final class PersistentServerStoppedEventImpl implements PersistentServerStoppedE
     }
 
     @Override
-    @Nullable public PersistentServer getPersistentServer() {
+    public @Nullable PersistentServer getPersistentServer() {
         if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
             return null;
         }
@@ -44,7 +44,7 @@ final class PersistentServerStoppedEventImpl implements PersistentServerStoppedE
     }
 
     @Override
-    @Nullable public String getReason() {
+    public @Nullable String getReason() {
         String reason = delegate.getReason();
         return reason.isEmpty() ? null : reason;
     }
@@ -55,7 +55,7 @@ final class PersistentServerStoppedEventImpl implements PersistentServerStoppedE
     }
 
     @Override
-    @Nullable public Integer getExitCode() {
+    public @Nullable Integer getExitCode() {
         int exitCode = delegate.getExitCode();
         return exitCode != 0 ? exitCode : null;
     }

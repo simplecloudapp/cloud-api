@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 final class ServerStartedEventImpl implements ServerStartedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStartedEvent delegate;
-    private volatile Server server;
+    private volatile @Nullable Server server;
 
     ServerStartedEventImpl(build.buf.gen.simplecloud.controller.v2.ServerStartedEvent delegate) {
         this.delegate = delegate;
@@ -24,7 +24,7 @@ final class ServerStartedEventImpl implements ServerStartedEvent {
     }
 
     @Override
-    @Nullable public String getServerGroupId() {
+    public @Nullable String getServerGroupId() {
         String serverGroupId = delegate.getServerGroupId();
         return serverGroupId.isEmpty() ? null : serverGroupId;
     }

@@ -5,10 +5,11 @@ import app.simplecloud.api.internal.util.ProtoConversionUtil;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
 import java.time.Instant;
+import org.jetbrains.annotations.Nullable;
 
 final class ServerStateChangedEventImpl implements ServerStateChangedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent delegate;
-    private volatile Server server;
+    private volatile @Nullable Server server;
 
     ServerStateChangedEventImpl(build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent delegate) {
         this.delegate = delegate;

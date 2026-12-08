@@ -4,6 +4,7 @@ import app.simplecloud.api.event.player.PlayerProfileChangedEvent;
 import app.simplecloud.api.player.PlayerProfile;
 import java.time.Instant;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 final class PlayerProfileChangedEventImpl implements PlayerProfileChangedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerProfileChangedEvent delegate;
@@ -28,12 +29,12 @@ final class PlayerProfileChangedEventImpl implements PlayerProfileChangedEvent {
     }
 
     @Override
-    public PlayerProfile getOldProfile() {
+    public @Nullable PlayerProfile getOldProfile() {
         return delegate.hasOldProfile() ? PlayerEventModelMapper.mapProfile(delegate.getOldProfile()) : null;
     }
 
     @Override
-    public PlayerProfile getNewProfile() {
+    public @Nullable PlayerProfile getNewProfile() {
         return delegate.hasNewProfile() ? PlayerEventModelMapper.mapProfile(delegate.getNewProfile()) : null;
     }
 }
