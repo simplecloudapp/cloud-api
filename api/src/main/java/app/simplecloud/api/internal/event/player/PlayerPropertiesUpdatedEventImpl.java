@@ -12,7 +12,7 @@ final class PlayerPropertiesUpdatedEventImpl implements PlayerPropertiesUpdatedE
     private final build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private CloudPlayer player;
+    private volatile CloudPlayer player;
 
     PlayerPropertiesUpdatedEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent delegate,

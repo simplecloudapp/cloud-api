@@ -1,6 +1,7 @@
 package app.simplecloud.api.player;
 
 import java.util.List;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -24,8 +25,10 @@ public class UpdateClientSettingsRequest {
     @Nullable private List<String> skinParts;
 
     /**
-     * Creates a request that changes nothing. Prefer {@link #builder()}.
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateClientSettingsRequest() {}
 
     /**
@@ -47,10 +50,10 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Sets the chat mode.
-     *
-     * @param chatMode the chat mode, or null to keep the stored value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setChatMode(@Nullable PlayerClientSettings.ChatMode chatMode) {
         if (chatMode == PlayerClientSettings.ChatMode.UNKNOWN) {
             throw new IllegalArgumentException("chatMode must not be UNKNOWN");
@@ -68,10 +71,10 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Sets the client language, such as {@code en_us}.
-     *
-     * @param locale the client language, such as {@code en_us}, or null to keep the stored value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setLocale(@Nullable String locale) {
         this.locale = locale;
     }
@@ -86,10 +89,10 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Sets the main hand.
-     *
-     * @param mainHand the main hand, or null to keep the stored value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setMainHand(@Nullable PlayerClientSettings.MainHand mainHand) {
         if (mainHand == PlayerClientSettings.MainHand.UNKNOWN) {
             throw new IllegalArgumentException("mainHand must not be UNKNOWN");
@@ -107,10 +110,10 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Sets the view distance in chunks, between 0 and 32.
-     *
-     * @param viewDistance the view distance in chunks, between 0 and 32, or null to keep the stored value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setViewDistance(@Nullable Integer viewDistance) {
         this.viewDistance = viewDistance;
     }
@@ -125,10 +128,10 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Sets whether the client shows chat colors.
-     *
-     * @param chatColors whether the client shows chat colors, or null to keep the stored value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setChatColors(@Nullable Boolean chatColors) {
         this.chatColors = chatColors;
     }
@@ -143,11 +146,10 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Sets whether the player may be listed in the server list player sample.
-     *
-     * @param clientListingAllowed whether the player may be listed in the server list player sample, or null to keep
-     *     the stored value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setClientListingAllowed(@Nullable Boolean clientListingAllowed) {
         this.clientListingAllowed = clientListingAllowed;
     }
@@ -162,10 +164,10 @@ public class UpdateClientSettingsRequest {
     }
 
     /**
-     * Sets the visible skin parts, such as {@code CAPE}.
-     *
-     * @param skinParts the visible skin parts, such as {@code CAPE}, or null to keep the stored value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setSkinParts(@Nullable List<String> skinParts) {
         this.skinParts = skinParts == null ? null : List.copyOf(skinParts);
     }

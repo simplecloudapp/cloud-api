@@ -3,6 +3,7 @@ package app.simplecloud.api.group;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -34,10 +35,10 @@ public class CreateGroupRequest {
     private List<String> tags;
 
     /**
-     * Creates a request with only a name. Prefer {@link #builder()}.
-     *
-     * @param name the name of the group
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest(String name) {
         this.name = name;
     }
@@ -70,11 +71,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the server type.
-     *
-     * @param type the server type, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setType(@Nullable GroupServerType type) {
         this.type = type;
         return this;
@@ -90,11 +90,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the minimum memory of each server in MB.
-     *
-     * @param minMemory the minimum memory of each server in MB
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setMinMemory(Integer minMemory) {
         this.minMemory = minMemory;
         return this;
@@ -110,11 +109,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the maximum memory of each server in MB.
-     *
-     * @param maxMemory the maximum memory of each server in MB
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setMaxMemory(Integer maxMemory) {
         this.maxMemory = maxMemory;
         return this;
@@ -130,11 +128,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the maximum player count of each server.
-     *
-     * @param maxPlayers the maximum player count of each server
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setMaxPlayers(Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
         return this;
@@ -150,11 +147,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets whether the controller runs servers for the group.
-     *
-     * @param active whether the controller runs servers for the group, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setActive(@Nullable Boolean active) {
         this.active = active;
         return this;
@@ -170,11 +166,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the priority.
-     *
-     * @param priority the priority, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setPriority(@Nullable Integer priority) {
         this.priority = priority;
         return this;
@@ -190,11 +185,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the serverhosts that may run the servers.
-     *
-     * @param deployment the serverhosts that may run the servers
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setDeployment(DeploymentConfig deployment) {
         this.deployment = deployment;
         return this;
@@ -210,11 +204,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the scaling config.
-     *
-     * @param scaling the scaling config
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setScaling(ScalingConfig scaling) {
         this.scaling = scaling;
         return this;
@@ -230,11 +223,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets where the files of new servers come from.
-     *
-     * @param source where the files of new servers come from
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setSource(SourceConfig source) {
         this.source = source;
         return this;
@@ -250,11 +242,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets a blueprint to create together with the group and use as its source.
-     *
-     * @param createBlueprint a blueprint to create together with the group and use as its source, or null
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setCreateBlueprint(@Nullable CreateBlueprintRequest createBlueprint) {
         this.createBlueprint = createBlueprint;
         return this;
@@ -270,11 +261,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the workflows.
-     *
-     * @param workflows the workflows
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setWorkflows(WorkflowsConfig workflows) {
         this.workflows = workflows;
         return this;
@@ -290,11 +280,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the properties.
-     *
-     * @param properties the properties
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setProperties(Map<String, Object> properties) {
         this.properties = properties;
         return this;
@@ -310,11 +299,10 @@ public class CreateGroupRequest {
     }
 
     /**
-     * Sets the tags.
-     *
-     * @param tags the tags
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateGroupRequest setTags(List<String> tags) {
         this.tags = tags;
         return this;

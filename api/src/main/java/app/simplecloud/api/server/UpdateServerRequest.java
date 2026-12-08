@@ -21,8 +21,10 @@ public class UpdateServerRequest {
     @Nullable private Integer maxPlayers;
 
     /**
-     * Creates a request that changes nothing. Prefer {@link #builder()}.
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateServerRequest() {}
 
     /**
@@ -64,10 +66,10 @@ public class UpdateServerRequest {
     }
 
     /**
-     * Sets the new state.
-     *
-     * @param state the new state, or null to keep the current value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setState(@Nullable ServerState state) {
         this.state = state;
     }
@@ -82,10 +84,10 @@ public class UpdateServerRequest {
     }
 
     /**
-     * Sets properties, merged by top-level key into the current ones.
-     *
-     * @param properties the properties, merged by top-level key into the current ones, or null to keep them
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setProperties(@Nullable Map<String, Object> properties) {
         this.properties = properties;
     }
@@ -100,10 +102,10 @@ public class UpdateServerRequest {
     }
 
     /**
-     * Sets the minimum memory in MB.
-     *
-     * @param minMemory the minimum memory in MB, or null to keep the current value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setMinMemory(@Nullable Integer minMemory) {
         this.minMemory = minMemory;
     }
@@ -118,10 +120,10 @@ public class UpdateServerRequest {
     }
 
     /**
-     * Sets the maximum memory in MB.
-     *
-     * @param maxMemory the maximum memory in MB, or null to keep the current value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setMaxMemory(@Nullable Integer maxMemory) {
         this.maxMemory = maxMemory;
     }
@@ -136,10 +138,10 @@ public class UpdateServerRequest {
     }
 
     /**
-     * Sets the maximum player count.
-     *
-     * @param maxPlayers the maximum player count, or null to keep the current value
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public void setMaxPlayers(@Nullable Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
     }

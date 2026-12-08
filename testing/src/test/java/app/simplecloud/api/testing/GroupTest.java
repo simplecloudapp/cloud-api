@@ -49,7 +49,7 @@ class GroupTest {
                 CompletionException.class,
                 () -> cloud.api()
                         .group()
-                        .createGroup(new CreateGroupRequest("lobby"))
+                        .createGroup(CreateGroupRequest.builder().name("lobby").build())
                         .join());
 
         CloudApiException cause = assertInstanceOf(CloudApiException.class, exception.getCause());

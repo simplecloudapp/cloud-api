@@ -11,7 +11,7 @@ final class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private CloudPlayer player;
+    private volatile CloudPlayer player;
 
     PlayerServerSwitchEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent delegate,

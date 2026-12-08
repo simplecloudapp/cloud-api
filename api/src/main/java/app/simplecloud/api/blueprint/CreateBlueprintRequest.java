@@ -1,6 +1,7 @@
 package app.simplecloud.api.blueprint;
 
 import java.util.List;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -20,8 +21,10 @@ public class CreateBlueprintRequest {
     private List<String> workflowSteps;
 
     /**
-     * Creates an empty request. Prefer {@link #builder()}.
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest() {}
 
     /**
@@ -43,11 +46,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets the name of the blueprint.
-     *
-     * @param name the name of the blueprint, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setName(@Nullable String name) {
         this.name = name;
         return this;
@@ -63,11 +65,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets the configurator that sets up the server files.
-     *
-     * @param configurator the configurator that sets up the server files, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setConfigurator(@Nullable String configurator) {
         this.configurator = configurator;
         return this;
@@ -83,11 +84,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets the Minecraft version, such as {@code 1.21.4}.
-     *
-     * @param minecraftVersion the Minecraft version, such as {@code 1.21.4}, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setMinecraftVersion(@Nullable String minecraftVersion) {
         this.minecraftVersion = minecraftVersion;
         return this;
@@ -103,11 +103,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets how the server process is run.
-     *
-     * @param runtimeConfig how the server process is run, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setRuntimeConfig(@Nullable RuntimeConfig runtimeConfig) {
         this.runtimeConfig = runtimeConfig;
         return this;
@@ -123,11 +122,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets the server software, such as {@code paper}.
-     *
-     * @param serverSoftware the server software, such as {@code paper}, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setServerSoftware(@Nullable String serverSoftware) {
         this.serverSoftware = serverSoftware;
         return this;
@@ -143,11 +141,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets the download URL of the server software.
-     *
-     * @param serverUrl the download URL of the server software, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setServerUrl(@Nullable String serverUrl) {
         this.serverUrl = serverUrl;
         return this;
@@ -163,11 +160,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets the version of the server software.
-     *
-     * @param softwareVersion the version of the server software, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setSoftwareVersion(@Nullable String softwareVersion) {
         this.softwareVersion = softwareVersion;
         return this;
@@ -183,11 +179,10 @@ public class CreateBlueprintRequest {
     }
 
     /**
-     * Sets the workflow steps that prepare the server files.
-     *
-     * @param workflowSteps the workflow steps that prepare the server files, or null for the default
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public CreateBlueprintRequest setWorkflowSteps(@Nullable List<String> workflowSteps) {
         this.workflowSteps = workflowSteps;
         return this;

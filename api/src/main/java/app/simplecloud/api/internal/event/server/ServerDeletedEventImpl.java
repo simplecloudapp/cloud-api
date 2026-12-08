@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 final class ServerDeletedEventImpl implements ServerDeletedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerDeletedEvent delegate;
-    private Server server;
+    private volatile Server server;
 
     ServerDeletedEventImpl(build.buf.gen.simplecloud.controller.v2.ServerDeletedEvent delegate) {
         this.delegate = delegate;

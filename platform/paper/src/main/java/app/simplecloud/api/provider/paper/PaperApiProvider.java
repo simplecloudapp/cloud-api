@@ -19,11 +19,11 @@ public class PaperApiProvider extends JavaPlugin {
     public void onEnable() {
         this.cloudApi = (CloudApiImpl) CloudApi.create();
 
-        String serverId = SimpleCloudRuntime.serverId();
-        String groupName = SimpleCloudRuntime.groupName();
+        String serverId = SimpleCloudRuntime.findServerId().orElse("");
+        String groupName = SimpleCloudRuntime.findGroupName().orElse(serverId);
 
-        this.adventureIntegration = new AdventureIntegration(
-                cloudApi, new PaperPlayerAudiences(this), serverId, groupName.isBlank() ? serverId : groupName);
+        this.adventureIntegration =
+                new AdventureIntegration(cloudApi, new PaperPlayerAudiences(this), serverId, groupName);
         adventureIntegration.start();
         Bukkit.getOnlinePlayers().forEach(player -> adventureIntegration.trackPlayer(player.getUniqueId()));
         Bukkit.getPluginManager().registerEvents(new PlayerConnectionListener(adventureIntegration), this);

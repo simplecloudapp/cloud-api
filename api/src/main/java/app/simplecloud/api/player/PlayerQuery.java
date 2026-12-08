@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -171,11 +172,21 @@ public class PlayerQuery {
     }
 
     /**
-     * Sets the sort order. The default is {@link SortOrder#DESC}.
+     * Sets the sort order. The default is {@link app.simplecloud.api.SortOrder#DESC}.
      *
      * @param sortOrder the sort order
      * @return this query
      */
+    public PlayerQuery sortOrder(app.simplecloud.api.SortOrder sortOrder) {
+        this.sortOrder = SortOrder.valueOf(sortOrder.name());
+        return this;
+    }
+
+    /**
+     * @deprecated use {@link #sortOrder(app.simplecloud.api.SortOrder)}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public PlayerQuery sortOrder(SortOrder sortOrder) {
         this.sortOrder = sortOrder;
         return this;
@@ -320,7 +331,7 @@ public class PlayerQuery {
     }
 
     /**
-     * Returns the sort order, or null for the default.
+     * Returns the sort order, or null for the default. In 1.0.0 this returns {@link app.simplecloud.api.SortOrder}.
      *
      * @return the sort order, or null for the default
      */
@@ -385,7 +396,11 @@ public class PlayerQuery {
 
     /**
      * The direction players are sorted in.
+     *
+     * @deprecated use {@link app.simplecloud.api.SortOrder}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public enum SortOrder {
         /**
          * Smallest or oldest first.

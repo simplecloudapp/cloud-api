@@ -2,6 +2,7 @@ package app.simplecloud.api.group;
 
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -26,8 +27,10 @@ public class UpdateGroupRequest {
     private List<String> tags;
 
     /**
-     * Creates a request that changes nothing. Prefer {@link #builder()}.
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest() {}
 
     /**
@@ -49,11 +52,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the name of the group.
-     *
-     * @param name the name of the group
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setName(String name) {
         this.name = name;
         return this;
@@ -69,11 +71,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the server type.
-     *
-     * @param type the server type, or null to keep the current value
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setType(@Nullable GroupServerType type) {
         this.type = type;
         return this;
@@ -89,11 +90,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the minimum memory of each server in MB.
-     *
-     * @param minMemory the minimum memory of each server in MB
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setMinMemory(Integer minMemory) {
         this.minMemory = minMemory;
         return this;
@@ -109,11 +109,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the maximum memory of each server in MB.
-     *
-     * @param maxMemory the maximum memory of each server in MB
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setMaxMemory(Integer maxMemory) {
         this.maxMemory = maxMemory;
         return this;
@@ -129,11 +128,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the maximum player count of each server.
-     *
-     * @param maxPlayers the maximum player count of each server
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setMaxPlayers(Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
         return this;
@@ -149,11 +147,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets whether the controller runs servers for the group.
-     *
-     * @param active whether the controller runs servers for the group, or null to keep the current value
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setActive(@Nullable Boolean active) {
         this.active = active;
         return this;
@@ -169,11 +166,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the priority.
-     *
-     * @param priority the priority, or null to keep the current value
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setPriority(@Nullable Integer priority) {
         this.priority = priority;
         return this;
@@ -189,11 +185,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the serverhosts that may run the servers.
-     *
-     * @param deployment the serverhosts that may run the servers
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setDeployment(DeploymentConfig deployment) {
         this.deployment = deployment;
         return this;
@@ -209,11 +204,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the scaling config.
-     *
-     * @param scaling the scaling config
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setScaling(ScalingConfig scaling) {
         this.scaling = scaling;
         return this;
@@ -229,11 +223,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets where the files of new servers come from.
-     *
-     * @param source where the files of new servers come from
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setSource(SourceConfig source) {
         this.source = source;
         return this;
@@ -249,11 +242,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the workflows.
-     *
-     * @param workflows the workflows
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setWorkflows(WorkflowsConfig workflows) {
         this.workflows = workflows;
         return this;
@@ -269,11 +261,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the properties to merge into the current ones.
-     *
-     * @param properties the properties to merge into the current ones
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setProperties(Map<String, Object> properties) {
         this.properties = properties;
         return this;
@@ -289,11 +280,10 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Sets the tags, replacing all current ones.
-     *
-     * @param tags the tags, replacing all current ones
-     * @return this request
+     * @deprecated use {@link #builder()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public UpdateGroupRequest setTags(List<String> tags) {
         this.tags = tags;
         return this;

@@ -316,8 +316,7 @@ class ProxyPlayerSessionsTest {
         loginReport.complete(LoginResult.success("session-1"));
         sessions.disconnect(playerId, "Player", CONNECTION);
 
-        assertTimeoutPreemptively(
-                Duration.ofSeconds(2), () -> sessions.awaitPendingReports(Duration.ofMillis(100)));
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> sessions.awaitPendingReports(Duration.ofMillis(100)));
     }
 
     private ProxyPlayerSessions sessions(String proxyName, Duration loginWait) {

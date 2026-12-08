@@ -34,7 +34,10 @@ public final class HeapUsageReporter {
     private long nextTick;
 
     public HeapUsageReporter(CloudApiImpl cloudApi) {
-        this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), SimpleCloudRuntime.serverId());
+        this(
+                cloudApi.getNatsConnection(),
+                cloudApi.getNetworkId(),
+                SimpleCloudRuntime.findServerId().orElse(""));
     }
 
     HeapUsageReporter(Connection nats, String networkId, String serverId) {

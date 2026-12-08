@@ -13,8 +13,8 @@ public final class StandaloneHeapUsageReporter {
     private HeapUsageReporter heapUsageReporter;
 
     public void start() {
-        String serverId = SimpleCloudRuntime.serverId();
-        if (serverId.isBlank()) {
+        String serverId = SimpleCloudRuntime.findServerId().orElse(null);
+        if (serverId == null) {
             return;
         }
         CloudApiOptions options = CloudApiOptions.DEFAULT;

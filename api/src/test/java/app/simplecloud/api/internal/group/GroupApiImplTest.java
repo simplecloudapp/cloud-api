@@ -247,7 +247,8 @@ class GroupApiImplTest {
 
         api().requestServerStartByName("Lobby").join();
 
-        JsonObject body = controller.onlyRequest("POST", GROUPS + "/start-queue").json();
+        JsonObject body =
+                controller.onlyRequest("POST", GROUPS + "/start-queue").json();
         assertEquals("Lobby", body.get("server_group_name").getAsString());
         assertEquals(0, controller.requests("GET", GROUPS).size());
     }

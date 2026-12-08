@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.SortOrder;
 import app.simplecloud.api.event.server.ServerStartedEvent;
 import app.simplecloud.api.event.server.ServerStateChangedEvent;
 import app.simplecloud.api.event.server.ServerStoppedEvent;
@@ -214,7 +215,7 @@ class ServerTest {
                 .server()
                 .getAllServers(ServerQuery.create()
                         .sortBy(ServerQuery.SortField.NUMERICAL_ID)
-                        .sortOrder(ServerQuery.SortOrder.DESC))
+                        .sortOrder(SortOrder.DESC))
                 .join();
 
         assertEquals(

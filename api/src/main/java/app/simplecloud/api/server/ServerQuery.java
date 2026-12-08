@@ -1,5 +1,6 @@
 package app.simplecloud.api.server;
 
+import app.simplecloud.api.SortOrder;
 import app.simplecloud.api.group.GroupServerType;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -384,35 +385,6 @@ public class ServerQuery {
          * Returns the value the controller expects for this field.
          *
          * @return the controller value, such as {@code created_at}
-         */
-        public String getValue() {
-            return value;
-        }
-    }
-
-    /**
-     * The direction servers are sorted in.
-     */
-    public enum SortOrder {
-        /**
-         * Smallest or oldest first.
-         */
-        ASC("asc"),
-        /**
-         * Largest or newest first.
-         */
-        DESC("desc");
-
-        private final String value;
-
-        SortOrder(String value) {
-            this.value = value;
-        }
-
-        /**
-         * Returns the value the controller expects for this order.
-         *
-         * @return {@code asc} or {@code desc}
          */
         public String getValue() {
             return value;

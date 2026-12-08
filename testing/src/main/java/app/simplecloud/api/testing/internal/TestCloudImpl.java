@@ -71,7 +71,7 @@ public final class TestCloudImpl implements TestCloud {
 
     @Override
     public TestGroup createGroup(String name) {
-        return createGroup(new CreateGroupRequest(name));
+        return createGroup(CreateGroupRequest.builder().name(name).build());
     }
 
     @Override

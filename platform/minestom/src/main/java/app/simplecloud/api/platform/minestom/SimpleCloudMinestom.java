@@ -27,13 +27,10 @@ public final class SimpleCloudMinestom {
     private SimpleCloudMinestom(CloudApiImpl cloudApi) {
         this.cloudApi = cloudApi;
 
-        String serverId = SimpleCloudRuntime.serverId();
-        String groupName = SimpleCloudRuntime.groupName();
-        this.adventureIntegration = new AdventureIntegration(
-                cloudApi,
-                new MinestomPlayerAudiences(),
-                serverId,
-                groupName == null || groupName.isBlank() ? serverId : groupName);
+        String serverId = SimpleCloudRuntime.findServerId().orElse("");
+        String groupName = SimpleCloudRuntime.findGroupName().orElse(serverId);
+        this.adventureIntegration =
+                new AdventureIntegration(cloudApi, new MinestomPlayerAudiences(), serverId, groupName);
         this.heapUsageReporter = new HeapUsageReporter(cloudApi);
     }
 

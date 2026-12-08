@@ -11,7 +11,7 @@ final class PlayerLoginEventImpl implements PlayerLoginEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private CloudPlayer player;
+    private volatile CloudPlayer player;
 
     PlayerLoginEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate, PlayerApi playerApi, Connection nats) {

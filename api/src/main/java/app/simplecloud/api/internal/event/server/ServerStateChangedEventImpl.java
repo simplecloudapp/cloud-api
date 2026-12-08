@@ -8,7 +8,7 @@ import java.time.Instant;
 
 final class ServerStateChangedEventImpl implements ServerStateChangedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent delegate;
-    private Server server;
+    private volatile Server server;
 
     ServerStateChangedEventImpl(build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent delegate) {
         this.delegate = delegate;

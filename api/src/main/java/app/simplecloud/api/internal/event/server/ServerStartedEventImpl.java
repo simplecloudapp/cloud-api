@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 final class ServerStartedEventImpl implements ServerStartedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStartedEvent delegate;
-    private Server server;
+    private volatile Server server;
 
     ServerStartedEventImpl(build.buf.gen.simplecloud.controller.v2.ServerStartedEvent delegate) {
         this.delegate = delegate;

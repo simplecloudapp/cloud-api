@@ -1,6 +1,7 @@
 package app.simplecloud.api.testing.internal;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.SortOrder;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.UpdateBlueprintRequest;
 import app.simplecloud.api.group.CreateGroupRequest;
@@ -1467,7 +1468,7 @@ public final class CloudState {
     private Comparator<PlayerData> playerComparator(@Nullable PlayerQuery query) {
         Comparator<PlayerData> byName = Comparator.comparing(player -> player.name.toLowerCase(Locale.ROOT));
         if (query == null || query.getSortBy() == null) {
-            return query != null && query.getSortOrder() == PlayerQuery.SortOrder.DESC ? byName.reversed() : byName;
+            return query != null && isDescending(query) ? byName.reversed() : byName;
         }
         Comparator<PlayerData> comparator = switch (query.getSortBy()) {
             case NAME -> byName;
@@ -1481,7 +1482,12 @@ public final class CloudState {
                 Comparator.<PlayerData>comparingLong(player -> player.onlineTimeSeconds(now))
                         .thenComparing(byName);
         };
-        return query.getSortOrder() == PlayerQuery.SortOrder.DESC ? comparator.reversed() : comparator;
+        return isDescending(query) ? comparator.reversed() : comparator;
+    }
+
+    private static boolean isDescending(PlayerQuery query) {
+        return query.getSortOrder() != null
+                && SortOrder.DESC.getValue().equals(query.getSortOrder().getValue());
     }
 
     public CloudPlayer snapshot(PlayerData player, PlayerApi api) {

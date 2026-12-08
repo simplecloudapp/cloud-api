@@ -13,7 +13,7 @@ final class PlayerKickEventImpl implements PlayerKickEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private CloudPlayer player;
+    private volatile CloudPlayer player;
 
     PlayerKickEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate, PlayerApi playerApi, Connection nats) {

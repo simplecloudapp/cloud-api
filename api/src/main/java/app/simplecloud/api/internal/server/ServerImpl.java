@@ -20,9 +20,9 @@ import org.jetbrains.annotations.Nullable;
 
 public final class ServerImpl implements Server {
     private final ModelsServerSummary delegate;
-    private Blueprint blueprint;
-    private Group group;
-    private PersistentServer persistentServer;
+    private volatile Blueprint blueprint;
+    private volatile Group group;
+    private volatile PersistentServer persistentServer;
 
     public ServerImpl(ModelsServerSummary delegate) {
         this.delegate = delegate;

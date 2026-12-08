@@ -11,7 +11,7 @@ final class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate;
     private final PlayerApi playerApi;
     private final Connection nats;
-    private CloudPlayer player;
+    private volatile CloudPlayer player;
 
     PlayerDisconnectEventImpl(
             build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate, PlayerApi playerApi, Connection nats) {

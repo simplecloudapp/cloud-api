@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.SortOrder;
 import app.simplecloud.api.event.player.PlayerClientSettingsUpdatedEvent;
 import app.simplecloud.api.event.player.PlayerDisconnectEvent;
 import app.simplecloud.api.event.player.PlayerKickEvent;
@@ -169,7 +170,7 @@ class PlayerTest {
                 .list(PlayerQuery.create()
                         .search("ste")
                         .sortBy(PlayerQuery.SortField.ONLINE_TIME)
-                        .sortOrder(PlayerQuery.SortOrder.DESC)
+                        .sortOrder(SortOrder.DESC)
                         .limit(1))
                 .join();
 
