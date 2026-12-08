@@ -390,9 +390,9 @@ public final class NatsConnectionManager {
                         for (SubscriptionProxyState subscription : subscriptions) {
                             if (subscription.subject.equals(subject)) {
                                 subscription.deactivate();
-                                subscriptions.remove(subscription);
                             }
                         }
+                        subscriptions.removeIf(subscription -> subscription.subject.equals(subject));
                         Dispatcher dispatcher = delegateRef.get();
                         return dispatcher == null ? null : invoke(method, dispatcher, args);
                     }

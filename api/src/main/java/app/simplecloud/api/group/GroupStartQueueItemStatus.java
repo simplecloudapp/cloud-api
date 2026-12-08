@@ -1,5 +1,6 @@
 package app.simplecloud.api.group;
 
+import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -29,7 +30,7 @@ public enum GroupStartQueueItemStatus {
         if (value == null || value.isBlank()) {
             return UNKNOWN;
         }
-        return switch (value.toLowerCase()) {
+        return switch (value.toLowerCase(Locale.ROOT)) {
             case "pending" -> PENDING;
             case "failed" -> FAILED;
             default -> UNKNOWN;

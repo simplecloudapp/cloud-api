@@ -73,7 +73,7 @@ public final class PlayerData {
         if (onlineSince == null) {
             return onlineTimeSeconds;
         }
-        return onlineTimeSeconds + Duration.between(onlineSince, now).getSeconds();
+        return onlineTimeSeconds + Duration.between(onlineSince, now).toSeconds();
     }
 
     public @Nullable PlayerClientSettings clientSettings() {

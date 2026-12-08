@@ -26,7 +26,7 @@ public final class SessionData {
 
     public long durationSeconds(Instant now) {
         return Duration.between(loginTime, logoutTime == null ? now : logoutTime)
-                .getSeconds();
+                .toSeconds();
     }
 
     public PlayerSession toSession(String networkId, UUID playerId, @Nullable PlayerClientSettings settings) {

@@ -8,6 +8,7 @@ import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -97,10 +98,12 @@ public final class TestNetworkImpl implements TestNetwork {
     }
 
     private synchronized @Nullable RuntimeException consumeFailure(Class<?> api, String method) {
-        for (Rule rule : rules) {
+        Iterator<Rule> iterator = rules.iterator();
+        while (iterator.hasNext()) {
+            Rule rule = iterator.next();
             if (rule.error != null && rule.matches(api, method)) {
                 if (rule.remaining != UNLIMITED && --rule.remaining == 0) {
-                    rules.remove(rule);
+                    iterator.remove();
                 }
                 return rule.error;
             }
