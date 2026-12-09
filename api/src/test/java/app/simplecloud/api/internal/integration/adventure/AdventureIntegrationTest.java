@@ -3,6 +3,8 @@ package app.simplecloud.api.internal.integration.adventure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.simplecloud.api.audience.AudienceApi;
+import app.simplecloud.api.internal.audience.AudienceApiImpl;
 import app.simplecloud.api.support.Await;
 import app.simplecloud.api.support.NatsTest;
 import app.simplecloud.api.support.TestNats;
@@ -105,6 +107,17 @@ class AdventureIntegrationTest {
         audiences().forServer("server-1").sendMessage(Component.text("own server"));
 
         assertEquals(Component.text("own server"), TestNats.next(messages));
+        assertTrue(messages.isEmpty());
+    }
+
+    @Test
+    void persistentServerAudienceReachesThePlayersOfThatPersistentServer() throws InterruptedException {
+        AudienceApi audience = new AudienceApiImpl(senderConnection, networkId);
+
+        audience.persistentServer("survival").sendMessage(Component.text("other persistent server"));
+        audience.persistentServer("lobby").sendMessage(Component.text("own persistent server"));
+
+        assertEquals(Component.text("own persistent server"), TestNats.next(messages));
         assertTrue(messages.isEmpty());
     }
 

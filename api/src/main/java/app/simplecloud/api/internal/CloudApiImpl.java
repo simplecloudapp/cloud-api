@@ -2,11 +2,13 @@ package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.audience.AudienceApi;
 import app.simplecloud.api.blueprint.BlueprintApi;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.event.EventApi;
 import app.simplecloud.api.group.GroupApi;
+import app.simplecloud.api.internal.audience.AudienceApiImpl;
 import app.simplecloud.api.internal.blueprint.BlueprintApiImpl;
 import app.simplecloud.api.internal.cache.CacheEventListener;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
@@ -55,6 +57,7 @@ public final class CloudApiImpl implements CloudApi {
     private final BlueprintApi blueprintApi;
     private final EventApi eventApi;
     private final PlayerApi playerApi;
+    private final AudienceApi audienceApi;
     private final StatsApi statsApi;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -81,6 +84,7 @@ public final class CloudApiImpl implements CloudApi {
             ApiContext context = new ApiContext(options, queryCache, client, executor);
             this.serverApi = new ServerApiImpl(context);
             this.playerApi = new PlayerApiImpl(context, nats, serverApi);
+            this.audienceApi = new AudienceApiImpl(nats, options.getNetworkId());
             this.eventApi = new EventApiImpl(nats, options.getNetworkId(), playerApi);
             ManifestServerUrlResolver serverUrlResolver =
                     new ManifestServerUrlResolver(options, client.getHttpClient());
@@ -128,6 +132,11 @@ public final class CloudApiImpl implements CloudApi {
     @Override
     public PlayerApi player() {
         return playerApi;
+    }
+
+    @Override
+    public AudienceApi audience() {
+        return audienceApi;
     }
 
     @Override

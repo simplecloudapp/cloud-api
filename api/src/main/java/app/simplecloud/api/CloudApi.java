@@ -1,5 +1,6 @@
 package app.simplecloud.api;
 
+import app.simplecloud.api.audience.AudienceApi;
 import app.simplecloud.api.blueprint.BlueprintApi;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.event.EventApi;
@@ -77,6 +78,13 @@ public interface CloudApi extends AutoCloseable {
      * @return the player API
      */
     PlayerApi player();
+
+    /**
+     * Returns the API for sending Adventure content to players, servers, groups and persistent servers.
+     *
+     * @return the audience API
+     */
+    AudienceApi audience();
 
     /**
      * Returns the network statistics API.
