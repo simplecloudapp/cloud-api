@@ -11,7 +11,8 @@ type Player = ModelsPlayerResponse
 
 type PlayersClient struct {
 	authenticatedClient
-	nats func() (*nats.Conn, error)
+	nats    func() (*nats.Conn, error)
+	servers *ServersClient
 }
 
 func (c *PlayersClient) GetByID(ctx context.Context, id string) (*Player, *http.Response, error) {
@@ -58,4 +59,16 @@ func (c *PlayersClient) OnlineCount(ctx context.Context) (int32, *http.Response,
 		return 0, response, err
 	}
 	return result.GetCount(), response, nil
+}
+
+func (c *PlayersClient) OnlineCountInGroup(ctx context.Context, groupName string) (int32, *http.Response, error) {
+	servers, response, err := c.servers.ListByGroup(ctx, groupName)
+	if err != nil {
+		return 0, response, err
+	}
+	var count int32
+	for index := range servers {
+		count += servers[index].GetPlayerCount()
+	}
+	return count, response, nil
 }
