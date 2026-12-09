@@ -1,6 +1,7 @@
 package app.simplecloud.api.testing.internal;
 
 import app.simplecloud.api.CloudApi;
+import app.simplecloud.api.audience.AudienceApi;
 import app.simplecloud.api.blueprint.BlueprintApi;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.event.EventApi;
@@ -10,6 +11,7 @@ import app.simplecloud.api.persistentserver.PersistentServerApi;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.stats.StatsApi;
+import app.simplecloud.api.testing.internal.audience.TestAudienceApi;
 import app.simplecloud.api.testing.internal.blueprint.TestBlueprintApi;
 import app.simplecloud.api.testing.internal.event.TestEventApi;
 import app.simplecloud.api.testing.internal.group.TestGroupApi;
@@ -27,6 +29,7 @@ final class TestCloudApi implements CloudApi {
     private final BlueprintApi blueprintApi;
     private final PlayerApi playerApi;
     private final EventApi eventApi;
+    private final AudienceApi audienceApi;
     private final QueryCache cache = new NoOpQueryCache();
     private volatile @Nullable String currentServerId;
 
@@ -39,6 +42,7 @@ final class TestCloudApi implements CloudApi {
         this.blueprintApi = cloud.network().wrap(BlueprintApi.class, new TestBlueprintApi(cloud));
         this.playerApi = cloud.network().wrap(PlayerApi.class, new TestPlayerApi(cloud, this::player));
         this.eventApi = new TestEventApi(cloud.bus());
+        this.audienceApi = new TestAudienceApi(cloud);
     }
 
     void currentServerId(@Nullable String currentServerId) {
@@ -73,6 +77,11 @@ final class TestCloudApi implements CloudApi {
     @Override
     public PlayerApi player() {
         return playerApi;
+    }
+
+    @Override
+    public AudienceApi audience() {
+        return audienceApi;
     }
 
     @Override

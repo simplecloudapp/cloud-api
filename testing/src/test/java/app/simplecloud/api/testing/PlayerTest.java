@@ -270,6 +270,17 @@ class PlayerTest {
     }
 
     @Test
+    void groupAudienceReachesOnlyPlayersInThatGroup(TestCloud cloud) {
+        TestPlayer steve = cloud.createPlayer("Steve").join(cloud.createGroup("lobby").startServer());
+        TestPlayer alex = cloud.createPlayer("Alex").join(cloud.createGroup("game").startServer());
+
+        cloud.api().audience().group("lobby").sendMessage(Component.text("hello lobby"));
+
+        assertEquals(List.of(Component.text("hello lobby")), steve.messages());
+        assertTrue(alex.messages().isEmpty());
+    }
+
+    @Test
     void profileChangeRenamesPlayer(TestCloud cloud) {
         TestPlayer steve = cloud.createPlayer("Steve").login();
         steve.disconnect();
