@@ -29,7 +29,7 @@ func TestSendMessagePublishesTheComponentToThePlayer(t *testing.T) {
 	}
 
 	client := newNATSTestClient(t, url, nil)
-	if err := client.Adventure.Player("player-1").SendMessage(Text("Hello")); err != nil {
+	if err := client.Audience.Player("player-1").SendMessage(Text("Hello")); err != nil {
 		t.Fatal(err)
 	}
 

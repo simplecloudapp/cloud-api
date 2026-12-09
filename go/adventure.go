@@ -3,7 +3,7 @@ package simplecloud
 import sdk "github.com/simplecloudapp/cloud-api/go/sdk"
 
 type Component = sdk.Component
-type AdventureClient = sdk.AdventureClient
+type AudienceClient = sdk.AudienceClient
 type Audience = sdk.Audience
 type Title = sdk.Title
 type TitleTimes = sdk.TitleTimes

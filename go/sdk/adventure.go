@@ -18,8 +18,8 @@ func Text(text string) Component {
 	return Component(payload)
 }
 
-// AdventureClient sends messages, titles, sounds and boss bars to players over NATS.
-type AdventureClient struct {
+// AudienceClient sends messages, titles, sounds and boss bars to players over NATS.
+type AudienceClient struct {
 	nats      func() (*nats.Conn, error)
 	networkID string
 }
@@ -30,13 +30,13 @@ type Audience struct {
 	prefix string
 }
 
-func (c *AdventureClient) Player(id string) *Audience { return c.audience("player." + id) }
+func (c *AudienceClient) Player(id string) *Audience { return c.audience("player." + id) }
 
-func (c *AdventureClient) Server(id string) *Audience { return c.audience("server." + id) }
+func (c *AudienceClient) Server(id string) *Audience { return c.audience("server." + id) }
 
-func (c *AdventureClient) Group(name string) *Audience { return c.audience("group." + name) }
+func (c *AudienceClient) Group(name string) *Audience { return c.audience("group." + name) }
 
-func (c *AdventureClient) audience(target string) *Audience {
+func (c *AudienceClient) audience(target string) *Audience {
 	return &Audience{nats: c.nats, prefix: c.networkID + ".adventure." + target + "."}
 }
 

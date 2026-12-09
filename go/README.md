@@ -53,7 +53,7 @@ Set `SIMPLECLOUD_NETWORK_ID` and `SIMPLECLOUD_NETWORK_SECRET` before running it.
 | `client.Players` | online players, profiles, sessions, properties, settings, connect and kick |
 | `client.Stats` | network stats |
 | `client.Events` | NATS events for all of the above |
-| `client.Adventure` | messages, titles, sounds and boss bars for players, servers and groups |
+| `client.Audience` | messages, titles, sounds and boss bars for players, servers and groups |
 | `client.Raw` | every controller endpoint, generated from the OpenAPI spec |
 
 ## Errors

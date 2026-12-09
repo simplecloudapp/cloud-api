@@ -32,13 +32,13 @@ result, err := client.Players.ConnectDirect(ctx, playerID, "lobby-1")
 
 ## Sending messages to players
 
-`client.Adventure` sends Adventure content over NATS to a player, every player on a server, or every player in a group. Components are Adventure JSON text components, `simplecloud.Text` builds a plain one.
+`client.Audience` sends Adventure content over NATS to a player, every player on a server, or every player in a group. Components are Adventure JSON text components, `simplecloud.Text` builds a plain one.
 
 ```go
-player := client.Adventure.Player(playerID)
+player := client.Audience.Player(playerID)
 err := player.SendMessage(simplecloud.Text("Welcome!"))
 
-err = client.Adventure.Group("lobby").ShowTitle(simplecloud.Title{
+err = client.Audience.Group("lobby").ShowTitle(simplecloud.Title{
 	Title:    simplecloud.Text("Event"),
 	Subtitle: simplecloud.Text("starts in 5 minutes"),
 })
