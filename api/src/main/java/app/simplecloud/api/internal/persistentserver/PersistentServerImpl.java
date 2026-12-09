@@ -9,9 +9,10 @@ import app.simplecloud.api.web.models.ModelsCreatePersistentServerResponse;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
 import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Map;
-import org.jetbrains.annotations.Nullable;
 
 public record PersistentServerImpl(
         @Nullable String persistentServerId,

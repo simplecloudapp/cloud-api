@@ -1,8 +1,9 @@
 package app.simplecloud.api.player;
 
-import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * The client settings to change with

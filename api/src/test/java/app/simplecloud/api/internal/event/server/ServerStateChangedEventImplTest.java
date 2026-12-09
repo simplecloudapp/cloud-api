@@ -8,8 +8,9 @@ import app.simplecloud.api.server.ServerState;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent;
-import java.time.Instant;
 import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
 
 class ServerStateChangedEventImplTest {
 

@@ -47,10 +47,6 @@ class QueryKeyTest {
         assertEquals(first, second);
     }
 
-    /**
-     * Regression test: the key used to keep the caller's array, so changing that array
-     * afterwards changed the key while its cached hash code stayed the same.
-     */
     @Test
     void ofCopiesCallerArray() {
         Object[] parts = {"server", "server-1"};
@@ -87,9 +83,6 @@ class QueryKeyTest {
         assertEquals(expected, key.getEntityType());
     }
 
-    /**
-     * Regression test: a null first part used to throw, and fetch() calls getEntityType() on every key.
-     */
     @Test
     void getEntityTypeIsNullForUnknownEmptyOrNullFirstPart() {
         assertNull(QueryKey.of("unknown", "id").getEntityType());

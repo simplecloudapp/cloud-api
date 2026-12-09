@@ -13,18 +13,15 @@ import app.simplecloud.api.cache.CacheStats;
 import app.simplecloud.api.cache.EntityCacheConfig;
 import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryKey;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
 
-/**
- * Covers stale-while-revalidate, per-entity configuration, expiry, invalidation of cached entries
- * and statistics.
- */
 class QueryCacheImplBehaviorTest {
 
     private static final Duration IN_FLIGHT_TIMEOUT = Duration.ofSeconds(2);

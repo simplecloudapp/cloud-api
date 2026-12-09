@@ -2,8 +2,9 @@ package app.simplecloud.api.internal.event.server;
 
 import app.simplecloud.api.event.server.ServerDeletedEvent;
 import app.simplecloud.api.server.Server;
-import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
 
 final class ServerDeletedEventImpl implements ServerDeletedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerDeletedEvent delegate;

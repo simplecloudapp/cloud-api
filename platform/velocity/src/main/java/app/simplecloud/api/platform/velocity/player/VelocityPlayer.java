@@ -6,9 +6,10 @@ import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
+import net.kyori.adventure.text.Component;
+
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import net.kyori.adventure.text.Component;
 
 final class VelocityPlayer implements ProxyPlayer {
 

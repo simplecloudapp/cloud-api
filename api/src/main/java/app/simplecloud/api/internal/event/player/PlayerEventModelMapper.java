@@ -8,9 +8,10 @@ import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerProfile;
 import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 import io.nats.client.Connection;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.UUID;
-import org.jetbrains.annotations.Nullable;
 
 final class PlayerEventModelMapper {
 

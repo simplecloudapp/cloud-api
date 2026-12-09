@@ -17,6 +17,8 @@ import app.simplecloud.api.testing.network.TestNetwork;
 import app.simplecloud.api.testing.persistentserver.TestPersistentServer;
 import app.simplecloud.api.testing.player.TestPlayer;
 import app.simplecloud.api.testing.server.TestServer;
+import org.jetbrains.annotations.Nullable;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,7 +28,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
-import org.jetbrains.annotations.Nullable;
 
 public final class TestCloudImpl implements TestCloud {
 
@@ -81,7 +82,7 @@ public final class TestCloudImpl implements TestCloud {
 
     @Override
     public Optional<TestGroup> group(String name) {
-        return cloud.read(() -> cloud.groupByName(name).<TestGroup>map(cloud::handle));
+        return cloud.read(() -> cloud.groupByName(name).map(cloud::handle));
     }
 
     @Override
@@ -92,7 +93,7 @@ public final class TestCloudImpl implements TestCloud {
 
     @Override
     public Optional<TestServer> server(String name) {
-        return cloud.read(() -> cloud.serverByName(name).<TestServer>map(cloud::handle));
+        return cloud.read(() -> cloud.serverByName(name).map(cloud::handle));
     }
 
     @Override
@@ -114,7 +115,7 @@ public final class TestCloudImpl implements TestCloud {
 
     @Override
     public Optional<TestPersistentServer> persistentServer(String name) {
-        return cloud.read(() -> cloud.persistentServerByName(name).<TestPersistentServer>map(cloud::handle));
+        return cloud.read(() -> cloud.persistentServerByName(name).map(cloud::handle));
     }
 
     @Override
@@ -165,12 +166,12 @@ public final class TestCloudImpl implements TestCloud {
 
     @Override
     public Optional<TestPlayer> player(String name) {
-        return cloud.read(() -> cloud.playerByName(name).<TestPlayer>map(cloud::handle));
+        return cloud.read(() -> cloud.playerByName(name).map(cloud::handle));
     }
 
     @Override
     public Optional<TestPlayer> player(UUID uniqueId) {
-        return cloud.read(() -> cloud.playerById(uniqueId).<TestPlayer>map(cloud::handle));
+        return cloud.read(() -> cloud.playerById(uniqueId).map(cloud::handle));
     }
 
     @Override

@@ -12,6 +12,7 @@ import app.simplecloud.api.event.player.PlayerServerSwitchEvent;
 import app.simplecloud.api.internal.event.EventSubscriber;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
+
 import java.util.function.Consumer;
 
 public final class PlayerEventApiImpl implements PlayerEventApi {

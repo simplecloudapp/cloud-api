@@ -12,8 +12,8 @@ import app.simplecloud.api.stats.StatsApi;
 
 /**
  * Main entry point for the SimpleCloud API.
- *
- * See https://simplecloud.app/docs/en/developer/overview
+ * <p>
+ * See <a href="https://simplecloud.app/docs/en/developer/overview">https://simplecloud.app/docs/en/developer/overview</a> for more information.
  */
 public interface CloudApi extends AutoCloseable {
 
@@ -39,16 +39,12 @@ public interface CloudApi extends AutoCloseable {
     /**
      * Returns the group management API.
      *
-     * <p>Use this to create, read, update, and delete server groups.
-     *
      * @return the group API
      */
     GroupApi group();
 
     /**
      * Returns the server management API.
-     *
-     * <p>Use this to query running servers, start new instances, and stop servers.
      *
      * @return the server API
      */
@@ -57,16 +53,12 @@ public interface CloudApi extends AutoCloseable {
     /**
      * Returns the persistent server management API.
      *
-     * <p>Use this to create, read, update, and delete persistent servers.
-     *
      * @return the persistent server API
      */
     PersistentServerApi persistentServer();
 
     /**
      * Returns the blueprint management API.
-     *
-     * <p>Use this to create, read, update, and delete blueprints.
      *
      * @return the blueprint API
      */
@@ -75,17 +67,12 @@ public interface CloudApi extends AutoCloseable {
     /**
      * Returns the event subscription API.
      *
-     * <p>Use this to subscribe to real-time events for groups, servers,
-     * persistent servers, and blueprints.
-     *
      * @return the event API
      */
     EventApi event();
 
     /**
      * Returns the player management API.
-     *
-     * <p>Use this to find online players, send them messages, kick them or connect them to other servers.
      *
      * @return the player API
      */

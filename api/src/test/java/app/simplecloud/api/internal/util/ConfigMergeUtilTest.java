@@ -13,8 +13,9 @@ import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.WorkflowWhen;
 import app.simplecloud.api.group.WorkflowsConfig;
-import java.util.List;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 class ConfigMergeUtilTest {
 
@@ -46,7 +47,7 @@ class ConfigMergeUtilTest {
 
     @Test
     void scalingWithoutUpdateStaysUnchanged() {
-        assertNull(ConfigMergeUtil.merge(ScalingConfig.builder().maxServers(3).build(), (ScalingConfig) null));
+        assertNull(ConfigMergeUtil.merge(ScalingConfig.builder().maxServers(3).build(), null));
     }
 
     @Test

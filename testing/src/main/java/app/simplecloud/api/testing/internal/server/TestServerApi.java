@@ -7,12 +7,13 @@ import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.testing.internal.CloudState;
 import app.simplecloud.api.testing.internal.Futures;
 import app.simplecloud.api.workflow.ServerWorkflowResult;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.Nullable;
 
 public final class TestServerApi implements ServerApi {
 

@@ -1,7 +1,8 @@
 package app.simplecloud.api.blueprint;
 
-import java.util.List;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Changes a blueprint. Fields left null keep their current value.

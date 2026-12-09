@@ -2,9 +2,10 @@ package app.simplecloud.api.internal.web;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.web.ApiException;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Runs generated client calls and converts their {@link ApiException}s with {@link ApiExceptions#from(ApiException)}

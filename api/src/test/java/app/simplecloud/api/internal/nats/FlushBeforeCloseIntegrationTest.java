@@ -8,18 +8,18 @@ import app.simplecloud.api.support.Await;
 import app.simplecloud.api.support.NatsTest;
 import app.simplecloud.api.support.TestNats;
 import io.nats.client.Connection;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.Test;
 
 @NatsTest
 class FlushBeforeCloseIntegrationTest {
 
     private static final int MESSAGE_COUNT = 2_000;
     private static final int MESSAGE_SIZE = 16 * 1024;
-    // Long enough that close() is already waiting for the executor, short enough to fit its one-second budget.
     private static final Duration PUBLISH_DELAY = Duration.ofMillis(200);
 
     @Test

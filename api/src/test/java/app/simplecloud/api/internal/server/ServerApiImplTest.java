@@ -15,10 +15,11 @@ import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.support.ControllerServer;
 import app.simplecloud.api.support.TestContexts;
-import java.util.Locale;
-import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.Locale;
+import java.util.concurrent.CompletionException;
 
 class ServerApiImplTest {
 

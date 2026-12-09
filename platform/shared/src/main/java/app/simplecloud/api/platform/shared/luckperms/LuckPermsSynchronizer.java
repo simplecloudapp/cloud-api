@@ -7,9 +7,6 @@ import java.util.UUID;
  */
 public interface LuckPermsSynchronizer {
 
-    /**
-     * Does nothing. Used when LuckPerms isn't installed or its API isn't available.
-     */
     LuckPermsSynchronizer DISABLED = new LuckPermsSynchronizer() {
         @Override
         public void synchronize(UUID playerId) {}

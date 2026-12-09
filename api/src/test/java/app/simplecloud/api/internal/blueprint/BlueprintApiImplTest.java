@@ -16,10 +16,11 @@ import app.simplecloud.api.support.TestContexts;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.util.Map;
-import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+import java.util.concurrent.CompletionException;
 
 class BlueprintApiImplTest {
 

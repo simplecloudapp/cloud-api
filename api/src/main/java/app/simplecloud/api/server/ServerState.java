@@ -45,7 +45,7 @@ public enum ServerState {
     STOPPING,
 
     /**
-     * The server process has ended and the serverhost removes its files. Afterwards the controller deletes the
+     * The server process has ended and the serverhost removes its files. Afterward the controller deletes the
      * server and publishes a {@link app.simplecloud.api.event.server.ServerDeletedEvent}.
      */
     CLEANUP,

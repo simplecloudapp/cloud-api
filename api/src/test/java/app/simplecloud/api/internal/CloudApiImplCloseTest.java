@@ -3,10 +3,11 @@ package app.simplecloud.api.internal;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.simplecloud.api.CloudApiOptions;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.Test;
 
 class CloudApiImplCloseTest {
 

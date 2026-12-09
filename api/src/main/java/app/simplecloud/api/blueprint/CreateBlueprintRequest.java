@@ -1,8 +1,9 @@
 package app.simplecloud.api.blueprint;
 
-import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Creates a blueprint. Fields left null get the dashboard defaults, such as Java 21.

@@ -1,8 +1,9 @@
 package app.simplecloud.api.group;
 
-import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * The requested server starts of one group in the {@link GroupStartQueue}.

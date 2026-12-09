@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.nats;
 import io.nats.client.Connection;
 import io.nats.client.ConnectionListener;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
+
 import java.io.IOException;
 import java.net.SocketException;
 import java.util.logging.Level;

@@ -7,6 +7,8 @@ import io.nats.client.MessageHandler;
 import io.nats.client.Nats;
 import io.nats.client.Options;
 import io.nats.client.Subscription;
+import org.jetbrains.annotations.Nullable;
+
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -27,7 +29,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.jetbrains.annotations.Nullable;
 
 public final class NatsConnectionManager {
 
@@ -82,9 +83,6 @@ public final class NatsConnectionManager {
         this.monitorExecutor.scheduleAtFixedRate(this::monitorConnection, 2, 2, TimeUnit.SECONDS);
     }
 
-    /**
-     * For a connection that must not keep the JVM alive, because the platform may never close it.
-     */
     public static NatsConnectionManager createOnDaemonThreads(
             String natsUrl, String networkId, String networkSecret, Duration failoverReconnectAfter) {
         return new NatsConnectionManager(

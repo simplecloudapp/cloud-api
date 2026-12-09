@@ -7,10 +7,11 @@ import app.simplecloud.api.web.models.ModelsCreateBlueprintRequest;
 import app.simplecloud.api.web.models.ModelsPatchBlueprintRequest;
 import app.simplecloud.api.web.models.ModelsRuntimeConfig;
 import app.simplecloud.api.web.models.ModelsUpdateBlueprintRequest;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import org.jetbrains.annotations.Nullable;
 
 public final class BlueprintRequestMapper {
 

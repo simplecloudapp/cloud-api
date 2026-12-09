@@ -2,8 +2,9 @@ package app.simplecloud.api.event.player;
 
 import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.player.PlayerClientSettings;
-import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * Event fired when a player's client settings are updated.

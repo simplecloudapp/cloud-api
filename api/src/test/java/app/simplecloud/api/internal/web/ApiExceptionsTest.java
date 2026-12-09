@@ -5,11 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiException.Reason;
 import app.simplecloud.api.web.ApiException;
-import java.net.ConnectException;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+
+import java.net.ConnectException;
+import java.util.Map;
 
 class ApiExceptionsTest {
 

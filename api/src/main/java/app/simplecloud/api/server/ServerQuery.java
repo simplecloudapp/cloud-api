@@ -2,11 +2,12 @@ package app.simplecloud.api.server;
 
 import app.simplecloud.api.SortOrder;
 import app.simplecloud.api.group.GroupServerType;
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.jetbrains.annotations.ApiStatus;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Filters and sorting for {@link ServerApi#getAllServers(ServerQuery)}. Different filters are combined with AND,

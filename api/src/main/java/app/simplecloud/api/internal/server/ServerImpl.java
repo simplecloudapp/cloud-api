@@ -14,9 +14,10 @@ import app.simplecloud.api.web.models.ModelsBlueprintInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import app.simplecloud.api.web.models.ModelsSourceInfo;
+import org.jetbrains.annotations.Nullable;
+
 import java.math.BigDecimal;
 import java.util.Map;
-import org.jetbrains.annotations.Nullable;
 
 public final class ServerImpl implements Server {
     private final ModelsServerSummary delegate;

@@ -6,11 +6,12 @@ import app.simplecloud.api.support.Await;
 import app.simplecloud.api.support.NatsTest;
 import app.simplecloud.api.support.TestNats;
 import io.nats.client.Connection;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
 
 @NatsTest
 class DaemonNatsThreadsIntegrationTest {

@@ -4,6 +4,7 @@ import app.simplecloud.api.event.group.GroupUpdatedEvent;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.event.server.ServerEventModelMapper;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
+
 import java.time.Instant;
 
 final class GroupUpdatedEventImpl implements GroupUpdatedEvent {

@@ -31,10 +31,11 @@ import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerProfile;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
-import java.util.Map;
-import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
+import java.util.UUID;
 
 public final class SimulatedEvents {
 

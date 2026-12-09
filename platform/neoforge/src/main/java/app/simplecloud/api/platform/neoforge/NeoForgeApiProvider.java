@@ -8,10 +8,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
-/**
- * Starts the adventure integration if adventure-platform-neoforge is installed, otherwise only reports the heap usage
- * of this server.
- */
 @Mod(value = "simplecloud_api", dist = Dist.DEDICATED_SERVER)
 public final class NeoForgeApiProvider {
 

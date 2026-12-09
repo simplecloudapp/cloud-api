@@ -3,8 +3,6 @@ plugins {
     id("application")
 }
 
-description = "Local-only scratch module for manual API testing"
-
 dependencies {
     implementation(project(":api"))
 }

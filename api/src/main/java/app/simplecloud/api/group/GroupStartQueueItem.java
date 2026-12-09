@@ -1,8 +1,9 @@
 package app.simplecloud.api.group;
 
-import java.time.Instant;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
 
 /**
  * One requested server start.

@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.QueryKey;
+
 import java.util.List;
 import java.util.Locale;
 

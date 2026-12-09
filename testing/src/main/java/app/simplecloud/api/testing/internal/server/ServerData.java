@@ -7,10 +7,11 @@ import app.simplecloud.api.testing.internal.group.GroupData;
 import app.simplecloud.api.testing.internal.group.GroupImpl;
 import app.simplecloud.api.testing.internal.persistentserver.PersistentServerData;
 import app.simplecloud.api.testing.internal.persistentserver.PersistentServerImpl;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import org.jetbrains.annotations.Nullable;
 
 public final class ServerData {
 

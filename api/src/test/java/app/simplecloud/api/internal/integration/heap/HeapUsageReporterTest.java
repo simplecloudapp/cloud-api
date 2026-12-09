@@ -5,11 +5,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import io.nats.client.Connection;
 import io.nats.client.Message;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 
 @Timeout(5)
 class HeapUsageReporterTest {

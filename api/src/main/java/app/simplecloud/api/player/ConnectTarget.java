@@ -5,8 +5,9 @@ import app.simplecloud.api.internal.player.ConnectTargetImpl;
 import app.simplecloud.api.internal.player.ConnectTargetImpl.Kind;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
-import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
 
 /**
  * Where {@link PlayerApi#connectTo(java.util.UUID, ConnectTarget)} sends a player.

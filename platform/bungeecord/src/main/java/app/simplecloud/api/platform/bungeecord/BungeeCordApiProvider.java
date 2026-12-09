@@ -15,12 +15,13 @@ import app.simplecloud.api.platform.shared.player.ProxyPlayerSessions;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
-import java.util.List;
-import java.util.Locale;
 import net.luckperms.api.LuckPermsProvider;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Locale;
 
 public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayerProvider {
 

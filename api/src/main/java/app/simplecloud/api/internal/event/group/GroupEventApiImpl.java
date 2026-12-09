@@ -9,6 +9,7 @@ import app.simplecloud.api.internal.event.EventSubscriber;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
+
 import java.util.function.Consumer;
 
 public final class GroupEventApiImpl implements GroupEventApi {

@@ -2,6 +2,8 @@ package app.simplecloud.api.testing.internal;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.testing.network.TestNetwork;
+import org.jetbrains.annotations.Nullable;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -13,7 +15,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import org.jetbrains.annotations.Nullable;
 
 public final class TestNetworkImpl implements TestNetwork {
 

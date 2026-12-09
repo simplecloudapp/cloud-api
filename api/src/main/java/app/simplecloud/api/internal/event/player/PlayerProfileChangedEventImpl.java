@@ -2,9 +2,10 @@ package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.event.player.PlayerProfileChangedEvent;
 import app.simplecloud.api.player.PlayerProfile;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.UUID;
-import org.jetbrains.annotations.Nullable;
 
 final class PlayerProfileChangedEventImpl implements PlayerProfileChangedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerProfileChangedEvent delegate;

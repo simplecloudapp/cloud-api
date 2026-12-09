@@ -21,11 +21,12 @@ import app.simplecloud.api.web.models.ModelsWorkflowWhen;
 import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import app.simplecloud.api.workflow.WorkflowExecutionResult;
 import app.simplecloud.api.workflow.WorkflowFailure;
+import org.jetbrains.annotations.Nullable;
+
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Converts shared group and persistent server types between the API and the generated REST models.

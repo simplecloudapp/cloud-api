@@ -2,6 +2,7 @@ package app.simplecloud.api.testing.internal.event;
 
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.testing.event.EventTracker;
+
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;

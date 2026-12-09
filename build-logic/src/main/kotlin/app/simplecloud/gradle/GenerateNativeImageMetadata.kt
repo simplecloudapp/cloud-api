@@ -129,7 +129,7 @@ abstract class GenerateNativeImageMetadata : DefaultTask() {
         val OKHTTP_KOTLIN_TYPES = listOf(
             "kotlin.internal.jdk8.JDK8PlatformImplementations",
             "kotlin.KotlinVersion",
-            "kotlin.KotlinVersion\$Companion",
+            $$"kotlin.KotlinVersion$Companion",
         )
 
         val OKHTTP_RESOURCES = listOf(

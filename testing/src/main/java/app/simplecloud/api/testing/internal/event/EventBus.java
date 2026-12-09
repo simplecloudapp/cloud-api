@@ -1,6 +1,8 @@
 package app.simplecloud.api.testing.internal.event;
 
 import app.simplecloud.api.event.Subscription;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -9,7 +11,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.jetbrains.annotations.Nullable;
 
 public final class EventBus implements AutoCloseable {
 

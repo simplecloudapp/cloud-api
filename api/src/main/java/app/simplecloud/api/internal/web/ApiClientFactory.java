@@ -7,9 +7,10 @@ import app.simplecloud.api.web.JSON;
 import app.simplecloud.api.web.auth.ApiKeyAuth;
 import com.google.gson.JsonParseException;
 import com.google.gson.ToNumberPolicy;
+import okhttp3.Response;
+
 import java.lang.reflect.Type;
 import java.time.Duration;
-import okhttp3.Response;
 
 /**
  * Helpers for configuring the generated {@link ApiClient}.

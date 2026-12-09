@@ -2,9 +2,10 @@ package app.simplecloud.api.event.player;
 
 import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.player.CloudPlayer;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Map;
 import java.util.UUID;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Event fired when a player's properties are replaced, merged or deleted.

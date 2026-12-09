@@ -6,6 +6,7 @@ import app.simplecloud.api.event.blueprint.BlueprintDeletedEvent;
 import app.simplecloud.api.event.blueprint.BlueprintEventApi;
 import app.simplecloud.api.event.blueprint.BlueprintUpdatedEvent;
 import app.simplecloud.api.internal.event.EventSubscriber;
+
 import java.util.function.Consumer;
 
 public final class BlueprintEventApiImpl implements BlueprintEventApi {

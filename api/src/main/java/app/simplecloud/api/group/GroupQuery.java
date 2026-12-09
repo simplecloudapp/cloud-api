@@ -1,10 +1,11 @@
 package app.simplecloud.api.group;
 
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.jetbrains.annotations.ApiStatus;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Filters for {@link GroupApi#getAllGroups(GroupQuery)}. All filters are combined with AND. Without a limit the controller returns all groups.

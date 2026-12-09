@@ -16,6 +16,12 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryKey;
+import org.jspecify.annotations.NonNull;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -25,15 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Covers the source requests that fetch() starts: sharing one request among callers, the
- * in-flight timeout, failures, and invalidate() or set() racing a running request.
- */
 class QueryCacheImplInFlightTest {
 
     private static final Duration LONG_TIMEOUT = Duration.ofSeconds(2);
@@ -76,14 +74,6 @@ class QueryCacheImplInFlightTest {
         assertEquals(1, calls.get(), "concurrent callers must share one fetch");
     }
 
-    /**
-     * Regression test for the zombie in-flight bug.
-     *
-     * <p>Before the fix, if the upstream fetcher hung forever, the in-flight map entry
-     * was never removed. Every subsequent call dedup'd into the hanging future and
-     * the caller's .orTimeout() fired perpetually. The fix fails the stored future after
-     * {@code inFlightTimeout} so the map self-cleans.
-     */
     @Test
     void fetchHangingFetcherCallerFailsAfterInFlightTimeout() throws Exception {
         QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), SHORT_TIMEOUT);
@@ -96,10 +86,6 @@ class QueryCacheImplInFlightTest {
         assertUnavailable(ex.getCause(), "hanging fetcher must time out via in-flight timeout");
     }
 
-    /**
-     * After the in-flight timeout fires, the next call must NOT see the zombie future.
-     * This is the key behavioral guarantee the fix provides.
-     */
     @Test
     void fetchAfterInFlightTimeoutSubsequentCallGetsFreshFetch() throws Exception {
         QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), SHORT_TIMEOUT);
@@ -121,11 +107,6 @@ class QueryCacheImplInFlightTest {
         assertNotNull(cache.get(key), "successful recovery should populate cache");
     }
 
-    /**
-     * Ensures late data does not reach the cache when the fetcher completes after the in-flight
-     * timeout. The timeout already unregistered the request, so it no longer owns the key and
-     * its result is not cached.
-     */
     @Test
     void fetchFetcherCompletesAfterTimeoutDoesNotPolluteCache() throws Exception {
         QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), SHORT_TIMEOUT);
@@ -135,7 +116,6 @@ class QueryCacheImplInFlightTest {
         CompletableFuture<String> result = cache.fetch(key, () -> lateCompletion);
         assertThrows(ExecutionException.class, () -> result.get(1, TimeUnit.SECONDS));
 
-        // Simulate the HTTP call finally returning after the caller already gave up.
         lateCompletion.complete("late-data");
 
         assertNull(cache.get(key), "cache must not be populated by a fetcher that completed after the timeout");
@@ -205,11 +185,6 @@ class QueryCacheImplInFlightTest {
         assertTrue(b.isCompletedExceptionally());
     }
 
-    /**
-     * Regression test: every caller used to get the one shared request, so a caller cancelling
-     * its future, as kotlinx await() does when its coroutine is cancelled, cancelled the request
-     * for all callers and nothing was cached.
-     */
     @Test
     void fetchFirstCallerCancelsJoinedCallerStillGetsDataAndItIsCached() throws Exception {
         QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), LONG_TIMEOUT);
@@ -321,12 +296,6 @@ class QueryCacheImplInFlightTest {
         assertEquals("after-invalidation", cachedData(cache, SERVER_KEY), "the newer request must still own the key");
     }
 
-    /**
-     * Regression test: a finished fetch used to unregister itself and then cache its result in two
-     * separate steps, so an invalidate() between them was overwritten. Building the entry reads the
-     * key's entity type, so a key part whose toString() blocks pauses the fetch after its ownership
-     * check and before its cache write.
-     */
     @Test
     void invalidateWhileFetchIsCachingItsResultRemovesTheResult() throws Exception {
         QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), LONG_TIMEOUT);
@@ -354,10 +323,6 @@ class QueryCacheImplInFlightTest {
         assertNull(cache.get(key), "an invalidation during caching must win");
     }
 
-    /**
-     * Waits until the thread has finished or is blocked on a lock. The cache makes invalidate() wait
-     * for the key's lock while a result is being cached; without that lock it finishes at once.
-     */
     private static void awaitBlockedOrDone(Thread thread) throws InterruptedException {
         awaitTrue(
                 () -> thread.getState() == Thread.State.BLOCKED || thread.getState() == Thread.State.TERMINATED,
@@ -377,10 +342,6 @@ class QueryCacheImplInFlightTest {
         assertEquals("written", cachedData(cache, SERVER_KEY), "an older fetch must not overwrite set()");
     }
 
-    /**
-     * Regression test: a fetcher returning null used to throw out of fetch() while the
-     * request stayed registered, so every caller for that key waited for the in-flight timeout.
-     */
     @Test
     void fetchFetcherReturnsNullFailsAtOnceAndAllowsRetry() throws Exception {
         QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), LONG_TIMEOUT);
@@ -393,14 +354,10 @@ class QueryCacheImplInFlightTest {
         assertEquals("value", retried);
     }
 
-    /**
-     * A key part that reads as {@code name}. Read on the thread named {@code pausedThread}, it
-     * signals {@code paused} and blocks until {@code resume} opens, failing if that takes over 2 s.
-     */
     private record PausingKeyPart(String name, String pausedThread, CountDownLatch paused, CountDownLatch resume) {
 
         @Override
-        public String toString() {
+        public @NonNull String toString() {
             if (Thread.currentThread().getName().equals(pausedThread)) {
                 paused.countDown();
                 awaitResume(resume);

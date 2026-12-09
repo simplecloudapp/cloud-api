@@ -4,11 +4,12 @@ import app.simplecloud.api.event.player.PlayerKickEvent;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
-import java.time.Instant;
-import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.UUID;
 
 final class PlayerKickEventImpl implements PlayerKickEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate;

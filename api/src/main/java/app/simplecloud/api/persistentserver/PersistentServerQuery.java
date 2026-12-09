@@ -1,10 +1,11 @@
 package app.simplecloud.api.persistentserver;
 
 import app.simplecloud.api.group.GroupServerType;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Filters for listing persistent servers. All filters are combined with AND. Without a limit the controller returns all persistent servers.

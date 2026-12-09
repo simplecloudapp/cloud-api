@@ -6,9 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 import build.buf.gen.simplecloud.player.v2.PlayerLoginEvent;
+import org.junit.jupiter.api.Test;
+
 import java.time.Instant;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
 
 class PlayerLoginEventImplTest {
 

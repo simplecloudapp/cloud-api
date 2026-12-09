@@ -8,10 +8,11 @@ import app.simplecloud.api.player.CloudPlayer;
 import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 import build.buf.gen.simplecloud.player.v2.PlayerConnectionConfig;
 import build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent;
+import org.junit.jupiter.api.Test;
+
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
 
 class PlayerPropertiesUpdatedEventImplTest {
 

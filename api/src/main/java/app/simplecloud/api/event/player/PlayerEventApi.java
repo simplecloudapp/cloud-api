@@ -1,6 +1,7 @@
 package app.simplecloud.api.event.player;
 
 import app.simplecloud.api.event.Subscription;
+
 import java.util.function.Consumer;
 
 /**

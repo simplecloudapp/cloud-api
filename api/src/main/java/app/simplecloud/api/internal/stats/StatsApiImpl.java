@@ -13,9 +13,10 @@ import app.simplecloud.api.web.models.ModelsResourceStats;
 import app.simplecloud.api.web.models.ModelsServerStats;
 import app.simplecloud.api.web.models.ModelsServerhostStats;
 import app.simplecloud.api.web.models.ModelsServersByState;
+import org.jetbrains.annotations.Nullable;
+
 import java.math.BigDecimal;
 import java.util.concurrent.CompletableFuture;
-import org.jetbrains.annotations.Nullable;
 
 public final class StatsApiImpl implements StatsApi {
     private final ApiContext context;

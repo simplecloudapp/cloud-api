@@ -1,9 +1,10 @@
 package app.simplecloud.api.testing.internal.player;
 
-import java.util.ArrayList;
-import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class Inbox {
 

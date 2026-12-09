@@ -16,9 +16,10 @@ import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.testing.group.TestGroup;
+import org.junit.jupiter.api.Test;
+
 import java.util.List;
 import java.util.concurrent.CompletionException;
-import org.junit.jupiter.api.Test;
 
 @CloudTest
 class GroupTest {

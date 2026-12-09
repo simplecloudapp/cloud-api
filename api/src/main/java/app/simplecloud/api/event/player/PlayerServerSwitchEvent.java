@@ -2,8 +2,9 @@ package app.simplecloud.api.event.player;
 
 import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.player.CloudPlayer;
-import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * Event fired when a player switches to another server.

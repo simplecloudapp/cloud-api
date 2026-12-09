@@ -14,6 +14,8 @@ import app.simplecloud.api.testing.network.TestNetwork;
 import app.simplecloud.api.testing.persistentserver.TestPersistentServer;
 import app.simplecloud.api.testing.player.TestPlayer;
 import app.simplecloud.api.testing.server.TestServer;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,12 +23,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
-import org.jetbrains.annotations.Nullable;
 
 /**
- * A simulated cloud network for tests.
+ * A cloud network for tests.
  *
- * <p>{@link #api()} is what your code under test uses, it behaves like a real {@link CloudApi}.
+ * <p>{@link #api()} is what your code under test uses, it behaves like a normal {@link CloudApi}.
  *
  * <pre>{@code
  * TestCloud cloud = TestCloud.create();
@@ -65,7 +66,7 @@ public interface TestCloud extends AutoCloseable {
     String networkId();
 
     /**
-     * Returns the api your code under test should use. Network failures from {@link #network()} apply here.
+     * Returns the api your code under test should use.
      */
     CloudApi api();
 
@@ -90,7 +91,7 @@ public interface TestCloud extends AutoCloseable {
     TestGroup createGroup(String name);
 
     /**
-     * Creates a group from a full request.
+     * Creates a group from a request.
      */
     TestGroup createGroup(CreateGroupRequest request);
 

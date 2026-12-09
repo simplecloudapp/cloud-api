@@ -8,10 +8,11 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.support.ControllerServer;
 import com.google.gson.Gson;
-import java.time.Duration;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
 
 class ManifestServerUrlResolverTest {
 

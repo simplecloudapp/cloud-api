@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.event.blueprint;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.event.blueprint.BlueprintUpdatedEvent;
 import app.simplecloud.api.internal.blueprint.BlueprintImpl;
+
 import java.time.Instant;
 
 final class BlueprintUpdatedEventImpl implements BlueprintUpdatedEvent {

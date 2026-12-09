@@ -69,7 +69,7 @@ public final class ProxyServerNames {
 
         /**
          * Removes the lookup if this registration is still the current one. Does nothing if another
-         * registration replaced it or it was already closed.
+         * registration replaced it, or it was already closed.
          */
         @Override
         public void close() {

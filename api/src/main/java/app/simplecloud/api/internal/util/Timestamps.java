@@ -1,8 +1,9 @@
 package app.simplecloud.api.internal.util;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
-import org.jetbrains.annotations.Nullable;
 
 public final class Timestamps {
 

@@ -1,8 +1,9 @@
 package app.simplecloud.api.cache;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Arrays;
 import java.util.Objects;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * A cache key made of parts, such as {@code QueryKey.of("server", id)}. Two keys are equal when all parts are equal.

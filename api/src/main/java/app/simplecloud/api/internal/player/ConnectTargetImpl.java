@@ -2,8 +2,9 @@ package app.simplecloud.api.internal.player;
 
 import app.simplecloud.api.player.ConnectTarget;
 import app.simplecloud.api.player.ServerSelectionMode;
-import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
 
 public record ConnectTargetImpl(
         Kind kind, String nameOrId, @Nullable ServerSelectionMode selectionMode) implements ConnectTarget {

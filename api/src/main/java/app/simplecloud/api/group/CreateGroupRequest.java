@@ -1,10 +1,11 @@
 package app.simplecloud.api.group;
 
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
-import java.util.List;
-import java.util.Map;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * Creates a server group. The name and a source are required. The name must be unique in the network ignoring

@@ -1,5 +1,7 @@
 package app.simplecloud.api.cache;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
@@ -8,7 +10,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Caches the answers of the controller's REST API.

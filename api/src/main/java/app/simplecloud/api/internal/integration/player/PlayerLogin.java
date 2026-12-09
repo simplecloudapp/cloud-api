@@ -1,7 +1,8 @@
 package app.simplecloud.api.internal.integration.player;
 
-import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * What a proxy reports to the controller when a player logs in.

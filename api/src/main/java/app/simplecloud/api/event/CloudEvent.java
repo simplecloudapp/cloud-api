@@ -1,7 +1,8 @@
 package app.simplecloud.api.event;
 
-import java.time.Instant;
 import org.jetbrains.annotations.ApiStatus;
+
+import java.time.Instant;
 
 /**
  * Base type of all events the controller publishes.

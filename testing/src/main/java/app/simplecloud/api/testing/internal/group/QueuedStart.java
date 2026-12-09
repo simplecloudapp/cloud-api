@@ -2,8 +2,9 @@ package app.simplecloud.api.testing.internal.group;
 
 import app.simplecloud.api.group.GroupStartQueueItem;
 import app.simplecloud.api.group.GroupStartQueueItemStatus;
-import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
 
 public final class QueuedStart {
 

@@ -26,6 +26,8 @@ import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.stats.StatsApi;
 import app.simplecloud.api.web.ApiClient;
 import io.nats.client.Connection;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Duration;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -34,7 +36,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.jetbrains.annotations.Nullable;
 
 public final class CloudApiImpl implements CloudApi {
 

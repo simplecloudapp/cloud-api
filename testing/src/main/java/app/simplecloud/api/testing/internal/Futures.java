@@ -1,6 +1,7 @@
 package app.simplecloud.api.testing.internal;
 
 import app.simplecloud.api.CloudApiException;
+
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 

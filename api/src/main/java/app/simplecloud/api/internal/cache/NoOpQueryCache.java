@@ -5,11 +5,12 @@ import app.simplecloud.api.cache.CacheStats;
 import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * A no-op cache implementation used when caching is disabled.

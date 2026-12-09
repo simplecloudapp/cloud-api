@@ -1,9 +1,10 @@
 package app.simplecloud.api.testing.internal.player;
 
 import app.simplecloud.api.player.PlayerApi;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Map;
 import java.util.UUID;
-import org.jetbrains.annotations.Nullable;
 
 public final class PlayerImpl extends AbstractPlayer {
 

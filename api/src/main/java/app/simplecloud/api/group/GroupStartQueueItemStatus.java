@@ -1,7 +1,8 @@
 package app.simplecloud.api.group;
 
-import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Locale;
 
 /**
  * The status of a {@link GroupStartQueueItem}.

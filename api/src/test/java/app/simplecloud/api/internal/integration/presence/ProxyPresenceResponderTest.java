@@ -10,10 +10,11 @@ import app.simplecloud.api.support.TestNats;
 import build.buf.gen.simplecloud.controller.v2.PresenceCompareRequest;
 import build.buf.gen.simplecloud.controller.v2.ProxyPresenceCompareResponse;
 import io.nats.client.Connection;
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 @NatsTest
 class ProxyPresenceResponderTest {

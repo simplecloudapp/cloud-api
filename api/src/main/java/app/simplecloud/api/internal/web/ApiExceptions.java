@@ -5,6 +5,7 @@ import app.simplecloud.api.web.ApiException;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+
 import java.io.IOException;
 import java.util.Optional;
 import java.util.function.Function;

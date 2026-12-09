@@ -5,6 +5,7 @@ import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import io.nats.client.MessageHandler;
 import io.nats.client.impl.NatsMessage;
+
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
@@ -12,9 +13,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/**
- * A NATS connection for tests. Requests are answered by a handler, subscriptions and publishes are recorded.
- */
 public final class FakeNatsConnection {
 
     @FunctionalInterface
@@ -53,9 +51,6 @@ public final class FakeNatsConnection {
         return connection;
     }
 
-    /**
-     * Delivers a message to the handler subscribed to {@code subscribedSubject}.
-     */
     public void deliver(String subscribedSubject, Message message) throws InterruptedException {
         MessageHandler handler = subscriptions.get(subscribedSubject);
         if (handler == null) {

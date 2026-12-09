@@ -1,9 +1,10 @@
 package app.simplecloud.api.internal.integration.presence;
 
 import app.simplecloud.api.presence.ProxyPresencePlayer;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Tracks per-player metadata needed for proxy presence reconciliation.

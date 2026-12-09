@@ -4,8 +4,9 @@ import app.simplecloud.api.event.group.GroupDeletedEvent;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.event.server.ServerEventModelMapper;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
-import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
 
 final class GroupDeletedEventImpl implements GroupDeletedEvent {
     private final ServerGroupDeletedEvent delegate;

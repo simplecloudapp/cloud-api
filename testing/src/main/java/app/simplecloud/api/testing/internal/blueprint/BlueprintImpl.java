@@ -2,8 +2,9 @@ package app.simplecloud.api.testing.internal.blueprint;
 
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.blueprint.RuntimeConfig;
-import java.util.List;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 public record BlueprintImpl(
         String blueprintId,

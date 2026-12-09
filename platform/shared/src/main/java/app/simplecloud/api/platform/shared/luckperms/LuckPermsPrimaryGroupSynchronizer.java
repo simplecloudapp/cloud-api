@@ -3,6 +3,12 @@ package app.simplecloud.api.platform.shared.luckperms;
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.platform.shared.player.OnlinePlayers;
 import app.simplecloud.api.player.CloudPlayer;
+import net.luckperms.api.LuckPerms;
+import net.luckperms.api.event.EventSubscription;
+import net.luckperms.api.event.user.UserDataRecalculateEvent;
+import net.luckperms.api.model.user.User;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -11,16 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import net.luckperms.api.LuckPerms;
-import net.luckperms.api.event.EventSubscription;
-import net.luckperms.api.event.user.UserDataRecalculateEvent;
-import net.luckperms.api.model.user.User;
-import org.jetbrains.annotations.Nullable;
 
-/**
- * Stores each player's LuckPerms primary group in their {@value #PRIMARY_GROUP_PROPERTY} cloud property
- * and keeps it current while they are on this proxy.
- */
 public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchronizer {
 
     private static final Logger LOGGER = Logger.getLogger(LuckPermsPrimaryGroupSynchronizer.class.getName());

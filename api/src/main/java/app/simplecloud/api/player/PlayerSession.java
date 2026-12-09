@@ -1,9 +1,10 @@
 package app.simplecloud.api.player;
 
-import java.time.Instant;
-import java.util.UUID;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.UUID;
 
 /**
  * One stay of a player on the network, from login to logout.

@@ -6,6 +6,7 @@ import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
 import app.simplecloud.api.platform.shared.luckperms.LuckPermsSynchronizer;
 import app.simplecloud.api.player.PlayerClientSettings;
+
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -62,12 +63,6 @@ public final class ProxyPlayerSessions {
         this.loginWait = loginWait;
     }
 
-    /**
-     * Reports the login and completes once the controller registered the session, the registration
-     * failed, or the wait timed out. The returned future never completes exceptionally.
-     *
-     * @param clientSettings the settings the client has sent so far, or {@code null} if none yet
-     */
     public CompletableFuture<Void> login(
             ConnectingPlayer player, Object connection, Supplier<PlayerClientSettings> clientSettings) {
         connections.put(player.id(), connection);
@@ -108,9 +103,6 @@ public final class ProxyPlayerSessions {
                 });
     }
 
-    /**
-     * Forwards changed client settings. Settings sent before the session exists are picked up by {@link #login}.
-     */
     public void clientSettingsChanged(UUID playerId, String playerName, PlayerClientSettings settings) {
         String sessionId = presenceTracker.getSessionId(playerId.toString());
         if (sessionId == null) {

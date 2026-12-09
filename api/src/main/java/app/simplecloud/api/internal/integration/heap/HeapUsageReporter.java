@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.integration.heap;
 import app.simplecloud.api.internal.CloudApiImpl;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import io.nats.client.Connection;
+
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryUsage;
 import java.nio.charset.StandardCharsets;

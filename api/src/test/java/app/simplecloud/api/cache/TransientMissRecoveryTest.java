@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -21,13 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
 
-/**
- * Covers {@link QueryCache#fetchWithTransientMissRecovery}, which retries the lookup through the
- * cache when it briefly reports "not found".
- */
 class TransientMissRecoveryTest {
 
     private static final QueryKey KEY = QueryKey.of("server", "server-1");
@@ -41,9 +38,6 @@ class TransientMissRecoveryTest {
         cache.shutdown();
     }
 
-    /**
-     * Returns the given results in order, one per call; null stands for "not found".
-     */
     private static final class ScriptedSource implements Supplier<CompletableFuture<String>> {
         private final List<String> results;
         private final AtomicInteger calls = new AtomicInteger();
@@ -59,9 +53,6 @@ class TransientMissRecoveryTest {
         }
     }
 
-    /**
-     * Answers "not found" on the first call and returns {@link #retry} from the second call on.
-     */
     private static final class MissThenPendingRetry implements Supplier<CompletableFuture<String>> {
         private final CompletableFuture<String> retry = new CompletableFuture<>();
         private final AtomicInteger calls = new AtomicInteger();
@@ -89,8 +80,8 @@ class TransientMissRecoveryTest {
         awaitTrue(() -> source.calls.get() >= 2, "retry never reached the source");
     }
 
-    private void awaitMissCount(long expected) throws InterruptedException {
-        awaitTrue(() -> cache.getStats().missCount() >= expected, "retry never looked up the key");
+    private void awaitMissCount() throws InterruptedException {
+        awaitTrue(() -> cache.getStats().missCount() >= 3, "retry never looked up the key");
     }
 
     private static void awaitTrue(BooleanSupplier condition, String message) throws InterruptedException {
@@ -210,10 +201,6 @@ class TransientMissRecoveryTest {
                 () -> cache.fetchWithTransientMissRecovery(KEY, source, null, RETRY_DELAY, 1));
     }
 
-    /**
-     * Regression test: a retry used to store its result unconditionally, so a snapshot taken
-     * before an invalidating event was cached after it.
-     */
     @Test
     void invalidatedWhileRetryRunsRetryResultIsNotCached() throws Exception {
         MissThenPendingRetry source = new MissThenPendingRetry();
@@ -240,10 +227,6 @@ class TransientMissRecoveryTest {
         assertEquals("written", cachedData());
     }
 
-    /**
-     * Regression test: running out of retries used to invalidate the key unconditionally,
-     * deleting data written while the last retry ran.
-     */
     @Test
     void retriesExhaustedKeepsValueWrittenMeanwhile() throws Exception {
         MissThenPendingRetry source = new MissThenPendingRetry();
@@ -258,12 +241,8 @@ class TransientMissRecoveryTest {
         assertEquals("written", cachedData());
     }
 
-    /**
-     * Regression test: retries used to call the source directly, so a hanging retry never
-     * hit the cache's in-flight timeout.
-     */
     @Test
-    void retryHangsFailsAfterInFlightTimeout() throws Exception {
+    void retryHangsFailsAfterInFlightTimeout() {
         QueryCacheImpl shortTimeoutCache = new QueryCacheImpl(CacheConfig.DEFAULT, Duration.ofMillis(100));
         MissThenPendingRetry source = new MissThenPendingRetry();
 
@@ -320,8 +299,7 @@ class TransientMissRecoveryTest {
                 cache.fetchWithTransientMissRecovery(KEY, recoverySource, Objects::isNull, retryDelay, MAX_RETRIES);
         cache.invalidate(KEY);
         cache.fetch(KEY, () -> runningRequest);
-        // Misses: the first lookup, the running request, and the retry joining it while it still runs.
-        awaitMissCount(3);
+        awaitMissCount();
         runningRequest.complete("server");
 
         assertEquals("server", result.get(1, TimeUnit.SECONDS));

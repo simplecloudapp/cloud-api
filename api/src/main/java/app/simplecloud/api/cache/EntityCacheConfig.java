@@ -1,8 +1,9 @@
 package app.simplecloud.api.cache;
 
-import java.time.Duration;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Duration;
 
 /**
  * Cache settings for one {@link EntityType}, overriding the defaults of {@link CacheConfig}.

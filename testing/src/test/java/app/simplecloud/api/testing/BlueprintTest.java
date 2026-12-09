@@ -23,10 +23,11 @@ import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.testing.group.TestGroup;
 import app.simplecloud.api.testing.server.TestServer;
+import org.junit.jupiter.api.Test;
+
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
-import org.junit.jupiter.api.Test;
 
 @CloudTest
 class BlueprintTest {

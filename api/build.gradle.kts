@@ -127,12 +127,13 @@ tasks.compileJava {
 
 val generateNativeImageMetadata =
     tasks.register<GenerateNativeImageMetadata>("generateNativeImageMetadata") {
+        description = "Generates the native image data"
         classesDirs.from(sourceSets.main.map { it.output.classesDirs })
         dependencies.from(configurations.runtimeClasspath)
         metadataPath = "META-INF/native-image/app.simplecloud.api/api"
         reflectiveTypes.addAll(
-            "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestEntry",
-            "app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver\$ManifestDownloadLink",
+            $$"app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver$ManifestEntry",
+            $$"app.simplecloud.api.internal.util.blueprint.ManifestServerUrlResolver$ManifestDownloadLink",
         )
         outputDir = layout.buildDirectory.dir("generated/native-image")
     }
@@ -177,7 +178,7 @@ publishing {
                 licenses {
                     license {
                         name = "The Apache License, Version 2.0"
-                        url = "http://www.apache.org/licenses/LICENSE-2.0.txt"
+                        url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
                     }
                 }
 

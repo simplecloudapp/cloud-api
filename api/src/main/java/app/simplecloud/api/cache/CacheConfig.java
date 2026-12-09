@@ -1,10 +1,11 @@
 package app.simplecloud.api.cache;
 
+import org.jetbrains.annotations.ApiStatus;
+
 import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Configuration for the query cache.

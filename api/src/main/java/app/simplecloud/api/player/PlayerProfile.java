@@ -1,9 +1,10 @@
 package app.simplecloud.api.player;
 
-import java.time.Instant;
-import java.util.UUID;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.UUID;
 
 /**
  * A name and skin a player had on this network. The controller records a new profile each time the name or

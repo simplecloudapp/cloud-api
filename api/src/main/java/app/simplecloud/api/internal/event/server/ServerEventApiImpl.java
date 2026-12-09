@@ -8,6 +8,7 @@ import app.simplecloud.api.event.server.ServerStateChangedEvent;
 import app.simplecloud.api.event.server.ServerStoppedEvent;
 import app.simplecloud.api.event.server.ServerUpdatedEvent;
 import app.simplecloud.api.internal.event.EventSubscriber;
+
 import java.util.function.Consumer;
 
 public final class ServerEventApiImpl implements ServerEventApi {

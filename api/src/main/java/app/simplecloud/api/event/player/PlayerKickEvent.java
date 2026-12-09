@@ -2,9 +2,10 @@ package app.simplecloud.api.event.player;
 
 import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.player.CloudPlayer;
-import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * Event fired when a player is kicked through the controller, for example with

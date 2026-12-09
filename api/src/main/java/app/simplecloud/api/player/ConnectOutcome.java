@@ -1,8 +1,9 @@
 package app.simplecloud.api.player;
 
-import java.util.Objects;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
 
 /**
  * How a connect from {@link PlayerApi#connectTo(java.util.UUID, ConnectTarget)} ended, and on which server.

@@ -1,9 +1,10 @@
 package app.simplecloud.api.blueprint;
 
-import java.time.Instant;
-import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.List;
 
 /**
  * The software a server is set up with: server software, Minecraft version, runtime and the workflow steps that

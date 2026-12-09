@@ -13,13 +13,14 @@ import build.buf.gen.simplecloud.player.v2.PlayerLoginRequest;
 import build.buf.gen.simplecloud.player.v2.PlayerLoginResponse;
 import io.nats.client.Connection;
 import io.nats.client.MessageHandler;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.LinkedBlockingQueue;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 @NatsTest
 class PlayerSessionReporterTest {

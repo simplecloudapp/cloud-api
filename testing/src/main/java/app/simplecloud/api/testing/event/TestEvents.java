@@ -35,10 +35,11 @@ import app.simplecloud.api.testing.group.TestGroup;
 import app.simplecloud.api.testing.internal.event.SimulatedEvents;
 import app.simplecloud.api.testing.player.TestPlayer;
 import app.simplecloud.api.testing.server.TestServer;
-import java.util.Map;
-import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Creates events for {@link app.simplecloud.api.testing.TestCloud#publish(Object)}. Publishing only notifies

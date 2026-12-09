@@ -14,6 +14,9 @@ import app.simplecloud.api.player.UpdateClientSettingsRequest;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.testing.internal.CloudState;
 import app.simplecloud.api.testing.internal.Futures;
+import net.kyori.adventure.text.Component;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,8 +24,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import net.kyori.adventure.text.Component;
-import org.jetbrains.annotations.Nullable;
 
 public final class TestPlayerApi implements PlayerApi {
 

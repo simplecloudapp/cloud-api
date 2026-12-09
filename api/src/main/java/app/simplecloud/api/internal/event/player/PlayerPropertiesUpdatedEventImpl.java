@@ -4,10 +4,11 @@ import app.simplecloud.api.event.player.PlayerPropertiesUpdatedEvent;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import org.jetbrains.annotations.Nullable;
 
 final class PlayerPropertiesUpdatedEventImpl implements PlayerPropertiesUpdatedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerPropertiesUpdatedEvent delegate;

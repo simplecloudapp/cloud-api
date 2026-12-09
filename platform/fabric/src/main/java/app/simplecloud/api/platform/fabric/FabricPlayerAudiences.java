@@ -1,11 +1,12 @@
 package app.simplecloud.api.platform.fabric;
 
 import app.simplecloud.api.internal.integration.adventure.PlayerAudiences;
-import java.util.List;
-import java.util.UUID;
 import net.kyori.adventure.audience.Audience;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+
+import java.util.List;
+import java.util.UUID;
 
 final class FabricPlayerAudiences implements PlayerAudiences {
 

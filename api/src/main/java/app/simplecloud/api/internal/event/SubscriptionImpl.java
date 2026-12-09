@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.event.Subscription;
+
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class SubscriptionImpl implements Subscription {

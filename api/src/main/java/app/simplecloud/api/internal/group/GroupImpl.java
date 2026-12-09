@@ -19,9 +19,10 @@ import app.simplecloud.api.web.models.ModelsUpdateServerGroupResponse;
 import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
 import com.google.gson.Gson;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Map;
-import org.jetbrains.annotations.Nullable;
 
 public record GroupImpl(
         @Nullable String serverGroupId,

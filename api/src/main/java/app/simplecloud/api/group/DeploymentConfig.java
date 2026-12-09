@@ -1,8 +1,9 @@
 package app.simplecloud.api.group;
 
-import java.util.List;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Which serverhosts may run the servers of a group.

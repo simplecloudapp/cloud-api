@@ -1,8 +1,9 @@
 package app.simplecloud.api.server;
 
-import java.util.Map;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
 
 /**
  * Changes a server. Fields left null keep their current value.

@@ -1,12 +1,13 @@
 package app.simplecloud.api.player;
 
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import org.jetbrains.annotations.ApiStatus;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Filters, sorting and paging for {@link PlayerApi#list(PlayerQuery)}. All filters are combined with AND.

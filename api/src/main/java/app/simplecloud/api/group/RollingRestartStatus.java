@@ -1,7 +1,8 @@
 package app.simplecloud.api.group;
 
-import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
 
 /**
  * State of a server group's rolling restart.

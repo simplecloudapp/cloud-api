@@ -1,8 +1,9 @@
 package app.simplecloud.api.runtime;
 
+import org.jetbrains.annotations.ApiStatus;
+
 import java.util.Optional;
 import java.util.OptionalInt;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Reads which server this process is, from the environment variables the serverhost sets when it starts a server.

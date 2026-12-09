@@ -1,6 +1,8 @@
 package app.simplecloud.api;
 
 import app.simplecloud.api.cache.CacheConfig;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
@@ -8,7 +10,6 @@ import java.util.Locale;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Connection Options for Cloud Api.

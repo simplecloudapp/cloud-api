@@ -3,8 +3,9 @@ package app.simplecloud.api.internal.event.persistentserver;
 import app.simplecloud.api.event.persistentserver.PersistentServerStoppedEvent;
 import app.simplecloud.api.internal.event.server.ServerEventModelMapper;
 import app.simplecloud.api.persistentserver.PersistentServer;
-import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
 
 final class PersistentServerStoppedEventImpl implements PersistentServerStoppedEvent {
     private final build.buf.gen.simplecloud.controller.v2.PersistentServerStoppedEvent delegate;

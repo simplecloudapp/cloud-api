@@ -8,8 +8,9 @@ import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.testing.group.TestGroup;
 import app.simplecloud.api.testing.server.TestServer;
-import java.util.List;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 @CloudTest
 class ScalingTest {

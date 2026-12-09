@@ -1,7 +1,8 @@
 package app.simplecloud.api;
 
-import java.util.Optional;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Optional;
 
 /**
  * Thrown when a request to the SimpleCloud controller fails.

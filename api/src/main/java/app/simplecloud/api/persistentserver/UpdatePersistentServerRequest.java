@@ -3,9 +3,10 @@ package app.simplecloud.api.persistentserver;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Map;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Changes a persistent server. Fields left null keep their current value.

@@ -28,13 +28,14 @@ import app.simplecloud.api.testing.event.TestEvents;
 import app.simplecloud.api.testing.group.TestGroup;
 import app.simplecloud.api.testing.player.TestPlayer;
 import app.simplecloud.api.testing.server.TestServer;
+import net.kyori.adventure.text.Component;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
-import net.kyori.adventure.text.Component;
-import org.junit.jupiter.api.Test;
 
 @CloudTest
 class PlayerTest {

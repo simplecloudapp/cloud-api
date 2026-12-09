@@ -13,9 +13,10 @@ import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintRequest;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintResponse;
 import app.simplecloud.api.web.models.ModelsSourceConfig;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Shared support for resources that create or delete a referenced blueprint as part of their lifecycle.

@@ -76,6 +76,9 @@ import app.simplecloud.api.testing.internal.server.ServerData;
 import app.simplecloud.api.testing.internal.server.TestServerImpl;
 import app.simplecloud.api.workflow.ServerWorkflowResult;
 import app.simplecloud.api.workflow.WorkflowExecutionResult;
+import net.kyori.adventure.text.Component;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -95,8 +98,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import net.kyori.adventure.text.Component;
-import org.jetbrains.annotations.Nullable;
 
 public final class CloudState {
 
@@ -784,8 +785,8 @@ public final class CloudState {
     }
 
     private static Comparator<ServerData> comparator(@Nullable ServerQuery query) {
-        Comparator<ServerData> natural = Comparator.<ServerData, String>comparing(ServerData::baseName)
-                .thenComparingInt(server -> server.numericalId);
+        Comparator<ServerData> natural =
+                Comparator.comparing(ServerData::baseName).thenComparingInt(server -> server.numericalId);
         if (query == null) {
             return natural;
         }
@@ -1838,7 +1839,7 @@ public final class CloudState {
     }
 
     public List<ServerData> scale() {
-        return mutate(events -> scaleLocked(events));
+        return mutate(this::scaleLocked);
     }
 
     private List<ServerData> scaleLocked(List<Object> events) {

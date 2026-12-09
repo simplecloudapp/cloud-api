@@ -12,11 +12,12 @@ import app.simplecloud.api.support.NatsTest;
 import app.simplecloud.api.support.TestNats;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
 import io.nats.client.Connection;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 
 @NatsTest
 class EventApiImplTest {

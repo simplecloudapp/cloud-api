@@ -4,9 +4,10 @@ import app.simplecloud.api.event.player.PlayerServerSwitchEvent;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.UUID;
-import org.jetbrains.annotations.Nullable;
 
 final class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent delegate;

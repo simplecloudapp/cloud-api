@@ -1,8 +1,9 @@
 package app.simplecloud.api.blueprint;
 
-import java.util.Map;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
 
 /**
  * How the serverhost runs the server process.

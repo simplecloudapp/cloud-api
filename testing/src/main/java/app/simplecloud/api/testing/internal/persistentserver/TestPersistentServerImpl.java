@@ -5,6 +5,7 @@ import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import app.simplecloud.api.testing.internal.CloudState;
 import app.simplecloud.api.testing.persistentserver.TestPersistentServer;
 import app.simplecloud.api.testing.server.TestServer;
+
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -31,7 +32,7 @@ public final class TestPersistentServerImpl extends PersistentServerImpl impleme
 
     @Override
     public Optional<TestServer> getServer() {
-        return cloud.read(() -> Optional.ofNullable(data.server).<TestServer>map(cloud::handle));
+        return cloud.read(() -> Optional.ofNullable(data.server).map(cloud::handle));
     }
 
     @Override

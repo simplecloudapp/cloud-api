@@ -3,8 +3,9 @@ package app.simplecloud.api.internal.event.blueprint;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.event.blueprint.BlueprintDeletedEvent;
 import app.simplecloud.api.internal.blueprint.BlueprintImpl;
-import java.time.Instant;
 import org.jetbrains.annotations.Nullable;
+
+import java.time.Instant;
 
 final class BlueprintDeletedEventImpl implements BlueprintDeletedEvent {
     private final build.buf.gen.simplecloud.controller.v2.BlueprintDeletedEvent delegate;

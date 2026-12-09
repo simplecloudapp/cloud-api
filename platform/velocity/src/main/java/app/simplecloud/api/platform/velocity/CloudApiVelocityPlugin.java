@@ -23,11 +23,12 @@ import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
-import java.util.List;
-import java.util.Locale;
 import net.luckperms.api.LuckPermsProvider;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
+
+import java.util.List;
+import java.util.Locale;
 
 @Plugin(
         id = "simplecloud-api",

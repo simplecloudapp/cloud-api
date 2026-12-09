@@ -2,15 +2,13 @@ package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.CacheEntry;
 import app.simplecloud.api.cache.QueryKey;
+
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-/**
- * Helpers shared by the {@link QueryCacheImpl} test classes.
- */
 final class QueryCacheTestSupport {
 
     private QueryCacheTestSupport() {}

@@ -1,9 +1,10 @@
 package app.simplecloud.api.player;
 
-import java.util.List;
-import java.util.Locale;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Locale;
 
 /**
  * The client settings a player's proxy reported for a session.

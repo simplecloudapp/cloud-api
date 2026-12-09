@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import io.nats.client.Connection;
 import io.nats.client.Message;
 import io.nats.client.Nats;
+
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;

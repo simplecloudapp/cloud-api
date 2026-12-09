@@ -8,6 +8,7 @@ import app.simplecloud.api.event.persistentserver.PersistentServerStartedEvent;
 import app.simplecloud.api.event.persistentserver.PersistentServerStoppedEvent;
 import app.simplecloud.api.event.persistentserver.PersistentServerUpdatedEvent;
 import app.simplecloud.api.internal.event.EventSubscriber;
+
 import java.util.function.Consumer;
 
 public final class PersistentServerEventApiImpl implements PersistentServerEventApi {

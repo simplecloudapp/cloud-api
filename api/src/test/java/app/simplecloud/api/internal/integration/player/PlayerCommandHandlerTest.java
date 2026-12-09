@@ -19,16 +19,17 @@ import build.buf.gen.simplecloud.player.v2.ConnectResult;
 import build.buf.gen.simplecloud.player.v2.KickPlayerRequest;
 import build.buf.gen.simplecloud.player.v2.KickPlayerResponse;
 import io.nats.client.Connection;
+import net.kyori.adventure.text.Component;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
-import net.kyori.adventure.text.Component;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 @NatsTest
 class PlayerCommandHandlerTest {

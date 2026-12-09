@@ -3,18 +3,19 @@ package app.simplecloud.api.testing.player;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.UpdateClientSettingsRequest;
 import app.simplecloud.api.server.Server;
-import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * A player in the test cloud.
  *
  * <pre>{@code
- * TestPlayer steve = cloud.createPlayer("jskrsh").login(proxy).join(lobby);
- * plugin.greet(steve.getUniqueId());
- * assertEquals(List.of(Component.text("Welcome!")), steve.messages());
+ * TestPlayer player = cloud.createPlayer("jskrsh").login(proxy).join(lobby);
+ * plugin.greet(player.getUniqueId());
+ * assertEquals(List.of(Component.text("Welcome!")), player.messages());
  * }</pre>
  */
 public interface TestPlayer extends CloudPlayer {
