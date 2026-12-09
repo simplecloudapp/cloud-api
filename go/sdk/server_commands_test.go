@@ -26,7 +26,7 @@ func TestSendCommandTargetsServer(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	result, _, err := client.Servers.SendCommand(context.Background(), "server-1", "say hi")
+	result, err := client.Servers.SendCommand(context.Background(), "server-1", "say hi")
 	if err != nil {
 		t.Fatal(err)
 	}

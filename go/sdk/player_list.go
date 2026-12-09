@@ -2,7 +2,6 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 	"time"
 )
 
@@ -24,7 +23,7 @@ type PlayerQuery struct {
 	Offset               *int32
 }
 
-func (c *PlayersClient) List(ctx context.Context, query *PlayerQuery) ([]Player, *http.Response, error) {
+func (c *PlayersClient) List(ctx context.Context, query *PlayerQuery) ([]Player, error) {
 	request := c.api.PlayersAPI.ListPlayers(ctx).
 		XNetworkID(c.networkID)
 	if query != nil {
@@ -74,9 +73,9 @@ func (c *PlayersClient) List(ctx context.Context, query *PlayerQuery) ([]Player,
 			request = request.Offset(*query.Offset)
 		}
 	}
-	result, response, err := request.Execute()
+	result, err := execute(request.Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return result.Players, response, nil
+	return result.Players, nil
 }

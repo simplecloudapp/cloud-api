@@ -2,26 +2,25 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 )
 
 type PlayerClientSettings = ModelsPlayerClientSettingsResponse
 
-func (c *PlayersClient) ClientSettings(ctx context.Context, id string) (*PlayerClientSettings, *http.Response, error) {
-	return c.api.PlayersAPI.GetClientSettings(ctx).
+func (c *PlayersClient) ClientSettings(ctx context.Context, id string) (*PlayerClientSettings, error) {
+	return execute(c.api.PlayersAPI.GetClientSettings(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id).
-		Execute()
+		Execute())
 }
 
-func (c *PlayersClient) UpdateClientSettings(ctx context.Context, id string, input ModelsUpdateClientSettingsRequest) (*PlayerClientSettings, *http.Response, error) {
-	result, response, err := c.api.PlayersAPI.UpdateClientSettings(ctx).
+func (c *PlayersClient) UpdateClientSettings(ctx context.Context, id string, input ModelsUpdateClientSettingsRequest) (*PlayerClientSettings, error) {
+	result, err := execute(c.api.PlayersAPI.UpdateClientSettings(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id).
 		ModelsUpdateClientSettingsRequest(input).
-		Execute()
+		Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return result.Settings, response, nil
+	return result.Settings, nil
 }

@@ -16,7 +16,7 @@ func TestGetByIDReturnsTypedNotFound(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	_, _, err := client.Servers.GetByID(context.Background(), "missing")
+	_, err := client.Servers.GetByID(context.Background(), "missing")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}

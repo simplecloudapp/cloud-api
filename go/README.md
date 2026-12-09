@@ -30,7 +30,7 @@ func main() {
 	}
 	defer client.Close()
 
-	groups, _, err := client.Groups.List(context.Background(), nil)
+	groups, err := client.Groups.List(context.Background(), nil)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -53,7 +53,12 @@ Set `SIMPLECLOUD_NETWORK_ID` and `SIMPLECLOUD_NETWORK_SECRET` before running it.
 | `client.Players` | online players, profiles, sessions, properties, settings, connect and kick |
 | `client.Stats` | network stats |
 | `client.Events` | NATS events for all of the above |
+| `client.Adventure` | messages, titles, sounds and boss bars for players, servers and groups |
 | `client.Raw` | every controller endpoint, generated from the OpenAPI spec |
+
+## Errors
+
+A controller error is returned as `*simplecloud.APIError` with the status code and body. `errors.Is(err, simplecloud.ErrNotFound)` is true for a 404 and for lookups that found nothing.
 
 ## Docs
 

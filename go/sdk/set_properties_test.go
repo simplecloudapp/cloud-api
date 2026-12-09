@@ -27,7 +27,7 @@ func TestSetPropertiesReplacesAllProperties(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	properties, _, err := client.Groups.SetProperties(context.Background(), "group-1", map[string]any{"motd": "hello", "slots": 20})
+	properties, err := client.Groups.SetProperties(context.Background(), "group-1", map[string]any{"motd": "hello", "slots": 20})
 	if err != nil {
 		t.Fatal(err)
 	}

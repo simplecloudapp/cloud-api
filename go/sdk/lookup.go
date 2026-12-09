@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 )
 
@@ -13,30 +12,30 @@ const (
 	lookupRetries    = 2
 )
 
-func lookupFirst[T any](ctx context.Context, list func() ([]T, *http.Response, error), matches func(*T) bool, description string) (*T, *http.Response, error) {
-	value, response, err := findFirst(list, matches, description)
+func lookupFirst[T any](ctx context.Context, list func() ([]T, error), matches func(*T) bool, description string) (*T, error) {
+	value, err := findFirst(list, matches, description)
 	for attempt := 0; attempt < lookupRetries && errors.Is(err, ErrNotFound); attempt++ {
 		timer := time.NewTimer(lookupRetryDelay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return value, response, err
+			return value, err
 		case <-timer.C:
 		}
-		value, response, err = findFirst(list, matches, description)
+		value, err = findFirst(list, matches, description)
 	}
-	return value, response, err
+	return value, err
 }
 
-func findFirst[T any](list func() ([]T, *http.Response, error), matches func(*T) bool, description string) (*T, *http.Response, error) {
-	items, response, err := list()
+func findFirst[T any](list func() ([]T, error), matches func(*T) bool, description string) (*T, error) {
+	items, err := list()
 	if err != nil {
-		return nil, response, err
+		return nil, err
 	}
 	for index := range items {
 		if matches(&items[index]) {
-			return &items[index], response, nil
+			return &items[index], nil
 		}
 	}
-	return nil, response, fmt.Errorf("%w: %s", ErrNotFound, description)
+	return nil, fmt.Errorf("%w: %s", ErrNotFound, description)
 }

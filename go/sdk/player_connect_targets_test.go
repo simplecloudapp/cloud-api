@@ -26,7 +26,7 @@ func TestConnectToGroupSendsGroupNameAndSelectionMode(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	result, _, err := client.Players.ConnectToGroup(context.Background(), "player-1", "lobby", SelectMinPlayers)
+	result, err := client.Players.ConnectToGroup(context.Background(), "player-1", "lobby", SelectMinPlayers)
 	if err != nil {
 		t.Fatal(err)
 	}

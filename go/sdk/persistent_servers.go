@@ -2,7 +2,6 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 )
 
 type PersistentServer = ModelsPersistentServerSummary
@@ -22,7 +21,7 @@ type PersistentServerQuery struct {
 
 type PersistentServersClient struct{ authenticatedClient }
 
-func (c *PersistentServersClient) List(ctx context.Context, query *PersistentServerQuery) ([]PersistentServer, *http.Response, error) {
+func (c *PersistentServersClient) List(ctx context.Context, query *PersistentServerQuery) ([]PersistentServer, error) {
 	request := c.api.PersistentServersAPI.ListPersistentServers(ctx).
 		XNetworkID(c.networkID)
 	if query != nil {
@@ -57,9 +56,9 @@ func (c *PersistentServersClient) List(ctx context.Context, query *PersistentSer
 			request = request.Offset(*query.Offset)
 		}
 	}
-	result, response, err := request.Execute()
+	result, err := execute(request.Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return result.PersistentServers, response, nil
+	return result.PersistentServers, nil
 }

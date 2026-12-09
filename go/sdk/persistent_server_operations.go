@@ -2,55 +2,54 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 )
 
-func (c *PersistentServersClient) Create(ctx context.Context, input ModelsCreatePersistentServerRequest) (*PersistentServer, *http.Response, error) {
-	result, response, err := c.api.PersistentServersAPI.CreatePersistentServer(ctx).
+func (c *PersistentServersClient) Create(ctx context.Context, input ModelsCreatePersistentServerRequest) (*PersistentServer, error) {
+	result, err := execute(c.api.PersistentServersAPI.CreatePersistentServer(ctx).
 		XNetworkID(c.networkID).
 		ModelsCreatePersistentServerRequest(input).
-		Execute()
-	return mapWireResponse[PersistentServer](result, response, err)
+		Execute())
+	return mapWireResponse[PersistentServer](result, err)
 }
 
-func (c *PersistentServersClient) Update(ctx context.Context, id string, input ModelsPatchPersistentServerRequest) (*PersistentServer, *http.Response, error) {
-	result, response, err := c.api.PersistentServersAPI.PatchPersistentServer(ctx).
+func (c *PersistentServersClient) Update(ctx context.Context, id string, input ModelsPatchPersistentServerRequest) (*PersistentServer, error) {
+	result, err := execute(c.api.PersistentServersAPI.PatchPersistentServer(ctx).
 		XNetworkID(c.networkID).
 		PersistentServerId(id).
 		ModelsPatchPersistentServerRequest(input).
-		Execute()
-	return mapWireResponse[PersistentServer](result, response, err)
+		Execute())
+	return mapWireResponse[PersistentServer](result, err)
 }
 
-func (c *PersistentServersClient) Delete(ctx context.Context, id string) (*ModelsDeletePersistentServerResponse, *http.Response, error) {
-	return c.api.PersistentServersAPI.DeletePersistentServer(ctx).
+func (c *PersistentServersClient) Delete(ctx context.Context, id string) (*ModelsDeletePersistentServerResponse, error) {
+	return execute(c.api.PersistentServersAPI.DeletePersistentServer(ctx).
 		XNetworkID(c.networkID).
 		PersistentServerId(id).
-		Execute()
+		Execute())
 }
 
-func (c *PersistentServersClient) PatchProperties(ctx context.Context, id string, properties map[string]any) (map[string]any, *http.Response, error) {
+func (c *PersistentServersClient) PatchProperties(ctx context.Context, id string, properties map[string]any) (map[string]any, error) {
 	input := ModelsPatchPropertiesRequest{Properties: toWireProperties(properties)}
-	result, response, err := c.api.PersistentServersAPI.PatchPersistentServerProperties(ctx).
+	result, err := execute(c.api.PersistentServersAPI.PatchPersistentServerProperties(ctx).
 		XNetworkID(c.networkID).
 		PersistentServerId(id).
 		ModelsPatchPropertiesRequest(input).
-		Execute()
+		Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return fromWireProperties(result.Properties), response, nil
+	return fromWireProperties(result.Properties), nil
 }
 
-func (c *PersistentServersClient) DeleteProperties(ctx context.Context, id string, keys ...string) (map[string]any, *http.Response, error) {
+func (c *PersistentServersClient) DeleteProperties(ctx context.Context, id string, keys ...string) (map[string]any, error) {
 	input := ModelsDeletePropertiesRequest{Keys: keys}
-	result, response, err := c.api.PersistentServersAPI.DeletePersistentServerProperties(ctx).
+	result, err := execute(c.api.PersistentServersAPI.DeletePersistentServerProperties(ctx).
 		XNetworkID(c.networkID).
 		PersistentServerId(id).
 		ModelsDeletePropertiesRequest(input).
-		Execute()
+		Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return fromWireProperties(result.Properties), response, nil
+	return fromWireProperties(result.Properties), nil
 }

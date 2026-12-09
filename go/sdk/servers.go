@@ -2,7 +2,6 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 )
 
 type Server = ModelsServerSummary
@@ -25,7 +24,7 @@ type ServerQuery struct {
 
 type ServersClient struct{ authenticatedClient }
 
-func (c *ServersClient) List(ctx context.Context, query *ServerQuery) ([]Server, *http.Response, error) {
+func (c *ServersClient) List(ctx context.Context, query *ServerQuery) ([]Server, error) {
 	request := c.api.ServersAPI.ListServers(ctx).
 		XNetworkID(c.networkID)
 	if query != nil {
@@ -69,9 +68,9 @@ func (c *ServersClient) List(ctx context.Context, query *ServerQuery) ([]Server,
 			request = request.Offset(*query.Offset)
 		}
 	}
-	result, response, err := request.Execute()
+	result, err := execute(request.Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return result.Servers, response, nil
+	return result.Servers, nil
 }

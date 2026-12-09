@@ -21,7 +21,7 @@ func TestGetByNameRetriesWhenTheGroupIsNotListedYet(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	group, _, err := client.Groups.GetByName(context.Background(), "lobby")
+	group, err := client.Groups.GetByName(context.Background(), "lobby")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ func TestOnlineCountInGroupSumsPlayersOfTheGroupServers(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	count, _, err := client.Players.OnlineCountInGroup(context.Background(), "lobby")
+	count, err := client.Players.OnlineCountInGroup(context.Background(), "lobby")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 )
 
 type ServerSelectionMode string
@@ -14,7 +13,7 @@ const (
 	SelectFirst      ServerSelectionMode = "FIRST"
 )
 
-func (c *PlayersClient) ConnectToGroup(ctx context.Context, id, groupName string, mode ServerSelectionMode) (*ModelsConnectPlayerResponse, *http.Response, error) {
+func (c *PlayersClient) ConnectToGroup(ctx context.Context, id, groupName string, mode ServerSelectionMode) (*ModelsConnectPlayerResponse, error) {
 	input := ModelsConnectPlayerRequest{ServerGroupName: &groupName}
 	if mode != "" {
 		selection := string(mode)
@@ -23,6 +22,6 @@ func (c *PlayersClient) ConnectToGroup(ctx context.Context, id, groupName string
 	return c.Connect(ctx, id, input)
 }
 
-func (c *PlayersClient) ConnectToPersistentServer(ctx context.Context, id, persistentServerID string) (*ModelsConnectPlayerResponse, *http.Response, error) {
+func (c *PlayersClient) ConnectToPersistentServer(ctx context.Context, id, persistentServerID string) (*ModelsConnectPlayerResponse, error) {
 	return c.Connect(ctx, id, ModelsConnectPlayerRequest{PersistentServerId: &persistentServerID})
 }

@@ -25,11 +25,8 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	groups, response, err := client.Groups.List(ctx, nil)
+	groups, err := client.Groups.List(ctx, nil)
 	if err != nil {
-		if response != nil {
-			return fmt.Errorf("list groups (%s): %w", response.Status, err)
-		}
 		return fmt.Errorf("list groups: %w", err)
 	}
 

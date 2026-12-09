@@ -2,32 +2,31 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 )
 
-func (c *GroupsClient) ExecuteWorkflow(ctx context.Context, id, workflowID string) (*ModelsExecuteServerGroupWorkflowResponse, *http.Response, error) {
+func (c *GroupsClient) ExecuteWorkflow(ctx context.Context, id, workflowID string) (*ModelsExecuteServerGroupWorkflowResponse, error) {
 	input := ModelsExecuteManualWorkflowRequest{WorkflowId: &workflowID}
-	return c.api.ServerGroupsAPI.ExecuteServerGroupWorkflow(ctx).
+	return execute(c.api.ServerGroupsAPI.ExecuteServerGroupWorkflow(ctx).
 		XNetworkID(c.networkID).
 		ServerGroupId(id).
 		ModelsExecuteManualWorkflowRequest(input).
-		Execute()
+		Execute())
 }
 
-func (c *ServersClient) ExecuteWorkflow(ctx context.Context, id, workflowID string) (*ModelsExecuteServerWorkflowResponse, *http.Response, error) {
+func (c *ServersClient) ExecuteWorkflow(ctx context.Context, id, workflowID string) (*ModelsExecuteServerWorkflowResponse, error) {
 	input := ModelsExecuteManualWorkflowRequest{WorkflowId: &workflowID}
-	return c.api.ServersAPI.ExecuteServerWorkflow(ctx).
+	return execute(c.api.ServersAPI.ExecuteServerWorkflow(ctx).
 		XNetworkID(c.networkID).
 		ServerId(id).
 		ModelsExecuteManualWorkflowRequest(input).
-		Execute()
+		Execute())
 }
 
-func (c *PersistentServersClient) ExecuteWorkflow(ctx context.Context, id, workflowID string) (*ModelsExecutePersistentServerWorkflowResponse, *http.Response, error) {
+func (c *PersistentServersClient) ExecuteWorkflow(ctx context.Context, id, workflowID string) (*ModelsExecutePersistentServerWorkflowResponse, error) {
 	input := ModelsExecuteManualWorkflowRequest{WorkflowId: &workflowID}
-	return c.api.PersistentServersAPI.ExecutePersistentServerWorkflow(ctx).
+	return execute(c.api.PersistentServersAPI.ExecutePersistentServerWorkflow(ctx).
 		XNetworkID(c.networkID).
 		PersistentServerId(id).
 		ModelsExecuteManualWorkflowRequest(input).
-		Execute()
+		Execute())
 }

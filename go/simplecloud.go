@@ -9,6 +9,8 @@ const (
 
 var ErrNotFound = sdk.ErrNotFound
 
+type APIError = sdk.APIError
+
 type Options = sdk.Options
 type Client = sdk.Client
 
