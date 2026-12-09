@@ -134,8 +134,8 @@ jobs:
             :platform:paper:shadowJar \
             :platform:bungeecord:shadowJar \
             :platform:velocity:shadowJar \
-            :platform:fabric:shadowJar \
-            :platform:neoforge:shadowJar \
+            :platform:fabric:jar \
+            :platform:neoforge:jar \
             :api:publishMavenPublicationToSimplecloudRepository \
             :platform:minestom:publishMavenPublicationToSimplecloudRepository \
             --parallel \
