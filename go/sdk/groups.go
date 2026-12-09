@@ -62,27 +62,11 @@ func (c *GroupsClient) List(ctx context.Context, query *GroupQuery) ([]Group, *h
 }
 
 func (c *GroupsClient) GetByID(ctx context.Context, id string) (*Group, *http.Response, error) {
-	groups, response, err := c.List(ctx, &GroupQuery{IDs: []string{id}})
-	if err != nil {
-		return nil, response, err
-	}
-	for index := range groups {
-		if groups[index].GetServerGroupId() == id {
-			return &groups[index], response, nil
-		}
-	}
-	return nil, response, fmt.Errorf("%w: group %q", ErrNotFound, id)
+	list := func() ([]Group, *http.Response, error) { return c.List(ctx, &GroupQuery{IDs: []string{id}}) }
+	return lookupFirst(ctx, list, func(group *Group) bool { return group.GetServerGroupId() == id }, fmt.Sprintf("group %q", id))
 }
 
 func (c *GroupsClient) GetByName(ctx context.Context, name string) (*Group, *http.Response, error) {
-	groups, response, err := c.List(ctx, &GroupQuery{Names: []string{name}})
-	if err != nil {
-		return nil, response, err
-	}
-	for index := range groups {
-		if groups[index].GetName() == name {
-			return &groups[index], response, nil
-		}
-	}
-	return nil, response, fmt.Errorf("%w: group %q", ErrNotFound, name)
+	list := func() ([]Group, *http.Response, error) { return c.List(ctx, &GroupQuery{Names: []string{name}}) }
+	return lookupFirst(ctx, list, func(group *Group) bool { return group.GetName() == name }, fmt.Sprintf("group %q", name))
 }

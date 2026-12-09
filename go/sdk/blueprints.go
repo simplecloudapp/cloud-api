@@ -21,27 +21,13 @@ func (c *BlueprintsClient) List(ctx context.Context) ([]Blueprint, *http.Respons
 }
 
 func (c *BlueprintsClient) GetByID(ctx context.Context, id string) (*Blueprint, *http.Response, error) {
-	blueprints, response, err := c.List(ctx)
-	if err != nil {
-		return nil, response, err
-	}
-	for index := range blueprints {
-		if blueprints[index].GetBlueprintId() == id {
-			return &blueprints[index], response, nil
-		}
-	}
-	return nil, response, fmt.Errorf("%w: blueprint %q", ErrNotFound, id)
+	list := func() ([]Blueprint, *http.Response, error) { return c.List(ctx) }
+	matches := func(blueprint *Blueprint) bool { return blueprint.GetBlueprintId() == id }
+	return lookupFirst(ctx, list, matches, fmt.Sprintf("blueprint %q", id))
 }
 
 func (c *BlueprintsClient) GetByName(ctx context.Context, name string) (*Blueprint, *http.Response, error) {
-	blueprints, response, err := c.List(ctx)
-	if err != nil {
-		return nil, response, err
-	}
-	for index := range blueprints {
-		if blueprints[index].GetName() == name {
-			return &blueprints[index], response, nil
-		}
-	}
-	return nil, response, fmt.Errorf("%w: blueprint %q", ErrNotFound, name)
+	list := func() ([]Blueprint, *http.Response, error) { return c.List(ctx) }
+	matches := func(blueprint *Blueprint) bool { return blueprint.GetName() == name }
+	return lookupFirst(ctx, list, matches, fmt.Sprintf("blueprint %q", name))
 }
