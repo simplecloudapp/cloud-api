@@ -271,8 +271,10 @@ class PlayerTest {
 
     @Test
     void groupAudienceReachesOnlyPlayersInThatGroup(TestCloud cloud) {
-        TestPlayer steve = cloud.createPlayer("Steve").join(cloud.createGroup("lobby").startServer());
-        TestPlayer alex = cloud.createPlayer("Alex").join(cloud.createGroup("game").startServer());
+        TestPlayer steve =
+                cloud.createPlayer("Steve").join(cloud.createGroup("lobby").startServer());
+        TestPlayer alex =
+                cloud.createPlayer("Alex").join(cloud.createGroup("game").startServer());
 
         cloud.api().audience().group("lobby").sendMessage(Component.text("hello lobby"));
 
