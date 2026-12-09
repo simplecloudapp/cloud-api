@@ -26,3 +26,4 @@ type PlayerServerSwitchEvent = sdk.PlayerServerSwitchEvent
 type PlayerKickEvent = sdk.PlayerKickEvent
 type PlayerProfileChangedEvent = sdk.PlayerProfileChangedEvent
 type PlayerClientSettingsUpdatedEvent = sdk.PlayerClientSettingsUpdatedEvent
+type PlayerPropertiesUpdatedEvent = sdk.PlayerPropertiesUpdatedEvent

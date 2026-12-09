@@ -31,3 +31,9 @@ func (c *EventsClient) OnPlayerClientSettingsUpdated(handler func(*PlayerClientS
 		return &PlayerClientSettingsUpdatedEvent{}
 	}, handler)
 }
+
+func (c *EventsClient) OnPlayerPropertiesUpdated(handler func(*PlayerPropertiesUpdatedEvent)) (*nats.Subscription, error) {
+	return subscribeEvent(c, "event.player.properties-updated", func() *PlayerPropertiesUpdatedEvent {
+		return &PlayerPropertiesUpdatedEvent{}
+	}, handler)
+}

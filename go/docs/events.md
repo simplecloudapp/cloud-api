@@ -18,7 +18,7 @@ defer subscription.Unsubscribe()
 | Servers | started, stopped, state changed, updated, deleted |
 | Persistent servers | created, started, stopped, updated, deleted |
 | Blueprints | created, updated, deleted |
-| Players | login, disconnect, server switch, kick, profile changed, client settings updated |
+| Players | login, disconnect, server switch, kick, profile changed, client settings updated, properties updated |
 
 ## Connecting a player over NATS
 

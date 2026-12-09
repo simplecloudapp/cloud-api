@@ -8,6 +8,7 @@ type PlayerServerSwitchEvent = playerv2.PlayerServerSwitchEvent
 type PlayerKickEvent = playerv2.PlayerKickEvent
 type PlayerProfileChangedEvent = playerv2.PlayerProfileChangedEvent
 type PlayerClientSettingsUpdatedEvent = playerv2.PlayerClientSettingsUpdatedEvent
+type PlayerPropertiesUpdatedEvent = playerv2.PlayerPropertiesUpdatedEvent
 
 type PlayerConnectResult = playerv2.ConnectResult
 
