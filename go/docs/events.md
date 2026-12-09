@@ -1,6 +1,6 @@
 # Events
 
-Every event has a typed subscription method on `client.Events`. Each returns a `*nats.Subscription` that you can unsubscribe or drain.
+Every event has a typed subscription method on `client.Events`. Each returns a `*simplecloud.Subscription` that you can unsubscribe or drain.
 
 ```go
 subscription, err := client.Events.OnServerStarted(func(event *simplecloud.ServerStartedEvent) {

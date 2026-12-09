@@ -4,6 +4,7 @@ import sdk "github.com/simplecloudapp/cloud-api/go/sdk"
 
 type EventErrorHandler = sdk.EventErrorHandler
 type EventsClient = sdk.EventsClient
+type Subscription = sdk.Subscription
 type ServerGroupCreatedEvent = sdk.ServerGroupCreatedEvent
 type ServerGroupUpdatedEvent = sdk.ServerGroupUpdatedEvent
 type ServerGroupDeletedEvent = sdk.ServerGroupDeletedEvent
