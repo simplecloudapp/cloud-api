@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 )
 
 func (c *ServersClient) GetByID(ctx context.Context, id string) (*Server, *http.Response, error) {
@@ -41,7 +40,7 @@ func (c *ServersClient) ListByGroup(ctx context.Context, groupName string) ([]Se
 }
 
 func (c *ServersClient) Current(ctx context.Context) (*Server, *http.Response, error) {
-	id := os.Getenv("SIMPLECLOUD_UNIQUE_ID")
+	id := CurrentRuntime().ServerID
 	if id == "" {
 		return nil, nil, errors.New("simplecloud: SIMPLECLOUD_UNIQUE_ID is not set")
 	}
