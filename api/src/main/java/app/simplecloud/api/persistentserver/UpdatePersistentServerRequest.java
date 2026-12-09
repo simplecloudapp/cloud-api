@@ -1,30 +1,29 @@
 package app.simplecloud.api.persistentserver;
 
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
-import app.simplecloud.api.group.GroupServerType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * Request to update an existing persistent server.
- * All fields are optional - only specified fields will be updated.
+ * Changes a persistent server. Fields left null keep their current value.
  */
-public class UpdatePersistentServerRequest {
-    private final String name;
-    private final Integer minMemory;
-    private final Integer maxMemory;
-    private final Integer maxPlayers;
-    private final Boolean active;
-    private final Integer priority;
-    private final String serverhostId;
-    private final GroupServerType type;
-    private final SourceConfig source;
-    private final WorkflowsConfig workflows;
-    private final Map<String, Object> properties;
-    private final List<String> tags;
+public final class UpdatePersistentServerRequest {
+    private final @Nullable String name;
+    private final @Nullable Integer minMemory;
+    private final @Nullable Integer maxMemory;
+    private final @Nullable Integer maxPlayers;
+    private final @Nullable Boolean active;
+    private final @Nullable Integer priority;
+    private final @Nullable String serverhostId;
+    private final @Nullable GroupServerType type;
+    private final @Nullable SourceConfig source;
+    private final @Nullable WorkflowsConfig workflows;
+    private final @Nullable Map<String, Object> properties;
+    private final @Nullable List<String> tags;
 
     private UpdatePersistentServerRequest(Builder builder) {
         this.name = builder.name;
@@ -41,144 +40,277 @@ public class UpdatePersistentServerRequest {
         this.tags = builder.tags;
     }
 
-    @Nullable
-    public String getName() {
+    /**
+     * Returns the name of the persistent server, or null if it is not changed.
+     *
+     * @return the name of the persistent server, or null if it is not changed
+     */
+    public @Nullable String getName() {
         return name;
     }
 
-    @Nullable
-    public Integer getMinMemory() {
+    /**
+     * Returns the minimum memory in MB, or null if it is not changed.
+     *
+     * @return the minimum memory in MB, or null if it is not changed
+     */
+    public @Nullable Integer getMinMemory() {
         return minMemory;
     }
 
-    @Nullable
-    public Integer getMaxMemory() {
+    /**
+     * Returns the maximum memory in MB, or null if it is not changed.
+     *
+     * @return the maximum memory in MB, or null if it is not changed
+     */
+    public @Nullable Integer getMaxMemory() {
         return maxMemory;
     }
 
-    @Nullable
-    public Integer getMaxPlayers() {
+    /**
+     * Returns the maximum player count, or null if it is not changed.
+     *
+     * @return the maximum player count, or null if it is not changed
+     */
+    public @Nullable Integer getMaxPlayers() {
         return maxPlayers;
     }
 
-    @Nullable
-    public Boolean getActive() {
+    /**
+     * Returns whether the controller keeps the server running, or null if it is not changed.
+     *
+     * @return whether the controller keeps the server running, or null if it is not changed
+     */
+    public @Nullable Boolean getActive() {
         return active;
     }
 
-    @Nullable
-    public Integer getPriority() {
+    /**
+     * Returns the priority, or null if it is not changed.
+     *
+     * @return the priority, or null if it is not changed
+     */
+    public @Nullable Integer getPriority() {
         return priority;
     }
 
-    @Nullable
-    public String getServerhostId() {
+    /**
+     * Returns the ID of the serverhost that runs the server, or null if it is not changed.
+     *
+     * @return the ID of the serverhost that runs the server, or null if it is not changed
+     */
+    public @Nullable String getServerhostId() {
         return serverhostId;
     }
 
-    @Nullable
-    public GroupServerType getType() {
+    /**
+     * Returns the server type, or null if it is not changed.
+     *
+     * @return the server type, or null if it is not changed
+     */
+    public @Nullable GroupServerType getType() {
         return type;
     }
 
-    @Nullable
-    public SourceConfig getSource() {
+    /**
+     * Returns where the server files come from, or null if it is not changed.
+     *
+     * @return where the server files come from, or null if it is not changed
+     */
+    public @Nullable SourceConfig getSource() {
         return source;
     }
 
-    @Nullable
-    public WorkflowsConfig getWorkflows() {
+    /**
+     * Returns the workflows, or null if it is not changed.
+     *
+     * @return the workflows, or null if it is not changed
+     */
+    public @Nullable WorkflowsConfig getWorkflows() {
         return workflows;
     }
 
-    @Nullable
-    public Map<String, Object> getProperties() {
+    /**
+     * Returns the properties to merge into the current ones, or null if it is not changed.
+     *
+     * @return the properties to merge into the current ones, or null if it is not changed
+     */
+    public @Nullable Map<String, Object> getProperties() {
         return properties;
     }
 
-    @Nullable
-    public List<String> getTags() {
+    /**
+     * Returns the tags, replacing all current ones, or null if it is not changed.
+     *
+     * @return the tags, replacing all current ones, or null if it is not changed
+     */
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
+    /**
+     * Creates a builder for a new request.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds an {@link UpdatePersistentServerRequest}.
+     */
     public static class Builder {
-        private String name;
-        private Integer minMemory;
-        private Integer maxMemory;
-        private Integer maxPlayers;
-        private Boolean active;
-        private Integer priority;
-        private String serverhostId;
-        private GroupServerType type;
-        private SourceConfig source;
-        private WorkflowsConfig workflows;
-        private Map<String, Object> properties;
-        private List<String> tags;
+        private @Nullable String name;
+        private @Nullable Integer minMemory;
+        private @Nullable Integer maxMemory;
+        private @Nullable Integer maxPlayers;
+        private @Nullable Boolean active;
+        private @Nullable Integer priority;
+        private @Nullable String serverhostId;
+        private @Nullable GroupServerType type;
+        private @Nullable SourceConfig source;
+        private @Nullable WorkflowsConfig workflows;
+        private @Nullable Map<String, Object> properties;
+        private @Nullable List<String> tags;
 
-        public Builder name(String name) {
+        /**
+         * Sets the name of the persistent server.
+         *
+         * @param name the name of the persistent server
+         * @return this builder
+         */
+        public Builder name(@Nullable String name) {
             this.name = name;
             return this;
         }
 
-        public Builder minMemory(Integer minMemory) {
+        /**
+         * Sets the minimum memory in MB.
+         *
+         * @param minMemory the minimum memory in MB
+         * @return this builder
+         */
+        public Builder minMemory(@Nullable Integer minMemory) {
             this.minMemory = minMemory;
             return this;
         }
 
-        public Builder maxMemory(Integer maxMemory) {
+        /**
+         * Sets the maximum memory in MB.
+         *
+         * @param maxMemory the maximum memory in MB
+         * @return this builder
+         */
+        public Builder maxMemory(@Nullable Integer maxMemory) {
             this.maxMemory = maxMemory;
             return this;
         }
 
-        public Builder maxPlayers(Integer maxPlayers) {
+        /**
+         * Sets the maximum player count.
+         *
+         * @param maxPlayers the maximum player count
+         * @return this builder
+         */
+        public Builder maxPlayers(@Nullable Integer maxPlayers) {
             this.maxPlayers = maxPlayers;
             return this;
         }
 
-        public Builder active(Boolean active) {
+        /**
+         * Sets whether the controller keeps the server running.
+         *
+         * @param active whether the controller keeps the server running
+         * @return this builder
+         */
+        public Builder active(@Nullable Boolean active) {
             this.active = active;
             return this;
         }
 
-        public Builder priority(Integer priority) {
+        /**
+         * Sets the priority.
+         *
+         * @param priority the priority
+         * @return this builder
+         */
+        public Builder priority(@Nullable Integer priority) {
             this.priority = priority;
             return this;
         }
 
-        public Builder serverhostId(String serverhostId) {
+        /**
+         * Sets the ID of the serverhost that runs the server.
+         *
+         * @param serverhostId the ID of the serverhost that runs the server
+         * @return this builder
+         */
+        public Builder serverhostId(@Nullable String serverhostId) {
             this.serverhostId = serverhostId;
             return this;
         }
 
-        public Builder type(GroupServerType type) {
+        /**
+         * Sets the server type.
+         *
+         * @param type the server type
+         * @return this builder
+         */
+        public Builder type(@Nullable GroupServerType type) {
             this.type = type;
             return this;
         }
 
-        public Builder source(SourceConfig source) {
+        /**
+         * Sets where the server files come from.
+         *
+         * @param source where the server files come from
+         * @return this builder
+         */
+        public Builder source(@Nullable SourceConfig source) {
             this.source = source;
             return this;
         }
 
-        public Builder workflows(WorkflowsConfig workflows) {
+        /**
+         * Sets the workflows.
+         *
+         * @param workflows the workflows
+         * @return this builder
+         */
+        public Builder workflows(@Nullable WorkflowsConfig workflows) {
             this.workflows = workflows;
             return this;
         }
 
-        public Builder properties(Map<String, Object> properties) {
+        /**
+         * Sets the properties to merge into the current ones.
+         *
+         * @param properties the properties to merge into the current ones
+         * @return this builder
+         */
+        public Builder properties(@Nullable Map<String, Object> properties) {
             this.properties = properties;
             return this;
         }
 
-        public Builder tags(List<String> tags) {
+        /**
+         * Sets the tags, replacing all current ones.
+         *
+         * @param tags the tags, replacing all current ones
+         * @return this builder
+         */
+        public Builder tags(@Nullable List<String> tags) {
             this.tags = tags;
             return this;
         }
 
+        /**
+         * Builds the request.
+         *
+         * @return the request
+         */
         public UpdatePersistentServerRequest build() {
             return new UpdatePersistentServerRequest(this);
         }

@@ -9,6 +9,8 @@ const (
 
 var ErrNotFound = sdk.ErrNotFound
 
+type APIError = sdk.APIError
+
 type Options = sdk.Options
 type Client = sdk.Client
 
@@ -52,6 +54,8 @@ const (
 type Blueprint = sdk.Blueprint
 type BlueprintsClient = sdk.BlueprintsClient
 
+type Runtime = sdk.Runtime
+
 type Stats = sdk.Stats
 type StatsClient = sdk.StatsClient
 
@@ -60,3 +64,5 @@ func DefaultOptions() Options { return sdk.DefaultOptions() }
 func NewClient(options Options) (*Client, error) { return sdk.NewClient(options) }
 
 func NewClientFromEnv() (*Client, error) { return sdk.NewClientFromEnv() }
+
+func CurrentRuntime() Runtime { return sdk.CurrentRuntime() }

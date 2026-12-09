@@ -2,19 +2,16 @@ package app.simplecloud.api.player;
 
 /**
  * How a connect from {@link PlayerApi#connectTo(java.util.UUID, ConnectTarget)} ended.
- *
- * <p>Later releases may add values, so a {@code switch} over this enum needs a default case.
- * {@link ConnectOutcome#isConnected()} keeps its meaning when values are added.
  */
 public enum ConnectStatus {
 
     /**
-     * The player was moved to the server.
+     * The player was connected to the server.
      */
     SUCCESS,
 
     /**
-     * The player already was on the server.
+     * The player was already on the server.
      */
     ALREADY_CONNECTED,
 
@@ -49,8 +46,8 @@ public enum ConnectStatus {
     PLAYER_NOT_ONLINE,
 
     /**
-     * The player's proxy could not move the player, for example because the server refused the player,
-     * another plugin cancelled the move, or a move was already in progress.
+     * The player's proxy could not connect the player, for example because the server refused the player,
+     * another plugin cancelled the connect, or a connect was already in progress.
      */
     FAILED
 }

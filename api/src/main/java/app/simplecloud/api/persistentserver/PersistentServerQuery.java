@@ -1,5 +1,6 @@
 package app.simplecloud.api.persistentserver;
 
+import app.simplecloud.api.group.GroupServerType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -7,27 +8,39 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Query parameters for filtering and sorting persistent server lists.
+ * Filters for listing persistent servers. All filters are combined with AND. Without a limit the controller returns all persistent servers.
  */
 public class PersistentServerQuery {
-    private List<String> tags;
-    private Boolean active;
-    private String serverhostId;
-    private Integer limit;
+    private @Nullable List<String> tags;
+    private @Nullable Boolean active;
+    private @Nullable String serverhostId;
 
-    public PersistentServerQuery() {
-    }
+    private @Nullable GroupServerType type;
 
-    @Nullable
-    public List<String> getTags() {
+    private @Nullable String name;
+    private @Nullable String blueprintId;
+    private @Nullable Integer limit;
+    private @Nullable Integer offset;
+
+    /**
+     * Creates an empty query. Prefer {@link #create()}.
+     */
+    public PersistentServerQuery() {}
+
+    /**
+     * Returns the tag filter.
+     *
+     * @return the tags, or null if not set
+     */
+    public @Nullable List<String> getTags() {
         return tags;
     }
 
     /**
-     * Filter by one or more tags (matches if any tag matches).
+     * Keeps only persistent servers that have at least one of these tags. Calling it again adds more tags.
      *
-     * @param tags the tags to filter by
-     * @return this query for chaining
+     * @param tags the tags to look for
+     * @return this query
      */
     public PersistentServerQuery filterByTags(String... tags) {
         if (this.tags == null) {
@@ -37,48 +50,140 @@ public class PersistentServerQuery {
         return this;
     }
 
-    @Nullable
-    public Boolean getActive() {
+    /**
+     * Returns the active filter.
+     *
+     * @return the active filter, or null if not set
+     */
+    public @Nullable Boolean getActive() {
         return active;
     }
 
     /**
-     * Filter by active status.
+     * Keeps only active or only inactive persistent servers. The controller doesn't start inactive ones.
      *
-     * @param active whether to filter for active persistent servers
-     * @return this query for chaining
+     * @param active true for active persistent servers, false for inactive ones
+     * @return this query
      */
     public PersistentServerQuery filterByActive(boolean active) {
         this.active = active;
         return this;
     }
 
-    @Nullable
-    public String getServerhostId() {
+    /**
+     * Returns the serverhost filter.
+     *
+     * @return the serverhost ID, or null if not set
+     */
+    public @Nullable String getServerhostId() {
         return serverhostId;
     }
 
     /**
-     * Filter by serverhost ID.
+     * Keeps only persistent servers bound to this serverhost.
      *
-     * @param serverhostId the serverhost ID to filter by
-     * @return this query for chaining
+     * @param serverhostId the serverhost ID
+     * @return this query
      */
     public PersistentServerQuery filterByServerhostId(String serverhostId) {
         this.serverhostId = serverhostId;
         return this;
     }
 
-    @Nullable
-    public Integer getLimit() {
+    /**
+     * Returns the type filter.
+     *
+     * @return the type filter, or null if not set
+     */
+    public @Nullable GroupServerType getType() {
+        return type;
+    }
+
+    /**
+     * Keeps only persistent servers of this type.
+     *
+     * @param type the type to keep, or null to remove the filter
+     * @return this query
+     */
+    public PersistentServerQuery filterByType(@Nullable GroupServerType type) {
+        this.type = type;
+        return this;
+    }
+
+    /**
+     * Returns the name filter.
+     *
+     * @return the name, or null if not set
+     */
+    public @Nullable String getName() {
+        return name;
+    }
+
+    /**
+     * Keeps only persistent servers with this name.
+     *
+     * @param name the name to look for
+     * @return this query
+     */
+    public PersistentServerQuery filterByName(String name) {
+        this.name = name;
+        return this;
+    }
+
+    /**
+     * Returns the blueprint filter.
+     *
+     * @return the blueprint ID, or null if not set
+     */
+    public @Nullable String getBlueprintId() {
+        return blueprintId;
+    }
+
+    /**
+     * Keeps only persistent servers that use this blueprint.
+     *
+     * @param blueprintId the blueprint ID
+     * @return this query
+     */
+    public PersistentServerQuery filterByBlueprintId(String blueprintId) {
+        this.blueprintId = blueprintId;
+        return this;
+    }
+
+    /**
+     * Returns the offset.
+     *
+     * @return the number of persistent servers to skip, or null if not set
+     */
+    public @Nullable Integer getOffset() {
+        return offset;
+    }
+
+    /**
+     * Skips the first persistent servers. Needs a {@link #limit} to page through the results.
+     *
+     * @param offset the number of persistent servers to skip
+     * @return this query
+     */
+    public PersistentServerQuery offset(int offset) {
+        this.offset = offset;
+        return this;
+    }
+
+    /**
+     * Returns the limit.
+     *
+     * @return the limit, or null for no limit
+     */
+    public @Nullable Integer getLimit() {
         return limit;
     }
 
     /**
-     * Limit the number of results.
+     * Sets the maximum number of persistent servers to return. The controller rejects values outside 1 to 500.
      *
-     * @param limit maximum number of results to return
-     * @return this query for chaining
+     * @param limit the maximum number of persistent servers
+     * @return this query
      */
     public PersistentServerQuery limit(int limit) {
         this.limit = limit;
@@ -86,9 +191,9 @@ public class PersistentServerQuery {
     }
 
     /**
-     * Creates a new empty persistent server query.
+     * Creates an empty query that matches all persistent servers.
      *
-     * @return a new PersistentServerQuery instance
+     * @return a new query
      */
     public static PersistentServerQuery create() {
         return new PersistentServerQuery();

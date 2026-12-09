@@ -1,5 +1,6 @@
 package app.simplecloud.api.event.player;
 
+import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.player.CloudPlayer;
 import org.jetbrains.annotations.Nullable;
 
@@ -8,14 +9,7 @@ import java.util.UUID;
 /**
  * Event fired when a player disconnects from the network.
  */
-public interface PlayerDisconnectEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface PlayerDisconnectEvent extends CloudEvent {
 
     /**
      * Returns the UUID of the player this event is about.
@@ -29,16 +23,14 @@ public interface PlayerDisconnectEvent {
      *
      * @return the proxy name, or null if unavailable
      */
-    @Nullable
-    String getProxyName();
+    @Nullable String getProxyName();
 
     /**
      * Returns the name of the server the player was on when disconnecting.
      *
      * @return the server name, or null if unavailable
      */
-    @Nullable
-    String getServerName();
+    @Nullable String getServerName();
 
     /**
      * Returns how long the ended session lasted.
@@ -52,13 +44,5 @@ public interface PlayerDisconnectEvent {
      *
      * @return the player, or null if the controller sent no player data
      */
-    @Nullable
-    CloudPlayer getPlayer();
-
-    /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
-     */
-    String getTimestamp();
+    @Nullable CloudPlayer getPlayer();
 }

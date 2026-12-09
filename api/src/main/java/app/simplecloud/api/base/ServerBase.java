@@ -3,25 +3,22 @@ package app.simplecloud.api.base;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Common base interface for server configurations.
- *
- * <p>This interface represents the shared configuration between {@link app.simplecloud.api.group.Group}
- * and {@link app.simplecloud.api.persistentserver.PersistentServer}. A server can be spawned from either
- * a group (with scaling and deployment configuration) or a persistent server (a single long-lived instance).
- *
- * <p>Use this interface when you need to access common server configuration properties regardless
- * of whether the server was spawned from a group or persistent server.
+ * The settings that {@link app.simplecloud.api.group.Group} and
+ * {@link app.simplecloud.api.persistentserver.PersistentServer} share. Every server is started from one of
+ * them.
  */
 public interface ServerBase {
 
     /**
-     * Returns the human-readable name of this server configuration.
+     * Returns the name of this server configuration.
      *
      * @return the name
      */
@@ -51,8 +48,6 @@ public interface ServerBase {
     /**
      * Returns the source configuration.
      *
-     * <p>Defines whether servers use a blueprint or container image.
-     *
      * @return the source config, or null if not set
      */
     @Nullable SourceConfig getSource();
@@ -60,14 +55,12 @@ public interface ServerBase {
     /**
      * Returns the workflows configuration.
      *
-     * <p>Defines automated workflows to run on server lifecycle events.
-     *
      * @return the workflows config, or null if not set
      */
     @Nullable WorkflowsConfig getWorkflows();
 
     /**
-     * Returns custom properties.
+     * Returns custom properties. Whole numbers are returned as {@link Long}, other numbers as {@link Double}.
      *
      * @return the properties map, or null if none set
      */
@@ -83,23 +76,41 @@ public interface ServerBase {
     /**
      * Returns the type (SERVER or PROXY).
      *
-     * @return the server type
+     * @return the server type, or {@link GroupServerType#UNKNOWN_SERVER} if this version doesn't know it
      */
     GroupServerType getType();
 
     /**
-     * Returns the timestamp when this was created (ISO 8601 format).
-     *
-     * @return the creation timestamp
+     * @deprecated use {@link #createdAt()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getCreatedAt();
 
     /**
-     * Returns the timestamp when this was last updated (ISO 8601 format).
+     * Returns the time when this was created.
      *
-     * @return the update timestamp
+     * @return the creation time
      */
+    default Instant createdAt() {
+        return Instant.parse(getCreatedAt());
+    }
+
+    /**
+     * @deprecated use {@link #updatedAt()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     String getUpdatedAt();
+
+    /**
+     * Returns the time when this was last updated.
+     *
+     * @return the update time
+     */
+    default Instant updatedAt() {
+        return Instant.parse(getUpdatedAt());
+    }
 
     /**
      * Returns whether this is a group configuration.
@@ -119,4 +130,3 @@ public interface ServerBase {
         return this instanceof app.simplecloud.api.persistentserver.PersistentServer;
     }
 }
-

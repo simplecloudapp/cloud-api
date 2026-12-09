@@ -19,6 +19,7 @@ type Client struct {
 	Blueprints        *BlueprintsClient
 	Stats             *StatsClient
 	Events            *EventsClient
+	Audience          *AudienceClient
 
 	options Options
 	natsMu  sync.Mutex
@@ -52,10 +53,11 @@ func NewClient(options Options) (*Client, error) {
 	client.Groups = &GroupsClient{authenticatedClient: api}
 	client.Servers = &ServersClient{authenticatedClient: api}
 	client.PersistentServers = &PersistentServersClient{authenticatedClient: api}
-	client.Players = &PlayersClient{authenticatedClient: api, nats: client.NATS}
+	client.Players = &PlayersClient{authenticatedClient: api, nats: client.NATS, servers: client.Servers}
 	client.Blueprints = &BlueprintsClient{authenticatedClient: api}
 	client.Stats = &StatsClient{authenticatedClient: api}
 	client.Events = &EventsClient{client: client}
+	client.Audience = &AudienceClient{nats: client.NATS, networkID: options.NetworkID}
 	return client, nil
 }
 

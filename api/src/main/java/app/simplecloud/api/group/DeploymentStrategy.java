@@ -1,34 +1,16 @@
 package app.simplecloud.api.group;
 
 /**
- * Represents the strategy for deploying servers to hosts.
+ * Which serverhosts may run the servers of a group.
  */
 public enum DeploymentStrategy {
     /**
-     * Prefer only the explicitly configured hosts.
+     * Only the listed hosts run servers. Hosts with a higher {@link DeploymentHost#priority()} are tried first.
      */
     WHITELIST,
 
     /**
-     * Exclude the explicitly configured hosts and allow all others.
+     * All hosts except the listed ones run servers.
      */
-    BLACKLIST,
-
-    /**
-     * Deploy servers to hosts randomly.
-     */
-    @Deprecated
-    RANDOM,
-
-    /**
-     * Deploy servers to hosts based on priority (hosts with lower priority numbers are preferred).
-     */
-    @Deprecated
-    PRIORITY,
-
-    /**
-     * Deploy servers to hosts in a round-robin fashion, distributing load evenly.
-     */
-    @Deprecated
-    ROUND_ROBIN
+    BLACKLIST
 }

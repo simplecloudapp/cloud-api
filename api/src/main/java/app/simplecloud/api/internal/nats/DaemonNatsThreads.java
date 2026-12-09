@@ -6,10 +6,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
-/**
- * Runs a NATS connection on daemon threads, so that an open connection cannot keep the JVM alive.
- * jnats does not shut down executors it is given, so {@link #shutdown()} does.
- */
 final class DaemonNatsThreads implements NatsThreads {
 
     private static final int JNATS_DEFAULT_SCHEDULER_THREADS = 3;

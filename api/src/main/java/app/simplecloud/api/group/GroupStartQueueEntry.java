@@ -1,60 +1,82 @@
 package app.simplecloud.api.group;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
 /**
- * Manual server-start queue state for one server group.
+ * The requested server starts of one group in the {@link GroupStartQueue}.
+ *
+ * @param failedStarts the failed starts
+ * @param queuedStarts the waiting starts
+ * @param serverGroupId the id of the group
+ * @param serverGroupName the name of the group
+ * @param starts the single starts
+ * @param totalStarts the waiting and failed starts
  */
-public final class GroupStartQueueEntry {
-    private final int failedStarts;
-    private final int queuedStarts;
-    @Nullable
-    private final String serverGroupId;
-    @Nullable
-    private final String serverGroupName;
-    private final List<GroupStartQueueItem> starts;
-    private final int totalStarts;
+public record GroupStartQueueEntry(
+        int failedStarts,
+        int queuedStarts,
+        @Nullable String serverGroupId,
+        @Nullable String serverGroupName,
+        List<GroupStartQueueItem> starts,
+        int totalStarts) {
 
-    public GroupStartQueueEntry(
-            int failedStarts,
-            int queuedStarts,
-            @Nullable String serverGroupId,
-            @Nullable String serverGroupName,
-            List<GroupStartQueueItem> starts,
-            int totalStarts
-    ) {
-        this.failedStarts = failedStarts;
-        this.queuedStarts = queuedStarts;
-        this.serverGroupId = serverGroupId;
-        this.serverGroupName = serverGroupName;
-        this.starts = List.copyOf(starts);
-        this.totalStarts = totalStarts;
+    public GroupStartQueueEntry {
+        starts = List.copyOf(starts);
     }
 
+    /**
+     * @deprecated use {@link #failedStarts()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public int getFailedStarts() {
         return failedStarts;
     }
 
+    /**
+     * @deprecated use {@link #queuedStarts()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public int getQueuedStarts() {
         return queuedStarts;
     }
 
-    @Nullable
-    public String getServerGroupId() {
+    /**
+     * @deprecated use {@link #serverGroupId()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public @Nullable String getServerGroupId() {
         return serverGroupId;
     }
 
-    @Nullable
-    public String getServerGroupName() {
+    /**
+     * @deprecated use {@link #serverGroupName()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public @Nullable String getServerGroupName() {
         return serverGroupName;
     }
 
+    /**
+     * @deprecated use {@link #starts()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public List<GroupStartQueueItem> getStarts() {
         return starts;
     }
 
+    /**
+     * @deprecated use {@link #totalStarts()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public int getTotalStarts() {
         return totalStarts;
     }

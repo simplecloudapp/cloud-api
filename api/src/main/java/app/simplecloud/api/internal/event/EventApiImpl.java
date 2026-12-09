@@ -14,7 +14,7 @@ import app.simplecloud.api.internal.event.server.ServerEventApiImpl;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
 
-public class EventApiImpl implements EventApi {
+public final class EventApiImpl implements EventApi {
 
     private final GroupEventApi groupEventApi;
     private final ServerEventApi serverEventApi;
@@ -22,12 +22,13 @@ public class EventApiImpl implements EventApi {
     private final BlueprintEventApi blueprintEventApi;
     private final PlayerEventApi playerEventApi;
 
-    public EventApiImpl(Connection natsClient, String networkId, PlayerApi playerApi) {
-        this.groupEventApi = new GroupEventApiImpl(natsClient, networkId);
-        this.serverEventApi = new ServerEventApiImpl(natsClient, networkId);
-        this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkId);
-        this.blueprintEventApi = new BlueprintEventApiImpl(natsClient, networkId);
-        this.playerEventApi = new PlayerEventApiImpl(natsClient, networkId, playerApi);
+    public EventApiImpl(Connection nats, String networkId, PlayerApi playerApi) {
+        EventSubscriber events = new EventSubscriber(nats, networkId);
+        this.groupEventApi = new GroupEventApiImpl(events);
+        this.serverEventApi = new ServerEventApiImpl(events);
+        this.persistentServerEventApi = new PersistentServerEventApiImpl(events);
+        this.blueprintEventApi = new BlueprintEventApiImpl(events);
+        this.playerEventApi = new PlayerEventApiImpl(events, nats, playerApi);
     }
 
     @Override
@@ -54,6 +55,4 @@ public class EventApiImpl implements EventApi {
     public PlayerEventApi player() {
         return playerEventApi;
     }
-
 }
-

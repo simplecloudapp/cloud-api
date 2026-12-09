@@ -15,7 +15,7 @@ public interface PlayerEventApi {
      * @param handler the callback to invoke when a player logs in
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onLogin(Consumer<PlayerLoginEvent> handler);
+    Subscription onLogin(Consumer<? super PlayerLoginEvent> handler);
 
     /**
      * Subscribes to player disconnect events.
@@ -23,7 +23,7 @@ public interface PlayerEventApi {
      * @param handler the callback to invoke when a player disconnects
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onDisconnect(Consumer<PlayerDisconnectEvent> handler);
+    Subscription onDisconnect(Consumer<? super PlayerDisconnectEvent> handler);
 
     /**
      * Subscribes to player server switch events.
@@ -31,7 +31,7 @@ public interface PlayerEventApi {
      * @param handler the callback to invoke when a player switches servers
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onServerSwitch(Consumer<PlayerServerSwitchEvent> handler);
+    Subscription onServerSwitch(Consumer<? super PlayerServerSwitchEvent> handler);
 
     /**
      * Subscribes to player kick events.
@@ -39,7 +39,7 @@ public interface PlayerEventApi {
      * @param handler the callback to invoke when a player is kicked
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onKick(Consumer<PlayerKickEvent> handler);
+    Subscription onKick(Consumer<? super PlayerKickEvent> handler);
 
     /**
      * Subscribes to player profile change events (name or skin changes).
@@ -47,7 +47,7 @@ public interface PlayerEventApi {
      * @param handler the callback to invoke when a player's profile changes
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onProfileChanged(Consumer<PlayerProfileChangedEvent> handler);
+    Subscription onProfileChanged(Consumer<? super PlayerProfileChangedEvent> handler);
 
     /**
      * Subscribes to player client settings update events.
@@ -55,6 +55,13 @@ public interface PlayerEventApi {
      * @param handler the callback to invoke when a player's client settings change
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onClientSettingsUpdated(Consumer<PlayerClientSettingsUpdatedEvent> handler);
+    Subscription onClientSettingsUpdated(Consumer<? super PlayerClientSettingsUpdatedEvent> handler);
 
+    /**
+     * Subscribes to player properties update events.
+     *
+     * @param handler the callback to invoke when a player's properties change
+     * @return a subscription that can be closed to stop receiving events
+     */
+    Subscription onPropertiesUpdated(Consumer<? super PlayerPropertiesUpdatedEvent> handler);
 }

@@ -1,12 +1,21 @@
 package app.simplecloud.api.cache;
 
+import org.jetbrains.annotations.ApiStatus;
+
 /**
- * Entity types that can be cached.
- * Each entity type can have different cache configuration (stale time, cache time).
+ * The kinds of data the cache stores. Each kind can have its own {@link EntityCacheConfig}.
  */
 public enum EntityType {
     SERVER,
     GROUP,
     PERSISTENT_SERVER,
-    PLAYER
+
+    /**
+     * @deprecated players are not cached; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    PLAYER,
+
+    BLUEPRINT
 }

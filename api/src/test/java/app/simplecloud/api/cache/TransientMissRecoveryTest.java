@@ -1,5 +1,11 @@
 package app.simplecloud.api.cache;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
@@ -19,16 +25,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
-/**
- * Covers {@link QueryCache#fetchWithTransientMissRecovery}, which retries the lookup through the
- * cache when it briefly reports "not found".
- */
 class TransientMissRecoveryTest {
 
     private static final QueryKey KEY = QueryKey.of("server", "server-1");
@@ -42,9 +38,6 @@ class TransientMissRecoveryTest {
         cache.shutdown();
     }
 
-    /**
-     * Returns the given results in order, one per call; null stands for "not found".
-     */
     private static final class ScriptedSource implements Supplier<CompletableFuture<String>> {
         private final List<String> results;
         private final AtomicInteger calls = new AtomicInteger();
@@ -60,9 +53,6 @@ class TransientMissRecoveryTest {
         }
     }
 
-    /**
-     * Answers "not found" on the first call and returns {@link #retry} from the second call on.
-     */
     private static final class MissThenPendingRetry implements Supplier<CompletableFuture<String>> {
         private final CompletableFuture<String> retry = new CompletableFuture<>();
         private final AtomicInteger calls = new AtomicInteger();
@@ -78,9 +68,7 @@ class TransientMissRecoveryTest {
     }
 
     private static CompletableFuture<String> startRecovery(
-            Supplier<CompletableFuture<String>> source,
-            QueryCache queryCache
-    ) {
+            Supplier<CompletableFuture<String>> source, QueryCache queryCache) {
         return queryCache.fetchWithTransientMissRecovery(KEY, source, Objects::isNull, RETRY_DELAY, MAX_RETRIES);
     }
 
@@ -92,8 +80,8 @@ class TransientMissRecoveryTest {
         awaitTrue(() -> source.calls.get() >= 2, "retry never reached the source");
     }
 
-    private void awaitMissCount(long expected) throws InterruptedException {
-        awaitTrue(() -> cache.getStats().getMissCount() >= expected, "retry never looked up the key");
+    private void awaitMissCount() throws InterruptedException {
+        awaitTrue(() -> cache.getStats().missCount() >= 3, "retry never looked up the key");
     }
 
     private static void awaitTrue(BooleanSupplier condition, String message) throws InterruptedException {
@@ -115,7 +103,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void foundOnFirstFetch_doesNotRetry() throws Exception {
+    void foundOnFirstFetchDoesNotRetry() throws Exception {
         ScriptedSource source = new ScriptedSource("server");
 
         String result = recover(source);
@@ -125,7 +113,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void foundOnRetry_returnsAndCachesIt() throws Exception {
+    void foundOnRetryReturnsAndCachesIt() throws Exception {
         ScriptedSource source = new ScriptedSource(null, "server");
 
         String result = recover(source);
@@ -136,7 +124,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void missOnEveryAttempt_returnsMissAndDropsCachedMiss() throws Exception {
+    void missOnEveryAttemptReturnsMissAndDropsCachedMiss() throws Exception {
         ScriptedSource source = new ScriptedSource(null, null, null);
 
         String result = recover(source);
@@ -147,10 +135,11 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void zeroRetries_dropsCachedMissWithoutRetrying() throws Exception {
+    void zeroRetriesDropsCachedMissWithoutRetrying() throws Exception {
         ScriptedSource source = new ScriptedSource((String) null);
 
-        CompletableFuture<String> result = cache.fetchWithTransientMissRecovery(KEY, source, Objects::isNull, RETRY_DELAY, 0);
+        CompletableFuture<String> result =
+                cache.fetchWithTransientMissRecovery(KEY, source, Objects::isNull, RETRY_DELAY, 0);
 
         assertNull(result.get(1, TimeUnit.SECONDS));
         assertNull(cache.get(KEY));
@@ -158,7 +147,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void cachedMissFromEarlierLookup_isRetriedAndReplaced() throws Exception {
+    void cachedMissFromEarlierLookupIsRetriedAndReplaced() throws Exception {
         cache.set(KEY, null);
         ScriptedSource source = new ScriptedSource("server");
 
@@ -169,7 +158,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void retryFails_propagatesError() {
+    void retryFailsPropagatesError() {
         AtomicInteger calls = new AtomicInteger();
         RuntimeException controllerDown = new RuntimeException("controller down");
         Supplier<CompletableFuture<String>> source = () -> {
@@ -186,7 +175,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void customMissPredicate_retriesEmptyLists() throws Exception {
+    void customMissPredicateRetriesEmptyLists() throws Exception {
         Queue<List<String>> results = new ArrayDeque<>(List.of(List.of(), List.of("server")));
         Supplier<CompletableFuture<List<String>>> source = () -> CompletableFuture.completedFuture(results.remove());
 
@@ -197,24 +186,23 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void invalidArguments_areRejected() {
+    void invalidArgumentsAreRejected() {
         Supplier<CompletableFuture<String>> source = () -> CompletableFuture.completedFuture("server");
         Duration negativeDelay = Duration.ofMillis(-1);
 
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> cache.fetchWithTransientMissRecovery(KEY, source, Objects::isNull, RETRY_DELAY, -1));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> cache.fetchWithTransientMissRecovery(KEY, source, Objects::isNull, negativeDelay, 1));
-        assertThrows(NullPointerException.class,
+        assertThrows(
+                NullPointerException.class,
                 () -> cache.fetchWithTransientMissRecovery(KEY, source, null, RETRY_DELAY, 1));
     }
 
-    /**
-     * Regression test: a retry used to store its result unconditionally, so a snapshot taken
-     * before an invalidating event was cached after it.
-     */
     @Test
-    void invalidatedWhileRetryRuns_retryResultIsNotCached() throws Exception {
+    void invalidatedWhileRetryRunsRetryResultIsNotCached() throws Exception {
         MissThenPendingRetry source = new MissThenPendingRetry();
 
         CompletableFuture<String> result = startRecovery(source, cache);
@@ -227,7 +215,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void setWhileRetryRuns_keepsWrittenValue() throws Exception {
+    void setWhileRetryRunsKeepsWrittenValue() throws Exception {
         MissThenPendingRetry source = new MissThenPendingRetry();
 
         CompletableFuture<String> result = startRecovery(source, cache);
@@ -239,15 +227,12 @@ class TransientMissRecoveryTest {
         assertEquals("written", cachedData());
     }
 
-    /**
-     * Regression test: running out of retries used to invalidate the key unconditionally,
-     * deleting data written while the last retry ran.
-     */
     @Test
-    void retriesExhausted_keepsValueWrittenMeanwhile() throws Exception {
+    void retriesExhaustedKeepsValueWrittenMeanwhile() throws Exception {
         MissThenPendingRetry source = new MissThenPendingRetry();
 
-        CompletableFuture<String> result = cache.fetchWithTransientMissRecovery(KEY, source, Objects::isNull, RETRY_DELAY, 1);
+        CompletableFuture<String> result =
+                cache.fetchWithTransientMissRecovery(KEY, source, Objects::isNull, RETRY_DELAY, 1);
         awaitRetryStarted(source);
         cache.set(KEY, "written");
         source.retry.complete(null);
@@ -256,12 +241,8 @@ class TransientMissRecoveryTest {
         assertEquals("written", cachedData());
     }
 
-    /**
-     * Regression test: retries used to call the source directly, so a hanging retry never
-     * hit the cache's in-flight timeout.
-     */
     @Test
-    void retryHangs_failsAfterInFlightTimeout() throws Exception {
+    void retryHangsFailsAfterInFlightTimeout() {
         QueryCacheImpl shortTimeoutCache = new QueryCacheImpl(CacheConfig.DEFAULT, Duration.ofMillis(100));
         MissThenPendingRetry source = new MissThenPendingRetry();
 
@@ -276,7 +257,7 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void cachingDisabled_retriesWithoutCaching() throws Exception {
+    void cachingDisabledRetriesWithoutCaching() throws Exception {
         NoOpQueryCache noOpCache = new NoOpQueryCache();
         ScriptedSource source = new ScriptedSource(null, "server");
 
@@ -287,9 +268,11 @@ class TransientMissRecoveryTest {
     }
 
     @Test
-    void entityTypeDisabled_retriesWithoutCachingOrCounting() throws Exception {
+    void entityTypeDisabledRetriesWithoutCachingOrCounting() throws Exception {
         CacheConfig serversDisabled = CacheConfig.builder()
-                .entityConfig(EntityType.SERVER, EntityCacheConfig.builder().enabled(false).build())
+                .entityConfig(
+                        EntityType.SERVER,
+                        EntityCacheConfig.builder().enabled(false).build())
                 .build();
         QueryCacheImpl serversDisabledCache = new QueryCacheImpl(serversDisabled, Duration.ofSeconds(2));
         ScriptedSource source = new ScriptedSource(null, "server");
@@ -300,24 +283,23 @@ class TransientMissRecoveryTest {
 
             assertEquals("server", result);
             assertNull(serversDisabledCache.get(KEY));
-            assertEquals(0, stats.getHitCount() + stats.getStaleHitCount() + stats.getMissCount());
+            assertEquals(0, stats.hitCount() + stats.staleHitCount() + stats.missCount());
         } finally {
             serversDisabledCache.shutdown();
         }
     }
 
     @Test
-    void retry_joinsRequestAlreadyRunningForKey() throws Exception {
+    void retryJoinsRequestAlreadyRunningForKey() throws Exception {
         ScriptedSource recoverySource = new ScriptedSource((String) null);
         CompletableFuture<String> runningRequest = new CompletableFuture<>();
         Duration retryDelay = Duration.ofMillis(500);
 
-        CompletableFuture<String> result = cache.fetchWithTransientMissRecovery(
-                KEY, recoverySource, Objects::isNull, retryDelay, MAX_RETRIES);
+        CompletableFuture<String> result =
+                cache.fetchWithTransientMissRecovery(KEY, recoverySource, Objects::isNull, retryDelay, MAX_RETRIES);
         cache.invalidate(KEY);
         cache.fetch(KEY, () -> runningRequest);
-        // Misses: the first lookup, the running request, and the retry joining it while it still runs.
-        awaitMissCount(3);
+        awaitMissCount();
         runningRequest.complete("server");
 
         assertEquals("server", result.get(1, TimeUnit.SECONDS));

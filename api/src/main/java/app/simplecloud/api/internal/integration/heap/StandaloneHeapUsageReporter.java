@@ -1,36 +1,31 @@
 package app.simplecloud.api.internal.integration.heap;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.nats.NatsConnectionManager;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * Reports heap usage on platforms that otherwise need no CloudApi. It opens only a NATS connection,
- * and none outside SimpleCloud, where there is no server to report for. All its threads are daemon
- * threads, so it cannot keep a server from exiting, also on a platform that never calls {@link #stop()}.
+ * Reports heap usage on platforms that otherwise need no CloudApi.
  */
 public final class StandaloneHeapUsageReporter {
 
-    private NatsFailoverConnectionManager natsConnectionManager;
-    private HeapUsageReporter heapUsageReporter;
+    private @Nullable NatsConnectionManager natsConnectionManager;
+    private @Nullable HeapUsageReporter heapUsageReporter;
 
     public void start() {
-        String serverId = SimpleCloudRuntime.serverId();
-        if (serverId.isBlank()) {
+        String serverId = SimpleCloudRuntime.findServerId().orElse(null);
+        if (serverId == null) {
             return;
         }
         CloudApiOptions options = CloudApiOptions.DEFAULT;
-        natsConnectionManager = NatsFailoverConnectionManager.createOnDaemonThreads(
+        natsConnectionManager = NatsConnectionManager.createOnDaemonThreads(
                 options.getNatsUrl(),
                 options.getNetworkId(),
                 options.getNetworkSecret(),
-                options.getNatsFailoverReconnectAfter()
-        );
-        heapUsageReporter = new HeapUsageReporter(
-                natsConnectionManager.getConnection(),
-                options.getNetworkId(),
-                serverId
-        );
+                options.getNatsFailoverReconnectAfter());
+        heapUsageReporter =
+                new HeapUsageReporter(natsConnectionManager.getConnection(), options.getNetworkId(), serverId);
         heapUsageReporter.start();
     }
 
@@ -39,6 +34,8 @@ public final class StandaloneHeapUsageReporter {
             return;
         }
         heapUsageReporter.stop();
-        natsConnectionManager.shutdown();
+        if (natsConnectionManager != null) {
+            natsConnectionManager.shutdown();
+        }
     }
 }

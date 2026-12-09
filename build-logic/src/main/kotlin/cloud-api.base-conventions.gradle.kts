@@ -1,4 +1,6 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import net.ltgt.gradle.errorprone.CheckSeverity
+import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.accessors.dm.LibrariesForLibs
 import org.gradle.authentication.http.BasicAuthentication
 
@@ -6,6 +8,9 @@ plugins {
     id("java-library")
     id("maven-publish")
     id("com.gradleup.shadow")
+    id("com.diffplug.spotless")
+    id("net.ltgt.errorprone")
+    checkstyle
 }
 
 val libs = the<LibrariesForLibs>()
@@ -25,6 +30,53 @@ java {
 dependencies {
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    errorprone(libs.errorprone.core)
+    errorprone(libs.nullaway)
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.errorprone {
+        disableWarningsInGeneratedCode = true
+        excludedPaths = ".*/build/generated/.*"
+        disable(
+            "EmptyCatch",
+            "FutureReturnValueIgnored",
+            "InlineMeSuggester",
+            "MissingSummary",
+            "ReferenceEquality",
+            "StringSplitter",
+            "TypeParameterUnusedInFormals",
+        )
+        check("NullAway", if (name == "compileJava") CheckSeverity.ERROR else CheckSeverity.OFF)
+        option("NullAway:AnnotatedPackages", "app.simplecloud")
+        option("NullAway:UnannotatedSubPackages", "app.simplecloud.api.web")
+    }
+}
+
+spotless {
+    java {
+        target("src/*/java/**/*.java")
+        palantirJavaFormat(libs.versions.palantir.java.format.get())
+        importOrder("\\#", "", "java")
+        formatAnnotations()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+    kotlinGradle {
+        target("*.gradle.kts")
+        ktlint()
+    }
+}
+
+checkstyle {
+    toolVersion = libs.versions.checkstyle.get()
+    configDirectory = isolated.rootProject.projectDirectory.dir(".checkstyle")
+    maxWarnings = 0
+}
+
+tasks.withType<Checkstyle>().configureEach {
+    val generatedSources = layout.buildDirectory.get().asFile
+    exclude { it.file.startsWith(generatedSources) }
 }
 
 tasks.withType<Test>().configureEach {

@@ -33,7 +33,7 @@ func TestPlayerDeletePropertiesReturnsRemainingProperties(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	properties, _, err := client.Players.DeleteProperties(context.Background(), "player-1", "rank")
+	properties, err := client.Players.DeleteProperties(context.Background(), "player-1", "rank")
 	if err != nil {
 		t.Fatal(err)
 	}

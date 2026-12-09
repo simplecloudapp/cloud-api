@@ -5,7 +5,7 @@ import app.simplecloud.api.event.Subscription;
 import java.util.function.Consumer;
 
 /**
- * API for subscribing to server instance events.
+ * API for subscribing to server events.
  */
 public interface ServerEventApi {
 
@@ -15,7 +15,7 @@ public interface ServerEventApi {
      * @param handler the callback to invoke when a server starts
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onStarted(Consumer<ServerStartedEvent> handler);
+    Subscription onStarted(Consumer<? super ServerStartedEvent> handler);
 
     /**
      * Subscribes to server stop events.
@@ -23,7 +23,7 @@ public interface ServerEventApi {
      * @param handler the callback to invoke when a server stops
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onStopped(Consumer<ServerStoppedEvent> handler);
+    Subscription onStopped(Consumer<? super ServerStoppedEvent> handler);
 
     /**
      * Subscribes to server state change events.
@@ -31,7 +31,7 @@ public interface ServerEventApi {
      * @param handler the callback to invoke when a server's state changes
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onStateChanged(Consumer<ServerStateChangedEvent> handler);
+    Subscription onStateChanged(Consumer<? super ServerStateChangedEvent> handler);
 
     /**
      * Subscribes to server deletion events.
@@ -39,7 +39,7 @@ public interface ServerEventApi {
      * @param handler the callback to invoke when a server is deleted
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onDeleted(Consumer<ServerDeletedEvent> handler);
+    Subscription onDeleted(Consumer<? super ServerDeletedEvent> handler);
 
     /**
      * Subscribes to server update events.
@@ -47,7 +47,5 @@ public interface ServerEventApi {
      * @param handler the callback to invoke when a server is updated
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onUpdated(Consumer<ServerUpdatedEvent> handler);
-
+    Subscription onUpdated(Consumer<? super ServerUpdatedEvent> handler);
 }
-

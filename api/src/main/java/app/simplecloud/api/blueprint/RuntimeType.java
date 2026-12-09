@@ -1,27 +1,16 @@
 package app.simplecloud.api.blueprint;
 
 /**
- * Represents the runtime type for server execution.
+ * How the serverhost runs the server process.
  */
 public enum RuntimeType {
     /**
-     * Java runtime environment.
+     * Runs a jar with Java.
      */
     JAVA,
 
     /**
-     * Node.js runtime environment.
+     * Runs an executable directly.
      */
-    NODE,
-
-    /**
-     * Python runtime environment.
-     */
-    PYTHON,
-
-    /**
-     * Docker container runtime.
-     */
-    DOCKER
+    BINARY
 }
-

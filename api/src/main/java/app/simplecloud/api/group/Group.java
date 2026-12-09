@@ -4,14 +4,9 @@ import app.simplecloud.api.base.ServerBase;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Represents a server group configuration.
- *
- * <p>Server groups are templates that define how server instances should be
- * created, deployed, and scaled. Each group specifies memory limits, player capacity,
- * deployment strategy, scaling behavior, and source configuration.
- *
- * <p>This interface extends {@link ServerBase} to provide common configuration access
- * alongside group-specific properties like deployment and scaling configuration.
+ * A server group. The controller starts and stops its servers as needed, based on the {@link ScalingConfig},
+ * on the serverhosts allowed by the {@link DeploymentConfig}. Servers of a group are named after it, such as
+ * {@code lobby-1}.
  */
 public interface Group extends ServerBase {
 

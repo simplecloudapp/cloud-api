@@ -1,18 +1,13 @@
 package app.simplecloud.api.event.group;
 
+import app.simplecloud.api.event.CloudEvent;
+import app.simplecloud.api.group.Group;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Event fired when a server group is deleted.
  */
-public interface GroupDeletedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface GroupDeletedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the deleted server group.
@@ -29,10 +24,9 @@ public interface GroupDeletedEvent {
     @Nullable String getName();
 
     /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
+     * Returns the server group as it was before it was deleted.
      *
-     * @return the timestamp
+     * @return the group, or null if the controller didn't send it
      */
-    String getTimestamp();
+    @Nullable Group getGroup();
 }
-

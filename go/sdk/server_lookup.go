@@ -4,46 +4,31 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"os"
 )
 
-func (c *ServersClient) GetByID(ctx context.Context, id string) (*Server, *http.Response, error) {
-	servers, response, err := c.List(ctx, &ServerQuery{IDs: []string{id}})
-	if err != nil {
-		return nil, response, err
-	}
-	for index := range servers {
-		if servers[index].GetServerId() == id {
-			return &servers[index], response, nil
-		}
-	}
-	return nil, response, fmt.Errorf("%w: server %q", ErrNotFound, id)
+func (c *ServersClient) GetByID(ctx context.Context, id string) (*Server, error) {
+	list := func() ([]Server, error) { return c.List(ctx, &ServerQuery{IDs: []string{id}}) }
+	return lookupFirst(ctx, list, func(server *Server) bool { return server.GetServerId() == id }, fmt.Sprintf("server %q", id))
 }
 
-func (c *ServersClient) GetByNumericalID(ctx context.Context, groupName string, numericalID int32) (*Server, *http.Response, error) {
-	query := &ServerQuery{Names: []string{groupName}, NumericalIDs: []int32{numericalID}}
-	servers, response, err := c.List(ctx, query)
-	if err != nil {
-		return nil, response, err
+func (c *ServersClient) GetByNumericalID(ctx context.Context, groupName string, numericalID int32) (*Server, error) {
+	list := func() ([]Server, error) {
+		return c.List(ctx, &ServerQuery{Names: []string{groupName}, NumericalIDs: []int32{numericalID}})
 	}
-	for index := range servers {
-		server := &servers[index]
-		if server.GetNumericalId() == numericalID && server.ServerGroup != nil && server.ServerGroup.GetName() == groupName {
-			return server, response, nil
-		}
+	matches := func(server *Server) bool {
+		return server.GetNumericalId() == numericalID && server.ServerGroup != nil && server.ServerGroup.GetName() == groupName
 	}
-	return nil, response, fmt.Errorf("%w: server %s-%d", ErrNotFound, groupName, numericalID)
+	return lookupFirst(ctx, list, matches, fmt.Sprintf("server %s-%d", groupName, numericalID))
 }
 
-func (c *ServersClient) ListByGroup(ctx context.Context, groupName string) ([]Server, *http.Response, error) {
+func (c *ServersClient) ListByGroup(ctx context.Context, groupName string) ([]Server, error) {
 	return c.List(ctx, &ServerQuery{Names: []string{groupName}})
 }
 
-func (c *ServersClient) Current(ctx context.Context) (*Server, *http.Response, error) {
-	id := os.Getenv("SIMPLECLOUD_UNIQUE_ID")
+func (c *ServersClient) Current(ctx context.Context) (*Server, error) {
+	id := CurrentRuntime().ServerID
 	if id == "" {
-		return nil, nil, errors.New("simplecloud: SIMPLECLOUD_UNIQUE_ID is not set")
+		return nil, errors.New("simplecloud: SIMPLECLOUD_UNIQUE_ID is not set")
 	}
 	return c.GetByID(ctx, id)
 }

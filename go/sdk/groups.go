@@ -3,7 +3,6 @@ package simplecloud
 import (
 	"context"
 	"fmt"
-	"net/http"
 )
 
 type Group = ModelsServerGroupSummary
@@ -22,7 +21,7 @@ type GroupQuery struct {
 
 type GroupsClient struct{ authenticatedClient }
 
-func (c *GroupsClient) List(ctx context.Context, query *GroupQuery) ([]Group, *http.Response, error) {
+func (c *GroupsClient) List(ctx context.Context, query *GroupQuery) ([]Group, error) {
 	request := c.api.ServerGroupsAPI.ListServerGroups(ctx).
 		XNetworkID(c.networkID)
 	if query != nil {
@@ -54,35 +53,19 @@ func (c *GroupsClient) List(ctx context.Context, query *GroupQuery) ([]Group, *h
 			request = request.Offset(*query.Offset)
 		}
 	}
-	result, response, err := request.Execute()
+	result, err := execute(request.Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return result.ServerGroups, response, nil
+	return result.ServerGroups, nil
 }
 
-func (c *GroupsClient) GetByID(ctx context.Context, id string) (*Group, *http.Response, error) {
-	groups, response, err := c.List(ctx, &GroupQuery{IDs: []string{id}})
-	if err != nil {
-		return nil, response, err
-	}
-	for index := range groups {
-		if groups[index].GetServerGroupId() == id {
-			return &groups[index], response, nil
-		}
-	}
-	return nil, response, fmt.Errorf("%w: group %q", ErrNotFound, id)
+func (c *GroupsClient) GetByID(ctx context.Context, id string) (*Group, error) {
+	list := func() ([]Group, error) { return c.List(ctx, &GroupQuery{IDs: []string{id}}) }
+	return lookupFirst(ctx, list, func(group *Group) bool { return group.GetServerGroupId() == id }, fmt.Sprintf("group %q", id))
 }
 
-func (c *GroupsClient) GetByName(ctx context.Context, name string) (*Group, *http.Response, error) {
-	groups, response, err := c.List(ctx, &GroupQuery{Names: []string{name}})
-	if err != nil {
-		return nil, response, err
-	}
-	for index := range groups {
-		if groups[index].GetName() == name {
-			return &groups[index], response, nil
-		}
-	}
-	return nil, response, fmt.Errorf("%w: group %q", ErrNotFound, name)
+func (c *GroupsClient) GetByName(ctx context.Context, name string) (*Group, error) {
+	list := func() ([]Group, error) { return c.List(ctx, &GroupQuery{Names: []string{name}}) }
+	return lookupFirst(ctx, list, func(group *Group) bool { return group.GetName() == name }, fmt.Sprintf("group %q", name))
 }

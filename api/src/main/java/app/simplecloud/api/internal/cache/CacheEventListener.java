@@ -4,159 +4,116 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.event.EventApi;
 import app.simplecloud.api.event.Subscription;
+import app.simplecloud.api.event.blueprint.BlueprintEventApi;
 import app.simplecloud.api.event.group.GroupEventApi;
 import app.simplecloud.api.event.persistentserver.PersistentServerEventApi;
 import app.simplecloud.api.event.server.ServerEventApi;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Invalidates cache entries when NATS events arrive.
- *
- * <p>Invalidations are batched: the first event opens a window of {@code batchWindowMs}, events
- * arriving inside it join the batch, and the batch is applied when the window closes. Later
- * events never postpone a pending batch, so every event is applied at most one window after it
- * arrives, even while events keep coming, such as during a rolling restart.
+ * Invalidates cache entries as soon as NATS events arrive, so event handlers that read through the API see the state the event describes.
  */
-public class CacheEventListener {
+public final class CacheEventListener {
 
     private final QueryCache cache;
-    private final long batchWindowMs;
-    private final List<Subscription> subscriptions = new ArrayList<>();
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "CacheEventListener-Flush");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
+    private volatile boolean shutdown;
 
-    // Guarded by this.
-    private final Set<QueryKey> pendingKeys = new HashSet<>();
-    private final Set<QueryKey> pendingPatterns = new HashSet<>();
-    private ScheduledFuture<?> pendingFlush;
-    private boolean shutdown;
-
-    public CacheEventListener(QueryCache cache, EventApi eventApi, long batchWindowMs) {
+    public CacheEventListener(QueryCache cache, EventApi eventApi) {
         this.cache = cache;
-        this.batchWindowMs = batchWindowMs;
         subscribeToServerEvents(eventApi.server());
         subscribeToGroupEvents(eventApi.group());
+        subscribeToBlueprintEvents(eventApi.blueprint());
         subscribeToPersistentServerEvents(eventApi.persistentServer());
     }
 
     private void subscribeToServerEvents(ServerEventApi events) {
-        subscriptions.add(events.onStarted(event -> queueServerInvalidation(event.getServerId())));
-        subscriptions.add(events.onStopped(event -> queueServerInvalidation(event.getServerId())));
-        subscriptions.add(events.onStateChanged(event -> queueServerInvalidation(event.getServerId())));
-        subscriptions.add(events.onDeleted(event -> queueServerInvalidation(event.getServerId())));
-        subscriptions.add(events.onUpdated(event -> queueServerInvalidation(event.getServerId())));
+        subscriptions.add(events.onStarted(event -> invalidateServer(event.getServerId())));
+        subscriptions.add(events.onStopped(event -> invalidateServer(event.getServerId())));
+        subscriptions.add(events.onStateChanged(event -> invalidateServer(event.getServerId())));
+        subscriptions.add(events.onDeleted(event -> invalidateServer(event.getServerId())));
+        subscriptions.add(events.onUpdated(event -> invalidateServer(event.getServerId())));
     }
 
     private void subscribeToGroupEvents(GroupEventApi events) {
-        subscriptions.add(events.onCreated(event -> queueGroupInvalidation(event.getServerGroupId())));
-        subscriptions.add(events.onUpdated(event -> queueGroupInvalidation(event.getServerGroupId())));
-        subscriptions.add(events.onDeleted(event -> queueGroupInvalidation(event.getServerGroupId())));
+        subscriptions.add(events.onCreated(event -> invalidateGroup(event.getServerGroupId())));
+        subscriptions.add(events.onUpdated(event -> {
+            invalidateGroup(event.getServerGroupId());
+            invalidateAllServers();
+        }));
+        subscriptions.add(events.onDeleted(event -> invalidateGroup(event.getServerGroupId())));
+    }
+
+    private void subscribeToBlueprintEvents(BlueprintEventApi events) {
+        subscriptions.add(events.onCreated(event -> invalidateBlueprint(event.getBlueprintId())));
+        subscriptions.add(events.onUpdated(event -> {
+            invalidateBlueprint(event.getBlueprintId());
+            invalidateAllServers();
+        }));
+        subscriptions.add(events.onDeleted(event -> invalidateBlueprint(event.getBlueprintId())));
     }
 
     private void subscribeToPersistentServerEvents(PersistentServerEventApi events) {
-        subscriptions.add(events.onCreated(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
-        subscriptions.add(events.onStarted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
-        subscriptions.add(events.onStopped(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
-        subscriptions.add(events.onUpdated(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
-        subscriptions.add(events.onDeleted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
+        subscriptions.add(events.onCreated(event -> invalidatePersistentServer(event.getPersistentServerId())));
+        subscriptions.add(events.onStarted(event -> invalidatePersistentServer(event.getPersistentServerId())));
+        subscriptions.add(events.onStopped(event -> invalidatePersistentServer(event.getPersistentServerId())));
+        subscriptions.add(events.onUpdated(event -> {
+            invalidatePersistentServer(event.getPersistentServerId());
+            invalidateAllServers();
+        }));
+        subscriptions.add(events.onDeleted(event -> invalidatePersistentServer(event.getPersistentServerId())));
     }
 
-    private void queueServerInvalidation(String serverId) {
-        queueKey(QueryKey.of("server", serverId));
-        queuePattern(QueryKey.of("servers"));
-        queuePattern(QueryKey.of("server", "numerical"));
+    private void invalidateServer(String serverId) {
+        invalidateKey(CacheKeys.server(serverId));
+        invalidatePattern(CacheKeys.serverLists());
+        invalidatePattern(CacheKeys.serversByNumericalId());
+        invalidatePattern(CacheKeys.serversByName());
     }
 
-    private void queueGroupInvalidation(String groupId) {
-        queueKey(QueryKey.of("group", groupId));
-        queuePattern(QueryKey.of("groups"));
-        queuePattern(QueryKey.of("group", "name"));
+    private void invalidateAllServers() {
+        invalidatePattern(CacheKeys.serverLists());
+        invalidatePattern(CacheKeys.allServers());
     }
 
-    private void queuePersistentServerInvalidation(String persistentServerId) {
-        queueKey(QueryKey.of("persistentServer", persistentServerId));
-        queuePattern(QueryKey.of("persistentServers"));
-        queuePattern(QueryKey.of("persistentServer", "name"));
+    private void invalidateGroup(String groupId) {
+        invalidateKey(CacheKeys.group(groupId));
+        invalidatePattern(CacheKeys.groupLists());
+        invalidatePattern(CacheKeys.groupsByName());
     }
 
-    private synchronized void queueKey(QueryKey key) {
-        if (shutdown) {
-            return;
-        }
-        pendingKeys.add(key);
-        scheduleFlushIfNoneScheduled();
+    private void invalidateBlueprint(String blueprintId) {
+        invalidateKey(CacheKeys.blueprint(blueprintId));
+        invalidatePattern(CacheKeys.blueprintLists());
+        invalidatePattern(CacheKeys.blueprintsByName());
     }
 
-    private synchronized void queuePattern(QueryKey pattern) {
-        if (shutdown) {
-            return;
-        }
-        pendingPatterns.add(pattern);
-        scheduleFlushIfNoneScheduled();
+    private void invalidatePersistentServer(String persistentServerId) {
+        invalidateKey(CacheKeys.persistentServer(persistentServerId));
+        invalidatePattern(CacheKeys.persistentServerLists());
+        invalidatePattern(CacheKeys.persistentServersByName());
     }
 
-    // Caller holds this.
-    private void scheduleFlushIfNoneScheduled() {
-        if (pendingFlush != null) {
-            return;
-        }
-        pendingFlush = scheduler.schedule(this::flush, batchWindowMs, TimeUnit.MILLISECONDS);
-    }
-
-    private synchronized void flush() {
-        pendingFlush = null;
-
-        for (QueryKey pattern : pendingPatterns) {
-            cache.invalidateAll(pattern);
-        }
-        pendingPatterns.clear();
-
-        for (QueryKey key : pendingKeys) {
+    private void invalidateKey(QueryKey key) {
+        if (!shutdown) {
             cache.invalidate(key);
         }
-        pendingKeys.clear();
     }
 
-    /**
-     * Unsubscribes from all events, stops the batch scheduler and applies the invalidations
-     * that were still waiting for their window to close.
-     */
-    public void shutdown() {
-        synchronized (this) {
-            if (shutdown) {
-                return;
-            }
-            shutdown = true;
-
-            if (pendingFlush != null) {
-                pendingFlush.cancel(false);
-            }
+    private void invalidatePattern(QueryKey pattern) {
+        if (!shutdown) {
+            cache.invalidateAll(pattern);
         }
+    }
 
+    public void shutdown() {
+        if (shutdown) {
+            return;
+        }
+        shutdown = true;
         subscriptions.forEach(Subscription::close);
         subscriptions.clear();
-
-        scheduler.shutdown();
-        try {
-            if (!scheduler.awaitTermination(1, TimeUnit.SECONDS)) {
-                scheduler.shutdownNow();
-            }
-        } catch (InterruptedException e) {
-            scheduler.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
-
-        flush();
     }
 }

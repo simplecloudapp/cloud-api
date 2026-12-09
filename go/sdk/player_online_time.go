@@ -4,43 +4,42 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 )
 
 const maxPlayerOnlineTime = int64(1<<31 - 1)
 
-func (c *PlayersClient) OnlineTime(ctx context.Context, id string) (int64, *http.Response, error) {
-	result, response, err := c.api.PlayersAPI.GetPlayerOnlineTime(ctx).
+func (c *PlayersClient) OnlineTime(ctx context.Context, id string) (int64, error) {
+	result, err := execute(c.api.PlayersAPI.GetPlayerOnlineTime(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id).
-		Execute()
+		Execute())
 	if err != nil || result == nil {
-		return 0, response, err
+		return 0, err
 	}
-	return int64(result.GetOnlineTimeSeconds()), response, nil
+	return int64(result.GetOnlineTimeSeconds()), nil
 }
 
-func (c *PlayersClient) UpdateOnlineTime(ctx context.Context, id string, update func(int64) int64) (*Player, *http.Response, error) {
+func (c *PlayersClient) UpdateOnlineTime(ctx context.Context, id string, update func(int64) int64) (*Player, error) {
 	if update == nil {
-		return nil, nil, errors.New("simplecloud: online time update function must not be nil")
+		return nil, errors.New("simplecloud: online time update function must not be nil")
 	}
-	current, response, err := c.OnlineTime(ctx, id)
+	current, err := c.OnlineTime(ctx, id)
 	if err != nil {
-		return nil, response, err
+		return nil, err
 	}
 	return c.SetOnlineTime(ctx, id, update(current))
 }
 
-func (c *PlayersClient) AddOnlineTime(ctx context.Context, id string, seconds int64) (*Player, *http.Response, error) {
+func (c *PlayersClient) AddOnlineTime(ctx context.Context, id string, seconds int64) (*Player, error) {
 	if seconds < 0 {
-		return nil, nil, errors.New("simplecloud: seconds must be non-negative")
+		return nil, errors.New("simplecloud: seconds must be non-negative")
 	}
 	return c.UpdateOnlineTime(ctx, id, func(current int64) int64 { return current + seconds })
 }
 
-func (c *PlayersClient) RemoveOnlineTime(ctx context.Context, id string, seconds int64) (*Player, *http.Response, error) {
+func (c *PlayersClient) RemoveOnlineTime(ctx context.Context, id string, seconds int64) (*Player, error) {
 	if seconds < 0 {
-		return nil, nil, errors.New("simplecloud: seconds must be non-negative")
+		return nil, errors.New("simplecloud: seconds must be non-negative")
 	}
 	return c.UpdateOnlineTime(ctx, id, func(current int64) int64 {
 		if current <= seconds {
@@ -50,15 +49,15 @@ func (c *PlayersClient) RemoveOnlineTime(ctx context.Context, id string, seconds
 	})
 }
 
-func (c *PlayersClient) SetOnlineTime(ctx context.Context, id string, seconds int64) (*Player, *http.Response, error) {
+func (c *PlayersClient) SetOnlineTime(ctx context.Context, id string, seconds int64) (*Player, error) {
 	if seconds < 0 || seconds > maxPlayerOnlineTime {
-		return nil, nil, fmt.Errorf("simplecloud: online time must be between 0 and %d", maxPlayerOnlineTime)
+		return nil, fmt.Errorf("simplecloud: online time must be between 0 and %d", maxPlayerOnlineTime)
 	}
 	value := int32(seconds)
 	input := ModelsPatchPlayerRequest{OnlineTimeSeconds: &value}
-	return c.api.PlayersAPI.PatchPlayer(ctx).
+	return execute(c.api.PlayersAPI.PatchPlayer(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id).
 		ModelsPatchPlayerRequest(input).
-		Execute()
+		Execute())
 }

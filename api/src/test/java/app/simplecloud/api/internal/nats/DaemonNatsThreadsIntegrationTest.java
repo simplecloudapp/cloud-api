@@ -1,5 +1,10 @@
 package app.simplecloud.api.internal.nats;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import app.simplecloud.api.support.Await;
+import app.simplecloud.api.support.NatsTest;
+import app.simplecloud.api.support.TestNats;
 import io.nats.client.Connection;
 import org.junit.jupiter.api.Test;
 
@@ -7,28 +12,23 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
+@NatsTest
 class DaemonNatsThreadsIntegrationTest {
 
-    // Run against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
     @Test
     void openConnectionCannotKeepTheJvmAlive() throws Exception {
-        String url = System.getenv("NATS_TEST_URL");
-        assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
+        String networkId = TestNats.randomNetworkId();
+        String natsUrl = TestNats.url();
         Set<Thread> threadsBeforeConnecting = Thread.getAllStackTraces().keySet();
 
-        NatsFailoverConnectionManager manager = NatsFailoverConnectionManager.createOnDaemonThreads(
-                url, "network-1", "secret", Duration.ofSeconds(30)
-        );
+        NatsConnectionManager manager =
+                NatsConnectionManager.createOnDaemonThreads(natsUrl, networkId, "secret", Duration.ofSeconds(30));
         try {
             Connection connection = manager.getConnection();
-            awaitConnected(connection);
-            connection.publish("network-1.test." + UUID.randomUUID(), new byte[0]);
-            connection.flush(Duration.ofSeconds(5));
+            Await.until(() -> connection.getStatus() == Connection.Status.CONNECTED, "the connection is up");
+            connection.publish(networkId + ".test", new byte[0]);
+            connection.flush(TestNats.TIMEOUT);
 
             assertEquals(List.of(), findNewNonDaemonThreadNames(threadsBeforeConnecting));
         } finally {
@@ -44,13 +44,5 @@ class DaemonNatsThreadsIntegrationTest {
             }
         }
         return nonDaemonThreadNames;
-    }
-
-    private static void awaitConnected(Connection connection) throws InterruptedException {
-        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (connection.getStatus() != Connection.Status.CONNECTED && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
-        assertEquals(Connection.Status.CONNECTED, connection.getStatus());
     }
 }

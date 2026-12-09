@@ -33,16 +33,13 @@ func TestGroupsListAppliesCredentialsAndFilters(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	groups, response, err := client.Groups.List(context.Background(), &GroupQuery{
+	groups, err := client.Groups.List(context.Background(), &GroupQuery{
 		Names:  []string{"lobby", "proxy"},
 		Active: &active,
 		Limit:  &limit,
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d", response.StatusCode)
 	}
 	if len(groups) != 1 || groups[0].GetServerGroupId() != "group-1" {
 		t.Fatalf("unexpected groups: %#v", groups)

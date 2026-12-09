@@ -7,14 +7,13 @@ dependencies {
     compileOnly(libs.luckperms)
     compileOnly(libs.jnats)
     compileOnly(libs.adventure.api)
-    implementation(libs.adventure.bungeecord)
+    compileOnly(libs.adventure.gson)
     implementation(project(":platform:shared"))
-    implementation(project(":api")) {
-        exclude(group = "net.kyori")
-    }
+    implementation(project(":api"))
 
     testImplementation(libs.mockito.core)
     testImplementation(libs.bungeecord)
+    testImplementation(libs.adventure.api)
 }
 
 modrinth {

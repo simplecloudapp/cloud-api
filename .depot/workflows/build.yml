@@ -39,19 +39,52 @@ jobs:
 
       - name: Build and Test
         run: |
-          ./gradlew :api:check \
+          ./gradlew :api:check -Pnats \
+            :testing:check \
             :platform:shared:check \
             :platform:spigot:check \
             :platform:spigot-legacy:check \
             :platform:paper:check \
-            :platform:folia:check \
             :platform:bungeecord:check \
             :platform:velocity:check \
+            :platform:minestom:check \
             :platform:fabric:check \
             :platform:neoforge:check \
             --configure-on-demand \
             --parallel \
             --build-cache
+
+  go:
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled' && github.event.pull_request.draft == false
+    runs-on: depot-ubuntu-24.04-4
+
+    services:
+      nats:
+        image: nats:2.11
+        ports:
+          - 4222:4222
+
+    defaults:
+      run:
+        working-directory: go
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        env:
+          NATS_TEST_URL: nats://localhost:4222
+        run: go test ./...
 
   publish:
     needs: build

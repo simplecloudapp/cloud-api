@@ -4,14 +4,8 @@ import app.simplecloud.api.base.ServerBase;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Represents a persistent server configuration.
- *
- * <p>Persistent servers are long-lived server instances that maintain state across restarts.
- * Unlike servers spawned from a group, persistent servers don't have scaling or deployment
- * configuration - they are single instances that run on a specific host.
- *
- * <p>This interface extends {@link ServerBase} to provide common configuration access
- * alongside persistent server-specific properties.
+ * A single server that the controller keeps running while it is active, and stops when it is not. Unlike a
+ * group, it doesn't scale.
  */
 public interface PersistentServer extends ServerBase {
 
@@ -25,8 +19,7 @@ public interface PersistentServer extends ServerBase {
     /**
      * Returns whether this persistent server is active.
      *
-     * <p>An active persistent server will be automatically started when there's no
-     * running instance.
+     * <p>The controller starts an active persistent server when it isn't running, and stops an inactive one.
      *
      * @return true if active, false otherwise, or null if not set
      */
@@ -40,9 +33,7 @@ public interface PersistentServer extends ServerBase {
     @Nullable Integer getPriority();
 
     /**
-     * Returns the current player count of the running instance.
-     *
-     * <p>Returns {@code 0} when no running instance exists.
+     * Returns the player count of the running server, or {@code 0} if it isn't running.
      *
      * @return current player count
      */

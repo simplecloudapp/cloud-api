@@ -3,15 +3,13 @@ package simplecloud
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
 )
 
-func mapWireResponse[T any](source any, response *http.Response, err error) (*T, *http.Response, error) {
+func mapWireResponse[T any](source any, err error) (*T, error) {
 	if err != nil || source == nil {
-		return nil, response, err
+		return nil, err
 	}
-	result, err := mapWireModel[T](source)
-	return result, response, err
+	return mapWireModel[T](source)
 }
 
 func mapWireModel[T any](source any) (*T, error) {

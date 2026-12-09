@@ -4,6 +4,7 @@ import sdk "github.com/simplecloudapp/cloud-api/go/sdk"
 
 type EventErrorHandler = sdk.EventErrorHandler
 type EventsClient = sdk.EventsClient
+type Subscription = sdk.Subscription
 type ServerGroupCreatedEvent = sdk.ServerGroupCreatedEvent
 type ServerGroupUpdatedEvent = sdk.ServerGroupUpdatedEvent
 type ServerGroupDeletedEvent = sdk.ServerGroupDeletedEvent
@@ -26,3 +27,4 @@ type PlayerServerSwitchEvent = sdk.PlayerServerSwitchEvent
 type PlayerKickEvent = sdk.PlayerKickEvent
 type PlayerProfileChangedEvent = sdk.PlayerProfileChangedEvent
 type PlayerClientSettingsUpdatedEvent = sdk.PlayerClientSettingsUpdatedEvent
+type PlayerPropertiesUpdatedEvent = sdk.PlayerPropertiesUpdatedEvent

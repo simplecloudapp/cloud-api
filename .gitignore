@@ -35,3 +35,7 @@ runs/
 
 # Kotlin
 .kotlin/
+
+# Agents
+.agents/
+.claude/

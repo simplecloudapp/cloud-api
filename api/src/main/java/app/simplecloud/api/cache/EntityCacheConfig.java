@@ -1,59 +1,62 @@
 package app.simplecloud.api.cache;
 
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Duration;
 
 /**
- * Per-entity-type cache configuration overrides.
- * Use this to set different freshness requirements for different entity types.
+ * Cache settings for one {@link EntityType}, overriding the defaults of {@link CacheConfig}.
  *
- * <p>Example:
- * <pre>{@code
- * EntityCacheConfig serverConfig = EntityCacheConfig.builder()
- *     .staleTime(Duration.ofSeconds(2))  // Servers need fresher data
- *     .cacheTime(Duration.ofMinutes(2))
- *     .build();
- * }</pre>
+ * @param staleTime the stale time for this entity type, or null to use the default
+ * @param cacheTime the cache time for this entity type, or null to use the default
+ * @param enabled whether caching is enabled for this entity type
  */
-public class EntityCacheConfig {
-
-    private final Duration staleTime;
-    private final Duration cacheTime;
-    private final boolean enabled;
-
-    private EntityCacheConfig(Builder builder) {
-        this.staleTime = builder.staleTime;
-        this.cacheTime = builder.cacheTime;
-        this.enabled = builder.enabled;
-    }
+public record EntityCacheConfig(
+        @Nullable Duration staleTime, @Nullable Duration cacheTime, boolean enabled) {
 
     /**
-     * Returns the stale time for this entity type, or null to use the default.
+     * @deprecated use {@link #staleTime()}; will be removed in 1.0.0
      */
-    public Duration getStaleTime() {
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public @Nullable Duration getStaleTime() {
         return staleTime;
     }
 
     /**
-     * Returns the cache time for this entity type, or null to use the default.
+     * @deprecated use {@link #cacheTime()}; will be removed in 1.0.0
      */
-    public Duration getCacheTime() {
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public @Nullable Duration getCacheTime() {
         return cacheTime;
     }
 
     /**
-     * Returns whether caching is enabled for this entity type.
+     * @deprecated use {@link #enabled()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public boolean isEnabled() {
         return enabled;
     }
 
+    /**
+     * Creates a builder for a new config. Caching is enabled by default.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Builds an {@link EntityCacheConfig}.
+     */
     public static class Builder {
-        private Duration staleTime = null;
-        private Duration cacheTime = null;
+        private @Nullable Duration staleTime;
+        private @Nullable Duration cacheTime;
         private boolean enabled = true;
 
         /**
@@ -63,7 +66,7 @@ public class EntityCacheConfig {
          * @param staleTime the stale time
          * @return this builder
          */
-        public Builder staleTime(Duration staleTime) {
+        public Builder staleTime(@Nullable Duration staleTime) {
             this.staleTime = staleTime;
             return this;
         }
@@ -75,7 +78,7 @@ public class EntityCacheConfig {
          * @param cacheTime the cache time
          * @return this builder
          */
-        public Builder cacheTime(Duration cacheTime) {
+        public Builder cacheTime(@Nullable Duration cacheTime) {
             this.cacheTime = cacheTime;
             return this;
         }
@@ -91,8 +94,13 @@ public class EntityCacheConfig {
             return this;
         }
 
+        /**
+         * Builds the config.
+         *
+         * @return the config
+         */
         public EntityCacheConfig build() {
-            return new EntityCacheConfig(this);
+            return new EntityCacheConfig(staleTime, cacheTime, enabled);
         }
     }
 }

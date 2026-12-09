@@ -2,12 +2,13 @@ package app.simplecloud.api.internal.event.server;
 
 import app.simplecloud.api.event.server.ServerStartedEvent;
 import app.simplecloud.api.server.Server;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 
-class ServerStartedEventImpl implements ServerStartedEvent {
+final class ServerStartedEventImpl implements ServerStartedEvent {
     private final build.buf.gen.simplecloud.controller.v2.ServerStartedEvent delegate;
-    private Server server;
+    private volatile @Nullable Server server;
 
     ServerStartedEventImpl(build.buf.gen.simplecloud.controller.v2.ServerStartedEvent delegate) {
         this.delegate = delegate;
@@ -24,8 +25,9 @@ class ServerStartedEventImpl implements ServerStartedEvent {
     }
 
     @Override
-    public String getServerGroupId() {
-        return delegate.getServerGroupId();
+    public @Nullable String getServerGroupId() {
+        String serverGroupId = delegate.getServerGroupId();
+        return serverGroupId.isEmpty() ? null : serverGroupId;
     }
 
     @Override
@@ -44,8 +46,7 @@ class ServerStartedEventImpl implements ServerStartedEvent {
                     delegate.getState(),
                     delegate.hasGroupConfig() ? delegate.getGroupConfig() : null,
                     delegate.hasPersistentServerConfig() ? delegate.getPersistentServerConfig() : null,
-                    delegate.getTimestamp()
-            );
+                    delegate.getTimestamp());
         }
         return server;
     }

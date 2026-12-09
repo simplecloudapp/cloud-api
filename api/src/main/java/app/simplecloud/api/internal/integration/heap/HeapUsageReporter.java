@@ -26,7 +26,7 @@ public final class HeapUsageReporter {
     private static final long LAST_STARTUP_TICK = STARTUP_PHASE_DURATION.dividedBy(TICK_INTERVAL);
     private static final long TICKS_PER_REGULAR_REPORT = REGULAR_REPORT_INTERVAL.dividedBy(TICK_INTERVAL);
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String serverId;
     private final String subject;
     private final ScheduledExecutorService tickScheduler =
@@ -35,11 +35,14 @@ public final class HeapUsageReporter {
     private long nextTick;
 
     public HeapUsageReporter(CloudApiImpl cloudApi) {
-        this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), SimpleCloudRuntime.serverId());
+        this(
+                cloudApi.getNatsConnection(),
+                cloudApi.getNetworkId(),
+                SimpleCloudRuntime.findServerId().orElse(""));
     }
 
-    HeapUsageReporter(Connection natsConnection, String networkId, String serverId) {
-        this.natsConnection = natsConnection;
+    HeapUsageReporter(Connection nats, String networkId, String serverId) {
+        this.nats = nats;
         this.serverId = serverId;
         this.subject = networkId + ".server." + serverId + ".heap-usage";
     }
@@ -60,10 +63,6 @@ public final class HeapUsageReporter {
         return tick <= LAST_STARTUP_TICK || tick % TICKS_PER_REGULAR_REPORT == 0;
     }
 
-    /**
-     * Catches every failure because a repeating task that throws never runs again, and the reports matter most
-     * when the heap is full. It logs nothing because logging can fail again on a full heap.
-     */
     void reportIfDue() {
         long tick = nextTick++;
         if (!isReportDue(tick)) {
@@ -75,17 +74,13 @@ public final class HeapUsageReporter {
         }
     }
 
-    /**
-     * Skips a report while disconnected, because jnats would queue it and send every old value at once
-     * after the reconnect.
-     */
     private void publishHeapUsage() {
-        if (natsConnection.getStatus() != Connection.Status.CONNECTED) {
+        if (nats.getStatus() != Connection.Status.CONNECTED) {
             return;
         }
         MemoryUsage heapMemoryUsage = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
         String heapUsedBytesText = Long.toString(heapMemoryUsage.getUsed());
-        natsConnection.publish(subject, heapUsedBytesText.getBytes(StandardCharsets.US_ASCII));
+        nats.publish(subject, heapUsedBytesText.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static Thread newTickThread(Runnable tickTask) {

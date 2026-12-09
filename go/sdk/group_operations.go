@@ -2,74 +2,73 @@ package simplecloud
 
 import (
 	"context"
-	"net/http"
 )
 
-func (c *GroupsClient) Create(ctx context.Context, input ModelsCreateServerGroupRequest) (*Group, *http.Response, error) {
-	result, response, err := c.api.ServerGroupsAPI.CreateServerGroup(ctx).
+func (c *GroupsClient) Create(ctx context.Context, input ModelsCreateServerGroupRequest) (*Group, error) {
+	result, err := execute(c.api.ServerGroupsAPI.CreateServerGroup(ctx).
 		XNetworkID(c.networkID).
 		ModelsCreateServerGroupRequest(input).
-		Execute()
-	return mapWireResponse[Group](result, response, err)
+		Execute())
+	return mapWireResponse[Group](result, err)
 }
 
-func (c *GroupsClient) Update(ctx context.Context, id string, input ModelsPatchServerGroupRequest) (*Group, *http.Response, error) {
-	result, response, err := c.api.ServerGroupsAPI.PatchServerGroup(ctx).
+func (c *GroupsClient) Update(ctx context.Context, id string, input ModelsPatchServerGroupRequest) (*Group, error) {
+	result, err := execute(c.api.ServerGroupsAPI.PatchServerGroup(ctx).
 		XNetworkID(c.networkID).
 		ServerGroupId(id).
 		ModelsPatchServerGroupRequest(input).
-		Execute()
-	return mapWireResponse[Group](result, response, err)
+		Execute())
+	return mapWireResponse[Group](result, err)
 }
 
-func (c *GroupsClient) Delete(ctx context.Context, id string) (*ModelsDeleteServerGroupResponse, *http.Response, error) {
-	return c.api.ServerGroupsAPI.DeleteServerGroup(ctx).
+func (c *GroupsClient) Delete(ctx context.Context, id string) (*ModelsDeleteServerGroupResponse, error) {
+	return execute(c.api.ServerGroupsAPI.DeleteServerGroup(ctx).
 		XNetworkID(c.networkID).
 		ServerGroupId(id).
-		Execute()
+		Execute())
 }
 
-func (c *GroupsClient) PatchProperties(ctx context.Context, id string, properties map[string]any) (map[string]any, *http.Response, error) {
-	result, response, err := c.api.ServerGroupsAPI.PatchServerGroupProperties(ctx).
+func (c *GroupsClient) PatchProperties(ctx context.Context, id string, properties map[string]any) (map[string]any, error) {
+	result, err := execute(c.api.ServerGroupsAPI.PatchServerGroupProperties(ctx).
 		XNetworkID(c.networkID).
 		ServerGroupId(id).
 		ModelsPatchPropertiesRequest(ModelsPatchPropertiesRequest{Properties: toWireProperties(properties)}).
-		Execute()
+		Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return fromWireProperties(result.Properties), response, nil
+	return fromWireProperties(result.Properties), nil
 }
 
-func (c *GroupsClient) DeleteProperties(ctx context.Context, id string, keys ...string) (map[string]any, *http.Response, error) {
-	result, response, err := c.api.ServerGroupsAPI.DeleteServerGroupProperties(ctx).
+func (c *GroupsClient) DeleteProperties(ctx context.Context, id string, keys ...string) (map[string]any, error) {
+	result, err := execute(c.api.ServerGroupsAPI.DeleteServerGroupProperties(ctx).
 		XNetworkID(c.networkID).
 		ServerGroupId(id).
 		ModelsDeletePropertiesRequest(ModelsDeletePropertiesRequest{Keys: keys}).
-		Execute()
+		Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return fromWireProperties(result.Properties), response, nil
+	return fromWireProperties(result.Properties), nil
 }
 
-func (c *GroupsClient) StartQueue(ctx context.Context) (*ModelsListServerGroupStartQueueResponse, *http.Response, error) {
-	return c.api.ServerGroupsAPI.ListServerGroupStartQueue(ctx).
+func (c *GroupsClient) StartQueue(ctx context.Context) (*ModelsListServerGroupStartQueueResponse, error) {
+	return execute(c.api.ServerGroupsAPI.ListServerGroupStartQueue(ctx).
 		XNetworkID(c.networkID).
-		Execute()
+		Execute())
 }
 
-func (c *GroupsClient) RequestStart(ctx context.Context, groupID string) (*ModelsQueueServerGroupStartResponse, *http.Response, error) {
+func (c *GroupsClient) RequestStart(ctx context.Context, groupID string) (*ModelsQueueServerGroupStartResponse, error) {
 	input := ModelsQueueServerGroupStartRequest{ServerGroupId: &groupID}
-	return c.api.ServerGroupsAPI.QueueServerGroupStart(ctx).
+	return execute(c.api.ServerGroupsAPI.QueueServerGroupStart(ctx).
 		XNetworkID(c.networkID).
 		ModelsQueueServerGroupStartRequest(input).
-		Execute()
+		Execute())
 }
 
-func (c *GroupsClient) ClearStartQueue(ctx context.Context, groupID string) (*ModelsClearServerGroupStartQueueResponse, *http.Response, error) {
-	return c.api.ServerGroupsAPI.ClearServerGroupStartQueue(ctx).
+func (c *GroupsClient) ClearStartQueue(ctx context.Context, groupID string) (*ModelsClearServerGroupStartQueueResponse, error) {
+	return execute(c.api.ServerGroupsAPI.ClearServerGroupStartQueue(ctx).
 		XNetworkID(c.networkID).
 		ServerGroupId(groupID).
-		Execute()
+		Execute())
 }

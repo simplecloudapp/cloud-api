@@ -1,5 +1,7 @@
 package app.simplecloud.api.internal.integration.heap;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import io.nats.client.Connection;
 import io.nats.client.Message;
@@ -9,8 +11,6 @@ import org.junit.jupiter.api.Timeout;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(5)
 class HeapUsageReporterTest {
@@ -83,9 +83,8 @@ class HeapUsageReporterTest {
         AtomicInteger publishCalls = new AtomicInteger();
         Connection disconnectedConnection = (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> answerAsDisconnected(method.getName(), publishCalls)
-        );
+                new Class<?>[] {Connection.class},
+                (proxy, method, args) -> answerAsDisconnected(method.getName(), publishCalls));
         HeapUsageReporter reporter = new HeapUsageReporter(disconnectedConnection, NETWORK_ID, SERVER_ID);
 
         reporter.reportIfDue();
@@ -119,14 +118,11 @@ class HeapUsageReporterTest {
 
     private static Connection newConnectionThrowing(Throwable publishFailure) {
         return (Connection) Proxy.newProxyInstance(
-                Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> {
+                Connection.class.getClassLoader(), new Class<?>[] {Connection.class}, (proxy, method, args) -> {
                     if (method.getName().equals("getStatus")) {
                         return Connection.Status.CONNECTED;
                     }
                     throw publishFailure;
-                }
-        );
+                });
     }
 }

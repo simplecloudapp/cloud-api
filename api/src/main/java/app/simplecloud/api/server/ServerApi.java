@@ -1,6 +1,7 @@
 package app.simplecloud.api.server;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.workflow.ServerWorkflowResult;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -9,14 +10,12 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * API for managing server instances.
- *
- * <p>Provides methods to query running servers and stop/update server instances.
+ * Reads, updates and stops the servers of the network.
  */
 public interface ServerApi {
 
     /**
-     * Retrieves a server by its unique identifier.
+     * Returns a server by its ID.
      *
      * @param id the unique server ID
      * @return a CompletableFuture that completes with the server, or fails with a
@@ -25,7 +24,7 @@ public interface ServerApi {
     CompletableFuture<Server> getServerById(String id);
 
     /**
-     * Finds a server by its unique identifier.
+     * Finds a server by its ID.
      *
      * @param id the unique server ID
      * @return a CompletableFuture that completes with the server, or an empty Optional if it does not exist
@@ -33,9 +32,9 @@ public interface ServerApi {
     CompletableFuture<Optional<Server>> findServerById(String id);
 
     /**
-     * Retrieves a server by its numerical ID.
+     * Returns a server by its numerical ID, such as the 2 in {@code lobby-2}.
      *
-     * @param groupName the name of the server group
+     * @param groupName the name of the group or persistent server
      * @param numericalId the numerical server ID
      * @return a CompletableFuture that completes with the server, or fails with a
      * {@link CloudApiException} ({@link CloudApiException.Reason#NOT_FOUND}) if it does not exist
@@ -43,32 +42,50 @@ public interface ServerApi {
     CompletableFuture<Server> getServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Finds a server by its numerical ID.
+     * Finds a server by its numerical ID, such as the 2 in {@code lobby-2}.
      *
-     * @param groupName the name of the server group
+     * @param groupName the name of the group or persistent server
      * @param numericalId the numerical server ID
      * @return a CompletableFuture that completes with the server, or an empty Optional if it does not exist
      */
     CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Retrieves all servers belonging to a specific group.
+     * Returns the servers of a group or persistent server.
      *
-     * @param groupName the name of the server group
-     * @return a CompletableFuture that completes with a list of servers in the specified group
+     * @param groupName the name of the group or persistent server, case-sensitive
+     * @return a CompletableFuture that completes with the servers
      */
     CompletableFuture<List<Server>> getServersByGroup(String groupName);
 
     /**
-     * Retrieves all servers, optionally filtered by a query.
+     * Gets a server by its cloud name: {@code <group>-<number>} for a group server, such as {@code lobby-1}, or
+     * the name of a persistent server.
      *
-     * @param query optional query parameters to filter results (group, host, state, sorting, limit)
+     * @param name the cloud name of the server
+     * @return a future containing the server, failing with {@code NOT_FOUND} if no running server has that name
+     */
+    CompletableFuture<Server> getServerByName(String name);
+
+    /**
+     * Finds a server by its cloud name: {@code <group>-<number>} for a group server, such as {@code lobby-1}, or
+     * the name of a persistent server.
+     *
+     * @param name the cloud name of the server
+     * @return a future containing the server, or empty if no running server has that name
+     */
+    CompletableFuture<Optional<Server>> findServerByName(String name);
+
+    /**
+     * Returns the servers that match a query.
+     *
+     * @param query the filters and sorting
      * @return a CompletableFuture that completes with a list of matching servers
      */
     CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query);
 
     /**
-     * Retrieves all servers without any filters.
+     * Returns all servers.
      *
      * @return a CompletableFuture that completes with a list of all servers
      */
@@ -77,31 +94,70 @@ public interface ServerApi {
     }
 
     /**
-     * Stops a running server.
+     * Stops a server. If its group then has fewer servers than its scaling needs, the controller starts a new one.
      *
      * @param id the unique ID of the server to stop
-     * @return a CompletableFuture that completes when the server stop is initiated
+     * @return a CompletableFuture that completes when the controller accepted the stop
      */
     CompletableFuture<Void> stopServer(String id);
 
     /**
-     * Updates an existing server instance.
+     * Sends a console command to a server.
+     *
+     * @param id      the unique ID of the server
+     * @param command the command to run, without a leading slash
+     * @return a CompletableFuture that completes when the controller accepted the command
+     */
+    CompletableFuture<Void> sendCommand(String id, String command);
+
+    /**
+     * Runs a manual workflow on a server.
+     *
+     * @param id         the unique ID of the server
+     * @param workflowId the workflow to run, for example {@code default/backup}
+     * @return a CompletableFuture that completes with the workflow result; a failed workflow completes normally
+     * with {@link ServerWorkflowResult#success()} set to false
+     */
+    CompletableFuture<ServerWorkflowResult> executeWorkflow(String id, String workflowId);
+
+    /**
+     * Updates a server.
      *
      * @param id the unique ID of the server to update
-     * @param request the update request containing fields to update
-     * @return a CompletableFuture that completes with the updated Server instance
+     * @param request the fields to change
+     * @return a CompletableFuture that completes with the updated server
      */
     CompletableFuture<Server> updateServer(String id, UpdateServerRequest request);
 
     /**
-     * Retrieves the current server instance using the SIMPLECLOUD_UNIQUE_ID environment variable.
+     * Returns the server this code runs on, found by the {@code SIMPLECLOUD_UNIQUE_ID} environment variable.
      *
-     * @return a CompletableFuture that completes with the current server, or fails if not found
+     * @return a CompletableFuture that completes with the server, or fails with an {@link IllegalStateException}
+     *     outside of a cloud server
      */
     CompletableFuture<Server> getCurrentServer();
 
     /**
-     * Updates server properties by merging with existing properties (deep merge).
+     * Updates the server this code is running on.
+     *
+     * @param request the fields to change
+     * @return a future containing the updated server
+     */
+    CompletableFuture<Server> updateCurrentServer(UpdateServerRequest request);
+
+    /**
+     * Sets the state of the server this code is running on, for example {@link ServerState#INGAME} when a round
+     * starts.
+     *
+     * @param state the new state
+     * @return a future containing the updated server
+     */
+    default CompletableFuture<Server> setCurrentServerState(ServerState state) {
+        return updateCurrentServer(UpdateServerRequest.builder().state(state).build());
+    }
+
+    /**
+     * Merges properties into the current ones. Nested maps are merged too.
      *
      * @param id the unique ID of the server
      * @param properties the properties to merge
@@ -110,7 +166,16 @@ public interface ServerApi {
     CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties);
 
     /**
-     * Updates a single server property by merging it with existing properties.
+     * Replaces all server properties with the given properties.
+     *
+     * @param id the unique ID of the server
+     * @param properties the new properties
+     * @return a CompletableFuture that completes with the stored properties
+     */
+    CompletableFuture<Map<String, Object>> setServerProperties(String id, Map<String, Object> properties);
+
+    /**
+     * Sets one property and keeps the others.
      *
      * @param id the unique ID of the server
      * @param key the property key to update
@@ -122,7 +187,7 @@ public interface ServerApi {
     }
 
     /**
-     * Deletes specific property keys from a server.
+     * Removes properties from a server.
      *
      * @param id the unique ID of the server
      * @param keys the property keys to delete
@@ -131,7 +196,7 @@ public interface ServerApi {
     CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys);
 
     /**
-     * Deletes a single property key from a server.
+     * Removes one property from a server.
      *
      * @param id the unique ID of the server
      * @param key the property key to delete

@@ -2,14 +2,16 @@ package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.event.player.PlayerClientSettingsUpdatedEvent;
 import app.simplecloud.api.player.PlayerClientSettings;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
 
-class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettingsUpdatedEvent {
+final class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettingsUpdatedEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerClientSettingsUpdatedEvent delegate;
 
-    PlayerClientSettingsUpdatedEventImpl(build.buf.gen.simplecloud.player.v2.PlayerClientSettingsUpdatedEvent delegate) {
+    PlayerClientSettingsUpdatedEventImpl(
+            build.buf.gen.simplecloud.player.v2.PlayerClientSettingsUpdatedEvent delegate) {
         this.delegate = delegate;
     }
 
@@ -29,12 +31,12 @@ class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettingsUpdate
     }
 
     @Override
-    public String getSessionId() {
+    public @Nullable String getSessionId() {
         return PlayerEventModelMapper.emptyToNull(delegate.getSessionId());
     }
 
     @Override
-    public PlayerClientSettings getSettings() {
+    public @Nullable PlayerClientSettings getSettings() {
         return delegate.hasSettings() ? PlayerEventModelMapper.mapClientSettings(delegate.getSettings()) : null;
     }
 }

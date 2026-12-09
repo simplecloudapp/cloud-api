@@ -27,7 +27,7 @@ func TestBlueprintReplaceSendsFullBlueprint(t *testing.T) {
 
 	client := newTestClient(t, server.URL)
 	name := "paper"
-	blueprint, _, err := client.Blueprints.Replace(context.Background(), "blueprint-1", ModelsUpdateBlueprintRequest{Name: &name})
+	blueprint, err := client.Blueprints.Replace(context.Background(), "blueprint-1", ModelsUpdateBlueprintRequest{Name: &name})
 	if err != nil {
 		t.Fatal(err)
 	}

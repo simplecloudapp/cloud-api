@@ -1,18 +1,12 @@
 package app.simplecloud.api.event.group;
 
+import app.simplecloud.api.event.CloudEvent;
 import app.simplecloud.api.group.Group;
 
 /**
  * Event fired when a server group is updated.
  */
-public interface GroupUpdatedEvent {
-
-    /**
-     * Returns the network ID this event belongs to.
-     *
-     * @return the network ID
-     */
-    String getNetworkId();
+public interface GroupUpdatedEvent extends CloudEvent {
 
     /**
      * Returns the ID of the updated server group.
@@ -28,12 +22,4 @@ public interface GroupUpdatedEvent {
      * @throws IllegalStateException if group data is not available
      */
     Group getGroup();
-
-    /**
-     * Returns the timestamp when this event occurred (ISO 8601 format).
-     *
-     * @return the timestamp
-     */
-    String getTimestamp();
 }
-

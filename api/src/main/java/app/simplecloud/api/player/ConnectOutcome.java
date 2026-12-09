@@ -1,20 +1,22 @@
 package app.simplecloud.api.player;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 
 /**
  * How a connect from {@link PlayerApi#connectTo(java.util.UUID, ConnectTarget)} ended, and on which server.
+ *
+ * @param status how the connect ended
+ * @param serverName the cloud name of the server the controller last tried, such as {@code lobby-1}. For a group,
+ *     this is the server the controller picked. Null when no server was tried, and always for a target from
+ *     {@link ConnectTarget#registeredServerName(String)}, because it doesn't go through the controller
  */
-public final class ConnectOutcome {
+public record ConnectOutcome(ConnectStatus status, @Nullable String serverName) {
 
-    private final ConnectStatus status;
-    private final @Nullable String serverName;
-
-    private ConnectOutcome(ConnectStatus status, @Nullable String serverName) {
-        this.status = Objects.requireNonNull(status, "status");
-        this.serverName = serverName;
+    public ConnectOutcome {
+        Objects.requireNonNull(status, "status");
     }
 
     /**
@@ -29,21 +31,19 @@ public final class ConnectOutcome {
     }
 
     /**
-     * Returns how the connect ended.
-     *
-     * @return the status
+     * @deprecated use {@link #status()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public ConnectStatus getStatus() {
         return status;
     }
 
     /**
-     * Returns the cloud name of the server the controller last tried, such as {@code lobby-1}. For a group,
-     * this is the server the controller picked.
-     *
-     * @return the server's cloud name, or null when no server was tried, and always for a target from
-     * {@link ConnectTarget#registeredServerName(String)}, because it doesn't go through the controller
+     * @deprecated use {@link #serverName()}; will be removed in 1.0.0
      */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
     public @Nullable String getServerName() {
         return serverName;
     }
@@ -56,26 +56,5 @@ public final class ConnectOutcome {
      */
     public boolean isConnected() {
         return status == ConnectStatus.SUCCESS || status == ConnectStatus.ALREADY_CONNECTED;
-    }
-
-    @Override
-    public boolean equals(Object other) {
-        if (this == other) {
-            return true;
-        }
-        if (!(other instanceof ConnectOutcome outcome)) {
-            return false;
-        }
-        return status == outcome.status && Objects.equals(serverName, outcome.serverName);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(status, serverName);
-    }
-
-    @Override
-    public String toString() {
-        return "ConnectOutcome[status=" + status + ", serverName=" + serverName + "]";
     }
 }

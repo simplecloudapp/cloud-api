@@ -1,75 +1,104 @@
 package app.simplecloud.api.group;
 
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
-public class SourceConfig {
-    @Nullable
-    private SourceType type;
-    @Nullable
-    private String blueprint;
-    @Nullable
-    private String image;
+/**
+ * Where the files of new servers come from.
+ *
+ * @param type whether {@code blueprint} or {@code image} is used
+ * @param blueprint the id of the blueprint, used with {@link SourceType#BLUEPRINT}
+ * @param image the container image, used with {@link SourceType#IMAGE}
+ */
+public record SourceConfig(
+        @Nullable SourceType type,
+        @Nullable String blueprint,
+        @Nullable String image) {
 
-    public SourceConfig() {
+    /**
+     * @deprecated use {@link #type()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public @Nullable SourceType getType() {
+        return type;
     }
 
+    /**
+     * @deprecated use {@link #blueprint()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public @Nullable String getBlueprint() {
+        return blueprint;
+    }
+
+    /**
+     * @deprecated use {@link #image()}; will be removed in 1.0.0
+     */
+    @Deprecated(forRemoval = true)
+    @ApiStatus.ScheduledForRemoval(inVersion = "1.0.0")
+    public @Nullable String getImage() {
+        return image;
+    }
+
+    /**
+     * Creates a builder for a new config.
+     *
+     * @return a new builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
-    @Nullable
-    public SourceType getType() {
-        return type;
-    }
-
-    public void setType(@Nullable SourceType type) {
-        this.type = type;
-    }
-
-    @Nullable
-    public String getBlueprint() {
-        return blueprint;
-    }
-
-    public void setBlueprint(@Nullable String blueprint) {
-        this.blueprint = blueprint;
-    }
-
-    @Nullable
-    public String getImage() {
-        return image;
-    }
-
-    public void setImage(@Nullable String image) {
-        this.image = image;
-    }
-
+    /**
+     * Builds a {@link SourceConfig}.
+     */
     public static class Builder {
-        private SourceType type;
-        private String blueprint;
-        private String image;
+        private @Nullable SourceType type;
+        private @Nullable String blueprint;
+        private @Nullable String image;
 
-        public Builder type(SourceType type) {
+        /**
+         * Sets the source type.
+         *
+         * @param type the source type
+         * @return this builder
+         */
+        public Builder type(@Nullable SourceType type) {
             this.type = type;
             return this;
         }
 
-        public Builder blueprint(String blueprint) {
+        /**
+         * Sets the id of the blueprint.
+         *
+         * @param blueprint the id of the blueprint
+         * @return this builder
+         */
+        public Builder blueprint(@Nullable String blueprint) {
             this.blueprint = blueprint;
             return this;
         }
 
-        public Builder image(String image) {
+        /**
+         * Sets the container image.
+         *
+         * @param image the container image
+         * @return this builder
+         */
+        public Builder image(@Nullable String image) {
             this.image = image;
             return this;
         }
 
+        /**
+         * Builds the config.
+         *
+         * @return the config
+         */
         public SourceConfig build() {
-            SourceConfig config = new SourceConfig();
-            config.setType(type);
-            config.setBlueprint(blueprint);
-            config.setImage(image);
-            return config;
+            return new SourceConfig(type, blueprint, image);
         }
     }
 }

@@ -9,13 +9,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-/**
- * Helpers shared by the {@link QueryCacheImpl} test classes.
- */
 final class QueryCacheTestSupport {
 
-    private QueryCacheTestSupport() {
-    }
+    private QueryCacheTestSupport() {}
 
     static <T> T await(CompletableFuture<T> future) throws Exception {
         return future.get(1, TimeUnit.SECONDS);

@@ -16,8 +16,10 @@ import net.kyori.adventure.title.TitlePart;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
@@ -25,20 +27,21 @@ import java.util.WeakHashMap;
  * An Adventure Audience implementation that sends all actions via NATS
  * to be handled by the target (player, server, or group).
  */
-public class RemoteAudience implements Audience {
+public final class RemoteAudience implements Audience {
 
     private static final Map<BossBar, String> BOSS_BAR_IDS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<BossBar, Map<String, BossBar.Listener>> BOSS_BAR_LISTENERS = new WeakHashMap<>();
 
-    private final Connection natsConnection;
+    private final Connection nats;
     private final String subjectPrefix;
 
-    private RemoteAudience(Connection natsConnection, String subjectPrefix) {
-        this.natsConnection = natsConnection;
+    private RemoteAudience(Connection nats, String subjectPrefix) {
+        this.nats = nats;
         this.subjectPrefix = subjectPrefix;
     }
 
-    public static Builder builder(Connection natsConnection, String networkId) {
-        return new Builder(natsConnection, networkId);
+    public static Builder builder(Connection nats, String networkId) {
+        return new Builder(nats, networkId);
     }
 
     public static Builder builder(CloudApi cloudApi) {
@@ -48,33 +51,33 @@ public class RemoteAudience implements Audience {
         return new Builder(impl.getNatsConnection(), cloudApi.getNetworkId());
     }
 
-    public static class Builder {
-        private final Connection natsConnection;
+    public static final class Builder {
+        private final Connection nats;
         private final String networkId;
 
-        private Builder(Connection natsConnection, String networkId) {
-            this.natsConnection = natsConnection;
+        private Builder(Connection nats, String networkId) {
+            this.nats = nats;
             this.networkId = networkId;
         }
 
         public RemoteAudience forPlayer(UUID playerUUID) {
             String subjectPrefix = networkId + ".adventure.player." + playerUUID + ".";
-            return new RemoteAudience(natsConnection, subjectPrefix);
+            return new RemoteAudience(nats, subjectPrefix);
         }
 
         public RemoteAudience forServer(String serverId) {
             String subjectPrefix = networkId + ".adventure.server." + serverId + ".";
-            return new RemoteAudience(natsConnection, subjectPrefix);
+            return new RemoteAudience(nats, subjectPrefix);
         }
 
         public RemoteAudience forGroup(String groupName) {
             String subjectPrefix = networkId + ".adventure.group." + groupName + ".";
-            return new RemoteAudience(natsConnection, subjectPrefix);
+            return new RemoteAudience(nats, subjectPrefix);
         }
     }
 
     private void publish(String action, byte[] data) {
-        natsConnection.publish(subjectPrefix + action, data);
+        nats.publish(subjectPrefix + action, data);
     }
 
     private AdventureComponent serialize(Component component) {
@@ -85,17 +88,15 @@ public class RemoteAudience implements Audience {
 
     @Override
     public void sendMessage(@NonNull Component message) {
-        SendMessageRequest request = SendMessageRequest.newBuilder()
-                .setMessage(serialize(message))
-                .build();
+        SendMessageRequest request =
+                SendMessageRequest.newBuilder().setMessage(serialize(message)).build();
         publish("message", request.toByteArray());
     }
 
     @Override
     public void sendActionBar(@NonNull Component message) {
-        SendActionbarRequest request = SendActionbarRequest.newBuilder()
-                .setMessage(serialize(message))
-                .build();
+        SendActionbarRequest request =
+                SendActionbarRequest.newBuilder().setMessage(serialize(message)).build();
         publish("actionbar", request.toByteArray());
     }
 
@@ -128,9 +129,8 @@ public class RemoteAudience implements Audience {
                     .setStayMs(times.stay().toMillis())
                     .setFadeOutMs(times.fadeOut().toMillis())
                     .build();
-            SendTitleTimesRequest request = SendTitleTimesRequest.newBuilder()
-                    .setTimes(protoTimes)
-                    .build();
+            SendTitleTimesRequest request =
+                    SendTitleTimesRequest.newBuilder().setTimes(protoTimes).build();
             publish("title-times", request.toByteArray());
         }
     }
@@ -147,9 +147,8 @@ public class RemoteAudience implements Audience {
 
     @Override
     public void playSound(@NonNull Sound sound) {
-        SendPlaySoundRequest request = SendPlaySoundRequest.newBuilder()
-                .setSound(convertSound(sound))
-                .build();
+        SendPlaySoundRequest request =
+                SendPlaySoundRequest.newBuilder().setSound(convertSound(sound)).build();
         publish("sound", request.toByteArray());
     }
 
@@ -157,11 +156,8 @@ public class RemoteAudience implements Audience {
     public void playSound(@NonNull Sound sound, double x, double y, double z) {
         SendPlaySoundAtCoordinatesRequest request = SendPlaySoundAtCoordinatesRequest.newBuilder()
                 .setSound(convertSound(sound))
-                .setCoordinates(SoundCoordinates.newBuilder()
-                        .setX(x)
-                        .setY(y)
-                        .setZ(z)
-                        .build())
+                .setCoordinates(
+                        SoundCoordinates.newBuilder().setX(x).setY(y).setZ(z).build())
                 .build();
         publish("sound-at", request.toByteArray());
     }
@@ -186,26 +182,89 @@ public class RemoteAudience implements Audience {
 
     @Override
     public void showBossBar(@NonNull BossBar bar) {
-        AdventureBossBar protoBossBar = AdventureBossBar.newBuilder()
-                .setId(bossBarId(bar))
-                .setTitle(serialize(bar.name()))
-                .setProgress(bar.progress())
-                .setColor(convertBossBarColor(bar.color()))
-                .setOverlay(convertBossBarOverlay(bar.overlay()))
-                .build();
-
-        SendBossBarRequest request = SendBossBarRequest.newBuilder()
-                .setBossBar(protoBossBar)
-                .build();
-        publish("bossbar", request.toByteArray());
+        publishBossBar(bar);
+        synchronized (BOSS_BAR_LISTENERS) {
+            Map<String, BossBar.Listener> listeners =
+                    BOSS_BAR_LISTENERS.computeIfAbsent(bar, ignored -> new HashMap<>());
+            if (!listeners.containsKey(subjectPrefix)) {
+                BossBar.Listener listener = new BossBarUpdates();
+                listeners.put(subjectPrefix, listener);
+                bar.addListener(listener);
+            }
+        }
     }
 
     @Override
     public void hideBossBar(@NonNull BossBar bar) {
+        synchronized (BOSS_BAR_LISTENERS) {
+            Map<String, BossBar.Listener> listeners = BOSS_BAR_LISTENERS.get(bar);
+            BossBar.Listener listener = listeners != null ? listeners.remove(subjectPrefix) : null;
+            if (listener != null) {
+                bar.removeListener(listener);
+            }
+            if (listeners != null && listeners.isEmpty()) {
+                BOSS_BAR_LISTENERS.remove(bar);
+            }
+        }
         SendBossBarRemoveRequest request = SendBossBarRemoveRequest.newBuilder()
                 .setBossBarId(bossBarId(bar))
                 .build();
         publish("bossbar-remove", request.toByteArray());
+    }
+
+    private void publishBossBar(BossBar bar) {
+        AdventureBossBar.Builder protoBossBar = AdventureBossBar.newBuilder()
+                .setId(bossBarId(bar))
+                .setTitle(serialize(bar.name()))
+                .setProgress(bar.progress())
+                .setColor(convertBossBarColor(bar.color()))
+                .setOverlay(convertBossBarOverlay(bar.overlay()));
+        for (BossBar.Flag flag : bar.flags()) {
+            protoBossBar.addFlags(convertBossBarFlag(flag));
+        }
+
+        SendBossBarRequest request =
+                SendBossBarRequest.newBuilder().setBossBar(protoBossBar).build();
+        publish("bossbar", request.toByteArray());
+    }
+
+    private BossBarFlag convertBossBarFlag(BossBar.Flag flag) {
+        return switch (flag) {
+            case DARKEN_SCREEN -> BossBarFlag.BOSS_BAR_FLAG_DARKEN_SCREEN;
+            case PLAY_BOSS_MUSIC -> BossBarFlag.BOSS_BAR_FLAG_PLAY_BOSS_MUSIC;
+            case CREATE_WORLD_FOG -> BossBarFlag.BOSS_BAR_FLAG_CREATE_WORLD_FOG;
+        };
+    }
+
+    private final class BossBarUpdates implements BossBar.Listener {
+
+        @Override
+        public void bossBarNameChanged(@NonNull BossBar bar, @NonNull Component oldName, @NonNull Component newName) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarProgressChanged(@NonNull BossBar bar, float oldProgress, float newProgress) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarColorChanged(
+                @NonNull BossBar bar, BossBar.@NonNull Color oldColor, BossBar.@NonNull Color newColor) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarOverlayChanged(
+                @NonNull BossBar bar, BossBar.@NonNull Overlay oldOverlay, BossBar.@NonNull Overlay newOverlay) {
+            publishBossBar(bar);
+        }
+
+        @Override
+        public void bossBarFlagsChanged(
+                @NonNull BossBar bar, @NonNull Set<BossBar.Flag> flagsAdded, @NonNull Set<BossBar.Flag> flagsRemoved) {
+            publishBossBar(bar);
+        }
     }
 
     @Override
@@ -219,17 +278,15 @@ public class RemoteAudience implements Audience {
 
     @Override
     public void openBook(Book book) {
-        AdventureBook.Builder bookBuilder = AdventureBook.newBuilder()
-                .setTitle(serialize(book.title()))
-                .setAuthor(serialize(book.author()));
+        AdventureBook.Builder bookBuilder =
+                AdventureBook.newBuilder().setTitle(serialize(book.title())).setAuthor(serialize(book.author()));
 
         for (Component page : book.pages()) {
             bookBuilder.addPages(serialize(page));
         }
 
-        SendOpenBookRequest request = SendOpenBookRequest.newBuilder()
-                .setBook(bookBuilder.build())
-                .build();
+        SendOpenBookRequest request =
+                SendOpenBookRequest.newBuilder().setBook(bookBuilder.build()).build();
         publish("open-book", request.toByteArray());
     }
 

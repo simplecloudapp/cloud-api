@@ -15,7 +15,7 @@ public interface BlueprintEventApi {
      * @param handler the callback to invoke when a blueprint is created
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onCreated(Consumer<BlueprintCreatedEvent> handler);
+    Subscription onCreated(Consumer<? super BlueprintCreatedEvent> handler);
 
     /**
      * Subscribes to blueprint update events.
@@ -23,7 +23,7 @@ public interface BlueprintEventApi {
      * @param handler the callback to invoke when a blueprint is updated
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onUpdated(Consumer<BlueprintUpdatedEvent> handler);
+    Subscription onUpdated(Consumer<? super BlueprintUpdatedEvent> handler);
 
     /**
      * Subscribes to blueprint deletion events.
@@ -31,7 +31,5 @@ public interface BlueprintEventApi {
      * @param handler the callback to invoke when a blueprint is deleted
      * @return a subscription that can be closed to stop receiving events
      */
-    Subscription onDeleted(Consumer<BlueprintDeletedEvent> handler);
-
+    Subscription onDeleted(Consumer<? super BlueprintDeletedEvent> handler);
 }
-

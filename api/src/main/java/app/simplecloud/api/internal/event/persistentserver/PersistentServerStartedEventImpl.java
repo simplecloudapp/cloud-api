@@ -1,11 +1,13 @@
 package app.simplecloud.api.internal.event.persistentserver;
 
 import app.simplecloud.api.event.persistentserver.PersistentServerStartedEvent;
+import app.simplecloud.api.internal.event.server.ServerEventModelMapper;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 
-class PersistentServerStartedEventImpl implements PersistentServerStartedEvent {
+final class PersistentServerStartedEventImpl implements PersistentServerStartedEvent {
     private final build.buf.gen.simplecloud.controller.v2.PersistentServerStartedEvent delegate;
 
     PersistentServerStartedEventImpl(build.buf.gen.simplecloud.controller.v2.PersistentServerStartedEvent delegate) {
@@ -23,8 +25,7 @@ class PersistentServerStartedEventImpl implements PersistentServerStartedEvent {
     }
 
     @Override
-    @Nullable
-    public String getServerId() {
+    public @Nullable String getServerId() {
         String serverId = delegate.getServerId();
         return serverId.isEmpty() ? null : serverId;
     }
@@ -33,5 +34,13 @@ class PersistentServerStartedEventImpl implements PersistentServerStartedEvent {
     public String getTimestamp() {
         return Instant.ofEpochSecond(delegate.getTimestamp()).toString();
     }
-}
 
+    @Override
+    public @Nullable PersistentServer getPersistentServer() {
+        if (!delegate.hasConfig() || !delegate.getConfig().hasBaseConfig()) {
+            return null;
+        }
+        return ServerEventModelMapper.mapPersistentServer(
+                delegate.getPersistentServerId(), delegate.getConfig(), delegate.getTimestamp());
+    }
+}

@@ -3,14 +3,13 @@ package simplecloud
 import (
 	"context"
 	"fmt"
-	"net/http"
 )
 
 type PlayerProfile = ModelsPlayerProfileResponse
 
 type PlayerSession = ModelsPlayerSessionResponse
 
-func (c *PlayersClient) Profiles(ctx context.Context, id string, limit, offset int32) ([]PlayerProfile, *http.Response, error) {
+func (c *PlayersClient) Profiles(ctx context.Context, id string, limit, offset int32) ([]PlayerProfile, error) {
 	request := c.api.PlayersAPI.ListPlayerProfiles(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id)
@@ -20,21 +19,21 @@ func (c *PlayersClient) Profiles(ctx context.Context, id string, limit, offset i
 	if offset > 0 {
 		request = request.Offset(offset)
 	}
-	result, response, err := request.Execute()
+	result, err := execute(request.Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return result.Profiles, response, nil
+	return result.Profiles, nil
 }
 
-func (c *PlayersClient) LatestProfile(ctx context.Context, id string) (*PlayerProfile, *http.Response, error) {
-	return c.api.PlayersAPI.GetLatestPlayerProfile(ctx).
+func (c *PlayersClient) LatestProfile(ctx context.Context, id string) (*PlayerProfile, error) {
+	return execute(c.api.PlayersAPI.GetLatestPlayerProfile(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id).
-		Execute()
+		Execute())
 }
 
-func (c *PlayersClient) Sessions(ctx context.Context, id string, limit, offset int32) ([]PlayerSession, *http.Response, error) {
+func (c *PlayersClient) Sessions(ctx context.Context, id string, limit, offset int32) ([]PlayerSession, error) {
 	request := c.api.PlayersAPI.ListPlayerSessions(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id)
@@ -44,23 +43,23 @@ func (c *PlayersClient) Sessions(ctx context.Context, id string, limit, offset i
 	if offset > 0 {
 		request = request.Offset(offset)
 	}
-	result, response, err := request.Execute()
+	result, err := execute(request.Execute())
 	if err != nil || result == nil {
-		return nil, response, err
+		return nil, err
 	}
-	return result.Sessions, response, nil
+	return result.Sessions, nil
 }
 
-func (c *PlayersClient) CurrentSession(ctx context.Context, id string) (*PlayerSession, *http.Response, error) {
-	result, response, err := c.api.PlayersAPI.GetCurrentSession(ctx).
+func (c *PlayersClient) CurrentSession(ctx context.Context, id string) (*PlayerSession, error) {
+	result, err := execute(c.api.PlayersAPI.GetCurrentSession(ctx).
 		XNetworkID(c.networkID).
 		PlayerId(id).
-		Execute()
+		Execute())
 	if err != nil {
-		return nil, response, err
+		return nil, err
 	}
 	if result == nil || result.Session == nil {
-		return nil, response, fmt.Errorf("%w: current session of player %q", ErrNotFound, id)
+		return nil, fmt.Errorf("%w: current session of player %q", ErrNotFound, id)
 	}
-	return result.Session, response, nil
+	return result.Session, nil
 }
