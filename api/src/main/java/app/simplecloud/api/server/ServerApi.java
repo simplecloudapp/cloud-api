@@ -12,6 +12,19 @@ import java.util.concurrent.CompletableFuture;
  * API for managing server instances.
  *
  * <p>Provides methods to query running servers and stop/update server instances.
+ *
+ * <p>The controller can let a local copy of the network answer server lookups and list queries.
+ * <ul>
+ *   <li>Reads from the copy complete on the caller's thread. If the copy lacks an item, the lookup reports
+ *       it as missing without asking the controller. An ID received from another server may appear later.</li>
+ *   <li>Player counts, CPU usage and memory usage normally refresh every 5 seconds. A missed update
+ *       can leave older values in the copy.</li>
+ *   <li>After a successful server write, the API can wait up to 3 seconds for the copy to catch up
+ *       before completing the future. If the wait expires, the copy stops answering until it catches up.</li>
+ *   <li>Waiting for that future in an event handler delays later events on the same thread.</li>
+ * </ul>
+ * When the copy cannot answer, including during a reconnect, reads use HTTP and its usual caches.
+ * A cached result can predate the write.
  */
 public interface ServerApi {
 
@@ -33,7 +46,8 @@ public interface ServerApi {
     CompletableFuture<Optional<Server>> findServerById(String id);
 
     /**
-     * Retrieves a server by its numerical ID.
+     * Retrieves a server by its numerical ID. A blank group name, or one with a comma or with whitespace or a
+     * control character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -43,7 +57,8 @@ public interface ServerApi {
     CompletableFuture<Server> getServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Finds a server by its numerical ID.
+     * Finds a server by its numerical ID. A blank group name, or one with a comma or with whitespace or a control
+     * character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -52,7 +67,9 @@ public interface ServerApi {
     CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Retrieves all servers belonging to a specific group.
+     * Retrieves all servers belonging to a specific group. A blank group name, or one with a comma or with whitespace
+     * or a control character at its start or end, fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @return a CompletableFuture that completes with a list of servers in the specified group

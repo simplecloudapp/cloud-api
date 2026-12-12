@@ -1,0 +1,348 @@
+package app.simplecloud.api.internal.networkcopy;
+
+import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
+import app.simplecloud.api.web.models.ModelsServerGroupSummary;
+import app.simplecloud.api.web.models.ModelsServerSummary;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
+import build.buf.gen.simplecloud.controller.v2.StateServer;
+import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
+import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
+import com.google.protobuf.ByteString;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class NetworkCopyTest {
+
+    private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
+    private static final String GROUP_A_ID = "0a000000-0000-4000-8000-000000000301";
+    // Its first byte is 0xfb, so a signed comparison of the id bytes would sort it before GROUP_A_ID.
+    private static final String GROUP_B_ID = "fb000000-0000-4000-8000-000000000302";
+    private static final String PERSISTENT_SERVER_ID = "0c000000-0000-4000-8000-000000000401";
+    private static final String SERVERHOST_ID = "0e000000-0000-4000-8000-000000000601";
+
+    @Test
+    void serverSummaryShowsEveryFieldOfTheRowAndItsMetrics() {
+        String serverId = "00000000-0000-4000-8000-000000000201";
+        StateServer stateServer = StateServer.newBuilder()
+                .setId(toUuidBytes(serverId))
+                .setServerGroupId(toUuidBytes(GROUP_A_ID))
+                .setServerhostId(toUuidBytes(SERVERHOST_ID))
+                .setNumericalId(3)
+                .setState("INGAME")
+                .setIp("10.0.0.5")
+                .setPort(25566)
+                .setMinMemory(512)
+                .setMaxMemory(1024)
+                .setMaxPlayers(20)
+                .setPropertiesJson(ByteString.copyFromUtf8("{\"motd\":\"hello\",\"slots\":2}"))
+                .setCreatedAtMicros(1794909600000000L)
+                .setUpdatedAtMicros(1794909600000001L)
+                .build();
+        StateServerMetrics metrics = StateServerMetrics.newBuilder()
+                .setServerId(stateServer.getId())
+                .setPlayerCount(4)
+                .setCpuUsage(0.25)
+                .setMemoryUsage(768.5)
+                .setLastActivityNanos(1794916740500000000L)
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServers(stateServer)
+                .addMetrics(metrics)
+                .build();
+        ModelsServerSummary expected = new ModelsServerSummary()
+                .serverId(serverId)
+                .networkId(NETWORK_ID)
+                .serverGroupId(GROUP_A_ID)
+                .serverhostId(SERVERHOST_ID)
+                .numericalId(3)
+                .state(ModelsServerSummary.StateEnum.INGAME)
+                .ip("10.0.0.5")
+                .port(25566)
+                .minMemory(512)
+                .maxMemory(1024)
+                .maxPlayers(20)
+                .properties(Map.of("motd", "hello", "slots", 2.0))
+                .createdAt("2026-11-17T10:00:00Z")
+                .updatedAt("2026-11-17T10:00:00.000001Z")
+                .playerCount(4)
+                .cpuUsage(BigDecimal.valueOf(0.25))
+                .memoryUsage(BigDecimal.valueOf(768.5))
+                .lastActivity("2026-11-17T11:59:00.5Z");
+
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+
+        assertEquals(expected, contents.findServerSummaryById(serverId));
+    }
+
+    @Test
+    void serverWithoutOptionalFieldsHasNoServerhostAddressOrMetrics() {
+        String serverId = "00000000-0000-4000-8000-000000000201";
+        StateServer stateServer = buildStateServerOfPersistentServer(serverId);
+        NetworkState snapshot = NetworkState.newBuilder().addServers(stateServer).build();
+
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        ModelsServerSummary summary = contents.findServerSummaryById(serverId);
+
+        assertNull(summary.getServerGroupId());
+        assertEquals(PERSISTENT_SERVER_ID, summary.getPersistentServerId());
+        assertNull(summary.getServerhostId());
+        assertNull(summary.getIp());
+        assertNull(summary.getPort());
+        assertEquals(0, summary.getPlayerCount());
+        assertEquals(BigDecimal.ZERO, summary.getCpuUsage());
+        assertEquals("", summary.getLastActivity());
+    }
+
+    @Test
+    void serversAreOrderedByGroupThenNumericalIdThenId() {
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000201", GROUP_B_ID, 1))
+                .addServers(buildStateServerOfPersistentServer("00000000-0000-4000-8000-000000000202"))
+                .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000204", GROUP_A_ID, 2))
+                .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000205", GROUP_A_ID, 1))
+                .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000203", GROUP_A_ID, 1))
+                .build();
+
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+
+        List<String> expected = List.of(
+                "00000000-0000-4000-8000-000000000203",
+                "00000000-0000-4000-8000-000000000205",
+                "00000000-0000-4000-8000-000000000204",
+                "00000000-0000-4000-8000-000000000201",
+                "00000000-0000-4000-8000-000000000202"
+        );
+        assertEquals(expected, listServerIds(contents));
+    }
+
+    @Test
+    void groupsAreOrderedNewestFirstThenById() {
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServerGroups(buildStateServerGroup(GROUP_B_ID, "older", "2026-11-17T09:00:00Z"))
+                .addServerGroups(buildStateServerGroup(GROUP_A_ID, "newer", "2026-11-17T09:00:00.5Z"))
+                .addServerGroups(buildStateServerGroup("0a000000-0000-4000-8000-000000000300", "newer too", "2026-11-17T09:00:00.5Z"))
+                .build();
+
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+
+        List<String> names = new ArrayList<>();
+        for (ModelsServerGroupSummary groupSummary : contents.listGroupSummaries(null)) {
+            names.add(groupSummary.getName());
+        }
+        assertEquals(List.of("newer too", "newer", "older"), names);
+    }
+
+    @Test
+    void timestampsKeepOnlyTheFractionDigitsTheyNeed() {
+        StateServer stateServer = buildStateServerOfGroup("00000000-0000-4000-8000-000000000201", GROUP_A_ID, 1).toBuilder()
+                .setCreatedAtMicros(1794909600000000L)
+                .setUpdatedAtMicros(1794909600000001L)
+                .build();
+        StateServerMetrics metrics = buildMetrics(stateServer.getId(), 0).toBuilder()
+                .setLastActivityNanos(1794916740500000000L)
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServers(stateServer)
+                .addMetrics(metrics)
+                .build();
+
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+
+        ModelsServerSummary summary = contents.listServerSummaries(null).getFirst();
+        assertEquals("2026-11-17T10:00:00Z", summary.getCreatedAt());
+        assertEquals("2026-11-17T10:00:00.000001Z", summary.getUpdatedAt());
+        assertEquals("2026-11-17T11:59:00.5Z", summary.getLastActivity());
+    }
+
+    @Test
+    void batchChangesAddsAndDeletesItemsOfEachKind() {
+        String changedServerId = "00000000-0000-4000-8000-000000000201";
+        String deletedServerId = "00000000-0000-4000-8000-000000000202";
+        String newServerId = "00000000-0000-4000-8000-000000000203";
+        String deletedPersistentServerId = "0c000000-0000-4000-8000-000000000402";
+        String newPersistentServerId = "0c000000-0000-4000-8000-000000000403";
+        NetworkState snapshot = NetworkState.newBuilder()
+                .setHistoryId(4)
+                .setRevision(10)
+                .addServers(buildStateServerOfGroup(changedServerId, GROUP_A_ID, 1))
+                .addServers(buildStateServerOfGroup(deletedServerId, GROUP_A_ID, 2))
+                .addServerGroups(buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z"))
+                .addServerGroups(buildStateServerGroup(GROUP_B_ID, "game", "2026-11-17T09:00:00Z"))
+                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z"))
+                .addPersistentServers(buildStatePersistentServer(deletedPersistentServerId, "archive", "2026-11-17T09:00:00Z"))
+                .build();
+        StateBatch batch = StateBatch.newBuilder()
+                .setHistoryId(4)
+                .setBaseRevision(10)
+                .setRevision(12)
+                .addServers(buildStateServerOfGroup(changedServerId, GROUP_A_ID, 7))
+                .addServers(buildStateServerOfGroup(newServerId, GROUP_A_ID, 3))
+                .addDeletedServerIds(toUuidBytes(deletedServerId))
+                .addServerGroups(buildStateServerGroup(GROUP_A_ID, "lobby renamed", "2026-11-17T09:00:00Z"))
+                .addServerGroups(buildStateServerGroup("0d000000-0000-4000-8000-000000000303", "new group", "2026-11-17T08:00:00Z"))
+                .addDeletedServerGroupIds(toUuidBytes(GROUP_B_ID))
+                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival renamed", "2026-11-17T09:00:00Z"))
+                .addPersistentServers(buildStatePersistentServer(newPersistentServerId, "creative", "2026-11-17T09:00:00Z"))
+                .addDeletedPersistentServerIds(toUuidBytes(deletedPersistentServerId))
+                .build();
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
+
+        networkCopy.applyBatch(batch);
+        NetworkContents contents = networkCopy.buildContents();
+
+        assertEquals(12, networkCopy.revision());
+        assertEquals(List.of(newServerId, changedServerId), listServerIds(contents));
+        ModelsServerSummary changedServerSummary = contents.findServerSummaryById(changedServerId);
+        assertEquals(7, changedServerSummary.getNumericalId());
+        assertEquals("lobby renamed", contents.findGroupSummaryOfServer(changedServerSummary).getName());
+        assertEquals("lobby renamed", contents.findGroupSummaryById(GROUP_A_ID).getName());
+        assertEquals("new group", contents.findGroupSummaryByName("new group").getName());
+        assertNull(contents.findGroupSummaryById(GROUP_B_ID));
+        assertEquals("survival renamed", contents.findPersistentServerSummaryById(PERSISTENT_SERVER_ID).getName());
+        assertEquals("creative", contents.findPersistentServerSummaryById(newPersistentServerId).getName());
+        assertNull(contents.findPersistentServerSummaryById(deletedPersistentServerId));
+    }
+
+    @Test
+    void checksumIsTheXorOfTheStoredContentHashesAfterABatchToo() {
+        String changedServerId = "00000000-0000-4000-8000-000000000201";
+        String deletedServerId = "00000000-0000-4000-8000-000000000202";
+        StateServer changedServer = buildStateServerOfGroup(changedServerId, GROUP_A_ID, 1).toBuilder()
+                .setContentHash(0x0100)
+                .build();
+        StateServer deletedServer = buildStateServerOfGroup(deletedServerId, GROUP_A_ID, 2).toBuilder()
+                .setContentHash(0x0200)
+                .build();
+        StateServerGroup group = buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z").toBuilder()
+                .setContentHash(0x0400)
+                .build();
+        StatePersistentServer persistentServer = buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z").toBuilder()
+                .setContentHash(0x8000_0000_0000_0000L)
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder()
+                .setHistoryId(4)
+                .setRevision(10)
+                .addServers(changedServer)
+                .addServers(deletedServer)
+                .addServerGroups(group)
+                .addPersistentServers(persistentServer)
+                .build();
+        StateBatch batch = StateBatch.newBuilder()
+                .setHistoryId(4)
+                .setBaseRevision(10)
+                .setRevision(11)
+                .addServers(changedServer.toBuilder().setNumericalId(7).setContentHash(0x0101).build())
+                .addDeletedServerIds(toUuidBytes(deletedServerId))
+                .build();
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
+        assertEquals(0x8000_0000_0000_0700L, networkCopy.computeChecksum());
+
+        networkCopy.applyBatch(batch);
+
+        assertEquals(0x8000_0000_0000_0501L, networkCopy.computeChecksum());
+    }
+
+    @Test
+    void newMetricsReplaceAllOldMetrics() {
+        StateServer serverWithOldMetrics = buildStateServerOfGroup("00000000-0000-4000-8000-000000000201", GROUP_A_ID, 1);
+        StateServer serverWithNewMetrics = buildStateServerOfGroup("00000000-0000-4000-8000-000000000202", GROUP_A_ID, 2);
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServers(serverWithOldMetrics)
+                .addServers(serverWithNewMetrics)
+                .addMetrics(buildMetrics(serverWithOldMetrics.getId(), 5))
+                .build();
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
+
+        networkCopy.replaceMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
+        List<ModelsServerSummary> serverSummaries = networkCopy.buildContents().listServerSummaries(null);
+
+        assertEquals(0, serverSummaries.get(0).getPlayerCount());
+        assertEquals("", serverSummaries.get(0).getLastActivity());
+        assertEquals(8, serverSummaries.get(1).getPlayerCount());
+    }
+
+    @Test
+    void persistentServerCountsThePlayersOfItsAvailableAndIngameServers() {
+        StateServer available = buildStateServerOfPersistentServer("00000000-0000-4000-8000-000000000201");
+        StateServer ingame = buildStateServerOfPersistentServer("00000000-0000-4000-8000-000000000202").toBuilder()
+                .setState("INGAME")
+                .build();
+        StateServer starting = buildStateServerOfPersistentServer("00000000-0000-4000-8000-000000000203").toBuilder()
+                .setState("STARTING")
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServers(available)
+                .addServers(ingame)
+                .addServers(starting)
+                .addPersistentServers(buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z"))
+                .addMetrics(buildMetrics(available.getId(), 3))
+                .addMetrics(buildMetrics(ingame.getId(), 4))
+                .addMetrics(buildMetrics(starting.getId(), 5))
+                .build();
+
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+
+        ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryById(PERSISTENT_SERVER_ID);
+        assertEquals(7, summary.getPlayerCount());
+    }
+
+    @Test
+    void unreadableJsonIsRefused() {
+        StateServerGroup unreadableStateServerGroup = buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z").toBuilder()
+                .setScalingJson(ByteString.copyFromUtf8("{not json"))
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServerGroups(unreadableStateServerGroup)
+                .build();
+
+        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1));
+    }
+
+    private static StateServer buildStateServerOfGroup(String id, String groupId, int numericalId) {
+        return StateServer.newBuilder()
+                .setId(toUuidBytes(id))
+                .setServerGroupId(toUuidBytes(groupId))
+                .setNumericalId(numericalId)
+                .setState("AVAILABLE")
+                .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .build();
+    }
+
+    private static StateServer buildStateServerOfPersistentServer(String id) {
+        return StateServer.newBuilder()
+                .setId(toUuidBytes(id))
+                .setPersistentServerId(toUuidBytes(PERSISTENT_SERVER_ID))
+                .setNumericalId(1)
+                .setState("AVAILABLE")
+                .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .build();
+    }
+
+    private static StateServerMetrics buildMetrics(ByteString serverId, int playerCount) {
+        return StateServerMetrics.newBuilder()
+                .setServerId(serverId)
+                .setPlayerCount(playerCount)
+                .build();
+    }
+
+    private static List<String> listServerIds(NetworkContents contents) {
+        List<String> ids = new ArrayList<>();
+        for (ModelsServerSummary serverSummary : contents.listServerSummaries(null)) {
+            ids.add(serverSummary.getServerId());
+        }
+        return ids;
+    }
+}

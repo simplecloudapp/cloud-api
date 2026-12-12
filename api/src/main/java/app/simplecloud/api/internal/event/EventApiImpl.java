@@ -11,6 +11,7 @@ import app.simplecloud.api.internal.event.group.GroupEventApiImpl;
 import app.simplecloud.api.internal.event.persistentserver.PersistentServerEventApiImpl;
 import app.simplecloud.api.internal.event.player.PlayerEventApiImpl;
 import app.simplecloud.api.internal.event.server.ServerEventApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
 
@@ -22,10 +23,14 @@ public class EventApiImpl implements EventApi {
     private final BlueprintEventApi blueprintEventApi;
     private final PlayerEventApi playerEventApi;
 
-    public EventApiImpl(Connection natsClient, String networkId, PlayerApi playerApi) {
-        this.groupEventApi = new GroupEventApiImpl(natsClient, networkId);
-        this.serverEventApi = new ServerEventApiImpl(natsClient, networkId);
-        this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkId);
+    public EventApiImpl(Connection natsClient, String networkId, PlayerApi playerApi, NetworkCopySynchronizer networkCopySynchronizer) {
+        // A dispatcher for each kind, so a wait on one kind's event does not hold up the others.
+        StateEventDispatcher groupEventDispatcher = new StateEventDispatcher(natsClient, networkCopySynchronizer);
+        StateEventDispatcher serverEventDispatcher = new StateEventDispatcher(natsClient, networkCopySynchronizer);
+        StateEventDispatcher persistentServerEventDispatcher = new StateEventDispatcher(natsClient, networkCopySynchronizer);
+        this.groupEventApi = new GroupEventApiImpl(groupEventDispatcher, networkId);
+        this.serverEventApi = new ServerEventApiImpl(serverEventDispatcher, networkId);
+        this.persistentServerEventApi = new PersistentServerEventApiImpl(persistentServerEventDispatcher, networkId);
         this.blueprintEventApi = new BlueprintEventApiImpl(natsClient, networkId);
         this.playerEventApi = new PlayerEventApiImpl(natsClient, networkId, playerApi);
     }

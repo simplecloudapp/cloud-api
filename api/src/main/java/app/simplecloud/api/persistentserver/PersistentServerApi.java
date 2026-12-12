@@ -14,6 +14,18 @@ import java.util.concurrent.CompletableFuture;
  * <p>Persistent servers are long-lived server instances that maintain state across restarts.
  * Unlike servers spawned from a group, persistent servers don't have scaling or deployment
  * configuration - they are single instances that run on a specific host.
+ *
+ * <p>The controller can let a local copy of the network answer persistent server lookups and list queries.
+ * <ul>
+ *   <li>Reads from the copy complete on the caller's thread. If the copy lacks an item, the lookup reports
+ *       it as missing without asking the controller. An ID received from another server may appear later.</li>
+ *   <li>Player counts normally refresh every 5 seconds. A missed update can leave older values in the copy.</li>
+ *   <li>After a successful persistent server write, the API can wait up to 3 seconds for the copy to catch up
+ *       before completing the future. If the wait expires, the copy stops answering until it catches up.</li>
+ *   <li>Waiting for that future in an event handler delays later events on the same thread.</li>
+ * </ul>
+ * When the copy cannot answer, including during a reconnect, reads use HTTP and its usual caches.
+ * A cached result can predate the write.
  */
 public interface PersistentServerApi {
 
@@ -35,7 +47,8 @@ public interface PersistentServerApi {
     CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id);
 
     /**
-     * Retrieves a persistent server by its name.
+     * Retrieves a persistent server by its name. A blank name, or one with a comma or with whitespace or a control
+     * character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or fails with a
@@ -44,7 +57,8 @@ public interface PersistentServerApi {
     CompletableFuture<PersistentServer> getPersistentServerByName(String name);
 
     /**
-     * Finds a persistent server by its name.
+     * Finds a persistent server by its name. A blank name, or one with a comma or with whitespace or a control
+     * character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or an empty Optional if it does not exist

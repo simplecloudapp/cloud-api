@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
@@ -11,6 +12,7 @@ import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.Configuration;
 import app.simplecloud.api.web.apis.PlayersApi;
 import com.sun.net.httpserver.HttpServer;
+import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -120,9 +122,9 @@ class ComponentHeaderIsolationTest {
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
-                options -> new ServerApiImpl(options, new NoOpQueryCache()),
-                options -> new GroupApiImpl(options, new NoOpQueryCache()),
-                options -> new PersistentServerApiImpl(options, new NoOpQueryCache()),
+                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, neverStartedSynchronizer(options)),
+                options -> new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, neverStartedSynchronizer(options)),
+                options -> new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, neverStartedSynchronizer(options)),
                 options -> new PlayerApiImpl(options, null)
         );
 
@@ -133,6 +135,11 @@ class ComponentHeaderIsolationTest {
         }
 
         assertEquals(Collections.nCopies(constructors.size() * 2, null), components);
+    }
+
+    private static NetworkCopySynchronizer neverStartedSynchronizer(CloudApiOptions options) {
+        return new NetworkCopySynchronizer(
+                new OkHttpClient(), options.getControllerUrl(), options.getNetworkId(), options.getNetworkSecret());
     }
 
     private CloudApiOptions options(String component) {

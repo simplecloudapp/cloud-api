@@ -2,6 +2,7 @@ package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiClient;
 import io.nats.client.Connection;
 import okhttp3.OkHttpClient;
@@ -11,10 +12,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The NATS connection and the HTTP client that the {@code CloudApi} instances of one class loader with equal
- * NATS settings share. No instance owns them. The first instance opens them, and the last one to release them
- * closes them, so the order in which plugins stop does not matter. An instance created after that opens new
- * ones.
+ * The NATS connection, the HTTP client and the network copy that the {@code CloudApi} instances of one class
+ * loader with equal NATS settings and controller URL share. No instance owns them. The first instance opens them,
+ * and the last one to release them closes them, so the order in which plugins stop does not matter. An instance
+ * created after that opens new ones.
  */
 final class SharedResources {
 
@@ -23,12 +24,20 @@ final class SharedResources {
     private final SharingKey sharingKey;
     private final NatsFailoverConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
+    private final NetworkCopySynchronizer networkCopySynchronizer;
     private int instanceCount;
 
     private SharedResources(SharingKey sharingKey) {
         this.sharingKey = sharingKey;
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
         this.httpClient = new ApiClient().getHttpClient();
+        // Reject a malformed controller URL before starting the NATS threads.
+        this.networkCopySynchronizer = new NetworkCopySynchronizer(
+                httpClient,
+                sharingKey.controllerUrl(),
+                sharingKey.networkId(),
+                sharingKey.networkSecret()
+        );
         // Connects in the background, so opening under the lock does not block other instances.
         this.natsConnectionManager = new NatsFailoverConnectionManager(
                 sharingKey.natsUrl(),
@@ -36,6 +45,13 @@ final class SharedResources {
                 sharingKey.networkSecret(),
                 sharingKey.natsFailoverReconnectAfter()
         );
+        try {
+            natsConnectionManager.addInterruptionListener(networkCopySynchronizer::stopAnsweringUntilNextPulseLoads);
+            networkCopySynchronizer.start(natsConnectionManager.getConnection());
+        } catch (RuntimeException | Error e) {
+            close();
+            throw e;
+        }
     }
 
     static SharedResources acquire(CloudApiOptions options) {
@@ -55,8 +71,13 @@ final class SharedResources {
         return httpClient;
     }
 
+    NetworkCopySynchronizer getNetworkCopySynchronizer() {
+        return networkCopySynchronizer;
+    }
+
     /**
-     * Call once for each {@link #acquire}. The last release closes the NATS connection and the HTTP client.
+     * Call once for each {@link #acquire}. The last release closes the network copy, the NATS connection
+     * and the HTTP client.
      */
     void release() {
         synchronized (OPEN_RESOURCES) {
@@ -66,7 +87,12 @@ final class SharedResources {
             OPEN_RESOURCES.remove(sharingKey);
         }
         // Outside the lock, because the NATS close can block for about a second while it flushes.
+        close();
+    }
+
+    private void close() {
         try {
+            networkCopySynchronizer.close();
             natsConnectionManager.shutdown();
         } finally {
             httpClient.dispatcher().executorService().shutdown();
@@ -78,7 +104,9 @@ final class SharedResources {
             String natsUrl,
             String networkId,
             String networkSecret,
-            Duration natsFailoverReconnectAfter
+            Duration natsFailoverReconnectAfter,
+            // The network copy loads its state from this controller.
+            String controllerUrl
     ) {
 
         static SharingKey of(CloudApiOptions options) {
@@ -86,7 +114,8 @@ final class SharedResources {
                     options.getNatsUrl(),
                     options.getNetworkId(),
                     options.getNetworkSecret(),
-                    options.getNatsFailoverReconnectAfter()
+                    options.getNatsFailoverReconnectAfter(),
+                    options.getControllerUrl()
             );
         }
     }
