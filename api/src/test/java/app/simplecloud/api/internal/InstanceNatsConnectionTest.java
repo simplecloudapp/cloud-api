@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal;
 
 import io.nats.client.Connection;
+import io.nats.client.ConnectionListener;
 import io.nats.client.Dispatcher;
 import io.nats.client.Subscription;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -92,6 +95,83 @@ class InstanceNatsConnectionTest {
         assertEquals(1, shared.unsubscribeCalls.get());
     }
 
+    @Test
+    void closeDispatcherRejectsADispatcherOfAnotherInstance() {
+        InstanceNatsConnection instance = new InstanceNatsConnection(shared.connection);
+        InstanceNatsConnection other = new InstanceNatsConnection(shared.connection);
+        Dispatcher otherDispatcher = other.asConnection().createDispatcher(null);
+
+        assertThrows(IllegalArgumentException.class, () -> instance.asConnection().closeDispatcher(otherDispatcher));
+
+        assertTrue(shared.closedDispatchers.isEmpty());
+        other.close();
+        assertClosedOnce(otherDispatcher);
+    }
+
+    @Test
+    void listenerIsCalledWithTheInstanceConnection() {
+        InstanceNatsConnection instance = new InstanceNatsConnection(shared.connection);
+        List<Connection> eventConnections = new CopyOnWriteArrayList<>();
+        instance.asConnection().addConnectionListener((connection, type) -> eventConnections.add(connection));
+
+        shared.fireConnectionEvent(ConnectionListener.Events.DISCONNECTED);
+
+        assertEquals(1, eventConnections.size());
+        assertSame(instance.asConnection(), eventConnections.getFirst());
+    }
+
+    @Test
+    void closeRemovesTheListenersThisInstanceAdded() {
+        InstanceNatsConnection closing = new InstanceNatsConnection(shared.connection);
+        AtomicInteger events = new AtomicInteger();
+        closing.asConnection().addConnectionListener((connection, type) -> events.incrementAndGet());
+
+        closing.close();
+        shared.fireConnectionEvent(ConnectionListener.Events.DISCONNECTED);
+
+        assertEquals(0, events.get());
+        assertTrue(shared.connectionListeners.isEmpty());
+    }
+
+    @Test
+    void drainRemovesTheListenersThisInstanceAdded() throws Exception {
+        InstanceNatsConnection draining = new InstanceNatsConnection(shared.connection);
+        draining.asConnection().addConnectionListener((connection, type) -> { });
+
+        draining.asConnection().drain(Duration.ofSeconds(1)).get();
+
+        assertTrue(shared.connectionListeners.isEmpty());
+    }
+
+    @Test
+    void removingAListenerKeepsTheSameListenerOfAnotherInstance() {
+        InstanceNatsConnection removing = new InstanceNatsConnection(shared.connection);
+        InstanceNatsConnection keeping = new InstanceNatsConnection(shared.connection);
+        List<Connection> eventConnections = new CopyOnWriteArrayList<>();
+        ConnectionListener listener = (connection, type) -> eventConnections.add(connection);
+        removing.asConnection().addConnectionListener(listener);
+        keeping.asConnection().addConnectionListener(listener);
+
+        removing.asConnection().removeConnectionListener(listener);
+        shared.fireConnectionEvent(ConnectionListener.Events.DISCONNECTED);
+
+        assertEquals(List.of(keeping.asConnection()), eventConnections);
+    }
+
+    @Test
+    void removingAListenerOnlyAnotherInstanceAddedKeepsIt() {
+        InstanceNatsConnection removing = new InstanceNatsConnection(shared.connection);
+        InstanceNatsConnection keeping = new InstanceNatsConnection(shared.connection);
+        AtomicInteger events = new AtomicInteger();
+        ConnectionListener listener = (connection, type) -> events.incrementAndGet();
+        keeping.asConnection().addConnectionListener(listener);
+
+        removing.asConnection().removeConnectionListener(listener);
+        shared.fireConnectionEvent(ConnectionListener.Events.DISCONNECTED);
+
+        assertEquals(1, events.get());
+    }
+
     private void assertClosedOnce(Dispatcher dispatcher) {
         assertEquals(1, shared.closedDispatchers.size());
         assertSame(dispatcher, shared.closedDispatchers.getFirst());
@@ -100,13 +180,15 @@ class InstanceNatsConnectionTest {
     /**
      * Records what the instance connections do to the connection they share. A subscription that is
      * unsubscribed twice throws, as in jnats. A dispatcher is not equal to itself, as the failover
-     * manager's dispatcher once it is connected.
+     * manager's dispatcher once it is connected. Connection listeners are kept in a set and called with the
+     * shared connection, as in jnats.
      */
     private static final class SharedConnection {
         private final List<Dispatcher> closedDispatchers = new CopyOnWriteArrayList<>();
         private final List<String> published = new CopyOnWriteArrayList<>();
         private final AtomicBoolean closed = new AtomicBoolean(false);
         private final AtomicInteger unsubscribeCalls = new AtomicInteger();
+        private final Set<ConnectionListener> connectionListeners = ConcurrentHashMap.newKeySet();
         private final Connection connection = (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
                 new Class<?>[]{Connection.class},
@@ -115,14 +197,23 @@ class InstanceNatsConnectionTest {
 
         private Object handleCall(Method method, Object[] args) {
             return switch (method.getName()) {
+                case "toString" -> "shared connection";
                 case "getStatus" -> closed.get() ? Connection.Status.CLOSED : Connection.Status.CONNECTED;
                 case "createDispatcher" -> newDispatcher();
                 case "closeDispatcher" -> closedDispatchers.add((Dispatcher) args[0]);
                 case "subscribe" -> newSubscription();
                 case "publish" -> published.add((String) args[0]);
                 case "close" -> closed.getAndSet(true);
+                case "addConnectionListener" -> connectionListeners.add((ConnectionListener) args[0]);
+                case "removeConnectionListener" -> connectionListeners.remove((ConnectionListener) args[0]);
                 default -> throw new AssertionError("Unexpected call on the shared connection: " + method.getName());
             };
+        }
+
+        private void fireConnectionEvent(ConnectionListener.Events type) {
+            for (ConnectionListener listener : connectionListeners) {
+                listener.connectionEvent(connection, type, System.currentTimeMillis(), "nats://127.0.0.1:4222");
+            }
         }
 
         private Subscription newSubscription() {

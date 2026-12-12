@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal;
 
 import io.nats.client.Connection;
+import io.nats.client.ConnectionListener;
 import io.nats.client.Dispatcher;
 import io.nats.client.Subscription;
 
@@ -8,7 +9,11 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -17,18 +22,22 @@ import java.util.logging.Logger;
  * The NATS connection of one {@code CloudApi} instance, on top of a connection that other instances
  * may share.
  *
- * <p>It remembers the dispatchers and subscriptions the instance creates. {@code close} and
- * {@code drain} close only those, never the shared connection. Once closed, {@code getStatus}
- * returns {@code CLOSED}, {@code close} and {@code drain} do nothing, and every other {@code Connection}
- * method throws {@link IllegalStateException}.
+ * <p>It remembers the dispatchers, subscriptions and connection listeners the instance adds. {@code close}
+ * and {@code drain} close or remove only those, never the shared connection. {@code closeDispatcher} and
+ * {@code removeConnectionListener} act only on what this instance added. A listener is called with this
+ * connection, not the shared one. Once closed, {@code getStatus} returns {@code CLOSED}, {@code close} and
+ * {@code drain} do nothing, and every other {@code Connection} method throws {@link IllegalStateException}.
  */
 final class InstanceNatsConnection {
 
     private static final Logger LOGGER = Logger.getLogger(InstanceNatsConnection.class.getName());
 
     private final Connection sharedConnection;
-    private final List<Dispatcher> dispatchers = new ArrayList<>();
+    // A failover dispatcher delegates equals to its current broker dispatcher, so compare handles by identity.
+    private final Set<Dispatcher> dispatchers = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Subscription> subscriptions = new ArrayList<>();
+    // Two instances can register the same listener. Each needs its own registration on the shared connection.
+    private final Map<ConnectionListener, InstanceListener> listenerRegistrations = new IdentityHashMap<>();
     private final Connection connection;
     private boolean closed;
 
@@ -45,7 +54,7 @@ final class InstanceNatsConnection {
         return connection;
     }
 
-    // Synchronized with subscribe and createDispatcher, so nothing is created after close went through the lists.
+    // Hold the same lock as registration so nothing can be added during shutdown.
     synchronized void close() {
         closed = true;
         for (Dispatcher dispatcher : dispatchers) {
@@ -56,6 +65,10 @@ final class InstanceNatsConnection {
             unsubscribeQuietly(subscription);
         }
         subscriptions.clear();
+        for (ConnectionListener sharedListener : listenerRegistrations.values()) {
+            sharedConnection.removeConnectionListener(sharedListener);
+        }
+        listenerRegistrations.clear();
     }
 
     private Object handleCall(Object proxy, Method method, Object[] args) throws Throwable {
@@ -74,7 +87,18 @@ final class InstanceNatsConnection {
             }
             case "subscribe" -> subscribe(method, args);
             case "createDispatcher" -> createDispatcher(method, args);
-            case "closeDispatcher" -> closeDispatcher(method, args);
+            case "closeDispatcher" -> {
+                closeDispatcher((Dispatcher) args[0]);
+                yield null;
+            }
+            case "addConnectionListener" -> {
+                addConnectionListener((ConnectionListener) args[0]);
+                yield null;
+            }
+            case "removeConnectionListener" -> {
+                removeConnectionListener((ConnectionListener) args[0]);
+                yield null;
+            }
             default -> invokeUnlessClosed(method, args);
         };
     }
@@ -98,13 +122,32 @@ final class InstanceNatsConnection {
         return dispatcher;
     }
 
-    private synchronized Object closeDispatcher(Method method, Object[] args) throws Throwable {
-        Dispatcher dispatcher = (Dispatcher) args[0];
-        Object result = invokeUnlessClosed(method, args);
-        // By identity: once connected, the failover manager's dispatcher passes equals on to the jnats
-        // dispatcher behind it, so it is not equal to itself.
-        dispatchers.removeIf(remembered -> remembered == dispatcher);
-        return result;
+    private synchronized void closeDispatcher(Dispatcher dispatcher) {
+        throwIfClosed();
+        if (!dispatchers.contains(dispatcher)) {
+            throw new IllegalArgumentException("The dispatcher was not created by this CloudApi instance");
+        }
+        sharedConnection.closeDispatcher(dispatcher);
+        dispatchers.remove(dispatcher);
+    }
+
+    private synchronized void addConnectionListener(ConnectionListener listener) {
+        throwIfClosed();
+        InstanceListener registration = listenerRegistrations.get(listener);
+        if (registration == null) {
+            registration = new InstanceListener(listener);
+        }
+        sharedConnection.addConnectionListener(registration);
+        listenerRegistrations.put(listener, registration);
+    }
+
+    private synchronized void removeConnectionListener(ConnectionListener listener) {
+        throwIfClosed();
+        InstanceListener registration = listenerRegistrations.get(listener);
+        if (registration != null) {
+            sharedConnection.removeConnectionListener(registration);
+            listenerRegistrations.remove(listener);
+        }
     }
 
     private void closeDispatcherQuietly(Dispatcher dispatcher) {
@@ -129,9 +172,7 @@ final class InstanceNatsConnection {
     }
 
     private Object invokeUnlessClosed(Method method, Object[] args) throws Throwable {
-        if (isClosed()) {
-            throw new IllegalStateException("NATS connection of a closed CloudApi instance");
-        }
+        throwIfClosed();
         try {
             return method.invoke(sharedConnection, args);
         } catch (InvocationTargetException e) {
@@ -139,7 +180,29 @@ final class InstanceNatsConnection {
         }
     }
 
-    private synchronized boolean isClosed() {
-        return closed;
+    private synchronized void throwIfClosed() {
+        if (closed) {
+            throw new IllegalStateException("NATS connection of a closed CloudApi instance");
+        }
+    }
+
+    private final class InstanceListener implements ConnectionListener {
+        private final ConnectionListener listener;
+
+        InstanceListener(ConnectionListener listener) {
+            this.listener = listener;
+        }
+
+        // jnats still requires the two-argument callback.
+        @Override
+        @SuppressWarnings("deprecation")
+        public void connectionEvent(Connection ignored, Events type) {
+            listener.connectionEvent(connection, type);
+        }
+
+        @Override
+        public void connectionEvent(Connection ignored, Events type, Long time, String uriDetails) {
+            listener.connectionEvent(connection, type, time, uriDetails);
+        }
     }
 }

@@ -16,6 +16,7 @@ import com.google.protobuf.ByteString;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.nats.client.Connection;
+import io.nats.client.ConnectionListener;
 import io.nats.client.Dispatcher;
 import io.nats.client.MessageHandler;
 import io.nats.client.Nats;
@@ -372,6 +373,23 @@ class SharedResourcesTest {
 
         last.close();
         assertEquals(Connection.Status.CLOSED, sharedConnection.getStatus());
+    }
+
+    @Test
+    void closingTheLastInstanceDoesNotNotifyListenersOfAnAlreadyClosedInstance() throws Exception {
+        CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()));
+        CloudApiImpl closedFirst = (CloudApiImpl) CloudApi.create(brokerOptions);
+        CloudApiImpl last = (CloudApiImpl) CloudApi.create(brokerOptions);
+        awaitClientId(last);
+        Connection sharedConnection = natsConnectionManager(last).getConnection();
+        List<ConnectionListener.Events> closedInstanceEvents = new CopyOnWriteArrayList<>();
+        closedFirst.getNatsConnection().addConnectionListener((connection, type) -> closedInstanceEvents.add(type));
+
+        closedFirst.close();
+        last.close();
+
+        assertEquals(Connection.Status.CLOSED, sharedConnection.getStatus());
+        assertTrue(closedInstanceEvents.isEmpty());
     }
 
     @Test
