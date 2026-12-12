@@ -1,2 +1,0 @@
-Copied from simplecloudapp/platform-controller, branch feat/network-state-sync, commit 9755cd9,
-directory internal/web/testdata/network-state. The controller's tests write these files.

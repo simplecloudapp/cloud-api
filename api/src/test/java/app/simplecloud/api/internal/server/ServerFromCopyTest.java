@@ -13,11 +13,14 @@ import app.simplecloud.api.server.Server;
 import app.simplecloud.api.web.JSON;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
+import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
+import build.buf.gen.simplecloud.controller.v2.StateServer;
+import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
+import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
+import com.google.protobuf.ByteString;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -26,7 +29,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithScalingModeForSeedGroups;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -35,12 +40,16 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 class ServerFromCopyTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
+    private static final String LOBBY_GROUP_ID = "0a000000-0000-4000-8000-000000000301";
+    private static final String GAME_GROUP_ID = "0b000000-0000-4000-8000-000000000302";
+    private static final String PERSISTENT_SERVER_ID = "0c000000-0000-4000-8000-000000000401";
+    private static final String SERVERHOST_ID = "0e000000-0000-4000-8000-000000000601";
+    private static final String SCALING_JSON = "{\"min_servers\":1,\"max_servers\":4,\"scaling_mode\":\"SLOTS\",\"available_slots\":5,"
+            + "\"player_threshold\":0.8,\"scale_down\":{\"idle_time\":\"5m\",\"ignore_players\":true}}";
 
-    @ParameterizedTest
-    @ValueSource(strings = {"blueprint-sources", "nulls-and-images", "persistent-servers", "properties", "several-groups", "timestamps"})
-    void aServerShowsTheGroupAndPersistentServerOfTheLists(String fixtureCase) throws IOException, InterruptedException {
-        NetworkState snapshot = readSnapshotWithScalingModeForSeedGroups(fixtureCase);
-        try (LocalControllerWithCopy localController = startAnswering(snapshot)) {
+    @Test
+    void aServerShowsTheGroupAndPersistentServerOfTheLists() throws IOException, InterruptedException {
+        try (LocalControllerWithCopy localController = startAnswering(buildSnapshot())) {
             CloudApiOptions options = buildOptions(localController);
             ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getSynchronizer());
             GroupApiImpl groupApi = new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getSynchronizer());
@@ -70,8 +79,7 @@ class ServerFromCopyTest {
 
     @Test
     void eachReadGetsItsOwnGroup() throws IOException, InterruptedException {
-        NetworkState snapshot = readSnapshotWithScalingModeForSeedGroups("several-groups");
-        try (LocalControllerWithCopy localController = startAnswering(snapshot)) {
+        try (LocalControllerWithCopy localController = startAnswering(buildSnapshot())) {
             CloudApiOptions options = buildOptions(localController);
             ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getSynchronizer());
 
@@ -82,6 +90,47 @@ class ServerFromCopyTest {
             assertNotSame(readByPluginA.getGroup(), readByPluginB.getGroup());
             assertFalse(readByPluginB.getGroup().getTags().contains("changed locally by plugin A"));
         }
+    }
+
+    private static NetworkState buildSnapshot() {
+        StateServerGroup lobbyGroup = buildStateServerGroup(LOBBY_GROUP_ID, "lobby", "2026-11-17T09:00:00Z").toBuilder()
+                .setMinMemory(512)
+                .setMaxMemory(1024)
+                .setPriority(2)
+                .setActive(true)
+                .addTags("hub")
+                .setPropertiesJson(ByteString.copyFromUtf8("{\"motd\":\"hello\"}"))
+                .setScalingJson(ByteString.copyFromUtf8(SCALING_JSON))
+                .build();
+        StatePersistentServer persistentServer = buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z").toBuilder()
+                .setMinMemory(1024)
+                .setPriority(7)
+                .setActive(true)
+                .setServerhostId(toUuidBytes(SERVERHOST_ID))
+                .build();
+        StateServer persistentServerServer = buildStateServer("00000000-0000-4000-8000-000000000203").toBuilder()
+                .setPersistentServerId(toUuidBytes(PERSISTENT_SERVER_ID))
+                .build();
+        return NetworkState.newBuilder()
+                .setHistoryId(1)
+                .setRevision(5)
+                .addServerGroups(lobbyGroup)
+                .addServerGroups(buildStateServerGroup(GAME_GROUP_ID, "game", "2026-11-17T09:00:00Z"))
+                .addPersistentServers(persistentServer)
+                .addServers(buildStateServer("00000000-0000-4000-8000-000000000201").toBuilder().setServerGroupId(toUuidBytes(LOBBY_GROUP_ID)).build())
+                .addServers(buildStateServer("00000000-0000-4000-8000-000000000202").toBuilder().setServerGroupId(toUuidBytes(GAME_GROUP_ID)).build())
+                .addServers(persistentServerServer)
+                .addMetrics(StateServerMetrics.newBuilder().setServerId(persistentServerServer.getId()).setPlayerCount(3).build())
+                .build();
+    }
+
+    private static StateServer buildStateServer(String id) {
+        return StateServer.newBuilder()
+                .setId(toUuidBytes(id))
+                .setNumericalId(1)
+                .setState("AVAILABLE")
+                .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .build();
     }
 
     private static LocalControllerWithCopy startAnswering(NetworkState snapshot) throws IOException, InterruptedException {

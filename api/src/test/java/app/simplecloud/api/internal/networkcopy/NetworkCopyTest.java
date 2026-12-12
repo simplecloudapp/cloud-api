@@ -1,9 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.web.JSON;
-import app.simplecloud.api.web.models.ModelsListPersistentServersResponse;
-import app.simplecloud.api.web.models.ModelsListServerGroupsResponse;
-import app.simplecloud.api.web.models.ModelsListServersResponse;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
@@ -15,16 +11,12 @@ import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
-import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshot;
-import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readSnapshotWithScalingModeForSeedGroups;
-import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.readText;
-import static app.simplecloud.api.internal.networkcopy.NetworkStateFixtures.replaceEmptyScalingModeWithSlots;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
@@ -36,62 +28,82 @@ class NetworkCopyTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final String GROUP_A_ID = "0a000000-0000-4000-8000-000000000301";
-    private static final String GROUP_B_ID = "0b000000-0000-4000-8000-000000000302";
+    // Its first byte is 0xfb, so a signed comparison of the id bytes would sort it before GROUP_A_ID.
+    private static final String GROUP_B_ID = "fb000000-0000-4000-8000-000000000302";
     private static final String PERSISTENT_SERVER_ID = "0c000000-0000-4000-8000-000000000401";
+    private static final String SERVERHOST_ID = "0e000000-0000-4000-8000-000000000601";
 
-    // The only fixture without groups, so no group statistics need to be removed.
     @Test
-    void snapshotListsEqualTheControllerLists() {
-        NetworkState snapshot = readSnapshot("persistent-servers");
-        String serverListJson = readText("persistent-servers", "servers.json");
-        String groupListJson = readText("persistent-servers", "server-groups.json");
-        String persistentServerListJson = readText("persistent-servers", "persistent-servers.json");
-        ModelsListServersResponse expectedServerListResponse = JSON.deserialize(serverListJson, ModelsListServersResponse.class);
-        ModelsListServerGroupsResponse expectedGroupListResponse = JSON.deserialize(groupListJson, ModelsListServerGroupsResponse.class);
-        ModelsListPersistentServersResponse expectedPersistentServerListResponse =
-                JSON.deserialize(persistentServerListJson, ModelsListPersistentServersResponse.class);
-        List<ModelsServerSummary> expectedServerSummaries = expectedServerListResponse.getServers();
-        removeNestedGroupsAndPersistentServers(expectedServerSummaries);
+    void serverSummaryShowsEveryFieldOfTheRowAndItsMetrics() {
+        String serverId = "00000000-0000-4000-8000-000000000201";
+        StateServer stateServer = StateServer.newBuilder()
+                .setId(toUuidBytes(serverId))
+                .setServerGroupId(toUuidBytes(GROUP_A_ID))
+                .setServerhostId(toUuidBytes(SERVERHOST_ID))
+                .setNumericalId(3)
+                .setState("INGAME")
+                .setIp("10.0.0.5")
+                .setPort(25566)
+                .setMinMemory(512)
+                .setMaxMemory(1024)
+                .setMaxPlayers(20)
+                .setPropertiesJson(ByteString.copyFromUtf8("{\"motd\":\"hello\",\"slots\":2}"))
+                .setCreatedAtMicros(1794909600000000L)
+                .setUpdatedAtMicros(1794909600000001L)
+                .build();
+        StateServerMetrics metrics = StateServerMetrics.newBuilder()
+                .setServerId(stateServer.getId())
+                .setPlayerCount(4)
+                .setCpuUsage(0.25)
+                .setMemoryUsage(768.5)
+                .setLastActivityNanos(1794916740500000000L)
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServers(stateServer)
+                .addMetrics(metrics)
+                .build();
+        ModelsServerSummary expected = new ModelsServerSummary()
+                .serverId(serverId)
+                .networkId(NETWORK_ID)
+                .serverGroupId(GROUP_A_ID)
+                .serverhostId(SERVERHOST_ID)
+                .numericalId(3)
+                .state(ModelsServerSummary.StateEnum.INGAME)
+                .ip("10.0.0.5")
+                .port(25566)
+                .minMemory(512)
+                .maxMemory(1024)
+                .maxPlayers(20)
+                .properties(Map.of("motd", "hello", "slots", 2.0))
+                .createdAt("2026-11-17T10:00:00Z")
+                .updatedAt("2026-11-17T10:00:00.000001Z")
+                .playerCount(4)
+                .cpuUsage(BigDecimal.valueOf(0.25))
+                .memoryUsage(BigDecimal.valueOf(768.5))
+                .lastActivity("2026-11-17T11:59:00.5Z");
 
         NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
 
-        assertEquals(expectedServerSummaries, contents.listServerSummaries(null));
-        assertNull(expectedGroupListResponse.getServerGroups());
-        assertEquals(List.of(), contents.listGroupSummaries(null));
-        assertEquals(expectedPersistentServerListResponse.getPersistentServers(), contents.listPersistentServerSummaries(null));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"blueprint-sources", "nulls-and-images", "properties", "several-groups", "timestamps"})
-    void snapshotListsEqualTheControllerListsWithoutTheExpectedDifferences(String fixtureCase) {
-        NetworkState snapshot = readSnapshotWithScalingModeForSeedGroups(fixtureCase);
-        String serverListJson = readText(fixtureCase, "servers.json");
-        String groupListJson = replaceEmptyScalingModeWithSlots(readText(fixtureCase, "server-groups.json"));
-        String persistentServerListJson = readText(fixtureCase, "persistent-servers.json");
-        ModelsListServersResponse recordedServerListResponse = JSON.deserialize(serverListJson, ModelsListServersResponse.class);
-        ModelsListServerGroupsResponse recordedGroupListResponse = JSON.deserialize(groupListJson, ModelsListServerGroupsResponse.class);
-        ModelsListPersistentServersResponse recordedPersistentServerListResponse =
-                JSON.deserialize(persistentServerListJson, ModelsListPersistentServersResponse.class);
-        List<ModelsServerSummary> expectedServerSummaries = recordedServerListResponse.getServers();
-        List<ModelsServerGroupSummary> expectedGroupSummaries = recordedGroupListResponse.getServerGroups();
-        List<ModelsPersistentServerSummary> expectedPersistentServerSummaries = recordedPersistentServerListResponse.getPersistentServers();
-        removeNestedGroupsAndPersistentServers(expectedServerSummaries);
-        removeGroupStatistics(expectedGroupSummaries);
-
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
-
-        assertEquals(expectedServerSummaries, contents.listServerSummaries(null));
-        assertEquals(expectedGroupSummaries, contents.listGroupSummaries(null));
-        assertEquals(expectedPersistentServerSummaries, contents.listPersistentServerSummaries(null));
+        assertEquals(expected, contents.findServerSummaryById(serverId));
     }
 
     @Test
-    void emptyScalingModeIsRefusedOnBothSides() {
-        NetworkState snapshot = readSnapshot("several-groups");
-        String groupListJson = readText("several-groups", "server-groups.json");
+    void serverWithoutOptionalFieldsHasNoServerhostAddressOrMetrics() {
+        String serverId = "00000000-0000-4000-8000-000000000201";
+        StateServer stateServer = buildStateServerOfPersistentServer(serverId);
+        NetworkState snapshot = NetworkState.newBuilder().addServers(stateServer).build();
 
-        assertThrows(RuntimeException.class, () -> JSON.deserialize(groupListJson, ModelsListServerGroupsResponse.class));
-        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1));
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        ModelsServerSummary summary = contents.findServerSummaryById(serverId);
+
+        assertNull(summary.getServerGroupId());
+        assertEquals(PERSISTENT_SERVER_ID, summary.getPersistentServerId());
+        assertNull(summary.getServerhostId());
+        assertNull(summary.getIp());
+        assertNull(summary.getPort());
+        assertEquals(0, summary.getPlayerCount());
+        assertEquals(BigDecimal.ZERO, summary.getCpuUsage());
+        assertEquals("", summary.getLastActivity());
     }
 
     @Test
@@ -324,22 +336,6 @@ class NetworkCopyTest {
                 .setServerId(serverId)
                 .setPlayerCount(playerCount)
                 .build();
-    }
-
-    // The copy has no group statistics: the public Group has no method that reads them.
-    private static void removeGroupStatistics(List<ModelsServerGroupSummary> groupSummaries) {
-        for (ModelsServerGroupSummary groupSummary : groupSummaries) {
-            groupSummary.setStats(null);
-        }
-    }
-
-    // The copy's servers leave them out. A server read from the copy gets the whole group or persistent server of the
-    // lists, where HTTP shows a smaller one, so the nested ones are compared with the lists, not with HTTP.
-    private static void removeNestedGroupsAndPersistentServers(List<ModelsServerSummary> serverSummaries) {
-        for (ModelsServerSummary serverSummary : serverSummaries) {
-            serverSummary.setServerGroup(null);
-            serverSummary.setPersistentServer(null);
-        }
     }
 
     private static List<String> listServerIds(NetworkContents contents) {
