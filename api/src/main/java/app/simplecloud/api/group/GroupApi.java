@@ -14,19 +14,16 @@ import java.util.concurrent.CompletableFuture;
  * <p>Server groups define templates for server instances, including memory limits,
  * scaling configuration, deployment strategy, and source configuration.
  *
- * <p>While the controller lets this client keep a local copy of the network, that copy answers the reads:
+ * <p>The controller can let a local copy of the network answer group lookups and list queries.
  * <ul>
- *   <li>A read the copy answers completes at once, on the caller's thread.</li>
- *   <li>A lookup the copy answers does not ask the controller. What the copy lacks does not exist for this client,
- *       so such a lookup finds nothing.</li>
- *   <li>An id learned elsewhere, for example from another server in a plugin message, can be missing from the
- *       copy for a moment. A lookup then finds nothing. Wait for the group's event, or try again.</li>
- *   <li>A write's future completes once the local copy holds the write, or after 3 seconds. Reads after that are
- *       still correct: until the copy holds the write, they go to the controller.</li>
- *   <li>An event handler that waits for such a future delays the later events of its kind, because they reach
- *       their handlers one after another on one thread.</li>
+ *   <li>Reads from the copy complete on the caller's thread. If the copy lacks an item, the lookup reports
+ *       it as missing without asking the controller. An ID received from another server may appear later.</li>
+ *   <li>After a successful group write, the API can wait up to 3 seconds for the copy to catch up
+ *       before completing the future. If the wait expires, the copy stops answering until it catches up.</li>
+ *   <li>Waiting for that future in an event handler delays later events on the same thread.</li>
  * </ul>
- * While the copy does not answer, for example during a NATS reconnect, reads go to the controller over HTTP.
+ * When the copy cannot answer, including during a reconnect, reads use HTTP and its usual caches.
+ * A cached result can predate the write. Start queue requests always use HTTP.
  */
 public interface GroupApi {
 

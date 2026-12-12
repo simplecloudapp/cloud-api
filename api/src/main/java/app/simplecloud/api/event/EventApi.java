@@ -13,11 +13,10 @@ import app.simplecloud.api.event.server.ServerEventApi;
  * All event subscriptions return a {@link Subscription} that must be
  * closed when no longer needed to prevent resource leaks.
  *
- * <p>While the controller lets this client keep a local copy of the network, a server, group or persistent server
- * event normally reaches its handler once the copy holds the change, at most 3 seconds after it arrived. So a read in
- * the handler sees the change. Rarely, for example when the controller's database is slow, the controller cannot
- * tell which change an event belongs to. Such an event comes at once, and a read in its handler may not see the
- * change yet.
+ * <p>For server, group and persistent server events, the API can wait up to 3 seconds before calling the
+ * handler so an answering network copy can catch up to the event's revision. If the wait expires, reads use
+ * HTTP and can return a result cached before the event. An event without a revision is delivered without
+ * waiting, so the change may not yet be visible in the copy either.
  */
 public interface EventApi {
 

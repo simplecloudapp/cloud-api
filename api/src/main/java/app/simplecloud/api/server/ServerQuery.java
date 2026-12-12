@@ -142,6 +142,9 @@ public class ServerQuery {
      * was started from, exactly. Each name is not blank, has no comma, and has no whitespace or control character at
      * its start or end.
      *
+     * <p>Pass each name separately, for example {@code filterByServerGroupName("lobby", "bedwars")}.
+     * A single {@code "lobby,bedwars"} filter fails with {@code INVALID_REQUEST} even when using HTTP.
+     *
      * @param names the server group names to filter by
      * @return this query for chaining
      */
