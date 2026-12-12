@@ -42,7 +42,7 @@ import java.util.random.RandomGenerator;
  * <ul>
  *   <li>Commits the database lost after a failover or a restore may have been shown before.</li>
  *   <li>While two primaries accept writes, nothing holds.</li>
- *   <li>Metrics are up to one pulse, 5 seconds, old.</li>
+ *   <li>Pulses normally refresh metrics every 5 seconds. A missed pulse can leave older values in the copy.</li>
  * </ul>
  */
 public final class NetworkCopySynchronizer {
@@ -102,13 +102,6 @@ public final class NetworkCopySynchronizer {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.nanoClock = nanoClock;
         this.revisionWaitLimit = revisionWaitLimit;
-    }
-
-    /**
-     * A synchronizer that never has contents, for API objects built without {@code SharedResources}.
-     */
-    public static NetworkCopySynchronizer createNeverStarted() {
-        return new NetworkCopySynchronizer(new OkHttpClient(), "http://localhost", "", "");
     }
 
     /**

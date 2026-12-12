@@ -15,7 +15,6 @@ import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
-import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.persistentserver.*;
@@ -34,7 +33,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class PersistentServerApiImpl implements PersistentServerApi {
     private final CloudApiOptions options;
@@ -46,18 +44,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpPersistentServerReadApi httpReadApi;
     private volatile boolean copyAnsweredSinceCacheCleared;
-
-    public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
-
-    public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
-        this(options, cache, httpClient, executor, NetworkCopySynchronizer.createNeverStarted());
-    }
 
     public PersistentServerApiImpl(CloudApiOptions options,
                                    QueryCache cache,
@@ -77,38 +63,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     PersistentServerApiImpl(CloudApiOptions options,
                             QueryCache cache,
                             PersistentServersApi persistentServersApi,
-                            BlueprintsApi blueprintsApi) {
-        this(
-                options,
-                cache,
-                persistentServersApi,
-                new InlineBlueprintSupport(options, blueprintsApi),
-                ForkJoinPool.commonPool(),
-                NetworkCopySynchronizer.createNeverStarted()
-        );
-    }
-
-    PersistentServerApiImpl(CloudApiOptions options,
-                            QueryCache cache,
-                            PersistentServersApi persistentServersApi,
-                            BlueprintsApi blueprintsApi,
-                            InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
-        this(
-                options,
-                cache,
-                persistentServersApi,
-                new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
-                ForkJoinPool.commonPool(),
-                NetworkCopySynchronizer.createNeverStarted()
-        );
-    }
-
-    private PersistentServerApiImpl(CloudApiOptions options,
-                                    QueryCache cache,
-                                    PersistentServersApi persistentServersApi,
-                                    InlineBlueprintSupport inlineBlueprintSupport,
-                                    Executor executor,
-                                    NetworkCopySynchronizer networkCopySynchronizer) {
+                            InlineBlueprintSupport inlineBlueprintSupport,
+                            Executor executor,
+                            NetworkCopySynchronizer networkCopySynchronizer) {
         this.options = options;
         this.cache = cache;
         this.persistentServersApi = persistentServersApi;

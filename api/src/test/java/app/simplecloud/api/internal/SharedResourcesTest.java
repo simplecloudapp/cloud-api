@@ -37,7 +37,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -276,6 +278,18 @@ class SharedResourcesTest {
 
             assertEquals(openDispatchers, dispatcherCount(sharedManager));
         }
+    }
+
+    @Test
+    void aMalformedControllerUrlFailsBeforeAnyNatsThreadStarts() {
+        CloudApiOptions malformedUrlOptions = options(builder -> builder.controllerUrl("not a url"));
+        Set<Thread> natsThreadsBefore = natsFailoverThreads();
+
+        assertThrows(IllegalArgumentException.class, () -> SharedResources.acquire(malformedUrlOptions));
+
+        Set<Thread> startedNatsThreads = natsFailoverThreads();
+        startedNatsThreads.removeAll(natsThreadsBefore);
+        assertEquals(Set.of(), startedNatsThreads);
     }
 
     @Test
@@ -592,6 +606,16 @@ class SharedResourcesTest {
 
     private interface Condition {
         boolean holds() throws Exception;
+    }
+
+    private static Set<Thread> natsFailoverThreads() {
+        Set<Thread> natsFailoverThreads = new HashSet<>();
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread.getName().startsWith("simplecloud-nats-failover-")) {
+                natsFailoverThreads.add(thread);
+            }
+        }
+        return natsFailoverThreads;
     }
 
     private static NatsFailoverConnectionManager natsConnectionManager(CloudApiImpl api) throws ReflectiveOperationException {

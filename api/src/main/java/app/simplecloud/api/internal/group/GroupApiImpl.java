@@ -13,7 +13,6 @@ import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
-import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.web.ApiException;
@@ -31,7 +30,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class GroupApiImpl implements GroupApi {
     private final CloudApiOptions options;
@@ -43,18 +41,6 @@ public class GroupApiImpl implements GroupApi {
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpGroupReadApi httpReadApi;
     private volatile boolean copyAnsweredSinceCacheCleared;
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
-        this(options, cache, httpClient, executor, NetworkCopySynchronizer.createNeverStarted());
-    }
 
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
@@ -74,38 +60,9 @@ public class GroupApiImpl implements GroupApi {
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
-                 BlueprintsApi blueprintsApi) {
-        this(
-                options,
-                cache,
-                serverGroupsApi,
-                new InlineBlueprintSupport(options, blueprintsApi),
-                ForkJoinPool.commonPool(),
-                NetworkCopySynchronizer.createNeverStarted()
-        );
-    }
-
-    GroupApiImpl(CloudApiOptions options,
-                 QueryCache cache,
-                 ServerGroupsApi serverGroupsApi,
-                 BlueprintsApi blueprintsApi,
-                 InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
-        this(
-                options,
-                cache,
-                serverGroupsApi,
-                new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
-                ForkJoinPool.commonPool(),
-                NetworkCopySynchronizer.createNeverStarted()
-        );
-    }
-
-    private GroupApiImpl(CloudApiOptions options,
-                         QueryCache cache,
-                         ServerGroupsApi serverGroupsApi,
-                         InlineBlueprintSupport inlineBlueprintSupport,
-                         Executor executor,
-                         NetworkCopySynchronizer networkCopySynchronizer) {
+                 InlineBlueprintSupport inlineBlueprintSupport,
+                 Executor executor,
+                 NetworkCopySynchronizer networkCopySynchronizer) {
         this.options = options;
         this.cache = cache;
         this.serverGroupsApi = serverGroupsApi;

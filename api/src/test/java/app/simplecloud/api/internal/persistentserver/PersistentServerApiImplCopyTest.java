@@ -14,6 +14,7 @@ import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -185,7 +186,7 @@ class PersistentServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                NetworkCopySynchronizer.createNeverStarted()
+                new NetworkCopySynchronizer(new OkHttpClient(), localController.getControllerUrl(), NETWORK_ID, "network-password")
         );
 
         Optional<PersistentServer> persistentServerFoundById = apiWithoutCopy.findPersistentServerById(SURVIVAL_ID).join();

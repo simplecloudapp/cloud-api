@@ -9,7 +9,6 @@ import app.simplecloud.api.internal.QueryChecks;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
-import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.server.Server;
@@ -33,7 +32,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class ServerApiImpl implements ServerApi {
     private final CloudApiOptions options;
@@ -44,34 +42,14 @@ public class ServerApiImpl implements ServerApi {
     private final HttpServerReadApi httpReadApi;
     private volatile boolean copyAnsweredSinceCacheCleared;
 
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
-
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
-        this(options, cache, httpClient, executor, NetworkCopySynchronizer.createNeverStarted());
-    }
-
     public ServerApiImpl(CloudApiOptions options,
                          QueryCache cache,
                          ApiClient httpClient,
                          Executor executor,
                          NetworkCopySynchronizer networkCopySynchronizer) {
-        this(options, cache, createServersApi(options, httpClient), executor, networkCopySynchronizer);
-    }
-
-    private ServerApiImpl(CloudApiOptions options,
-                          QueryCache cache,
-                          ServersApi serversApi,
-                          Executor executor,
-                          NetworkCopySynchronizer networkCopySynchronizer) {
         this.options = options;
         this.cache = cache;
-        this.serversApi = serversApi;
+        this.serversApi = createServersApi(options, httpClient);
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
         this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);

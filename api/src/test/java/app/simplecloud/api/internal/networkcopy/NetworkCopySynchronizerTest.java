@@ -1149,8 +1149,10 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void neverStartedSynchronizerNeverHasContents() {
-        assertNull(NetworkCopySynchronizer.createNeverStarted().findAnsweringContents());
+    void aSynchronizerThatWasNeverStartedHasNoContents() {
+        NetworkCopySynchronizer neverStarted = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "");
+
+        assertNull(neverStarted.findAnsweringContents());
     }
 
     private void pauseForLoad(Duration duration) throws InterruptedException {

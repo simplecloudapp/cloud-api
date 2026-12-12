@@ -31,6 +31,13 @@ final class SharedResources {
         this.sharingKey = sharingKey;
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
         this.httpClient = new ApiClient().getHttpClient();
+        // Reject a malformed controller URL before starting the NATS threads.
+        this.networkCopySynchronizer = new NetworkCopySynchronizer(
+                httpClient,
+                sharingKey.controllerUrl(),
+                sharingKey.networkId(),
+                sharingKey.networkSecret()
+        );
         // Connects in the background, so opening under the lock does not block other instances.
         this.natsConnectionManager = new NatsFailoverConnectionManager(
                 sharingKey.natsUrl(),
@@ -38,14 +45,13 @@ final class SharedResources {
                 sharingKey.networkSecret(),
                 sharingKey.natsFailoverReconnectAfter()
         );
-        this.networkCopySynchronizer = new NetworkCopySynchronizer(
-                httpClient,
-                sharingKey.controllerUrl(),
-                sharingKey.networkId(),
-                sharingKey.networkSecret()
-        );
-        natsConnectionManager.addInterruptionListener(networkCopySynchronizer::stopAnsweringUntilNextPulseLoads);
-        networkCopySynchronizer.start(natsConnectionManager.getConnection());
+        try {
+            natsConnectionManager.addInterruptionListener(networkCopySynchronizer::stopAnsweringUntilNextPulseLoads);
+            networkCopySynchronizer.start(natsConnectionManager.getConnection());
+        } catch (RuntimeException | Error e) {
+            close();
+            throw e;
+        }
     }
 
     static SharedResources acquire(CloudApiOptions options) {
@@ -81,6 +87,10 @@ final class SharedResources {
             OPEN_RESOURCES.remove(sharingKey);
         }
         // Outside the lock, because the NATS close can block for about a second while it flushes.
+        close();
+    }
+
+    private void close() {
         try {
             networkCopySynchronizer.close();
             natsConnectionManager.shutdown();
