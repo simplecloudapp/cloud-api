@@ -14,9 +14,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Answers from the network copy. What the copy lacks does not exist for this client, so no lookup goes to the
- * controller. The copy holds every change this client wrote or got an event of; an id learned elsewhere, such as from
- * another server, can be newer than the copy.
+ * A lookup that finds nothing in the copy ends there, even if the caller learned the ID from another server.
  */
 final class NetworkCopyPersistentServerReadApi implements InternalPersistentServerReadApi {
     private final NetworkContents contents;

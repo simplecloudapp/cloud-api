@@ -344,8 +344,13 @@ public final class NatsFailoverConnectionManager {
             if (method.getName().equals("closeDispatcher") && args != null && args.length == 1) {
                 for (DispatcherProxyState dispatcherState : dispatchers) {
                     if (dispatcherState.proxy == args[0]) {
-                        Dispatcher delegate = dispatcherState.close();
-                        Connection connection = connectionRef.get();
+                        Dispatcher delegate;
+                        Connection connection;
+                        // A failover can replace the connection as soon as we detach the dispatcher.
+                        synchronized (bindLock) {
+                            delegate = dispatcherState.close();
+                            connection = connectionRef.get();
+                        }
                         if (delegate != null && connection != null) {
                             connection.closeDispatcher(delegate);
                         }
