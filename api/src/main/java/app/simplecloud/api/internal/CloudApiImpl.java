@@ -140,9 +140,9 @@ public class CloudApiImpl implements CloudApi {
     }
 
     /**
-     * Blocks for up to about two seconds more than the NATS close itself: up to one second for running tasks,
-     * then up to one second to send the NATS messages already queued. The shared NATS connection closes only
-     * when this is the last open instance that uses it; otherwise close waits only for the running tasks.
+     * Shutdown can wait up to one second for cache events, five seconds for cache revalidation
+     * and one second for this instance's tasks. Only the last instance flushes the shared NATS
+     * connection (up to one second) and closes it.
      */
     @Override
     public void close() {
