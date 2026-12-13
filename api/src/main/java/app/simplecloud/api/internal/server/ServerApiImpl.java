@@ -6,6 +6,7 @@ import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.QueryChecks;
+import app.simplecloud.api.internal.ReadSource;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
@@ -40,7 +41,7 @@ public class ServerApiImpl implements ServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpServerReadApi httpReadApi;
-    private volatile boolean copyAnsweredSinceCacheCleared;
+    private final ReadSource readSource;
 
     public ServerApiImpl(CloudApiOptions options,
                          QueryCache cache,
@@ -53,6 +54,7 @@ public class ServerApiImpl implements ServerApi {
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
         this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);
+        this.readSource = new ReadSource(networkCopySynchronizer, cache, EntityType.SERVER);
     }
 
     @Override
@@ -108,22 +110,8 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private InternalServerReadApi selectServerReadApi() {
-        NetworkContents contents = networkCopySynchronizer.findReadableContents();
-        if (contents == null) {
-            clearCacheIfCopyAnswered();
-            return httpReadApi;
-        }
-        copyAnsweredSinceCacheCleared = true;
-        return new NetworkCopyServerReadApi(contents);
-    }
-
-    // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off
-    // only after the cache is cleared, so a read that runs meanwhile clears it too instead of reading an old entry.
-    private void clearCacheIfCopyAnswered() {
-        if (copyAnsweredSinceCacheCleared) {
-            cache.invalidateByType(EntityType.SERVER);
-            copyAnsweredSinceCacheCleared = false;
-        }
+        NetworkContents contents = readSource.selectCopyOrPrepareHttp();
+        return contents == null ? httpReadApi : new NetworkCopyServerReadApi(contents);
     }
 
     private static ServersApi createServersApi(CloudApiOptions options, ApiClient httpClient) {

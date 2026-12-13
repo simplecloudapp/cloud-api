@@ -10,6 +10,7 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.QueryChecks;
+import app.simplecloud.api.internal.ReadSource;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
@@ -42,7 +43,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpPersistentServerReadApi httpReadApi;
-    private volatile boolean copyAnsweredSinceCacheCleared;
+    private final ReadSource readSource;
 
     public PersistentServerApiImpl(CloudApiOptions options,
                                    QueryCache cache,
@@ -73,6 +74,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
         this.httpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, cache, executor);
+        this.readSource = new ReadSource(networkCopySynchronizer, cache, EntityType.PERSISTENT_SERVER);
     }
 
     @Override
@@ -118,22 +120,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private InternalPersistentServerReadApi selectPersistentServerReadApi() {
-        NetworkContents contents = networkCopySynchronizer.findReadableContents();
-        if (contents == null) {
-            clearCacheIfCopyAnswered();
-            return httpReadApi;
-        }
-        copyAnsweredSinceCacheCleared = true;
-        return new NetworkCopyPersistentServerReadApi(contents);
-    }
-
-    // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off
-    // only after the cache is cleared, so a read that runs meanwhile clears it too instead of reading an old entry.
-    private void clearCacheIfCopyAnswered() {
-        if (copyAnsweredSinceCacheCleared) {
-            cache.invalidateByType(EntityType.PERSISTENT_SERVER);
-            copyAnsweredSinceCacheCleared = false;
-        }
+        NetworkContents contents = readSource.selectCopyOrPrepareHttp();
+        return contents == null ? httpReadApi : new NetworkCopyPersistentServerReadApi(contents);
     }
 
     private boolean persistentServerExistsWithBlueprint(String name, @Nullable String blueprintId) {

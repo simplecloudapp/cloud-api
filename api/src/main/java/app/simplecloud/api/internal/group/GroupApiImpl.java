@@ -8,6 +8,7 @@ import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.QueryChecks;
+import app.simplecloud.api.internal.ReadSource;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
@@ -39,7 +40,7 @@ public class GroupApiImpl implements GroupApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpGroupReadApi httpReadApi;
-    private volatile boolean copyAnsweredSinceCacheCleared;
+    private final ReadSource readSource;
 
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
@@ -70,6 +71,7 @@ public class GroupApiImpl implements GroupApi {
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
         this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
+        this.readSource = new ReadSource(networkCopySynchronizer, cache, EntityType.GROUP);
     }
 
     @Override
@@ -183,22 +185,8 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private InternalGroupReadApi selectGroupReadApi() {
-        NetworkContents contents = networkCopySynchronizer.findReadableContents();
-        if (contents == null) {
-            clearCacheIfCopyAnswered();
-            return httpReadApi;
-        }
-        copyAnsweredSinceCacheCleared = true;
-        return new NetworkCopyGroupReadApi(contents);
-    }
-
-    // Reads that the copy answered left the cache unrefreshed, so its entries can be minutes old. The flag goes off
-    // only after the cache is cleared, so a read that runs meanwhile clears it too instead of reading an old entry.
-    private void clearCacheIfCopyAnswered() {
-        if (copyAnsweredSinceCacheCleared) {
-            cache.invalidateByType(EntityType.GROUP);
-            copyAnsweredSinceCacheCleared = false;
-        }
+        NetworkContents contents = readSource.selectCopyOrPrepareHttp();
+        return contents == null ? httpReadApi : new NetworkCopyGroupReadApi(contents);
     }
 
     private boolean groupExistsWithBlueprint(String name, @Nullable String blueprintId) {
