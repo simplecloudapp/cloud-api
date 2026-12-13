@@ -46,8 +46,9 @@ public interface ServerApi {
     CompletableFuture<Optional<Server>> findServerById(String id);
 
     /**
-     * Retrieves a server by its numerical ID. A blank group name, or one with a comma or with whitespace or a
-     * control character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * Retrieves a server by its numerical ID.
+     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -57,8 +58,9 @@ public interface ServerApi {
     CompletableFuture<Server> getServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Finds a server by its numerical ID. A blank group name, or one with a comma or with whitespace or a control
-     * character at its start or end, fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * Finds a server by its numerical ID.
+     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -67,9 +69,9 @@ public interface ServerApi {
     CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId);
 
     /**
-     * Retrieves all servers belonging to a specific group. A blank group name, or one with a comma or with whitespace
-     * or a control character at its start or end, fails the future with
-     * {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * Retrieves all servers belonging to a specific group.
+     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @return a CompletableFuture that completes with a list of servers in the specified group

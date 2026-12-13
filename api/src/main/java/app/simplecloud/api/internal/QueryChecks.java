@@ -3,6 +3,7 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
@@ -10,7 +11,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * The rules of the list queries and of the lookups by name. A read checks its query or name before it picks the local
@@ -101,15 +101,8 @@ public final class QueryChecks {
         }
     }
 
-    // UUID.fromString also reads short forms such as 1-2-3-4-5, which the written-back text then differs from.
     private static void checkId(String idKind, String id) {
-        boolean isUsualUuidForm;
-        try {
-            isUsualUuidForm = UUID.fromString(id).toString().equalsIgnoreCase(id);
-        } catch (IllegalArgumentException notAUuid) {
-            isUsualUuidForm = false;
-        }
-        if (!isUsualUuidForm) {
+        if (!Identifiers.isUuid(id)) {
             throw ApiErrors.invalidRequest(idKind + " \"" + id + "\" is not a UUID such as 123e4567-e89b-12d3-a456-426614174000");
         }
     }
@@ -126,6 +119,9 @@ public final class QueryChecks {
     private static void checkName(String nameKind, @Nullable String name, String commaHint) {
         if (name == null || name.isBlank()) {
             throw ApiErrors.invalidRequest(nameKind + " must not be blank");
+        }
+        if (name.indexOf('\0') >= 0) {
+            throw ApiErrors.invalidRequest(nameKind + " must not contain NUL (U+0000)");
         }
         if (name.contains(",")) {
             throw ApiErrors.invalidRequest(nameKind + " \"" + name + "\" contains a comma" + commaHint);
