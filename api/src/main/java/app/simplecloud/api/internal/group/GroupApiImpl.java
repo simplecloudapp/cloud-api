@@ -26,7 +26,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -208,14 +207,8 @@ public class GroupApiImpl implements GroupApi {
         }
 
         try {
-            ModelsListServerGroupsResponse response = httpReadApi.listServerGroupsOverHttp(null, null, name);
-            List<ModelsServerGroupSummary> groups = response.getServerGroups();
-            if (groups == null) {
-                return false;
-            }
-
-            return groups.stream()
-                    .anyMatch(summary -> name.equals(summary.getName()) && sourceReferencesBlueprint(summary.getSource(), blueprintId));
+            List<ModelsServerGroupSummary> groups = httpReadApi.fetchGroupSummariesByName(name);
+            return groups.stream().anyMatch(summary -> sourceReferencesBlueprint(summary.getSource(), blueprintId));
         } catch (ApiException e) {
             throw ApiErrors.from(e);
         }
@@ -472,19 +465,14 @@ public class GroupApiImpl implements GroupApi {
 
     @Nullable
     private String findAttachedBlueprintId(String groupId) throws ApiException {
-        ModelsListServerGroupsResponse response = httpReadApi.listServerGroupsOverHttp(null, groupId, null);
-        List<ModelsServerGroupSummary> groups = response.getServerGroups();
-        if (groups == null) {
-            return null;
+        List<ModelsServerGroupSummary> groups = httpReadApi.fetchGroupSummariesById(groupId);
+        for (ModelsServerGroupSummary summary : groups) {
+            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(summary.getSource());
+            if (blueprintId != null) {
+                return blueprintId;
+            }
         }
-
-        return groups.stream()
-                .filter(group -> groupId.equals(group.getServerGroupId()))
-                .map(ModelsServerGroupSummary::getSource)
-                .map(inlineBlueprintSupport::getReferencedBlueprintId)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
+        return null;
     }
 
     @Override

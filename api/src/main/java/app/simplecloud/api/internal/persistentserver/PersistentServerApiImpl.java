@@ -29,7 +29,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -143,14 +142,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         }
 
         try {
-            ModelsListPersistentServersResponse response = httpReadApi.listPersistentServersOverHttp(null, null, name);
-            List<ModelsPersistentServerSummary> servers = response.getPersistentServers();
-            if (servers == null) {
-                return false;
-            }
-
-            return servers.stream()
-                    .anyMatch(summary -> name.equals(summary.getName()) && sourceReferencesBlueprint(summary.getSource(), blueprintId));
+            List<ModelsPersistentServerSummary> servers = httpReadApi.fetchPersistentServerSummariesByName(name);
+            return servers.stream().anyMatch(summary -> sourceReferencesBlueprint(summary.getSource(), blueprintId));
         } catch (ApiException e) {
             throw ApiErrors.from(e);
         }
@@ -415,19 +408,14 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Nullable
     private String findAttachedBlueprintId(String persistentServerId) throws ApiException {
-        ModelsListPersistentServersResponse response = httpReadApi.listPersistentServersOverHttp(null, persistentServerId, null);
-        List<ModelsPersistentServerSummary> servers = response.getPersistentServers();
-        if (servers == null) {
-            return null;
+        List<ModelsPersistentServerSummary> servers = httpReadApi.fetchPersistentServerSummariesById(persistentServerId);
+        for (ModelsPersistentServerSummary summary : servers) {
+            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(summary.getSource());
+            if (blueprintId != null) {
+                return blueprintId;
+            }
         }
-
-        return servers.stream()
-                .filter(server -> persistentServerId.equals(server.getPersistentServerId()))
-                .map(ModelsPersistentServerSummary::getSource)
-                .map(inlineBlueprintSupport::getReferencedBlueprintId)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
+        return null;
     }
 
     private ModelsWorkflowsConfig convertWorkflowsConfig(WorkflowsConfig config) {

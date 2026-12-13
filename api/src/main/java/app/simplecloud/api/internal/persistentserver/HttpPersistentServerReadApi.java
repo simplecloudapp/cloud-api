@@ -70,50 +70,61 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         PersistentServerFilters query = submittedQuery == null ? null : PersistentServerFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);
 
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListPersistentServersResponse response = listPersistentServersOverHttp(query, null, null);
-                List<ModelsPersistentServerSummary> servers = response.getPersistentServers();
-                if (servers == null) {
-                    return List.of();
-                }
-
-                return servers.stream()
-                        .<PersistentServer>map(PersistentServerImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor));
+        return cache.fetch(key, () -> fetchPersistentServersFromController(query));
     }
 
-    private CompletableFuture<PersistentServer> fetchPersistentServerByIdFromController(String id) {
+    private CompletableFuture<List<PersistentServer>> fetchPersistentServersFromController(@Nullable PersistentServerFilters query) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsListPersistentServersResponse response = listPersistentServersOverHttp(null, id, null);
-                List<ModelsPersistentServerSummary> servers = response.getPersistentServers();
-                if (servers == null) {
-                    return null;
-                }
-
-                return servers.stream()
-                        .filter(summary -> id.equals(summary.getPersistentServerId()))
-                        .findFirst()
-                        .<PersistentServer>map(PersistentServerImpl::new)
-                        .orElse(null);
+                List<ModelsPersistentServerSummary> servers = listPersistentServersOverHttp(query, null, null);
+                return servers.stream().<PersistentServer>map(PersistentServerImpl::new).toList();
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
-    ModelsListPersistentServersResponse listPersistentServersOverHttp(@Nullable PersistentServerFilters query,
-                                                                      @Nullable String persistentServerId,
-                                                                      @Nullable String name) throws ApiException {
+    private CompletableFuture<PersistentServer> fetchPersistentServerByNameFromController(String name) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                List<ModelsPersistentServerSummary> matches = fetchPersistentServerSummariesByName(name);
+                return matches.isEmpty() ? null : new PersistentServerImpl(matches.getFirst());
+            } catch (ApiException e) {
+                throw ApiErrors.from(e);
+            }
+        }, executor);
+    }
+
+    private CompletableFuture<PersistentServer> fetchPersistentServerByIdFromController(String id) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                List<ModelsPersistentServerSummary> matches = fetchPersistentServerSummariesById(id);
+                return matches.isEmpty() ? null : new PersistentServerImpl(matches.getFirst());
+            } catch (ApiException e) {
+                throw ApiErrors.from(e);
+            }
+        }, executor);
+    }
+
+    List<ModelsPersistentServerSummary> fetchPersistentServerSummariesByName(String name) throws ApiException {
+        List<ModelsPersistentServerSummary> servers = listPersistentServersOverHttp(null, null, name);
+        return servers.stream().filter(summary -> name.equals(summary.getName())).toList();
+    }
+
+    List<ModelsPersistentServerSummary> fetchPersistentServerSummariesById(String id) throws ApiException {
+        List<ModelsPersistentServerSummary> servers = listPersistentServersOverHttp(null, id, null);
+        return servers.stream().filter(summary -> id.equals(summary.getPersistentServerId())).toList();
+    }
+
+    private List<ModelsPersistentServerSummary> listPersistentServersOverHttp(
+            @Nullable PersistentServerFilters query,
+            @Nullable String persistentServerId,
+            @Nullable String name
+    ) throws ApiException {
         String tags = query == null || query.tags() == null || query.tags().isEmpty()
                 ? null
                 : String.join(",", query.tags());
-        return persistentServersApi.listPersistentServers(
+        ModelsListPersistentServersResponse response = persistentServersApi.listPersistentServers(
                 options.getNetworkId(),
                 persistentServerId,
                 name,
@@ -126,26 +137,8 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
                 query != null ? query.limit() : null,
                 null
         );
-    }
-
-    private CompletableFuture<PersistentServer> fetchPersistentServerByNameFromController(String name) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListPersistentServersResponse response = listPersistentServersOverHttp(null, null, name);
-                List<ModelsPersistentServerSummary> servers = response.getPersistentServers();
-                if (servers == null) {
-                    return null;
-                }
-
-                return servers.stream()
-                        .filter(summary -> name.equals(summary.getName()))
-                        .findFirst()
-                        .<PersistentServer>map(PersistentServerImpl::new)
-                        .orElse(null);
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
+        List<ModelsPersistentServerSummary> servers = response.getPersistentServers();
+        return servers == null ? List.of() : servers;
     }
 
     private QueryKey buildQueryKey(@Nullable PersistentServerFilters query) {
@@ -160,13 +153,13 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         );
     }
 
-    // Package-private only because PersistentServerApiImpl passes null for it.
-    record PersistentServerFilters(@Nullable Boolean active,
-                                   @Nullable String serverhostId,
-                                   @Nullable List<String> tags,
-                                   @Nullable Integer limit) {
+    private record PersistentServerFilters(
+            @Nullable Boolean active,
+            @Nullable String serverhostId,
+            @Nullable List<String> tags,
+            @Nullable Integer limit
+    ) {
 
-        // List.copyOf refuses null elements; callers check the query for them first.
         static PersistentServerFilters copyOf(PersistentServerQuery query) {
             List<String> tags = query.getTags() == null ? null : List.copyOf(query.getTags());
             return new PersistentServerFilters(query.getActive(), query.getServerhostId(), tags, query.getLimit());

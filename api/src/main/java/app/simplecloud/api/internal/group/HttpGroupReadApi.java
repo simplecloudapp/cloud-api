@@ -68,47 +68,58 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         GroupFilters query = submittedQuery == null ? null : GroupFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);
 
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = listServerGroupsOverHttp(query, null, null);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return List.of();
-                }
-
-                return groups.stream()
-                        .<Group>map(GroupImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor));
+        return cache.fetch(key, () -> fetchGroupsFromController(query));
     }
 
-    private CompletableFuture<Group> fetchGroupByNameFromController(String name) {
+    private CompletableFuture<List<Group>> fetchGroupsFromController(@Nullable GroupFilters query) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsListServerGroupsResponse response = listServerGroupsOverHttp(null, null, name);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return null;
-                }
-
-                return groups.stream()
-                        .filter(summary -> name.equals(summary.getName()))
-                        .findFirst()
-                        .<Group>map(GroupImpl::new)
-                        .orElse(null);
+                List<ModelsServerGroupSummary> groups = listServerGroupsOverHttp(query, null, null);
+                return groups.stream().<Group>map(GroupImpl::new).toList();
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
-    ModelsListServerGroupsResponse listServerGroupsOverHttp(@Nullable GroupFilters query,
-                                                            @Nullable String serverGroupId,
-                                                            @Nullable String name) throws ApiException {
-        return serverGroupsApi.listServerGroups(
+    private CompletableFuture<Group> fetchGroupByNameFromController(String name) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                List<ModelsServerGroupSummary> matches = fetchGroupSummariesByName(name);
+                return matches.isEmpty() ? null : new GroupImpl(matches.getFirst());
+            } catch (ApiException e) {
+                throw ApiErrors.from(e);
+            }
+        }, executor);
+    }
+
+    private CompletableFuture<Group> fetchGroupByIdFromController(String id) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                List<ModelsServerGroupSummary> matches = fetchGroupSummariesById(id);
+                return matches.isEmpty() ? null : new GroupImpl(matches.getFirst());
+            } catch (ApiException e) {
+                throw ApiErrors.from(e);
+            }
+        }, executor);
+    }
+
+    List<ModelsServerGroupSummary> fetchGroupSummariesByName(String name) throws ApiException {
+        List<ModelsServerGroupSummary> groups = listServerGroupsOverHttp(null, null, name);
+        return groups.stream().filter(summary -> name.equals(summary.getName())).toList();
+    }
+
+    List<ModelsServerGroupSummary> fetchGroupSummariesById(String id) throws ApiException {
+        List<ModelsServerGroupSummary> groups = listServerGroupsOverHttp(null, id, null);
+        return groups.stream().filter(summary -> id.equals(summary.getServerGroupId())).toList();
+    }
+
+    private List<ModelsServerGroupSummary> listServerGroupsOverHttp(
+            @Nullable GroupFilters query,
+            @Nullable String serverGroupId,
+            @Nullable String name
+    ) throws ApiException {
+        ModelsListServerGroupsResponse response = serverGroupsApi.listServerGroups(
                 this.options.getNetworkId(),
                 serverGroupId,
                 name,
@@ -120,26 +131,8 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
                 query != null ? query.limit() : null,
                 null
         );
-    }
-
-    private CompletableFuture<Group> fetchGroupByIdFromController(String id) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = listServerGroupsOverHttp(null, id, null);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return null;
-                }
-
-                return groups.stream()
-                        .filter(summary -> id.equals(summary.getServerGroupId()))
-                        .findFirst()
-                        .<Group>map(GroupImpl::new)
-                        .orElse(null);
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
+        List<ModelsServerGroupSummary> groups = response.getServerGroups();
+        return groups == null ? List.of() : groups;
     }
 
     private QueryKey buildQueryKey(@Nullable GroupFilters query) {
@@ -153,8 +146,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         );
     }
 
-    // Package-private only because GroupApiImpl passes null for it.
-    record GroupFilters(@Nullable GroupServerType type, @Nullable String tag, @Nullable Integer limit) {
+    private record GroupFilters(@Nullable GroupServerType type, @Nullable String tag, @Nullable Integer limit) {
 
         static GroupFilters copyOf(GroupQuery query) {
             return new GroupFilters(query.getType(), query.getTag(), query.getLimit());
