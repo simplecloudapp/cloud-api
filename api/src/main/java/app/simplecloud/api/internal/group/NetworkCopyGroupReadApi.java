@@ -55,7 +55,6 @@ final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
         return Collections.unmodifiableList(groups);
     }
 
-    // The copy's summaries are shared with every read, so each caller gets its own, which it may change.
     private static Group toGroup(ModelsServerGroupSummary summary) {
         return new GroupImpl(ModelCopies.copyDeeply(summary));
     }

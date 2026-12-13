@@ -27,17 +27,12 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * The local copy of one network: what the controller sent about it, by id, at one revision.
- * Changed only by {@link NetworkCopySynchronizer}, under its lock.
- * JSON or a source type that the generated model classes cannot read makes the methods throw a
- * {@link RuntimeException}.
- */
 final class NetworkCopy {
     private static final Type PROPERTIES_TYPE = new TypeToken<Map<String, Object>>() {
     }.getType();
@@ -59,8 +54,7 @@ final class NetworkCopy {
     private final Map<String, PersistentServerItem> persistentServerItemsById = new HashMap<>();
     private Map<String, StateServerMetrics> metricsByServerId = new HashMap<>();
 
-    // Keeps the message, not a built summary: a server's summary also shows its metrics, which change without the
-    // server.
+    // Player counts change between batches, so build server summaries with each pulse.
     private record ServerItem(StateServer stateServer, Map<String, Object> properties) {
     }
 
@@ -77,9 +71,6 @@ final class NetworkCopy {
         this.loadNumber = loadNumber;
     }
 
-    /**
-     * Builds a copy that holds what the snapshot holds. {@code loadNumber} numbers the snapshot load it came from.
-     */
     static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId, long loadNumber) {
         NetworkCopy networkCopy = new NetworkCopy(networkId, snapshot.getHistoryId(), snapshot.getRevision(), loadNumber);
         for (StateServer stateServer : snapshot.getServersList()) {
@@ -107,9 +98,7 @@ final class NetworkCopy {
         return loadNumber;
     }
 
-    /**
-     * A batch that cannot be read makes this throw with a part of it already applied; the caller must then drop the copy.
-     */
+    // A parse error can leave a batch partially applied. Discard the copy on failure.
     void applyBatch(StateBatch batch) {
         for (StateServer stateServer : batch.getServersList()) {
             putServer(stateServer);
@@ -132,10 +121,6 @@ final class NetworkCopy {
         revision = batch.getRevision();
     }
 
-    /**
-     * The XOR of the content hashes of every server, group and persistent server, as the controller's pulse states
-     * it for the copy's revision.
-     */
     long computeChecksum() {
         long checksum = 0;
         for (ServerItem serverItem : serverItemsById.values()) {
@@ -158,34 +143,43 @@ final class NetworkCopy {
         metricsByServerId = newMetricsByServerId;
     }
 
-    /**
-     * Builds the three lists from this copy, each in its default order.
-     */
     NetworkContents buildContents() {
-        List<ModelsServerSummary> serverSummaries = new ArrayList<>(serverItemsById.size());
-        for (ServerItem serverItem : serverItemsById.values()) {
-            serverSummaries.add(buildServerSummary(serverItem));
-        }
-        serverSummaries.sort(NetworkCopy::compareServerSummaries);
+        List<ModelsServerSummary> servers = buildServerSummaries();
+        List<ModelsServerGroupSummary> groups = buildGroupSummaries();
+        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(servers);
+        List<ModelsPersistentServerSummary> persistentServers = buildPersistentServerSummaries(playerCounts);
+        return new NetworkContents(historyId, revision, loadNumber, servers, groups, persistentServers);
+    }
 
-        List<GroupItem> groupItems = new ArrayList<>(groupItemsById.values());
-        groupItems.sort(NetworkCopy::compareGroupItems);
-        List<ModelsServerGroupSummary> groupSummaries = new ArrayList<>(groupItems.size());
-        for (GroupItem groupItem : groupItems) {
-            groupSummaries.add(groupItem.summary());
+    private List<ModelsServerSummary> buildServerSummaries() {
+        List<ModelsServerSummary> servers = new ArrayList<>(serverItemsById.size());
+        for (ServerItem item : serverItemsById.values()) {
+            servers.add(buildServerSummary(item));
         }
+        servers.sort(Comparator.comparing(ModelsServerSummary::getServerGroupId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(ModelsServerSummary::getNumericalId)
+                .thenComparing(ModelsServerSummary::getServerId));
+        return servers;
+    }
 
-        Map<String, Integer> playerCountsByPersistentServerId = countPlayersByPersistentServerId(serverSummaries);
-        List<PersistentServerItem> persistentServerItems = new ArrayList<>(persistentServerItemsById.values());
-        persistentServerItems.sort(NetworkCopy::comparePersistentServerItems);
-        List<ModelsPersistentServerSummary> persistentServerSummaries = new ArrayList<>(persistentServerItems.size());
-        for (PersistentServerItem persistentServerItem : persistentServerItems) {
-            String persistentServerId = persistentServerItem.summary().getPersistentServerId();
-            int playerCount = playerCountsByPersistentServerId.getOrDefault(persistentServerId, 0);
-            persistentServerSummaries.add(copySummaryWithPlayerCount(persistentServerItem, playerCount));
+    private List<ModelsServerGroupSummary> buildGroupSummaries() {
+        List<GroupItem> groups = new ArrayList<>(groupItemsById.values());
+        groups.sort(Comparator.comparing(GroupItem::createdAt, Comparator.reverseOrder())
+                .thenComparing(group -> group.summary().getServerGroupId()));
+        return groups.stream().map(GroupItem::summary).toList();
+    }
+
+    private List<ModelsPersistentServerSummary> buildPersistentServerSummaries(Map<String, Integer> playerCounts) {
+        List<PersistentServerItem> items = new ArrayList<>(persistentServerItemsById.values());
+        items.sort(Comparator.comparing(PersistentServerItem::createdAt, Comparator.reverseOrder())
+                .thenComparing(item -> item.summary().getPersistentServerId()));
+
+        List<ModelsPersistentServerSummary> servers = new ArrayList<>(items.size());
+        for (PersistentServerItem item : items) {
+            String id = item.summary().getPersistentServerId();
+            servers.add(copySummaryWithPlayerCount(item, playerCounts.getOrDefault(id, 0)));
         }
-
-        return new NetworkContents(historyId, revision, loadNumber, serverSummaries, groupSummaries, persistentServerSummaries);
+        return servers;
     }
 
     private void putServer(StateServer stateServer) {
@@ -208,10 +202,7 @@ final class NetworkCopy {
         persistentServerItemsById.put(summary.getPersistentServerId(), persistentServerItem);
     }
 
-    /**
-     * The group as the controller's group list shows it, without its statistics. The list does not show the row's
-     * deployment strategy either.
-     */
+    // The Controller omits statistics and deployment strategy from the group list.
     static ModelsServerGroupSummary buildGroupSummary(StateServerGroup stateServerGroup) {
         ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
         summary.setServerGroupId(toUuidText(stateServerGroup.getId()));
@@ -235,9 +226,6 @@ final class NetworkCopy {
         return summary;
     }
 
-    /**
-     * The persistent server as the controller's persistent server list shows it, without its player count.
-     */
     static ModelsPersistentServerSummary buildPersistentServerSummary(StatePersistentServer statePersistentServer) {
         ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
         summary.setPersistentServerId(toUuidText(statePersistentServer.getId()));
@@ -326,7 +314,6 @@ final class NetworkCopy {
         }
     }
 
-    // A deep copy, because the stored summary is shared by every contents built from this copy.
     private static ModelsPersistentServerSummary copySummaryWithPlayerCount(PersistentServerItem persistentServerItem,
                                                                             int playerCount) {
         ModelsPersistentServerSummary summary = ModelCopies.copyDeeply(persistentServerItem.summary());
@@ -334,63 +321,16 @@ final class NetworkCopy {
         return summary;
     }
 
-    // The controller counts the players of servers that are AVAILABLE or INGAME.
-    private static Map<String, Integer> countPlayersByPersistentServerId(List<ModelsServerSummary> serverSummaries) {
-        Map<String, Integer> playerCountsByPersistentServerId = new HashMap<>();
-        for (ModelsServerSummary serverSummary : serverSummaries) {
-            ModelsServerSummary.StateEnum state = serverSummary.getState();
-            boolean isCounted = state == ModelsServerSummary.StateEnum.AVAILABLE || state == ModelsServerSummary.StateEnum.INGAME;
-            String persistentServerId = serverSummary.getPersistentServerId();
-            if (isCounted && persistentServerId != null) {
-                int countedSoFar = playerCountsByPersistentServerId.getOrDefault(persistentServerId, 0);
-                playerCountsByPersistentServerId.put(persistentServerId, countedSoFar + serverSummary.getPlayerCount());
+    private static Map<String, Integer> countPlayersByPersistentServerId(List<ModelsServerSummary> servers) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (ModelsServerSummary server : servers) {
+            String id = server.getPersistentServerId();
+            ModelsServerSummary.StateEnum state = server.getState();
+            if (id != null && (state == ModelsServerSummary.StateEnum.AVAILABLE || state == ModelsServerSummary.StateEnum.INGAME)) {
+                counts.merge(id, server.getPlayerCount(), Integer::sum);
             }
         }
-        return playerCountsByPersistentServerId;
-    }
-
-    // Group id with servers without a group last, then numerical id, then id.
-    private static int compareServerSummaries(ModelsServerSummary first, ModelsServerSummary second) {
-        int byGroup = compareGroupIds(first.getServerGroupId(), second.getServerGroupId());
-        if (byGroup != 0) {
-            return byGroup;
-        }
-        int byNumericalId = Integer.compare(first.getNumericalId(), second.getNumericalId());
-        if (byNumericalId != 0) {
-            return byNumericalId;
-        }
-        return first.getServerId().compareTo(second.getServerId());
-    }
-
-    private static int compareGroupIds(String first, String second) {
-        if (first == null && second == null) {
-            return 0;
-        }
-        if (first == null) {
-            return 1;
-        }
-        if (second == null) {
-            return -1;
-        }
-        return first.compareTo(second);
-    }
-
-    private static int compareGroupItems(GroupItem first, GroupItem second) {
-        return compareNewestFirst(first.createdAt(), first.summary().getServerGroupId(),
-                second.createdAt(), second.summary().getServerGroupId());
-    }
-
-    private static int comparePersistentServerItems(PersistentServerItem first, PersistentServerItem second) {
-        return compareNewestFirst(first.createdAt(), first.summary().getPersistentServerId(),
-                second.createdAt(), second.summary().getPersistentServerId());
-    }
-
-    private static int compareNewestFirst(Instant firstCreatedAt, String firstId, Instant secondCreatedAt, String secondId) {
-        int byCreation = secondCreatedAt.compareTo(firstCreatedAt);
-        if (byCreation != 0) {
-            return byCreation;
-        }
-        return firstId.compareTo(secondId);
+        return counts;
     }
 
     // Lower-case text, so the order of the texts is the order of the id bytes.

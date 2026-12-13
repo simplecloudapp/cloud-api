@@ -55,7 +55,6 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
         return Collections.unmodifiableList(persistentServers);
     }
 
-    // The copy's summaries are shared with every read, so each caller gets its own, which it may change.
     private static PersistentServer toPersistentServer(ModelsPersistentServerSummary summary) {
         return new PersistentServerImpl(ModelCopies.copyDeeply(summary));
     }

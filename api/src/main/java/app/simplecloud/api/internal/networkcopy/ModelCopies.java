@@ -4,10 +4,6 @@ import app.simplecloud.api.web.JSON;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 
-/**
- * Copies of the generated model objects that share nothing with the original, also not nested maps, lists and
- * objects.
- */
 public final class ModelCopies {
     // Writes nulls, because a field left out of the JSON gets the model's default, which for a list is an empty list.
     private static final Gson NULL_WRITING_GSON = JSON.getGson().newBuilder().serializeNulls().create();

@@ -13,23 +13,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * The list queries as the local copy applies them, read from queries that
- * {@link app.simplecloud.api.internal.QueryChecks} accepted.
- * A null or empty list filters nothing. Ids compare as UUIDs, so their case does not matter; names, types, states and
- * tags compare exactly. A tag filter matches an item that has any of the asked tags.
- */
+// QueryChecks validates these inputs before the API chooses between HTTP and the copy.
 final class ListQueries {
 
     private ListQueries() {
     }
 
-    /**
-     * A checked server query's filters and order.
-     *
-     * @param sortField empty for the default order
-     * @param sortOrder empty, asc or desc
-     */
     record ServerListQuery(List<UUID> groupIds,
                            List<UUID> persistentServerIds,
                            List<UUID> serverhostIds,
@@ -56,9 +45,6 @@ final class ListQueries {
             );
         }
 
-        /**
-         * A name, type or tag filter matches the group or the persistent server the server was started from.
-         */
         boolean matches(ModelsServerSummary serverSummary,
                         @Nullable ModelsServerGroupSummary groupSummary,
                         @Nullable ModelsPersistentServerSummary persistentServerSummary) {
@@ -73,9 +59,6 @@ final class ListQueries {
         }
     }
 
-    /**
-     * A checked group query's filters and limit.
-     */
     record GroupListQuery(@Nullable String typeName, @Nullable String tag, @Nullable Integer limit) {
 
         static GroupListQuery read(GroupQuery query) {
@@ -90,9 +73,6 @@ final class ListQueries {
         }
     }
 
-    /**
-     * A checked persistent server query's filters and limit.
-     */
     record PersistentServerListQuery(List<String> tags,
                                      @Nullable Boolean active,
                                      List<UUID> serverhostIds,

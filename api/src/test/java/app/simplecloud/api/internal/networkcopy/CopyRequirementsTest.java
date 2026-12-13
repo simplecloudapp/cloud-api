@@ -126,17 +126,19 @@ class CopyRequirementsTest {
         CopyRequirements copyRequirements = applyAll(List.of(learned(1, 6, 1), learned(1, 7, 3), learned(2, 4, 3)));
 
         assertEquals(List.of(new RequiredRevision(new StateRevision(1, 7), 3), new RequiredRevision(new StateRevision(2, 4), 3)),
-                copyRequirements.withLoadEnded(3, 1).revisions());
-        assertEquals(List.of(), copyRequirements.withLoadEnded(4, 1).revisions());
+                copyRequirements.afterSnapshotLoad(3, 1).revisions());
+        assertEquals(List.of(), copyRequirements.afterSnapshotLoad(4, 1).revisions());
     }
 
     private static CopyRequirements applyAll(List<Step> steps) {
         CopyRequirements copyRequirements = CopyRequirements.NONE;
         for (Step step : steps) {
             copyRequirements = switch (step) {
-                case LearnedRevision learned -> copyRequirements.withLearned(
-                        new StateRevision(learned.historyId(), learned.revision()), learned.loadsBegun());
-                case EndedLoad endedLoad -> copyRequirements.withLoadEnded(endedLoad.loadNumber(), endedLoad.loadedHistoryId());
+                case LearnedRevision learned -> {
+                    StateRevision revision = new StateRevision(learned.historyId(), learned.revision());
+                    yield copyRequirements.withRequiredRevision(new RequiredRevision(revision, learned.loadsBegun()));
+                }
+                case EndedLoad endedLoad -> copyRequirements.afterSnapshotLoad(endedLoad.loadNumber(), endedLoad.loadedHistoryId());
                 case WriteWithoutRevision write -> copyRequirements.withWriteWithoutRevision(write.loadsBegun());
             };
         }

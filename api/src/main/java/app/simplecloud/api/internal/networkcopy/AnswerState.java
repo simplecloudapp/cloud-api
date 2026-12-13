@@ -2,14 +2,7 @@ package app.simplecloud.api.internal.networkcopy;
 
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Everything a read uses to decide whether the copy answers: the contents, the last handled pulse and the copy
- * revisions, as one value, so a read never mixes two moments.
- *
- * <p>Only {@link #withLoadEnded} lets the copy requirements forget what a load made obsolete, and it publishes the
- * loaded contents in the same step. Contents of an older load are refused after that. So the contents that answer
- * always hold what was forgotten. A record could not promise this: its constructor cannot be private.
- */
+// Publish contents and requirements together so a reader cannot pair an old copy with cleared requirements.
 final class AnswerState {
     static final AnswerState NONE = new AnswerState(null, null, CopyRequirements.NONE);
 
@@ -25,7 +18,10 @@ final class AnswerState {
         this.copyRequirements = copyRequirements;
     }
 
-    @Nullable NetworkContents contents() {
+    @Nullable NetworkContents findContentsMeetingRequirements() {
+        if (contents == null || !copyRequirements.isHeldBy(contents.historyId(), contents.revision(), contents.loadNumber())) {
+            return null;
+        }
         return contents;
     }
 
@@ -37,34 +33,22 @@ final class AnswerState {
         return copyRequirements;
     }
 
-    /**
-     * This state with other contents, as after a batch or a drop. The copy requirements stay.
-     */
     AnswerState withContents(@Nullable NetworkContents newContents) {
         refuseOlderLoad(newContents);
         return new AnswerState(newContents, lastHandledPulse, copyRequirements);
     }
 
-    /**
-     * This state after a pulse that loaded nothing. The copy requirements stay.
-     */
     AnswerState withPulseHandled(NetworkContents newContents, HandledPulse handledPulse) {
         refuseOlderLoad(newContents);
-        return new AnswerState(newContents, handledPulse, copyRequirements);
+        boolean newSnapshot = contents == null || contents.loadNumber() != newContents.loadNumber();
+        CopyRequirements remaining = newSnapshot
+                ? copyRequirements.afterSnapshotLoad(newContents.loadNumber(), newContents.historyId())
+                : copyRequirements;
+        return new AnswerState(newContents, handledPulse, remaining);
     }
 
-    /**
-     * This state after a pulse whose load ended well: the loaded contents answer from now on, and the copy
-     * revisions forget what that load made obsolete.
-     */
-    AnswerState withLoadEnded(NetworkContents loadedContents, HandledPulse handledPulse) {
-        refuseOlderLoad(loadedContents);
-        CopyRequirements remainingRequirements = copyRequirements.withLoadEnded(loadedContents.loadNumber(), loadedContents.historyId());
-        return new AnswerState(loadedContents, handledPulse, remainingRequirements);
-    }
-
-    AnswerState withLearned(StateRevision learnedRevision, long loadsBegun) {
-        return new AnswerState(contents, lastHandledPulse, copyRequirements.withLearned(learnedRevision, loadsBegun));
+    AnswerState withRequiredRevision(RequiredRevision required) {
+        return new AnswerState(contents, lastHandledPulse, copyRequirements.withRequiredRevision(required));
     }
 
     AnswerState withWriteWithoutRevision(long loadsBegun) {

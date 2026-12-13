@@ -59,13 +59,13 @@ class LoadScheduleTest {
 
         for (String step : steps == null ? new String[0] : steps.trim().split("\\s+")) {
             switch (step) {
-                case "load" -> loadSchedule.recordLoadedCopy(false);
-                case "reload" -> loadSchedule.recordLoadedCopy(true);
+                case "load" -> loadSchedule.recordLoadedCopy(LoadReason.START);
+                case "reload" -> loadSchedule.recordLoadedCopy(LoadReason.GAP);
                 case "fail" -> loadSchedule.recordFailedLoad();
                 case "failrefresh" -> loadSchedule.recordFailedRefresh();
                 case "checksum" -> loadSchedule.recordChecksumLoad();
                 case "accept" -> loadSchedule.recordAcceptedCopy();
-                case "drop" -> loadSchedule.recordDroppedCopy();
+                case "drop" -> loadSchedule.recordDroppedCopy(LoadReason.GAP);
                 case "+5s" -> nanoTime.addAndGet(Duration.ofSeconds(5).toNanos());
                 case "+10s" -> nanoTime.addAndGet(Duration.ofSeconds(10).toNanos());
                 case "+5m" -> nanoTime.addAndGet(Duration.ofMinutes(5).toNanos());
@@ -76,7 +76,7 @@ class LoadScheduleTest {
             }
         }
 
-        assertEquals(waitingToRetry, loadSchedule.isWaitingToRetry(), "waiting to retry");
+        assertEquals(waitingToRetry, !loadSchedule.canLoad(LoadReason.START), "waiting to retry");
         assertEquals(refreshDue, loadSchedule.isRefreshDue(), "refresh due");
         assertEquals(checksumLoadAllowed, loadSchedule.isChecksumLoadAllowed(), "checksum load allowed");
     }

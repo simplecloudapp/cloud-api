@@ -72,7 +72,6 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
         return Collections.unmodifiableList(servers);
     }
 
-    // The copy's summaries are shared with every read, so each caller gets its own, which it may change.
     private Server toServer(ModelsServerSummary summary) {
         ModelsServerGroupSummary groupSummary = contents.findGroupSummaryOfServer(summary);
         ModelsPersistentServerSummary persistentServerSummary = contents.findPersistentServerSummaryOfServer(summary);

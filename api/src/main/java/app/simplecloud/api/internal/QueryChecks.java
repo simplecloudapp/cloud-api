@@ -12,13 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Set;
 
-/**
- * The rules of the list queries and of the lookups by name. A read checks its query or name before it picks the local
- * copy or the controller, so both refuse the same reads. A check changes nothing in the query, and a null query passes.
- *
- * <p>Each check throws a {@link app.simplecloud.api.CloudApiException} with reason {@code INVALID_REQUEST} for the
- * first broken rule.
- */
 public final class QueryChecks {
     private static final int LARGEST_LIMIT = 500;
     private static final Set<String> SERVER_SORT_FIELDS = Set.of("created_at", "updated_at", "numerical_id", "state");
@@ -79,7 +72,6 @@ public final class QueryChecks {
         checkName("persistent server name", persistentServerName, "");
     }
 
-    // A null in a list would make the local copy's filter throw instead of refusing the query.
     private static void checkNoNulls(String listKind, @Nullable List<?> values) {
         if (values != null && values.contains(null)) {
             throw ApiErrors.invalidRequest(listKind + " must not contain null");

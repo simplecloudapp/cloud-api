@@ -13,9 +13,6 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.random.RandomGenerator;
 
-/**
- * Loads the network's snapshot from the controller and numbers the loads.
- */
 final class SnapshotLoader {
     private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final Duration LONGEST_LOAD_PAUSE = Duration.ofSeconds(3);
@@ -26,8 +23,6 @@ final class SnapshotLoader {
     private final String networkId;
     private final RandomGenerator random;
     private final LoadPause loadPause;
-    // Goes up right before each snapshot request is sent, so a copy whose load number is above a value read
-    // earlier was asked for after that read.
     private final AtomicLong loadsBegun = new AtomicLong();
 
     SnapshotLoader(OkHttpClient httpClient,
@@ -49,20 +44,15 @@ final class SnapshotLoader {
         this.loadPause = loadPause;
     }
 
-    /**
-     * Loads a copy whose load number is the new count of loads begun. With {@code pauseFirst} it first waits a random
-     * time below 3 seconds, so clients that lose their copies together do not load together.
-     *
-     * @throws SnapshotRefusedException when the controller refuses the snapshot to this credential
-     * @throws InterruptedIOException   when the pause is interrupted; the interrupt stays set
-     */
-    NetworkCopy loadCopy(LoadReason loadReason, boolean pauseFirst) throws IOException {
-        if (pauseFirst) {
+    NetworkCopy loadCopy(LoadReason loadReason) throws IOException, SnapshotRefusedException {
+        // Clients can lose their copies together. First loads and periodic refreshes are already spread out.
+        if (loadsBegun.get() > 0 && loadReason != LoadReason.REFRESH) {
             pause();
         }
         Request request = snapshotRequest.newBuilder()
                 .header(LOAD_REASON_HEADER, loadReason.getHeaderValue())
                 .build();
+        // Writes during the pause must count as earlier than this request.
         long loadNumber = loadsBegun.incrementAndGet();
         try (Response response = httpClient.newCall(request).execute()) {
             if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
@@ -90,9 +80,6 @@ final class SnapshotLoader {
         }
     }
 
-    /**
-     * The controller gives the full state only to the network password. A JWT never gets it.
-     */
-    static final class SnapshotRefusedException extends IOException {
+    static final class SnapshotRefusedException extends Exception {
     }
 }

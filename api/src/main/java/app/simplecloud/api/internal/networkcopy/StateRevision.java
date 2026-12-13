@@ -7,18 +7,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * A point in the controller's history of one network: the revision counts its changes within the history id.
- * The controller names it in the headers of write responses and of server, group and persistent server events.
- * Revisions of two history ids say nothing about each other.
- */
 public record StateRevision(long historyId, long revision) {
     private static final String HISTORY_HEADER = "X-SC-State-History";
     private static final String REVISION_HEADER = "X-SC-State-Revision";
 
-    /**
-     * The revision a write response names, or null when a header is missing or not a number.
-     */
     public static @Nullable StateRevision fromHttpHeaders(Map<String, List<String>> headers) {
         // The generated HTTP client stores header names in lower case.
         List<String> historyIdValues = headers.get(HISTORY_HEADER.toLowerCase(Locale.ROOT));
@@ -26,9 +18,6 @@ public record StateRevision(long historyId, long revision) {
         return parse(historyIdValues, revisionValues);
     }
 
-    /**
-     * The revision an event was published at, or null when a header is missing or not a number.
-     */
     public static @Nullable StateRevision fromNatsHeaders(@Nullable Headers headers) {
         if (headers == null) {
             return null;
@@ -38,10 +27,6 @@ public record StateRevision(long historyId, long revision) {
         return parse(historyIdValues, revisionValues);
     }
 
-    /**
-     * True when a copy at this history id and revision holds this revision: the history id is the same, and the
-     * copy's revision is the same or higher, as unsigned numbers.
-     */
     boolean isHeldBy(long copyHistoryId, long copyRevision) {
         if (copyHistoryId != historyId) {
             return false;

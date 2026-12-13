@@ -6,10 +6,6 @@ import java.time.Duration;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 
-/**
- * When the synchronizer may or must load: the refresh, the retry after a failed load and the spacing of loads
- * for a checksum. Used only under the synchronizer's lock.
- */
 final class LoadSchedule {
     static final Duration SHORTEST_REFRESH_INTERVAL = Duration.ofMinutes(25);
     static final Duration LONGEST_REFRESH_INTERVAL = Duration.ofMinutes(35);
@@ -23,42 +19,31 @@ final class LoadSchedule {
     private long refreshIntervalNanos;
     private Duration loadRetryDelay = Duration.ZERO;
     private long lastFailureAtNanos;
-    // Apart from the load retry delay: the copy that a failed refresh kept still answers, and a load after a drop
-    // must not wait for the controller's outage to be over twice.
+    // A failed refresh must not delay recovery if the copy later becomes unusable.
     private Duration refreshRetryDelay = Duration.ZERO;
     private long lastRefreshFailureAtNanos;
     private @Nullable Long lastChecksumLoadStartedAtNanos;
-    // A copy loaded after a pulse dropped the last one may not fit the controller's pulses either, as with two
-    // primaries or a wrong controller URL. Then every client would load on every pulse.
-    private boolean loadedCopyAccepted = true;
+    private boolean awaitingConfirmation;
 
     LoadSchedule(LongSupplier nanoClock, RandomGenerator random) {
         this.nanoClock = nanoClock;
         this.random = random;
     }
 
-    /**
-     * True until the retry delay after the last failure has passed. Keeps a load or a read of the network state that
-     * always fails from asking the controller on every pulse, from every client.
-     */
-    boolean isWaitingToRetry() {
-        return isWithinDelay(lastFailureAtNanos, loadRetryDelay);
+    boolean canLoad(LoadReason reason) {
+        if (isWithinDelay(lastFailureAtNanos, loadRetryDelay)) {
+            return false;
+        }
+        return reason != LoadReason.CHECKSUM || isChecksumLoadAllowed();
     }
 
-    /**
-     * True when the copy is older than its refresh interval and the retry delay after the last failed refresh has
-     * passed. A refresh limits how long a change that never reached the copy can stay wrong.
-     */
     boolean isRefreshDue() {
         long nanosSinceLoad = nanoClock.getAsLong() - lastLoadEndedAtNanos;
         boolean lastLoadIsOld = nanosSinceLoad >= refreshIntervalNanos;
         return lastLoadIsOld && !isWithinDelay(lastRefreshFailureAtNanos, refreshRetryDelay);
     }
 
-    /**
-     * True when the last load for a checksum began at least 10 minutes ago. During a rollout two controller versions
-     * can render one row differently, and then every pulse would show a checksum the loaded copy does not have.
-     */
+    // During a rolling update two Controller versions can produce different checksums on every pulse.
     boolean isChecksumLoadAllowed() {
         if (lastChecksumLoadStartedAtNanos == null) {
             return true;
@@ -67,54 +52,42 @@ final class LoadSchedule {
         return nanosSinceChecksumLoad >= CHECKSUM_LOAD_INTERVAL.toNanos();
     }
 
-    /**
-     * Starts the retry delay at 5 seconds, or doubles it up to 5 minutes.
-     */
     void recordFailedLoad() {
         loadRetryDelay = lengthenRetryDelay(loadRetryDelay);
         lastFailureAtNanos = nanoClock.getAsLong();
     }
 
-    /**
-     * Starts the retry delay of the refresh at 5 seconds, or doubles it up to 5 minutes. Other loads do not wait
-     * for it.
-     */
     void recordFailedRefresh() {
         refreshRetryDelay = lengthenRetryDelay(refreshRetryDelay);
         lastRefreshFailureAtNanos = nanoClock.getAsLong();
     }
 
-    /**
-     * A copy that replaces a dropped one keeps the retry delay until a pulse accepts it. Any other ends the delay.
-     */
-    void recordLoadedCopy(boolean replacesDroppedCopy) {
+    void recordLoadedCopy(LoadReason reason) {
         lastLoadEndedAtNanos = nanoClock.getAsLong();
-        // Drawn for each load, so the clients that loaded together after a history change do not load together again.
         refreshIntervalNanos = random.nextLong(SHORTEST_REFRESH_INTERVAL.toNanos(), LONGEST_REFRESH_INTERVAL.toNanos());
-        loadedCopyAccepted = !replacesDroppedCopy;
-        if (!replacesDroppedCopy) {
-            loadRetryDelay = Duration.ZERO;
-        }
         refreshRetryDelay = Duration.ZERO;
-    }
-
-    /**
-     * The first pulse that accepts a loaded copy ends the retry delay.
-     */
-    void recordAcceptedCopy() {
-        if (!loadedCopyAccepted) {
+        awaitingConfirmation = reason != LoadReason.START && reason != LoadReason.REFRESH;
+        if (!awaitingConfirmation) {
             loadRetryDelay = Duration.ZERO;
-            loadedCopyAccepted = true;
         }
     }
 
-    /**
-     * A copy dropped before any pulse accepted it counts as a failed load.
-     */
-    void recordDroppedCopy() {
-        if (!loadedCopyAccepted) {
+    void recordAcceptedCopy() {
+        if (awaitingConfirmation) {
+            loadRetryDelay = Duration.ZERO;
+            awaitingConfirmation = false;
+        }
+    }
+
+    void recordDroppedCopy(LoadReason reason) {
+        // If a replacement also disagrees with the relay, retrying on every pulse would overload the Controller.
+        boolean copyContradictsRelay = switch (reason) {
+            case HISTORY, GAP, CHECKSUM, UNREADABLE -> true;
+            case START, INTERRUPTION, REFRESH, NO_REVISION -> false;
+        };
+        if (awaitingConfirmation && copyContradictsRelay) {
             recordFailedLoad();
-            loadedCopyAccepted = true;
+            awaitingConfirmation = false;
         }
     }
 

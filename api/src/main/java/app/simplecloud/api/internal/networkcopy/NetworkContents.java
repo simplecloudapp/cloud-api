@@ -18,13 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The servers, groups and persistent servers of one network at one revision. Servers show no heap usage, and no
- * nested group or persistent server: those are found by id. Its lists never change, and nothing may change the
- * summaries in them: contents built later hold the same objects.
- *
- * <p>The list reads take queries that {@link app.simplecloud.api.internal.QueryChecks} accepted.
- */
+// Summaries are shared across reads. Copy them before passing them to a plugin.
 public final class NetworkContents {
     private final long historyId;
     private final long revision;
@@ -36,10 +30,7 @@ public final class NetworkContents {
     private final Map<String, ModelsServerGroupSummary> groupSummariesById = new HashMap<>();
     private final Map<String, ModelsPersistentServerSummary> persistentServerSummariesById = new HashMap<>();
 
-    /**
-     * The lists must be in the default order. Servers are ordered by group id, then numerical id, then id; servers
-     * without a group come last. Groups and persistent servers are ordered newest first, then by id.
-     */
+    // A stable sort uses the Controller's default order to break ties. Supply all lists in that order.
     NetworkContents(long historyId,
                     long revision,
                     long loadNumber,
@@ -71,23 +62,14 @@ public final class NetworkContents {
         return revision;
     }
 
-    /**
-     * The number of the snapshot load that the copy behind these contents came from.
-     */
     long loadNumber() {
         return loadNumber;
     }
 
-    /**
-     * Matches the exact id text only, so an id in upper case finds nothing.
-     */
     public @Nullable ModelsServerSummary findServerSummaryById(String id) {
         return serverSummariesById.get(id);
     }
 
-    /**
-     * The servers that match, in the default order, or sorted by the asked field with ties in the default order.
-     */
     public List<ModelsServerSummary> listServerSummaries(@Nullable ServerQuery query) {
         if (query == null) {
             return serverSummaries;
@@ -101,7 +83,7 @@ public final class NetworkContents {
                 matching.add(serverSummary);
             }
         }
-        sortAsAsked(matching, listQuery.sortField(), listQuery.sortOrder());
+        sortServers(matching, listQuery.sortField(), listQuery.sortOrder());
         return List.copyOf(matching);
     }
 
@@ -109,17 +91,11 @@ public final class NetworkContents {
         return groupSummariesById.get(id);
     }
 
-    /**
-     * Null for a server of a persistent server, and for a server whose group this copy lacks.
-     */
     public @Nullable ModelsServerGroupSummary findGroupSummaryOfServer(ModelsServerSummary serverSummary) {
         String groupId = serverSummary.getServerGroupId();
         return groupId == null ? null : groupSummariesById.get(groupId);
     }
 
-    /**
-     * The first group with this name in list order.
-     */
     public @Nullable ModelsServerGroupSummary findGroupSummaryByName(String name) {
         for (ModelsServerGroupSummary groupSummary : groupSummaries) {
             if (name.equals(groupSummary.getName())) {
@@ -129,10 +105,6 @@ public final class NetworkContents {
         return null;
     }
 
-    /**
-     * The groups that match the type and the tag, in the default order, up to the limit. The query's sort field and
-     * sort order have no effect.
-     */
     public List<ModelsServerGroupSummary> listGroupSummaries(@Nullable GroupQuery query) {
         if (query == null) {
             return groupSummaries;
@@ -144,26 +116,18 @@ public final class NetworkContents {
                 matching.add(groupSummary);
             }
         }
-        int keptCount = countUpToLimit(matching.size(), listQuery.limit());
-        List<ModelsServerGroupSummary> kept = matching.subList(0, keptCount);
-        return List.copyOf(kept);
+        return limitResults(matching, listQuery.limit());
     }
 
     public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryById(String id) {
         return persistentServerSummariesById.get(id);
     }
 
-    /**
-     * Null for a server of a group, and for a server whose persistent server this copy lacks.
-     */
     public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryOfServer(ModelsServerSummary serverSummary) {
         String persistentServerId = serverSummary.getPersistentServerId();
         return persistentServerId == null ? null : persistentServerSummariesById.get(persistentServerId);
     }
 
-    /**
-     * The first persistent server with this name in list order.
-     */
     public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryByName(String name) {
         for (ModelsPersistentServerSummary persistentServerSummary : persistentServerSummaries) {
             if (name.equals(persistentServerSummary.getName())) {
@@ -173,10 +137,6 @@ public final class NetworkContents {
         return null;
     }
 
-    /**
-     * The persistent servers that match the tags, the active flag and the serverhost id, in the default order, up to
-     * the limit.
-     */
     public List<ModelsPersistentServerSummary> listPersistentServerSummaries(@Nullable PersistentServerQuery query) {
         if (query == null) {
             return persistentServerSummaries;
@@ -188,20 +148,17 @@ public final class NetworkContents {
                 matching.add(persistentServerSummary);
             }
         }
-        int keptCount = countUpToLimit(matching.size(), listQuery.limit());
-        List<ModelsPersistentServerSummary> kept = matching.subList(0, keptCount);
-        return List.copyOf(kept);
+        return limitResults(matching, listQuery.limit());
     }
 
-    // A stable sort, so servers that compare equal keep the default order, also when descending.
-    private static void sortAsAsked(List<ModelsServerSummary> serverSummaries, String sortField, String sortOrder) {
+    private static void sortServers(List<ModelsServerSummary> serverSummaries, String sortField, String sortOrder) {
         if (sortField.isEmpty()) {
             return;
         }
         boolean descending = sortOrder.equals("desc");
         Comparator<ModelsServerSummary> ascendingComparator = (first, second) -> compareByField(sortField, first, second);
-        Comparator<ModelsServerSummary> askedComparator = descending ? ascendingComparator.reversed() : ascendingComparator;
-        serverSummaries.sort(askedComparator);
+        Comparator<ModelsServerSummary> comparator = descending ? ascendingComparator.reversed() : ascendingComparator;
+        serverSummaries.sort(comparator);
     }
 
     private static int compareByField(String field, ModelsServerSummary first, ModelsServerSummary second) {
@@ -221,11 +178,11 @@ public final class NetworkContents {
         return firstTime.compareTo(secondTime);
     }
 
-    private static int countUpToLimit(int matchingCount, @Nullable Integer limit) {
-        if (limit == null) {
-            return matchingCount;
+    private static <T> List<T> limitResults(List<T> matches, @Nullable Integer limit) {
+        if (limit == null || limit >= matches.size()) {
+            return List.copyOf(matches);
         }
-        return Math.min(limit, matchingCount);
+        return List.copyOf(matches.subList(0, limit));
     }
 
     private static String getStateName(ModelsServerSummary serverSummary) {
