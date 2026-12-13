@@ -1271,11 +1271,7 @@ class NetworkCopySynchronizerTest {
     @Test
     @Timeout(10)
     void refreshAfterTheDrawnIntervalKeepsAnsweringWhileItLoads() throws InterruptedException {
-        synchronizer.handlePulse(buildPulse(1, 5));
-        clock.advance(Duration.ofMinutes(30).minusMillis(1));
-        // Keeps the last pulse younger than 15 seconds, so the copy may still answer during the refresh.
-        synchronizer.handlePulse(buildPulse(1, 5));
-        clock.advance(Duration.ofMillis(1));
+        advanceToRefreshWithAFreshCopy();
 
         try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 5))) {
             snapshot.awaitRequest();
@@ -1284,6 +1280,31 @@ class NetworkCopySynchronizerTest {
         }
 
         assertEquals(2, controllerHttp.getRequestCount());
+    }
+
+    @Test
+    @Timeout(10)
+    void switchToSyncStopsLocalReadsBeforeTheRefreshFinishes() throws InterruptedException {
+        advanceToRefreshWithAFreshCopy();
+        responseCode = 500;
+
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildSyncPulse(1, 5))) {
+            snapshot.awaitRequest();
+            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
+            assertNull(contents);
+        }
+
+        assertNull(synchronizer.findReadableContents());
+        synchronizer.handlePulse(buildPulse(1, 5));
+        assertNotNull(synchronizer.findReadableContents());
+        assertEquals(2, controllerHttp.getRequestCount());
+    }
+
+    private void advanceToRefreshWithAFreshCopy() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        clock.advance(Duration.ofMinutes(30).minusSeconds(5));
+        synchronizer.handlePulse(buildPulse(1, 5));
+        clock.advance(Duration.ofSeconds(5));
     }
 
     @Test

@@ -131,7 +131,7 @@ final class NetworkCopyReader {
         notifyAll();
     }
 
-    synchronized void discard() {
+    synchronized void withdrawContents() {
         contents = null;
         duringSnapshot = null;
         notifyAll();

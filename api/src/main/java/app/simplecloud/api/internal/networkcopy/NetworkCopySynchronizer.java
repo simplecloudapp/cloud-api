@@ -282,6 +282,9 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
 
     private NetworkContents refreshOrKeepCopy(StatePulse pulse, long interruptionCountAtStart)
             throws SnapshotRefusedException {
+        if (pulse.getCopyMode() == StateCopyMode.STATE_COPY_MODE_SYNC) {
+            reader.withdrawContents();
+        }
         try {
             return loadSnapshot(LoadReason.REFRESH, interruptionCountAtStart);
         } catch (IOException | RuntimeException e) {
@@ -332,6 +335,6 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
             LOGGER.info("Network copy dropped, reads go to the controller: " + cause);
         }
         networkCopy = null;
-        reader.discard();
+        reader.withdrawContents();
     }
 }
