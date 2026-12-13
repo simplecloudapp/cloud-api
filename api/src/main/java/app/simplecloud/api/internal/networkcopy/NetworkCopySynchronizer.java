@@ -32,7 +32,7 @@ import java.util.random.RandomGenerator;
  *   <li>The last handled pulse had copy mode ANSWER.</li>
  *   <li>That pulse was handled at most 15 seconds ago.</li>
  *   <li>The NATS connection had no interruption since that pulse began.</li>
- *   <li>The NATS connection was CONNECTED when that pulse ended.</li>
+ *   <li>The NATS connection was CONNECTED when that pulse began and when it ended.</li>
  *   <li>The NATS connection is CONNECTED now.</li>
  *   <li>The copy holds every revision that {@link #awaitAndRequireRevision} requires, and was loaded after every
  *       write that {@link #awaitAndRequireWrite} got without a revision.</li>
@@ -162,7 +162,7 @@ public final class NetworkCopySynchronizer {
         if (interruptedSincePulseBegan) {
             return null;
         }
-        if (!pulse.connectedAtEnd()) {
+        if (!pulse.connectedAtStartAndEnd()) {
             return null;
         }
         if (!isNatsConnected()) {
@@ -275,6 +275,8 @@ public final class NetworkCopySynchronizer {
     void handlePulse(StatePulse pulse) {
         // Before the lock, which a pulse may wait for: an interruption while it waits or loads keeps answers off.
         long interruptionCountAtStart = interruptionCount.get();
+        // After the count: a drop between the two reads is then either counted or seen here.
+        boolean connectedAtStart = isNatsConnected();
         synchronized (this) {
             if (snapshotRefused) {
                 return;
@@ -291,8 +293,8 @@ public final class NetworkCopySynchronizer {
                 if (pulseContents == null) {
                     return;
                 }
-                boolean connectedAtEnd = isNatsConnected();
-                HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtEnd, pulse.getCopyMode());
+                boolean connectedAtStartAndEnd = connectedAtStart && isNatsConnected();
+                HandledPulse handledPulse = new HandledPulse(nanoClock.getAsLong(), interruptionCountAtStart, connectedAtStartAndEnd, pulse.getCopyMode());
                 NetworkContents contents = pulseContents.contents();
                 if (pulseContents.loaded()) {
                     answerState.updateAndGet(state -> state.withLoadEnded(contents, handledPulse));
@@ -381,10 +383,10 @@ public final class NetworkCopySynchronizer {
         // jnats keeps a pulse queued before an interruption and hands it over after it. Its revision can then match
         // the copy's although batches were lost; a load fetched after the interruption holds them.
         boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
-        // A load while disconnected misses the batches lost after it, and the interruption that ends the outage
-        // may be reported only after this pulse. There is a copy, so a pulse was handled.
-        boolean lastPulseEndedDisconnected = !answerState.get().lastHandledPulse().connectedAtEnd();
-        if (interruptedSinceLoad || lastPulseEndedDisconnected) {
+        // A load during an outage can miss batches even if NATS is back by the time the load ends.
+        // Its reconnect callback may still be queued.
+        boolean lastPulseFoundConnectionDown = !answerState.get().lastHandledPulse().connectedAtStartAndEnd();
+        if (interruptedSinceLoad || lastPulseFoundConnectionDown) {
             return LoadReason.INTERRUPTION;
         }
         // A snapshot is read at the head and a pulse states the relayed revision, so this is normal after a load.

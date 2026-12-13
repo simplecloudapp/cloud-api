@@ -770,7 +770,7 @@ class NetworkCopySynchronizerTest {
                 .build();
         Thread waiter = Thread.ofPlatform().start(() -> synchronizer.awaitAndRequireRevision(new StateRevision(1, 6)));
 
-        assertEquals(Thread.State.TIMED_WAITING, awaitSleepingOrDone(waiter), "the wait returned without the revision");
+        awaitThreadState(waiter, Thread.State.TIMED_WAITING);
         assertEquals(5, synchronizer.findAnsweringContents().revision());
         synchronizer.handleBatch(writeBatch);
 
@@ -1035,6 +1035,23 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    @Timeout(10)
+    void loadBegunDuringAnOutageDoesNotAnswerWhenTheConnectionIsBackBeforeItEnds() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        StatePulse firstPulseQueuedBeforeTheOutage = buildPulse(1, 5);
+        StatePulse secondPulseQueuedBeforeTheOutage = buildPulse(1, 5);
+        disconnect();
+
+        handlePulseDuringSlowLoad(firstPulseQueuedBeforeTheOutage, () -> natsConnection.setStatus(Connection.Status.CONNECTED));
+
+        assertNull(synchronizer.findAnsweringContents());
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
+        synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
+        assertEquals(3, controllerHttp.getRequestCount());
+        assertNotNull(synchronizer.findAnsweringContents().findServerSummaryById(SECOND_SERVER_ID));
+    }
+
+    @Test
     void interruptionStopsAnswersAtOnce() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
@@ -1097,7 +1114,7 @@ class NetworkCopySynchronizerTest {
         handlePulseDuringSlowLoad(buildPulse(1, 6), () -> {
             Thread pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(buildPulse(1, 6)));
             waitingPulseThread.set(pulseThread);
-            waitUntilBlocked(pulseThread);
+            awaitThreadState(pulseThread, Thread.State.BLOCKED);
             synchronizer.stopAnsweringUntilNextPulseLoads();
         });
         waitingPulseThread.get().join();
@@ -1205,24 +1222,16 @@ class NetworkCopySynchronizerTest {
         }
     }
 
-    private static void waitUntilBlocked(Thread thread) {
-        while (thread.getState() != Thread.State.BLOCKED) {
-            Thread.onSpinWait();
-        }
-    }
-
-    // Also returns once the thread ended, so a wait that does not sleep fails the caller's assertion instead of
-    // spinning forever.
-    private static Thread.State awaitSleepingOrDone(Thread thread) {
+    private static void awaitThreadState(Thread thread, Thread.State expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         Thread.State state = thread.getState();
-        while (state != Thread.State.TIMED_WAITING && state != Thread.State.TERMINATED) {
+        while (state != expected && state != Thread.State.TERMINATED && System.nanoTime() < deadline) {
             Thread.onSpinWait();
             state = thread.getState();
         }
-        return state;
+        assertEquals(expected, state);
     }
 
-    // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds.
     // Two bytes that start a field whose number is not valid in protobuf.
     private void deliverUnparsable(String subject) throws InterruptedException {
         byte[] unparsable = {(byte) 0xFF, (byte) 0xFF};
