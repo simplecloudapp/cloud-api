@@ -1,8 +1,9 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupSummary;
-import app.simplecloud.api.web.models.ModelsServerSummary;
+import app.simplecloud.api.group.Group;
+import app.simplecloud.api.persistentserver.PersistentServer;
+import app.simplecloud.api.server.Server;
+import app.simplecloud.api.server.ServerState;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
@@ -12,7 +13,6 @@ import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +34,7 @@ class NetworkCopyTest {
     private static final String SERVERHOST_ID = "0e000000-0000-4000-8000-000000000601";
 
     @Test
-    void serverSummaryShowsEveryFieldOfTheRowAndItsMetrics() {
+    void serverShowsEveryFieldOfTheRowAndItsMetrics() {
         String serverId = "00000000-0000-4000-8000-000000000201";
         StateServer stateServer = StateServer.newBuilder()
                 .setId(toUuidBytes(serverId))
@@ -62,29 +62,28 @@ class NetworkCopyTest {
                 .addServers(stateServer)
                 .addMetrics(metrics)
                 .build();
-        ModelsServerSummary expected = new ModelsServerSummary()
-                .serverId(serverId)
-                .networkId(NETWORK_ID)
-                .serverGroupId(GROUP_A_ID)
-                .serverhostId(SERVERHOST_ID)
-                .numericalId(3)
-                .state(ModelsServerSummary.StateEnum.INGAME)
-                .ip("10.0.0.5")
-                .port(25566)
-                .minMemory(512)
-                .maxMemory(1024)
-                .maxPlayers(20)
-                .properties(Map.of("motd", "hello", "slots", 2.0))
-                .createdAt("2026-11-17T10:00:00Z")
-                .updatedAt("2026-11-17T10:00:00.000001Z")
-                .playerCount(4)
-                .cpuUsage(BigDecimal.valueOf(0.25))
-                .memoryUsage(BigDecimal.valueOf(768.5))
-                .lastActivity("2026-11-17T11:59:00.5Z");
 
         NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        Server server = contents.findServerById(serverId);
 
-        assertEquals(expected, contents.findServerSummaryById(serverId));
+        assertEquals(serverId, server.getServerId());
+        assertEquals(NETWORK_ID, server.getNetworkId());
+        assertEquals(GROUP_A_ID, server.getServerGroupId());
+        assertEquals(SERVERHOST_ID, server.getServerhostId());
+        assertEquals(3, server.getNumericalId());
+        assertEquals(ServerState.INGAME, server.getState());
+        assertEquals("10.0.0.5", server.getIp());
+        assertEquals(25566, server.getPort());
+        assertEquals(512, server.getMinMemory());
+        assertEquals(1024, server.getMaxMemory());
+        assertEquals(20, server.getMaxPlayers());
+        assertEquals(Map.of("motd", "hello", "slots", 2.0), server.getProperties());
+        assertEquals("2026-11-17T10:00:00Z", server.getCreatedAt());
+        assertEquals("2026-11-17T10:00:00.000001Z", server.getUpdatedAt());
+        assertEquals(4, server.getPlayerCount());
+        assertEquals(0.25, server.getCpuUsage());
+        assertEquals(768.5, server.getMemoryUsage());
+        assertEquals("2026-11-17T11:59:00.5Z", server.getLastActivity());
     }
 
     @Test
@@ -94,15 +93,15 @@ class NetworkCopyTest {
         NetworkState snapshot = NetworkState.newBuilder().addServers(stateServer).build();
 
         NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
-        ModelsServerSummary summary = contents.findServerSummaryById(serverId);
+        Server summary = contents.findServerById(serverId);
 
         assertNull(summary.getServerGroupId());
         assertEquals(PERSISTENT_SERVER_ID, summary.getPersistentServerId());
-        assertNull(summary.getServerhostId());
+        assertThrows(IllegalStateException.class, summary::getServerhostId);
         assertNull(summary.getIp());
         assertNull(summary.getPort());
         assertEquals(0, summary.getPlayerCount());
-        assertEquals(BigDecimal.ZERO, summary.getCpuUsage());
+        assertEquals(0.0, summary.getCpuUsage());
         assertEquals("", summary.getLastActivity());
     }
 
@@ -139,8 +138,8 @@ class NetworkCopyTest {
         NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         List<String> names = new ArrayList<>();
-        for (ModelsServerGroupSummary groupSummary : contents.listGroupSummaries(null)) {
-            names.add(groupSummary.getName());
+        for (Group group : contents.listGroups(null)) {
+            names.add(group.getName());
         }
         assertEquals(List.of("newer too", "newer", "older"), names);
     }
@@ -161,7 +160,7 @@ class NetworkCopyTest {
 
         NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
-        ModelsServerSummary summary = contents.listServerSummaries(null).getFirst();
+        Server summary = contents.listServers(null).getFirst();
         assertEquals("2026-11-17T10:00:00Z", summary.getCreatedAt());
         assertEquals("2026-11-17T10:00:00.000001Z", summary.getUpdatedAt());
         assertEquals("2026-11-17T11:59:00.5Z", summary.getLastActivity());
@@ -205,15 +204,15 @@ class NetworkCopyTest {
 
         assertEquals(12, networkCopy.revision());
         assertEquals(List.of(newServerId, changedServerId), listServerIds(contents));
-        ModelsServerSummary changedServerSummary = contents.findServerSummaryById(changedServerId);
-        assertEquals(7, changedServerSummary.getNumericalId());
-        assertEquals("lobby renamed", contents.findGroupSummaryOfServer(changedServerSummary).getName());
-        assertEquals("lobby renamed", contents.findGroupSummaryById(GROUP_A_ID).getName());
-        assertEquals("new group", contents.findGroupSummaryByName("new group").getName());
-        assertNull(contents.findGroupSummaryById(GROUP_B_ID));
-        assertEquals("survival renamed", contents.findPersistentServerSummaryById(PERSISTENT_SERVER_ID).getName());
-        assertEquals("creative", contents.findPersistentServerSummaryById(newPersistentServerId).getName());
-        assertNull(contents.findPersistentServerSummaryById(deletedPersistentServerId));
+        Server changedServer = contents.findServerById(changedServerId);
+        assertEquals(7, changedServer.getNumericalId());
+        assertEquals("lobby renamed", changedServer.getGroup().getName());
+        assertEquals("lobby renamed", contents.findGroupById(GROUP_A_ID).getName());
+        assertEquals("new group", contents.findGroupByName("new group").getName());
+        assertNull(contents.findGroupById(GROUP_B_ID));
+        assertEquals("survival renamed", contents.findPersistentServerById(PERSISTENT_SERVER_ID).getName());
+        assertEquals("creative", contents.findPersistentServerById(newPersistentServerId).getName());
+        assertNull(contents.findPersistentServerById(deletedPersistentServerId));
     }
 
     @Test
@@ -267,11 +266,11 @@ class NetworkCopyTest {
         NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
 
         networkCopy.replaceMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
-        List<ModelsServerSummary> serverSummaries = networkCopy.buildContents().listServerSummaries(null);
+        List<Server> servers = networkCopy.buildContents().listServers(null);
 
-        assertEquals(0, serverSummaries.get(0).getPlayerCount());
-        assertEquals("", serverSummaries.get(0).getLastActivity());
-        assertEquals(8, serverSummaries.get(1).getPlayerCount());
+        assertEquals(0, servers.get(0).getPlayerCount());
+        assertEquals("", servers.get(0).getLastActivity());
+        assertEquals(8, servers.get(1).getPlayerCount());
     }
 
     @Test
@@ -293,10 +292,13 @@ class NetworkCopyTest {
                 .addMetrics(buildMetrics(starting.getId(), 5))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkCopy copy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
+        PersistentServer before = copy.buildContents().findPersistentServerById(PERSISTENT_SERVER_ID);
+        copy.replaceMetrics(List.of(buildMetrics(available.getId(), 1)));
+        PersistentServer after = copy.buildContents().findPersistentServerById(PERSISTENT_SERVER_ID);
 
-        ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryById(PERSISTENT_SERVER_ID);
-        assertEquals(7, summary.getPlayerCount());
+        assertEquals(7, before.getPlayerCount());
+        assertEquals(1, after.getPlayerCount());
     }
 
     @Test
@@ -339,10 +341,6 @@ class NetworkCopyTest {
     }
 
     private static List<String> listServerIds(NetworkContents contents) {
-        List<String> ids = new ArrayList<>();
-        for (ModelsServerSummary serverSummary : contents.listServerSummaries(null)) {
-            ids.add(serverSummary.getServerId());
-        }
-        return ids;
+        return contents.listServers(null).stream().map(Server::getServerId).toList();
     }
 }

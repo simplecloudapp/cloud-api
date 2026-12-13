@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.web.JSON;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -166,7 +167,7 @@ class NetworkCopySynchronizerDoubtTest {
         NetworkContents controllerContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
         NetworkContents copiedContents = setup.synchronizer.findReadableContents();
         assertNotNull(copiedContents);
-        assertEquals(controllerContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
+        assertEquals(JSON.serialize(controllerContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
     }
 
     /**

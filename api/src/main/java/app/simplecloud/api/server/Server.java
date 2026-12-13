@@ -148,7 +148,9 @@ public interface Server {
     @Nullable String getLastActivity();
 
     /**
-     * Returns custom properties attached to this server.
+     * Returns custom properties attached to this server. The local network copy shares
+     * server objects across plugins. The map and all nested maps and lists are read-only
+     * there. Copy the values you need to change.
      *
      * @return the properties map, or null if none set
      */

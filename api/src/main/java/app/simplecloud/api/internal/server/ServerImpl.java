@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.server;
 
+import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.group.GroupImpl;
@@ -7,7 +8,6 @@ import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
-import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,24 +16,20 @@ import java.util.Map;
 
 public class ServerImpl implements Server {
     private final ModelsServerSummary delegate;
-    private Group group;
-    private PersistentServer persistentServer;
+    private final Group group;
+    private final PersistentServer persistentServer;
 
     public ServerImpl(ModelsServerSummary delegate) {
-        this.delegate = delegate;
+        this(
+                delegate,
+                delegate.getServerGroup() == null ? null : new GroupImpl(delegate.getServerGroup()),
+                delegate.getPersistentServer() == null ? null : new PersistentServerImpl(delegate.getPersistentServer())
+        );
     }
 
-    /**
-     * For a summary without a nested group or persistent server; {@code group} and {@code persistentServer} take
-     * their place.
-     */
     public ServerImpl(ModelsServerSummary delegate, @Nullable Group group, @Nullable PersistentServer persistentServer) {
         this.delegate = delegate;
         this.group = group;
-        this.persistentServer = persistentServer;
-    }
-
-    public void setPersistentServer(PersistentServer persistentServer) {
         this.persistentServer = persistentServer;
     }
 
@@ -67,9 +63,13 @@ public class ServerImpl implements Server {
         return delegate.getServerGroupId();
     }
 
+    public @Nullable String getServerhostIdOrNull() {
+        return delegate.getServerhostId();
+    }
+
     @Override
     public String getServerhostId() {
-        String serverhostId = delegate.getServerhostId();
+        String serverhostId = getServerhostIdOrNull();
         if (serverhostId == null) {
             throw new IllegalStateException("Serverhost ID is null");
         }
@@ -195,39 +195,26 @@ public class ServerImpl implements Server {
 
     @Override
     public ServerBase getServerBase() {
-        if (group != null) {
-            return group;
+        ServerBase base = getServerBaseOrNull();
+        if (base == null) {
+            throw new IllegalStateException("Server has no base configuration (neither group nor persistent server)");
         }
-        if (persistentServer != null) {
-            return persistentServer;
-        }
-        Group g = getGroup();
-        if (g != null) {
-            return g;
-        }
-        PersistentServer ps = getPersistentServer();
-        if (ps != null) {
-            return ps;
-        }
-        throw new IllegalStateException("Server has no base configuration (neither group nor persistent server)");
+        return base;
+    }
+
+    public @Nullable ServerBase getServerBaseOrNull() {
+        return group != null ? group : persistentServer;
     }
 
     @Override
     @Nullable
     public Group getGroup() {
-        if (group == null && delegate.getServerGroup() != null) {
-            group = new GroupImpl(delegate.getServerGroup());
-        }
         return group;
     }
 
     @Override
     @Nullable
     public PersistentServer getPersistentServer() {
-        if  (persistentServer == null && delegate.getPersistentServer() != null) {
-            persistentServer = new PersistentServerImpl(delegate.getPersistentServer());
-        }
-
         return persistentServer;
     }
 }

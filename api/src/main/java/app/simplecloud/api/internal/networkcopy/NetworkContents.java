@@ -1,10 +1,16 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.networkcopy.ListQueries.GroupListQuery;
 import app.simplecloud.api.internal.networkcopy.ListQueries.PersistentServerListQuery;
 import app.simplecloud.api.internal.networkcopy.ListQueries.ServerListQuery;
+import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
+import app.simplecloud.api.internal.server.ServerImpl;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
+import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
@@ -15,19 +21,19 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Summaries are shared across reads. Copy them before passing them to a plugin.
 public final class NetworkContents {
     private final long historyId;
     private final long revision;
-    private final List<ModelsServerSummary> serverSummaries;
-    private final List<ModelsServerGroupSummary> groupSummaries;
-    private final List<ModelsPersistentServerSummary> persistentServerSummaries;
-    private final Map<String, ModelsServerSummary> serverSummariesById = new HashMap<>();
-    private final Map<String, ModelsServerGroupSummary> groupSummariesById = new HashMap<>();
-    private final Map<String, ModelsPersistentServerSummary> persistentServerSummariesById = new HashMap<>();
+    private final Map<String, Group> groupsById = new LinkedHashMap<>();
+    private final Map<String, PersistentServer> persistentServersById = new LinkedHashMap<>();
+    private final Map<String, ServerImpl> serversById = new LinkedHashMap<>();
+    private final List<Group> groups;
+    private final List<PersistentServer> persistentServers;
+    private final List<Server> servers;
 
     // A stable sort uses the Controller's default order to break ties. Supply all lists in that order.
     NetworkContents(long historyId,
@@ -37,18 +43,34 @@ public final class NetworkContents {
                     List<ModelsPersistentServerSummary> persistentServerSummaries) {
         this.historyId = historyId;
         this.revision = revision;
-        this.serverSummaries = List.copyOf(serverSummaries);
-        this.groupSummaries = List.copyOf(groupSummaries);
-        this.persistentServerSummaries = List.copyOf(persistentServerSummaries);
-        for (ModelsServerSummary serverSummary : serverSummaries) {
-            serverSummariesById.put(serverSummary.getServerId(), serverSummary);
+        for (ModelsServerGroupSummary summary : groupSummaries) {
+            groupsById.put(summary.getServerGroupId(), GroupImpl.fromNetworkCopy(summary));
         }
-        for (ModelsServerGroupSummary groupSummary : groupSummaries) {
-            groupSummariesById.put(groupSummary.getServerGroupId(), groupSummary);
+        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(serverSummaries);
+        for (ModelsPersistentServerSummary summary : persistentServerSummaries) {
+            String id = summary.getPersistentServerId();
+            persistentServersById.put(id, PersistentServerImpl.fromNetworkCopy(summary, playerCounts.getOrDefault(id, 0)));
         }
-        for (ModelsPersistentServerSummary persistentServerSummary : persistentServerSummaries) {
-            persistentServerSummariesById.put(persistentServerSummary.getPersistentServerId(), persistentServerSummary);
+        for (ModelsServerSummary summary : serverSummaries) {
+            Group group = groupsById.get(summary.getServerGroupId());
+            PersistentServer persistentServer = persistentServersById.get(summary.getPersistentServerId());
+            serversById.put(summary.getServerId(), new ServerImpl(summary, group, persistentServer));
         }
+        groups = List.copyOf(groupsById.values());
+        persistentServers = List.copyOf(persistentServersById.values());
+        servers = List.copyOf(serversById.values());
+    }
+
+    private static Map<String, Integer> countPlayersByPersistentServerId(List<ModelsServerSummary> servers) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (ModelsServerSummary server : servers) {
+            String id = server.getPersistentServerId();
+            ModelsServerSummary.StateEnum state = server.getState();
+            if (id != null && (state == ModelsServerSummary.StateEnum.AVAILABLE || state == ModelsServerSummary.StateEnum.INGAME)) {
+                counts.merge(id, server.getPlayerCount(), Integer::sum);
+            }
+        }
+        return counts;
     }
 
     public long historyId() {
@@ -63,107 +85,95 @@ public final class NetworkContents {
         return historyId == change.historyId() && Long.compareUnsigned(revision, change.revision()) >= 0;
     }
 
-    public @Nullable ModelsServerSummary findServerSummaryById(String id) {
-        return serverSummariesById.get(id);
+    public @Nullable Server findServerById(String id) {
+        return serversById.get(id);
     }
 
-    public List<ModelsServerSummary> listServerSummaries(@Nullable ServerQuery query) {
+    public List<Server> listServers(@Nullable ServerQuery query) {
         if (query == null) {
-            return serverSummaries;
+            return servers;
         }
         ServerListQuery listQuery = ServerListQuery.read(query);
-        List<ModelsServerSummary> matching = new ArrayList<>();
-        for (ModelsServerSummary serverSummary : serverSummaries) {
-            ModelsServerGroupSummary groupSummary = findGroupSummaryOfServer(serverSummary);
-            ModelsPersistentServerSummary persistentServerSummary = findPersistentServerSummaryOfServer(serverSummary);
-            if (listQuery.matches(serverSummary, groupSummary, persistentServerSummary)) {
-                matching.add(serverSummary);
+        List<Server> matching = new ArrayList<>();
+        for (ServerImpl server : serversById.values()) {
+            if (listQuery.matches(server)) {
+                matching.add(server);
             }
         }
         sortServers(matching, listQuery.sortField(), listQuery.sortOrder());
         return List.copyOf(matching);
     }
 
-    public @Nullable ModelsServerGroupSummary findGroupSummaryById(String id) {
-        return groupSummariesById.get(id);
+    public @Nullable Group findGroupById(String id) {
+        return groupsById.get(id);
     }
 
-    public @Nullable ModelsServerGroupSummary findGroupSummaryOfServer(ModelsServerSummary serverSummary) {
-        String groupId = serverSummary.getServerGroupId();
-        return groupId == null ? null : groupSummariesById.get(groupId);
-    }
-
-    public @Nullable ModelsServerGroupSummary findGroupSummaryByName(String name) {
-        for (ModelsServerGroupSummary groupSummary : groupSummaries) {
-            if (name.equals(groupSummary.getName())) {
-                return groupSummary;
+    public @Nullable Group findGroupByName(String name) {
+        for (Group group : groups) {
+            if (name.equals(group.getName())) {
+                return group;
             }
         }
         return null;
     }
 
-    public List<ModelsServerGroupSummary> listGroupSummaries(@Nullable GroupQuery query) {
+    public List<Group> listGroups(@Nullable GroupQuery query) {
         if (query == null) {
-            return groupSummaries;
+            return groups;
         }
         GroupListQuery listQuery = GroupListQuery.read(query);
-        List<ModelsServerGroupSummary> matching = new ArrayList<>();
-        for (ModelsServerGroupSummary groupSummary : groupSummaries) {
-            if (listQuery.matches(groupSummary)) {
-                matching.add(groupSummary);
+        List<Group> matching = new ArrayList<>();
+        for (Group group : groups) {
+            if (listQuery.matches(group)) {
+                matching.add(group);
             }
         }
         return limitResults(matching, listQuery.limit());
     }
 
-    public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryById(String id) {
-        return persistentServerSummariesById.get(id);
+    public @Nullable PersistentServer findPersistentServerById(String id) {
+        return persistentServersById.get(id);
     }
 
-    public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryOfServer(ModelsServerSummary serverSummary) {
-        String persistentServerId = serverSummary.getPersistentServerId();
-        return persistentServerId == null ? null : persistentServerSummariesById.get(persistentServerId);
-    }
-
-    public @Nullable ModelsPersistentServerSummary findPersistentServerSummaryByName(String name) {
-        for (ModelsPersistentServerSummary persistentServerSummary : persistentServerSummaries) {
-            if (name.equals(persistentServerSummary.getName())) {
-                return persistentServerSummary;
+    public @Nullable PersistentServer findPersistentServerByName(String name) {
+        for (PersistentServer persistentServer : persistentServers) {
+            if (name.equals(persistentServer.getName())) {
+                return persistentServer;
             }
         }
         return null;
     }
 
-    public List<ModelsPersistentServerSummary> listPersistentServerSummaries(@Nullable PersistentServerQuery query) {
+    public List<PersistentServer> listPersistentServers(@Nullable PersistentServerQuery query) {
         if (query == null) {
-            return persistentServerSummaries;
+            return persistentServers;
         }
         PersistentServerListQuery listQuery = PersistentServerListQuery.read(query);
-        List<ModelsPersistentServerSummary> matching = new ArrayList<>();
-        for (ModelsPersistentServerSummary persistentServerSummary : persistentServerSummaries) {
-            if (listQuery.matches(persistentServerSummary)) {
-                matching.add(persistentServerSummary);
+        List<PersistentServer> matching = new ArrayList<>();
+        for (PersistentServer persistentServer : persistentServers) {
+            if (listQuery.matches(persistentServer)) {
+                matching.add(persistentServer);
             }
         }
         return limitResults(matching, listQuery.limit());
     }
 
-    private static void sortServers(List<ModelsServerSummary> serverSummaries, String sortField, String sortOrder) {
+    private static void sortServers(List<Server> servers, String sortField, String sortOrder) {
         if (sortField.isEmpty()) {
             return;
         }
         boolean descending = sortOrder.equals("desc");
-        Comparator<ModelsServerSummary> ascendingComparator = (first, second) -> compareByField(sortField, first, second);
-        Comparator<ModelsServerSummary> comparator = descending ? ascendingComparator.reversed() : ascendingComparator;
-        serverSummaries.sort(comparator);
+        Comparator<Server> ascendingComparator = (first, second) -> compareByField(sortField, first, second);
+        Comparator<Server> comparator = descending ? ascendingComparator.reversed() : ascendingComparator;
+        servers.sort(comparator);
     }
 
-    private static int compareByField(String field, ModelsServerSummary first, ModelsServerSummary second) {
+    private static int compareByField(String field, Server first, Server second) {
         return switch (field) {
             case "created_at" -> compareTimes(first.getCreatedAt(), second.getCreatedAt());
             case "updated_at" -> compareTimes(first.getUpdatedAt(), second.getUpdatedAt());
             case "numerical_id" -> Integer.compare(first.getNumericalId(), second.getNumericalId());
-            case "state" -> getStateName(first).compareTo(getStateName(second));
+            case "state" -> first.getState().name().compareTo(second.getState().name());
             default -> throw new IllegalStateException("unchecked sort field " + field);
         };
     }
@@ -180,9 +190,5 @@ public final class NetworkContents {
             return List.copyOf(matches);
         }
         return List.copyOf(matches.subList(0, limit));
-    }
-
-    private static String getStateName(ModelsServerSummary serverSummary) {
-        return serverSummary.getState().getValue();
     }
 }

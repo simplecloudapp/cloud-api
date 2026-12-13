@@ -27,8 +27,10 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -140,8 +142,7 @@ final class NetworkCopy {
     NetworkContents buildContents() {
         List<ModelsServerSummary> servers = buildServerSummaries();
         List<ModelsServerGroupSummary> groups = buildGroupSummaries();
-        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(servers);
-        List<ModelsPersistentServerSummary> persistentServers = buildPersistentServerSummaries(playerCounts);
+        List<ModelsPersistentServerSummary> persistentServers = buildPersistentServerSummaries();
         return new NetworkContents(historyId, revision, servers, groups, persistentServers);
     }
 
@@ -163,22 +164,37 @@ final class NetworkCopy {
         return groups.stream().map(GroupItem::summary).toList();
     }
 
-    private List<ModelsPersistentServerSummary> buildPersistentServerSummaries(Map<String, Integer> playerCounts) {
+    private List<ModelsPersistentServerSummary> buildPersistentServerSummaries() {
         List<PersistentServerItem> items = new ArrayList<>(persistentServerItemsById.values());
         items.sort(Comparator.comparing(PersistentServerItem::createdAt, Comparator.reverseOrder())
                 .thenComparing(item -> item.summary().getPersistentServerId()));
 
-        List<ModelsPersistentServerSummary> servers = new ArrayList<>(items.size());
-        for (PersistentServerItem item : items) {
-            String id = item.summary().getPersistentServerId();
-            servers.add(copySummaryWithPlayerCount(item, playerCounts.getOrDefault(id, 0)));
+        return items.stream().map(PersistentServerItem::summary).toList();
+    }
+
+    private static @Nullable Map<String, Object> readProperties(ByteString json) {
+        Map<String, Object> properties = JSON.deserialize(json.toStringUtf8(), PROPERTIES_TYPE);
+        if (properties == null) {
+            return null;
         }
-        return servers;
+        properties.replaceAll((key, value) -> readOnlyValue(value));
+        return Collections.unmodifiableMap(properties);
+    }
+
+    private static @Nullable Object readOnlyValue(@Nullable Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> result = new LinkedHashMap<>();
+            map.forEach((key, nested) -> result.put(key, readOnlyValue(nested)));
+            return Collections.unmodifiableMap(result);
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(NetworkCopy::readOnlyValue).toList();
+        }
+        return value;
     }
 
     private void putServer(StateServer stateServer) {
-        String propertiesJson = stateServer.getPropertiesJson().toStringUtf8();
-        Map<String, Object> properties = JSON.deserialize(propertiesJson, PROPERTIES_TYPE);
+        Map<String, Object> properties = readProperties(stateServer.getPropertiesJson());
         serverItemsById.put(toUuidText(stateServer.getId()), new ServerItem(stateServer, properties));
     }
 
@@ -207,8 +223,8 @@ final class NetworkCopy {
         summary.setMaxPlayers(stateServerGroup.getMaxPlayers());
         summary.setPriority(stateServerGroup.getPriority());
         summary.setActive(stateServerGroup.getActive());
-        summary.setTags(new ArrayList<>(stateServerGroup.getTagsList()));
-        summary.setProperties(JSON.deserialize(stateServerGroup.getPropertiesJson().toStringUtf8(), PROPERTIES_TYPE));
+        summary.setTags(List.copyOf(stateServerGroup.getTagsList()));
+        summary.setProperties(readProperties(stateServerGroup.getPropertiesJson()));
         summary.setDeployment(JSON.deserialize(stateServerGroup.getDeploymentJson().toStringUtf8(), ModelsDeploymentConfig.class));
         summary.setScaling(JSON.deserialize(stateServerGroup.getScalingJson().toStringUtf8(), ModelsScalingConfig.class));
         summary.setWorkflows(JSON.deserialize(stateServerGroup.getWorkflowsJson().toStringUtf8(), ModelsWorkflowsConfig.class));
@@ -230,8 +246,8 @@ final class NetworkCopy {
         summary.setMaxPlayers(statePersistentServer.getMaxPlayers());
         summary.setPriority(statePersistentServer.getPriority());
         summary.setActive(statePersistentServer.getActive());
-        summary.setTags(new ArrayList<>(statePersistentServer.getTagsList()));
-        summary.setProperties(JSON.deserialize(statePersistentServer.getPropertiesJson().toStringUtf8(), PROPERTIES_TYPE));
+        summary.setTags(List.copyOf(statePersistentServer.getTagsList()));
+        summary.setProperties(readProperties(statePersistentServer.getPropertiesJson()));
         if (statePersistentServer.hasServerhostId()) {
             summary.setServerhostId(toUuidText(statePersistentServer.getServerhostId()));
         }
@@ -306,25 +322,6 @@ final class NetworkCopy {
         } else {
             summary.setLastActivity("");
         }
-    }
-
-    private static ModelsPersistentServerSummary copySummaryWithPlayerCount(PersistentServerItem persistentServerItem,
-                                                                            int playerCount) {
-        ModelsPersistentServerSummary summary = ModelCopies.copyDeeply(persistentServerItem.summary());
-        summary.setPlayerCount(playerCount);
-        return summary;
-    }
-
-    private static Map<String, Integer> countPlayersByPersistentServerId(List<ModelsServerSummary> servers) {
-        Map<String, Integer> counts = new HashMap<>();
-        for (ModelsServerSummary server : servers) {
-            String id = server.getPersistentServerId();
-            ModelsServerSummary.StateEnum state = server.getState();
-            if (id != null && (state == ModelsServerSummary.StateEnum.AVAILABLE || state == ModelsServerSummary.StateEnum.INGAME)) {
-                counts.merge(id, server.getPlayerCount(), Integer::sum);
-            }
-        }
-        return counts;
     }
 
     // Lower-case text, so the order of the texts is the order of the id bytes.

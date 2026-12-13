@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
-import app.simplecloud.api.web.models.ModelsServerSummary;
+import app.simplecloud.api.server.Server;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
@@ -156,7 +156,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(FIRST_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID));
     }
 
     @Test
@@ -277,8 +277,8 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseWithMetrics);
 
         assertEquals(1, controllerHttp.getRequestCount());
-        ModelsServerSummary serverSummary = synchronizer.findReadableContents().findServerSummaryById(FIRST_SERVER_ID);
-        assertEquals(6, serverSummary.getPlayerCount());
+        Server server = synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID);
+        assertEquals(6, server.getPlayerCount());
     }
 
     @Test
@@ -289,7 +289,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 6));
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -311,7 +311,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(2, 3));
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNull(synchronizer.findReadableContents().findServerSummaryById(FIRST_SERVER_ID));
+        assertNull(synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID));
     }
 
     @Test
@@ -402,7 +402,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulseWithChecksum(1, 5, controllerChecksum));
 
         assertEquals(List.of("start", "checksum"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -440,8 +440,8 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseWithMetrics);
 
         assertEquals(1, controllerHttp.getRequestCount());
-        ModelsServerSummary serverSummary = synchronizer.findReadableContents().findServerSummaryById(FIRST_SERVER_ID);
-        assertEquals(6, serverSummary.getPlayerCount());
+        Server server = synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID);
+        assertEquals(6, server.getPlayerCount());
     }
 
     @Test
@@ -465,7 +465,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handleBatch(fittingBatch);
 
         assertEquals(6, synchronizer.findReadableContents().revision());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -513,7 +513,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handleBatch(alreadyAppliedBatch);
 
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(FIRST_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID));
     }
 
     @Test
@@ -556,7 +556,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handlePulse(buildPulse(1, 6));
         assertEquals(1, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -670,8 +670,8 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseWithMetrics);
 
         assertEquals(2, controllerHttp.getRequestCount());
-        ModelsServerSummary serverSummary = synchronizer.findReadableContents().findServerSummaryById(FIRST_SERVER_ID);
-        assertEquals(6, serverSummary.getPlayerCount());
+        Server server = synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID);
+        assertEquals(6, server.getPlayerCount());
     }
 
     @Test
@@ -762,7 +762,7 @@ class NetworkCopySynchronizerTest {
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
 
         NetworkContents contents = upperCaseSynchronizer.findReadableContents();
-        ModelsServerSummary summary = contents.findServerSummaryById(FIRST_SERVER_ID);
+        Server summary = contents.findServerById(FIRST_SERVER_ID);
         assertEquals(NETWORK_ID, summary.getNetworkId());
     }
 
@@ -1123,7 +1123,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
 
         assertEquals(3, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -1140,7 +1140,7 @@ class NetworkCopySynchronizerTest {
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
         synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
         assertEquals(3, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -1162,7 +1162,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseQueuedBeforeTheInterruption);
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -1179,7 +1179,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(secondQueuedPulse);
 
         assertEquals(3, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerSummaryById(SECOND_SERVER_ID));
+        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
     }
 
     @Test

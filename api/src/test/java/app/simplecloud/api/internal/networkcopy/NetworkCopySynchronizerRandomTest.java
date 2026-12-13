@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.web.JSON;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -246,9 +247,9 @@ class NetworkCopySynchronizerRandomTest {
         NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
         NetworkContents copiedContents = synchronizer.findReadableContents();
         assertNotNull(copiedContents);
-        assertEquals(freshContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
-        assertEquals(freshContents.listGroupSummaries(null), copiedContents.listGroupSummaries(null));
-        assertEquals(freshContents.listPersistentServerSummaries(null), copiedContents.listPersistentServerSummaries(null));
+        assertEquals(JSON.serialize(freshContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
+        assertEquals(JSON.serialize(freshContents.listGroups(null)), JSON.serialize(copiedContents.listGroups(null)));
+        assertEquals(JSON.serialize(freshContents.listPersistentServers(null)), JSON.serialize(copiedContents.listPersistentServers(null)));
     }
 
     // Every pulse states the checksum of the controller's state at its revision. A copy built from a snapshot and

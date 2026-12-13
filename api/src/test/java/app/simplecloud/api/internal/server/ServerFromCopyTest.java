@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
@@ -10,7 +9,6 @@ import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
-import app.simplecloud.api.web.JSON;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
@@ -23,8 +21,6 @@ import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +31,9 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ServerFromCopyTest {
 
@@ -65,8 +63,8 @@ class ServerFromCopyTest {
 
             assertFalse(servers.isEmpty());
             for (Server server : servers) {
-                assertEquals(describe(groupsById.get(server.getServerGroupId())), describe(server.getGroup()), server.getServerId());
-                assertEquals(describe(persistentServersById.get(server.getPersistentServerId())), describe(server.getPersistentServer()), server.getServerId());
+                assertSame(groupsById.get(server.getServerGroupId()), server.getGroup(), server.getServerId());
+                assertSame(persistentServersById.get(server.getPersistentServerId()), server.getPersistentServer(), server.getServerId());
                 if (server.getServerGroupId() != null) {
                     assertNotNull(server.getGroup().getMinMemory(), server.getServerId());
                 }
@@ -78,17 +76,36 @@ class ServerFromCopyTest {
     }
 
     @Test
-    void eachReadGetsItsOwnGroup() throws IOException, InterruptedException {
+    void sharedObjectsHaveReadOnlyCollectionsAndSeparateConfigs() throws IOException, InterruptedException {
         try (LocalControllerWithCopy localController = startAnswering(buildSnapshot())) {
             CloudApiOptions options = buildOptions(localController);
             ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getSynchronizer());
 
-            Server readByPluginA = serverApi.getAllServers().join().getFirst();
-            readByPluginA.getGroup().getTags().add("changed locally by plugin A");
-            Server readByPluginB = serverApi.getServerById(readByPluginA.getServerId()).join();
+            Server server = serverApi.getAllServers().join().getFirst();
+            assertSame(server, serverApi.getServerById(server.getServerId()).join());
+            Group group = server.getGroup();
+            assertThrows(UnsupportedOperationException.class, () -> group.getTags().add("other"));
+            assertThrows(UnsupportedOperationException.class, () -> group.getProperties().clear());
+            Map<?, ?> limits = (Map<?, ?>) group.getProperties().get("limits");
+            List<?> slots = (List<?>) limits.get("slots");
+            assertNull(slots.get(1));
+            assertThrows(UnsupportedOperationException.class, limits::clear);
+            assertThrows(UnsupportedOperationException.class, slots::clear);
 
-            assertNotSame(readByPluginA.getGroup(), readByPluginB.getGroup());
-            assertFalse(readByPluginB.getGroup().getTags().contains("changed locally by plugin A"));
+            group.getScaling().getScaleDown().setIdleTime("1h");
+            group.getDeployment().getHosts()[0].setName("other");
+            group.getSource().setImage("other");
+            group.getWorkflows().getWhen().getStart().clear();
+            assertEquals("5m", group.getScaling().getScaleDown().getIdleTime());
+            assertEquals("host", group.getDeployment().getHosts()[0].getName());
+            assertNull(group.getSource().getImage());
+            assertEquals(List.of("boot"), group.getWorkflows().getWhen().getStart());
+
+            PersistentServer persistent = serverApi.getAllServers().join().getLast().getPersistentServer();
+            assertThrows(UnsupportedOperationException.class, () -> persistent.getTags().clear());
+            assertThrows(UnsupportedOperationException.class, () -> persistent.getProperties().clear());
+            persistent.getWorkflows().getManual().clear();
+            assertEquals(List.of("reset"), persistent.getWorkflows().getManual());
         }
     }
 
@@ -99,12 +116,15 @@ class ServerFromCopyTest {
                 .setPriority(2)
                 .setActive(true)
                 .addTags("hub")
-                .setPropertiesJson(ByteString.copyFromUtf8("{\"motd\":\"hello\"}"))
+                .setPropertiesJson(ByteString.copyFromUtf8("{\"limits\":{\"slots\":[2,null]}}"))
+                .setDeploymentJson(ByteString.copyFromUtf8("{\"hosts\":[{\"name\":\"host\"}]}"))
+                .setWorkflowsJson(ByteString.copyFromUtf8("{\"when\":{\"start\":[\"boot\"]}}"))
                 .setScalingJson(ByteString.copyFromUtf8(SCALING_JSON))
                 .build();
         StatePersistentServer persistentServer = buildStatePersistentServer(PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z").toBuilder()
                 .setMinMemory(1024)
                 .setPriority(7)
+                .setWorkflowsJson(ByteString.copyFromUtf8("{\"manual\":[\"reset\"]}"))
                 .setActive(true)
                 .setServerhostId(toUuidBytes(SERVERHOST_ID))
                 .build();
@@ -143,30 +163,6 @@ class ServerFromCopyTest {
                 .build();
         localController.receive("pulse", pulse);
         return localController;
-    }
-
-    // The config classes have no equals, so they are compared as JSON.
-    private static List<Object> describe(ServerBase serverBase) {
-        if (serverBase == null) {
-            return null;
-        }
-        List<Object> values = Arrays.asList(
-                serverBase.getName(), serverBase.getMinMemory(), serverBase.getMaxMemory(), serverBase.getMaxPlayers(),
-                JSON.serialize(serverBase.getSource()), JSON.serialize(serverBase.getWorkflows()), serverBase.getProperties(),
-                serverBase.getTags(), serverBase.getType(), serverBase.getCreatedAt(), serverBase.getUpdatedAt());
-        if (serverBase instanceof Group group) {
-            return concat(values, Arrays.asList(group.getServerGroupId(), JSON.serialize(group.getDeployment()), group.isActive(),
-                    group.getPriority(), JSON.serialize(group.getScaling())));
-        }
-        PersistentServer persistentServer = (PersistentServer) serverBase;
-        return concat(values, Arrays.asList(persistentServer.getPersistentServerId(), persistentServer.isActive(),
-                persistentServer.getPriority(), persistentServer.getPlayerCount(), persistentServer.getServerhostId()));
-    }
-
-    private static List<Object> concat(List<Object> first, List<Object> second) {
-        List<Object> values = new ArrayList<>(first);
-        values.addAll(second);
-        return values;
     }
 
     private static CloudApiOptions buildOptions(LocalControllerWithCopy localController) {

@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -113,15 +114,14 @@ class ServerApiImplCopyTest {
     }
 
     @Test
-    void aServerFromTheCopyOwnsItsProperties() throws InterruptedException {
+    void aServerFromTheCopyHasReadOnlyProperties() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
 
-        Server readByPluginA = api.findServerById(FIRST_SERVER_ID).join().orElseThrow();
-        readByPluginA.getProperties().put("motd", "changed locally by plugin A");
-        Server readByPluginB = api.findServerById(FIRST_SERVER_ID).join().orElseThrow();
+        Server server = api.findServerById(FIRST_SERVER_ID).join().orElseThrow();
 
-        assertEquals("changed locally by plugin A", readByPluginA.getProperties().get("motd"));
-        assertEquals(Map.of(), readByPluginB.getProperties());
+        assertThrows(UnsupportedOperationException.class, () -> server.getProperties().put("motd", "changed"));
+        assertSame(server, api.findServerById(FIRST_SERVER_ID).join().orElseThrow());
+        assertEquals(Map.of(), server.getProperties());
     }
 
     @Test

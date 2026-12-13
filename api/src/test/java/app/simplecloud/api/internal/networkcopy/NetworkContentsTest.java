@@ -1,8 +1,11 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
+import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
@@ -10,7 +13,6 @@ import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -104,8 +106,8 @@ class NetworkContentsTest {
     @Test
     void namesCompareExactly() {
         assertEquals(List.of(), listServerIds(ServerQuery.create().filterByServerGroupName("Lobby")));
-        assertNull(CONTENTS.findGroupSummaryByName("Game"));
-        assertNull(CONTENTS.findPersistentServerSummaryByName("Survival"));
+        assertNull(CONTENTS.findGroupByName("Game"));
+        assertNull(CONTENTS.findPersistentServerByName("Survival"));
     }
 
     @Test
@@ -165,37 +167,30 @@ class NetworkContentsTest {
 
     @Test
     void listsCannotBeChangedWithOrWithoutAQuery() {
-        List<ModelsServerSummary> allServerSummaries = CONTENTS.listServerSummaries(null);
-        List<ModelsServerSummary> queriedServerSummaries = CONTENTS.listServerSummaries(ServerQuery.create());
-        List<ModelsServerGroupSummary> allGroupSummaries = CONTENTS.listGroupSummaries(null);
-        List<ModelsServerGroupSummary> queriedGroupSummaries = CONTENTS.listGroupSummaries(GroupQuery.create());
-        List<ModelsPersistentServerSummary> allPersistentServerSummaries = CONTENTS.listPersistentServerSummaries(null);
-        List<ModelsPersistentServerSummary> queriedPersistentServerSummaries = CONTENTS.listPersistentServerSummaries(PersistentServerQuery.create());
-
-        assertThrows(UnsupportedOperationException.class, allServerSummaries::clear);
-        assertThrows(UnsupportedOperationException.class, queriedServerSummaries::clear);
-        assertThrows(UnsupportedOperationException.class, allGroupSummaries::clear);
-        assertThrows(UnsupportedOperationException.class, queriedGroupSummaries::clear);
-        assertThrows(UnsupportedOperationException.class, allPersistentServerSummaries::clear);
-        assertThrows(UnsupportedOperationException.class, queriedPersistentServerSummaries::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listServers(null)::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listServers(ServerQuery.create())::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listGroups(null)::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listGroups(GroupQuery.create())::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listPersistentServers(null)::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listPersistentServers(PersistentServerQuery.create())::clear);
     }
 
     @Test
     void serverByIdMatchesOnlyTheExactIdText() {
-        assertEquals(LOBBY_1, CONTENTS.findServerSummaryById(LOBBY_1).getServerId());
-        assertNull(CONTENTS.findServerSummaryById(LOBBY_1.toUpperCase()));
+        assertEquals(LOBBY_1, CONTENTS.findServerById(LOBBY_1).getServerId());
+        assertNull(CONTENTS.findServerById(LOBBY_1.toUpperCase()));
     }
 
     @Test
     void groupIsFoundByIdAndByName() {
-        assertEquals(GAME, CONTENTS.findGroupSummaryById(GAME).getServerGroupId());
-        assertEquals(GAME, CONTENTS.findGroupSummaryByName("game").getServerGroupId());
+        assertEquals(GAME, CONTENTS.findGroupById(GAME).getServerGroupId());
+        assertEquals(GAME, CONTENTS.findGroupByName("game").getServerGroupId());
     }
 
     @Test
     void persistentServerIsFoundByIdAndByName() {
-        assertEquals(SURVIVAL, CONTENTS.findPersistentServerSummaryById(SURVIVAL).getPersistentServerId());
-        assertEquals(SURVIVAL, CONTENTS.findPersistentServerSummaryByName("survival").getPersistentServerId());
+        assertEquals(SURVIVAL, CONTENTS.findPersistentServerById(SURVIVAL).getPersistentServerId());
+        assertEquals(SURVIVAL, CONTENTS.findPersistentServerByName("survival").getPersistentServerId());
     }
 
     private static ModelsServerSummary buildServerSummary(String id, String groupId, String persistentServerId, int numericalId,
@@ -206,6 +201,7 @@ class NetworkContentsTest {
                 .persistentServerId(persistentServerId)
                 .numericalId(numericalId)
                 .state(ModelsServerSummary.StateEnum.fromValue(state.name()))
+                .playerCount(0)
                 .serverhostId(serverhostId)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt);
@@ -231,26 +227,14 @@ class NetworkContentsTest {
     }
 
     private static List<String> listServerIds(ServerQuery query) {
-        List<String> ids = new ArrayList<>();
-        for (ModelsServerSummary serverSummary : CONTENTS.listServerSummaries(query)) {
-            ids.add(serverSummary.getServerId());
-        }
-        return ids;
+        return CONTENTS.listServers(query).stream().map(Server::getServerId).toList();
     }
 
     private static List<String> listGroupIds(GroupQuery query) {
-        List<String> ids = new ArrayList<>();
-        for (ModelsServerGroupSummary groupSummary : CONTENTS.listGroupSummaries(query)) {
-            ids.add(groupSummary.getServerGroupId());
-        }
-        return ids;
+        return CONTENTS.listGroups(query).stream().map(Group::getServerGroupId).toList();
     }
 
     private static List<String> listPersistentServerIds(PersistentServerQuery query) {
-        List<String> ids = new ArrayList<>();
-        for (ModelsPersistentServerSummary persistentServerSummary : CONTENTS.listPersistentServerSummaries(query)) {
-            ids.add(persistentServerSummary.getPersistentServerId());
-        }
-        return ids;
+        return CONTENTS.listPersistentServers(query).stream().map(PersistentServer::getPersistentServerId).toList();
     }
 }

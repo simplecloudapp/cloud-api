@@ -1,11 +1,12 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.base.ServerBase;
+import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.internal.server.ServerImpl;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
-import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupSummary;
-import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -45,17 +46,22 @@ final class ListQueries {
             );
         }
 
-        boolean matches(ModelsServerSummary serverSummary,
-                        @Nullable ModelsServerGroupSummary groupSummary,
-                        @Nullable ModelsPersistentServerSummary persistentServerSummary) {
-            return passesIdFilter(serverSummary.getServerGroupId(), groupIds)
-                    && passesIdFilter(serverSummary.getPersistentServerId(), persistentServerIds)
-                    && passesIdFilter(serverSummary.getServerhostId(), serverhostIds)
-                    && passesValueFilter(serverSummary.getState().getValue(), stateNames)
-                    && passesValueFilter(findType(groupSummary, persistentServerSummary), typeNames)
-                    && passesValueFilter(serverSummary.getNumericalId(), numericalIds)
-                    && passesValueFilter(findName(groupSummary, persistentServerSummary), names)
-                    && passesTagFilter(findTags(groupSummary, persistentServerSummary), tags);
+        boolean matches(ServerImpl server) {
+            return passesIdFilter(server.getServerGroupId(), groupIds)
+                    && passesIdFilter(server.getPersistentServerId(), persistentServerIds)
+                    && passesIdFilter(server.getServerhostIdOrNull(), serverhostIds)
+                    && passesValueFilter(server.getState().name(), stateNames)
+                    && passesValueFilter(server.getNumericalId(), numericalIds)
+                    && matchesBase(server.getServerBaseOrNull());
+        }
+
+        private boolean matchesBase(@Nullable ServerBase base) {
+            if (base == null) {
+                return typeNames.isEmpty() && names.isEmpty() && tags.isEmpty();
+            }
+            return (typeNames.isEmpty() || typeNames.contains(base.getType().name()))
+                    && passesValueFilter(base.getName(), names)
+                    && passesTagFilter(base.getTags(), tags);
         }
     }
 
@@ -66,9 +72,9 @@ final class ListQueries {
             return new GroupListQuery(typeName, query.getTag(), query.getLimit());
         }
 
-        boolean matches(ModelsServerGroupSummary groupSummary) {
-            boolean typeMatches = typeName == null || typeName.equals(groupSummary.getType());
-            boolean tagMatches = tag == null || passesTagFilter(groupSummary.getTags(), List.of(tag));
+        boolean matches(Group group) {
+            boolean typeMatches = typeName == null || typeName.equals(group.getType().name());
+            boolean tagMatches = tag == null || passesTagFilter(group.getTags(), List.of(tag));
             return typeMatches && tagMatches;
         }
     }
@@ -87,11 +93,11 @@ final class ListQueries {
             );
         }
 
-        boolean matches(ModelsPersistentServerSummary persistentServerSummary) {
-            boolean activeMatches = active == null || active.equals(persistentServerSummary.getActive());
+        boolean matches(PersistentServer persistentServer) {
+            boolean activeMatches = active == null || active.equals(persistentServer.isActive());
             return activeMatches
-                    && passesTagFilter(persistentServerSummary.getTags(), tags)
-                    && passesIdFilter(persistentServerSummary.getServerhostId(), serverhostIds);
+                    && passesTagFilter(persistentServer.getTags(), tags)
+                    && passesIdFilter(persistentServer.getServerhostId(), serverhostIds);
         }
     }
 
@@ -146,38 +152,5 @@ final class ListQueries {
             }
         }
         return false;
-    }
-
-    private static @Nullable String findName(@Nullable ModelsServerGroupSummary groupSummary,
-                                             @Nullable ModelsPersistentServerSummary persistentServerSummary) {
-        if (groupSummary != null) {
-            return groupSummary.getName();
-        }
-        if (persistentServerSummary != null) {
-            return persistentServerSummary.getName();
-        }
-        return null;
-    }
-
-    private static @Nullable String findType(@Nullable ModelsServerGroupSummary groupSummary,
-                                             @Nullable ModelsPersistentServerSummary persistentServerSummary) {
-        if (groupSummary != null) {
-            return groupSummary.getType();
-        }
-        if (persistentServerSummary != null) {
-            return persistentServerSummary.getType();
-        }
-        return null;
-    }
-
-    private static @Nullable List<String> findTags(@Nullable ModelsServerGroupSummary groupSummary,
-                                                   @Nullable ModelsPersistentServerSummary persistentServerSummary) {
-        if (groupSummary != null) {
-            return groupSummary.getTags();
-        }
-        if (persistentServerSummary != null) {
-            return persistentServerSummary.getTags();
-        }
-        return null;
     }
 }

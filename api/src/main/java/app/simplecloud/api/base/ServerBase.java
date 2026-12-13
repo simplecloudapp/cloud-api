@@ -15,6 +15,9 @@ import java.util.Map;
  * and {@link app.simplecloud.api.persistentserver.PersistentServer}. A server can be spawned from either
  * a group (with scaling and deployment configuration) or a persistent server (a single long-lived instance).
  *
+ * <p>The local network copy shares these objects across plugins. Each configuration getter
+ * returns a separate value there. To save edits, send an update through the API.
+ *
  * <p>Use this interface when you need to access common server configuration properties regardless
  * of whether the server was spawned from a group or persistent server.
  */
@@ -67,14 +70,15 @@ public interface ServerBase {
     @Nullable WorkflowsConfig getWorkflows();
 
     /**
-     * Returns custom properties.
+     * Returns custom properties. The local network copy makes the map and all nested maps
+     * and lists read-only. Copy the values you need to change.
      *
      * @return the properties map, or null if none set
      */
     @Nullable Map<String, Object> getProperties();
 
     /**
-     * Returns tags for organization and filtering.
+     * Returns tags for organization and filtering. The local network copy returns a read-only list.
      *
      * @return the list of tags, or null if none set
      */
