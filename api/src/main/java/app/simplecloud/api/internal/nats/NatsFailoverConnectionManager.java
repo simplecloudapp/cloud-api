@@ -496,7 +496,7 @@ public final class NatsFailoverConnectionManager {
         private final String subject;
         private final MessageHandler messageHandler;
         private final AtomicReference<Subscription> delegateRef;
-        private final AtomicBoolean active = new AtomicBoolean(true);
+        private volatile boolean active = true;
         private final Subscription proxy;
 
         private SubscriptionProxyState(
@@ -525,11 +525,13 @@ public final class NatsFailoverConnectionManager {
                     unsubscribe(null);
                     return java.util.concurrent.CompletableFuture.completedFuture(Boolean.TRUE);
                 }
+                if (method.getName().equals("isActive")) {
+                    return isActive();
+                }
                 Subscription subscription = delegateRef.get();
                 if (subscription == null) {
                     return switch (method.getName()) {
                         case "getSubject" -> subject;
-                        case "isActive" -> active.get();
                         case "toString" -> "NATS subscription proxy (disconnected)";
                         case "hashCode" -> System.identityHashCode(this.proxy);
                         case "equals" -> args != null && args.length > 0 && proxy == args[0];
@@ -546,33 +548,43 @@ public final class NatsFailoverConnectionManager {
             );
         }
 
+        // Ends at once when unsubscribed or its dispatcher closes, while jnats may still be closing the delegate.
+        private boolean isActive() {
+            if (!active) {
+                return false;
+            }
+            Subscription subscription = delegateRef.get();
+            return subscription == null || subscription.isActive();
+        }
+
         private void deactivate() {
-            active.set(false);
+            active = false;
         }
 
         private void unsubscribe(Object[] args) {
             // Holds bindLock so a concurrent rebind cannot pair the old dispatcher with the new subscription.
             synchronized (bindLock) {
-                if (!active.compareAndSet(true, false)) {
+                if (!dispatcherState.subscriptions.remove(this)) {
                     return;
                 }
-                dispatcherState.subscriptions.remove(this);
-
                 Dispatcher dispatcher = dispatcherState.delegateRef.get();
                 Subscription subscription = delegateRef.get();
                 if (dispatcher == null || subscription == null) {
+                    deactivate();
                     return;
                 }
+                // With a message limit, jnats keeps delivering until it reaches the limit.
                 if (args != null && args.length == 1 && args[0] instanceof Integer maxMessages) {
                     dispatcher.unsubscribe(subscription, maxMessages);
                     return;
                 }
+                deactivate();
                 dispatcher.unsubscribe(subscription);
             }
         }
 
         private void rebind(Dispatcher newDispatcher) {
-            if (!active.get()) {
+            if (!active) {
                 return;
             }
             Subscription newSubscription = newDispatcher.subscribe(subject, messageHandler);

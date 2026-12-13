@@ -143,10 +143,12 @@ class StateEventDispatcherTest {
 
     // A dispatcher that does not wait never sleeps, so this also returns once the event was handled.
     private static void awaitSleepingOrDone(Thread thread) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         Thread.State state = thread.getState();
-        while (state != Thread.State.TIMED_WAITING && state != Thread.State.TERMINATED) {
+        while (state != Thread.State.TIMED_WAITING && state != Thread.State.TERMINATED && System.nanoTime() < deadline) {
             Thread.onSpinWait();
             state = thread.getState();
         }
+        assertEquals(Thread.State.TIMED_WAITING, state, "the event did not wait for its revision");
     }
 }

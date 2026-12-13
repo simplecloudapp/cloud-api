@@ -2,6 +2,8 @@ package app.simplecloud.api.internal.nats;
 
 import io.nats.client.Connection;
 import io.nats.client.ConnectionListener;
+import io.nats.client.Dispatcher;
+import io.nats.client.Subscription;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -53,6 +55,29 @@ class ConnectionInterruptionIntegrationTest {
                     ConnectionListener.Events.RESUBSCRIBED);
             assertEquals(interruptionEvents, connectionEvents);
             assertEquals(3, interruptionListenerRuns.get());
+        } finally {
+            manager.shutdown();
+        }
+    }
+
+    @Test
+    void aSubscriptionWithAMessageLimitStaysActiveUntilTheLimit() throws Exception {
+        String url = System.getenv("NATS_TEST_URL");
+        assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
+        NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
+                url, "network-1", "secret", Duration.ofSeconds(30)
+        );
+        try {
+            Connection connection = manager.getConnection();
+            awaitConnected(connection);
+            Dispatcher dispatcher = connection.createDispatcher(null);
+            CountDownLatch delivered = new CountDownLatch(1);
+            Subscription subscription = dispatcher.subscribe("limited", message -> delivered.countDown());
+
+            subscription.unsubscribe(1);
+            assertTrue(subscription.isActive());
+            connection.publish("limited", new byte[0]);
+            assertTrue(delivered.await(5, TimeUnit.SECONDS));
         } finally {
             manager.shutdown();
         }
