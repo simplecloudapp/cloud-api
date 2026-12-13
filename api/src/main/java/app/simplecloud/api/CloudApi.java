@@ -128,7 +128,8 @@ public interface CloudApi extends AutoCloseable {
     String getNetworkId();
 
     /**
-     * Returns the query cache for manual cache operations.
+     * Returns this instance's HTTP query cache. Invalidating entries leaves the synchronized
+     * network copy unchanged. Cache statistics exclude reads served by that copy.
      *
      * <p>Use this for manual invalidation or to inspect cache state:
      * <pre>{@code
