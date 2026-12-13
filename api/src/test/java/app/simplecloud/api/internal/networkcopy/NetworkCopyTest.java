@@ -82,7 +82,7 @@ class NetworkCopyTest {
                 .memoryUsage(BigDecimal.valueOf(768.5))
                 .lastActivity("2026-11-17T11:59:00.5Z");
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         assertEquals(expected, contents.findServerSummaryById(serverId));
     }
@@ -93,7 +93,7 @@ class NetworkCopyTest {
         StateServer stateServer = buildStateServerOfPersistentServer(serverId);
         NetworkState snapshot = NetworkState.newBuilder().addServers(stateServer).build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
         ModelsServerSummary summary = contents.findServerSummaryById(serverId);
 
         assertNull(summary.getServerGroupId());
@@ -116,7 +116,7 @@ class NetworkCopyTest {
                 .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000203", GROUP_A_ID, 1))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         List<String> expected = List.of(
                 "00000000-0000-4000-8000-000000000203",
@@ -136,7 +136,7 @@ class NetworkCopyTest {
                 .addServerGroups(buildStateServerGroup("0a000000-0000-4000-8000-000000000300", "newer too", "2026-11-17T09:00:00.5Z"))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         List<String> names = new ArrayList<>();
         for (ModelsServerGroupSummary groupSummary : contents.listGroupSummaries(null)) {
@@ -159,7 +159,7 @@ class NetworkCopyTest {
                 .addMetrics(metrics)
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         ModelsServerSummary summary = contents.listServerSummaries(null).getFirst();
         assertEquals("2026-11-17T10:00:00Z", summary.getCreatedAt());
@@ -198,7 +198,7 @@ class NetworkCopyTest {
                 .addPersistentServers(buildStatePersistentServer(newPersistentServerId, "creative", "2026-11-17T09:00:00Z"))
                 .addDeletedPersistentServerIds(toUuidBytes(deletedPersistentServerId))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
 
         networkCopy.applyBatch(batch);
         NetworkContents contents = networkCopy.buildContents();
@@ -247,7 +247,7 @@ class NetworkCopyTest {
                 .addServers(changedServer.toBuilder().setNumericalId(7).setContentHash(0x0101).build())
                 .addDeletedServerIds(toUuidBytes(deletedServerId))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
         assertEquals(0x8000_0000_0000_0700L, networkCopy.computeChecksum());
 
         networkCopy.applyBatch(batch);
@@ -264,7 +264,7 @@ class NetworkCopyTest {
                 .addServers(serverWithNewMetrics)
                 .addMetrics(buildMetrics(serverWithOldMetrics.getId(), 5))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1);
+        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
 
         networkCopy.replaceMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
         List<ModelsServerSummary> serverSummaries = networkCopy.buildContents().listServerSummaries(null);
@@ -293,7 +293,7 @@ class NetworkCopyTest {
                 .addMetrics(buildMetrics(starting.getId(), 5))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1).buildContents();
+        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         ModelsPersistentServerSummary summary = contents.findPersistentServerSummaryById(PERSISTENT_SERVER_ID);
         assertEquals(7, summary.getPlayerCount());
@@ -308,7 +308,7 @@ class NetworkCopyTest {
                 .addServerGroups(unreadableStateServerGroup)
                 .build();
 
-        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID, 1));
+        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID));
     }
 
     private static StateServer buildStateServerOfGroup(String id, String groupId, int numericalId) {

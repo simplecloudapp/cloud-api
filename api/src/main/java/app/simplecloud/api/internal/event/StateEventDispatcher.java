@@ -36,7 +36,7 @@ public final class StateEventDispatcher {
             MessageHandler handler
     ) throws InterruptedException {
         StateRevision publishedRevision = StateRevision.fromNatsHeaders(message.getHeaders());
-        networkCopySynchronizer.awaitAndRequireRevision(publishedRevision);
+        networkCopySynchronizer.awaitEventRevision(publishedRevision);
         // jnats checks the subscription only before it calls this handler, so it misses an end during the wait.
         Subscription subscription = subscriptionHolder.get();
         boolean endedDuringWait = subscription != null && !subscription.isActive();

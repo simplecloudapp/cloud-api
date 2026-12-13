@@ -110,7 +110,7 @@ public final class LocalControllerWithCopy implements Closeable {
         Thread.State writerState = awaitWriteSentAndWriterSleepingOrDone(writer, writeRoute);
         assertTrue(getRequests().contains(writeRoute), "the writer ended without sending " + writeRoute + ", the controller got " + requests);
         assertEquals(Thread.State.TIMED_WAITING, writerState, "the write did not wait for its revision");
-        NetworkContents contents = synchronizer.findAnsweringContents();
+        NetworkContents contents = synchronizer.findReadableContents();
         boolean copyHeldTheRevision = contents != null && contents.revision() >= batch.getRevision();
         assertFalse(copyHeldTheRevision, "the copy held the revision before its batch came");
         receive("batch", batch);

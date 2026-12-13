@@ -254,7 +254,7 @@ class GroupApiImplCopyTest {
 
         Group createdGroup = assertTimeout(Duration.ofSeconds(2), () -> creation.get());
         assertEquals(LOBBY_GROUP_ID, createdGroup.getServerGroupId());
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -267,7 +267,7 @@ class GroupApiImplCopyTest {
 
         Group updatedGroup = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(LOBBY_GROUP_ID, updatedGroup.getServerGroupId());
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -279,7 +279,7 @@ class GroupApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, GROUP_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -293,7 +293,7 @@ class GroupApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, deletion::get);
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
         assertTrue(localController.getRequests().contains(BLUEPRINT_DELETE));
     }
 
@@ -308,7 +308,7 @@ class GroupApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -321,7 +321,7 @@ class GroupApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, GROUP_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -331,7 +331,7 @@ class GroupApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertNull(synchronizer.findAnsweringContents());
+        assertNull(synchronizer.findReadableContents());
     }
 
     private List<CompletableFuture<?>> runEachRefusedRead(GroupQuery refusedQuery) {

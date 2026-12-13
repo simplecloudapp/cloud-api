@@ -183,7 +183,7 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private InternalGroupReadApi selectGroupReadApi() {
-        NetworkContents contents = networkCopySynchronizer.findAnsweringContents();
+        NetworkContents contents = networkCopySynchronizer.findReadableContents();
         if (contents == null) {
             clearCacheIfCopyAnswered();
             return httpReadApi;
@@ -272,7 +272,7 @@ public class GroupApiImpl implements GroupApi {
                     );
                 }
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 ModelsCreateServerGroupResponse response = httpResponse.getData();
 
@@ -341,7 +341,7 @@ public class GroupApiImpl implements GroupApi {
                         apiRequest
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 ModelsUpdateServerGroupResponse response = httpResponse.getData();
 
@@ -486,7 +486,7 @@ public class GroupApiImpl implements GroupApi {
                         id
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 // Invalidate this group and list caches
                 cache.invalidate(QueryKey.of("group", id));
@@ -513,7 +513,7 @@ public class GroupApiImpl implements GroupApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -543,7 +543,7 @@ public class GroupApiImpl implements GroupApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

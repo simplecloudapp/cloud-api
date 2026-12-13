@@ -22,7 +22,6 @@ import java.util.Map;
 public final class NetworkContents {
     private final long historyId;
     private final long revision;
-    private final long loadNumber;
     private final List<ModelsServerSummary> serverSummaries;
     private final List<ModelsServerGroupSummary> groupSummaries;
     private final List<ModelsPersistentServerSummary> persistentServerSummaries;
@@ -33,13 +32,11 @@ public final class NetworkContents {
     // A stable sort uses the Controller's default order to break ties. Supply all lists in that order.
     NetworkContents(long historyId,
                     long revision,
-                    long loadNumber,
                     List<ModelsServerSummary> serverSummaries,
                     List<ModelsServerGroupSummary> groupSummaries,
                     List<ModelsPersistentServerSummary> persistentServerSummaries) {
         this.historyId = historyId;
         this.revision = revision;
-        this.loadNumber = loadNumber;
         this.serverSummaries = List.copyOf(serverSummaries);
         this.groupSummaries = List.copyOf(groupSummaries);
         this.persistentServerSummaries = List.copyOf(persistentServerSummaries);
@@ -62,8 +59,8 @@ public final class NetworkContents {
         return revision;
     }
 
-    long loadNumber() {
-        return loadNumber;
+    boolean includes(StateRevision change) {
+        return historyId == change.historyId() && Long.compareUnsigned(revision, change.revision()) >= 0;
     }
 
     public @Nullable ModelsServerSummary findServerSummaryById(String id) {

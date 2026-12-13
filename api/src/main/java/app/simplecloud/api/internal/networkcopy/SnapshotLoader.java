@@ -10,7 +10,6 @@ import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.random.RandomGenerator;
 
 final class SnapshotLoader {
@@ -23,7 +22,7 @@ final class SnapshotLoader {
     private final String networkId;
     private final RandomGenerator random;
     private final LoadPause loadPause;
-    private final AtomicLong loadsBegun = new AtomicLong();
+    private boolean requestedSnapshot;
 
     SnapshotLoader(OkHttpClient httpClient,
                    String controllerUrl,
@@ -44,16 +43,18 @@ final class SnapshotLoader {
         this.loadPause = loadPause;
     }
 
-    NetworkCopy loadCopy(LoadReason loadReason) throws IOException, SnapshotRefusedException {
+    void pauseBeforeReload(LoadReason loadReason) throws InterruptedIOException {
         // Clients can lose their copies together. First loads and periodic refreshes are already spread out.
-        if (loadsBegun.get() > 0 && loadReason != LoadReason.REFRESH) {
+        if (requestedSnapshot && loadReason != LoadReason.REFRESH) {
             pause();
         }
+    }
+
+    NetworkCopy loadCopy(LoadReason loadReason) throws IOException, SnapshotRefusedException {
         Request request = snapshotRequest.newBuilder()
                 .header(LOAD_REASON_HEADER, loadReason.getHeaderValue())
                 .build();
-        // Writes during the pause must count as earlier than this request.
-        long loadNumber = loadsBegun.incrementAndGet();
+        requestedSnapshot = true;
         try (Response response = httpClient.newCall(request).execute()) {
             if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
                 throw new SnapshotRefusedException();
@@ -62,12 +63,8 @@ final class SnapshotLoader {
                 throw new IOException("GET /v0/network-state answered " + response.code());
             }
             NetworkState snapshot = NetworkState.parseFrom(response.body().bytes());
-            return NetworkCopy.createFromSnapshot(snapshot, networkId, loadNumber);
+            return NetworkCopy.createFromSnapshot(snapshot, networkId);
         }
-    }
-
-    long countLoadsBegun() {
-        return loadsBegun.get();
     }
 
     private void pause() throws InterruptedIOException {

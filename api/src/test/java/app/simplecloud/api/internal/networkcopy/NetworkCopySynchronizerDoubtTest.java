@@ -147,7 +147,7 @@ class NetworkCopySynchronizerDoubtTest {
         steps.accept(setup);
 
         if (readsAfterSteps == Reads.HTTP) {
-            assertNull(setup.synchronizer.findAnsweringContents());
+            assertNull(setup.synchronizer.findReadableContents());
         } else {
             assertCopyEqualsTheControllersState();
         }
@@ -163,8 +163,8 @@ class NetworkCopySynchronizerDoubtTest {
     }
 
     private void assertCopyEqualsTheControllersState() {
-        NetworkContents controllerContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID, 1).buildContents();
-        NetworkContents copiedContents = setup.synchronizer.findAnsweringContents();
+        NetworkContents controllerContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
+        NetworkContents copiedContents = setup.synchronizer.findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(controllerContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
     }
@@ -186,7 +186,7 @@ class NetworkCopySynchronizerDoubtTest {
         // not wait the 3 seconds a copy that lacks the revision would wait.
         void tellRevisionOf(StateBatch batch) {
             Thread.currentThread().interrupt();
-            synchronizer.awaitAndRequireRevision(new StateRevision(batch.getHistoryId(), batch.getRevision()));
+            synchronizer.awaitEventRevision(new StateRevision(batch.getHistoryId(), batch.getRevision()));
             Thread.interrupted();
         }
 

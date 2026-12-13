@@ -7,9 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StateRevisionTest {
 
@@ -59,30 +57,5 @@ class StateRevisionTest {
         Headers headers = new Headers().put("X-SC-State-Revision", "6");
 
         assertNull(StateRevision.fromNatsHeaders(headers));
-    }
-
-    @Test
-    void copyAtTheSameOrAHigherRevisionOfTheSameHistoryHoldsIt() {
-        StateRevision stateRevision = new StateRevision(1, 6);
-
-        assertTrue(stateRevision.isHeldBy(1, 6));
-        assertTrue(stateRevision.isHeldBy(1, 7));
-        assertFalse(stateRevision.isHeldBy(1, 5));
-    }
-
-    @Test
-    void copyOfAnotherHistoryNeverHoldsIt() {
-        StateRevision stateRevision = new StateRevision(1, 6);
-
-        assertFalse(stateRevision.isHeldBy(2, 6));
-        assertFalse(stateRevision.isHeldBy(2, 9));
-    }
-
-    @Test
-    void copyRevisionAboveTheSignedRangeHoldsALowerRevision() {
-        StateRevision stateRevision = new StateRevision(1, 6);
-
-        assertTrue(stateRevision.isHeldBy(1, Long.MIN_VALUE));
-        assertFalse(new StateRevision(1, Long.MIN_VALUE).isHeldBy(1, 6));
     }
 }

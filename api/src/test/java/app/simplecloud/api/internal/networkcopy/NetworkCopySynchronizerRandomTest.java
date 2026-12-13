@@ -243,8 +243,8 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
-        NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID, 1).buildContents();
-        NetworkContents copiedContents = synchronizer.findAnsweringContents();
+        NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
+        NetworkContents copiedContents = synchronizer.findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(freshContents.listServerSummaries(null), copiedContents.listServerSummaries(null));
         assertEquals(freshContents.listGroupSummaries(null), copiedContents.listGroupSummaries(null));
@@ -372,7 +372,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch() {
-            NetworkContents contents = synchronizer.findAnsweringContents();
+            NetworkContents contents = synchronizer.findReadableContents();
             if (contents == null) {
                 return;
             }
@@ -416,7 +416,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyHoldingEveryToldChange() {
-            NetworkContents contents = synchronizer.findAnsweringContents();
+            NetworkContents contents = synchronizer.findReadableContents();
             if (contents == null) {
                 return;
             }
@@ -432,14 +432,14 @@ class NetworkCopySynchronizerRandomTest {
         // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds a copy that lacks
         // the revision would wait.
         private void tell(StateRevision stateRevision) {
-            NetworkContents contentsBefore = synchronizer.findAnsweringContents();
+            NetworkContents contentsBefore = synchronizer.findReadableContents();
             Thread.currentThread().interrupt();
-            synchronizer.awaitAndRequireRevision(stateRevision);
+            synchronizer.awaitEventRevision(stateRevision);
             Thread.interrupted();
             // The fake primary increments history IDs. An intermediate snapshot may never have answered.
             if (contentsBefore != null && previousAnsweringHistory + 1 == contentsBefore.historyId()
                     && stateRevision.historyId() == previousAnsweringHistory) {
-                assertNotNull(synchronizer.findAnsweringContents(), "a late revision of the ended history " + stateRevision.historyId()
+                assertNotNull(synchronizer.findReadableContents(), "a late revision of the ended history " + stateRevision.historyId()
                         + " stopped the copy from answering, which costs a load");
             }
             long toldCommitNumber = controller.findCommitNumber(stateRevision.historyId(), stateRevision.revision());

@@ -108,7 +108,7 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private InternalServerReadApi selectServerReadApi() {
-        NetworkContents contents = networkCopySynchronizer.findAnsweringContents();
+        NetworkContents contents = networkCopySynchronizer.findReadableContents();
         if (contents == null) {
             clearCacheIfCopyAnswered();
             return httpReadApi;
@@ -141,7 +141,7 @@ public class ServerApiImpl implements ServerApi {
                         id
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 // Invalidate this server and list caches
                 cache.invalidate(QueryKey.of("server", id));
@@ -165,7 +165,7 @@ public class ServerApiImpl implements ServerApi {
                         patchRequest
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 ModelsPatchServerResponse response = httpResponse.getData();
 
@@ -227,7 +227,7 @@ public class ServerApiImpl implements ServerApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -257,7 +257,7 @@ public class ServerApiImpl implements ServerApi {
                         request
                 );
                 StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitAndRequireWrite(writeRevision);
+                networkCopySynchronizer.awaitWriteRevision(writeRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

@@ -27,13 +27,6 @@ public record StateRevision(long historyId, long revision) {
         return parse(historyIdValues, revisionValues);
     }
 
-    boolean isHeldBy(long copyHistoryId, long copyRevision) {
-        if (copyHistoryId != historyId) {
-            return false;
-        }
-        return Long.compareUnsigned(copyRevision, revision) >= 0;
-    }
-
     private static @Nullable StateRevision parse(@Nullable List<String> historyIdValues, @Nullable List<String> revisionValues) {
         Long historyId = parseFirstNumber(historyIdValues);
         Long revision = parseFirstNumber(revisionValues);

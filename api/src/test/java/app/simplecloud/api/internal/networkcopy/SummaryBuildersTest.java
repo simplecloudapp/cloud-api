@@ -162,6 +162,6 @@ class SummaryBuildersTest {
         NetworkState snapshot = NetworkState.newBuilder().addServerGroups(stateServerGroup).build();
 
         assertThrows(IllegalArgumentException.class, () -> NetworkCopy.buildGroupSummary(stateServerGroup));
-        assertThrows(IllegalArgumentException.class, () -> NetworkCopy.createFromSnapshot(snapshot, "0d000000-0000-4000-8000-000000000001", 1));
+        assertThrows(IllegalArgumentException.class, () -> NetworkCopy.createFromSnapshot(snapshot, "0d000000-0000-4000-8000-000000000001"));
     }
 }

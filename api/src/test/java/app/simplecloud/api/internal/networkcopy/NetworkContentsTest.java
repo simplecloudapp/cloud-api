@@ -14,8 +14,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkContentsTest {
 
@@ -38,7 +40,7 @@ class NetworkContentsTest {
     private static final List<String> ALL_SERVERS = List.of(LOBBY_1, LOBBY_2, GAME_1, PROXY_1, SURVIVAL_1, LOBBY_PERSISTENT_1);
 
     // A group and a persistent server share the name "lobby" and the tag "hub".
-    private static final NetworkContents CONTENTS = new NetworkContents(1, 1, 1,
+    private static final NetworkContents CONTENTS = new NetworkContents(1, 1,
             List.of(
                     buildServerSummary(LOBBY_1, LOBBY, null, 1, ServerState.INGAME, HOST_1, "2026-11-17T10:00:01Z", "2026-11-17T10:01:00Z"),
                     buildServerSummary(LOBBY_2, LOBBY, null, 2, ServerState.AVAILABLE, HOST_1, "2026-11-17T10:00:00Z", "2026-11-17T10:05:00Z"),
@@ -56,6 +58,22 @@ class NetworkContentsTest {
                     buildPersistentServerSummary(LOBBY_PERSISTENT, "lobby", "PROXY", false, null, "hub"),
                     buildPersistentServerSummary(SURVIVAL, "survival", "SERVER", true, HOST_1, "main")
             ));
+
+    @Test
+    void contentsIncludeOnlyChangesUpToTheirRevisionInTheSameHistory() {
+        assertTrue(CONTENTS.includes(new StateRevision(1, 0)));
+        assertTrue(CONTENTS.includes(new StateRevision(1, 1)));
+        assertFalse(CONTENTS.includes(new StateRevision(1, 2)));
+        assertFalse(CONTENTS.includes(new StateRevision(2, 1)));
+    }
+
+    @Test
+    void revisionsAreUnsigned() {
+        NetworkContents newer = new NetworkContents(1, Long.MIN_VALUE, List.of(), List.of(), List.of());
+
+        assertTrue(newer.includes(new StateRevision(1, 1)));
+        assertFalse(CONTENTS.includes(new StateRevision(1, Long.MIN_VALUE)));
+    }
 
     @Test
     void serverFiltersMatchTheServerItsGroupOrItsPersistentServer() {

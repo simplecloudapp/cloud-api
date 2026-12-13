@@ -304,7 +304,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_STOP, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> stop.get());
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -317,7 +317,7 @@ class ServerApiImplCopyTest {
 
         Server updatedServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(FIRST_SERVER_ID, updatedServer.getServerId());
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -331,7 +331,7 @@ class ServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, update::get);
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -345,7 +345,7 @@ class ServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -358,7 +358,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.findAnsweringContents().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -367,11 +367,11 @@ class ServerApiImplCopyTest {
         sendsRevisionHeaders = false;
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
-        NetworkContents contentsAfterWrites = synchronizer.findAnsweringContents();
+        NetworkContents contentsAfterWrites = synchronizer.findReadableContents();
         localController.receive("pulse", buildPulseAtRevision5());
 
         assertNull(contentsAfterWrites);
-        assertEquals(5, synchronizer.findAnsweringContents().revision());
+        assertEquals(5, synchronizer.findReadableContents().revision());
         assertEquals(List.of(SNAPSHOT_LOAD, SNAPSHOT_LOAD), listSnapshotLoads());
     }
 

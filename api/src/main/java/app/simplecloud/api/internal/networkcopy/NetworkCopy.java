@@ -48,7 +48,6 @@ final class NetworkCopy {
     private final String networkId;
     private final long historyId;
     private long revision;
-    private final long loadNumber;
     private final Map<String, ServerItem> serverItemsById = new HashMap<>();
     private final Map<String, GroupItem> groupItemsById = new HashMap<>();
     private final Map<String, PersistentServerItem> persistentServerItemsById = new HashMap<>();
@@ -64,15 +63,14 @@ final class NetworkCopy {
     private record PersistentServerItem(ModelsPersistentServerSummary summary, Instant createdAt, long contentHash) {
     }
 
-    private NetworkCopy(String networkId, long historyId, long revision, long loadNumber) {
+    private NetworkCopy(String networkId, long historyId, long revision) {
         this.networkId = networkId;
         this.historyId = historyId;
         this.revision = revision;
-        this.loadNumber = loadNumber;
     }
 
-    static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId, long loadNumber) {
-        NetworkCopy networkCopy = new NetworkCopy(networkId, snapshot.getHistoryId(), snapshot.getRevision(), loadNumber);
+    static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId) {
+        NetworkCopy networkCopy = new NetworkCopy(networkId, snapshot.getHistoryId(), snapshot.getRevision());
         for (StateServer stateServer : snapshot.getServersList()) {
             networkCopy.putServer(stateServer);
         }
@@ -92,10 +90,6 @@ final class NetworkCopy {
 
     long revision() {
         return revision;
-    }
-
-    long loadNumber() {
-        return loadNumber;
     }
 
     // A parse error can leave a batch partially applied. Discard the copy on failure.
@@ -148,7 +142,7 @@ final class NetworkCopy {
         List<ModelsServerGroupSummary> groups = buildGroupSummaries();
         Map<String, Integer> playerCounts = countPlayersByPersistentServerId(servers);
         List<ModelsPersistentServerSummary> persistentServers = buildPersistentServerSummaries(playerCounts);
-        return new NetworkContents(historyId, revision, loadNumber, servers, groups, persistentServers);
+        return new NetworkContents(historyId, revision, servers, groups, persistentServers);
     }
 
     private List<ModelsServerSummary> buildServerSummaries() {

@@ -16,9 +16,6 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Random;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
@@ -31,7 +28,7 @@ public final class NetworkCopySynchronizer {
     private final SnapshotLoader snapshotLoader;
     private final String networkId;
     private final LongSupplier nanoClock;
-    private final Duration revisionWaitLimit;
+    private final NetworkCopyReads reads;
     private volatile @Nullable Dispatcher natsDispatcher;
 
     // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
@@ -43,9 +40,6 @@ public final class NetworkCopySynchronizer {
 
     private volatile @Nullable Long lastUnparsableMessageWarningAtNanos;
     private volatile @Nullable Connection natsConnection;
-    private final AtomicReference<AnswerState> answerState = new AtomicReference<>(AnswerState.NONE);
-    private final AtomicLong interruptionCount = new AtomicLong();
-    private final Object revisionWaitMonitor = new Object();
 
     public NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
         this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime, new Random(), Thread::sleep, REVISION_WAIT_LIMIT);
@@ -63,7 +57,7 @@ public final class NetworkCopySynchronizer {
         this.loadSchedule = new LoadSchedule(nanoClock, random);
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.nanoClock = nanoClock;
-        this.revisionWaitLimit = revisionWaitLimit;
+        this.reads = new NetworkCopyReads(nanoClock, this::isNatsConnected, revisionWaitLimit);
     }
 
     public void start(Connection connection) {
@@ -91,49 +85,27 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    public @Nullable NetworkContents findAnsweringContents() {
-        AnswerState state = answerState.get();
-        NetworkContents contents = state.findContentsMeetingRequirements();
-        if (contents == null) {
-            return null;
-        }
-        HandledPulse pulse = state.lastHandledPulse();
-        if (pulse == null || !pulse.allowsAnswersAt(nanoClock.getAsLong())) {
-            return null;
-        }
-        if (interruptionCount.get() != pulse.interruptionCountAtStart() || !isNatsConnected()) {
-            return null;
-        }
-        return contents;
+    public @Nullable NetworkContents findReadableContents() {
+        return reads.findReadableContents();
     }
 
-    public void awaitAndRequireRevision(@Nullable StateRevision stateRevision) {
-        if (stateRevision == null || answerState.get().copyRequirements().isPreviousHistory(stateRevision.historyId())) {
-            return;
+    public void awaitEventRevision(@Nullable StateRevision revision) {
+        if (revision != null) {
+            reads.awaitRevision(revision);
         }
-        RequiredRevision required = new RequiredRevision(stateRevision, snapshotLoader.countLoadsBegun());
-        NetworkContents answeringContents = findAnsweringContents();
-        // A batch can catch up within one history. A different history needs a snapshot.
-        if (answeringContents == null || answeringContents.historyId() == stateRevision.historyId()) {
-            awaitRevisionUpToLimit(required);
-        }
-        // Requiring the revision before waiting would turn answers off and end the wait immediately.
-        answerState.updateAndGet(state -> state.withRequiredRevision(required));
     }
 
-    public void awaitAndRequireWrite(@Nullable StateRevision writeRevision) {
-        if (writeRevision != null) {
-            awaitAndRequireRevision(writeRevision);
+    public void awaitWriteRevision(@Nullable StateRevision revision) {
+        if (revision == null) {
+            reads.requireSnapshotAfterWrite();
             return;
         }
-        long loadsBegunWhenLearned = snapshotLoader.countLoadsBegun();
-        answerState.updateAndGet(state -> state.withWriteWithoutRevision(loadsBegunWhenLearned));
+        reads.awaitRevision(revision);
     }
 
     // Called at both ends of an interruption. A load during the outage can still miss batches.
     public void stopAnsweringUntilNextPulseLoads() {
-        interruptionCount.incrementAndGet();
-        wakeRevisionWaits();
+        reads.recordInterruption();
     }
 
     private void handlePulseMessage(Message message) {
@@ -181,7 +153,7 @@ public final class NetworkCopySynchronizer {
     void handlePulse(StatePulse pulse) {
         // Read the counter before the connection status and before waiting for the lock.
         // Otherwise a disconnect while waiting could look like an uninterrupted pulse.
-        long interruptionsAtStart = interruptionCount.get();
+        long interruptionsAtStart = reads.interruptionCount();
         boolean connectedAtStart = isNatsConnected();
         applyPulseUnderLock(pulse, interruptionsAtStart, connectedAtStart);
     }
@@ -203,8 +175,7 @@ public final class NetworkCopySynchronizer {
             boolean connectedAtBothEnds = connectedAtStart && isNatsConnected();
             HandledPulse handled = new HandledPulse(
                     nanoClock.getAsLong(), interruptionsAtStart, connectedAtBothEnds, pulse.getCopyMode());
-            answerState.updateAndGet(state -> state.withPulseHandled(contents, handled));
-            wakeRevisionWaits();
+            reads.publishPulse(contents, handled);
         } catch (SnapshotRefusedException e) {
             snapshotRefused = true;
             discardCopy("the controller refuses the network state to this credential");
@@ -235,7 +206,7 @@ public final class NetworkCopySynchronizer {
         }
         try {
             networkCopy.applyBatch(batch);
-            replaceContents(networkCopy.buildContents());
+            reads.publishContents(networkCopy.buildContents());
         } catch (RuntimeException e) {
             discardCopy("a change message could not be read: " + e);
             scheduleReload(LoadReason.UNREADABLE);
@@ -264,21 +235,19 @@ public final class NetworkCopySynchronizer {
     }
 
     private @Nullable LoadReason findRequiredReload(StatePulse pulse, long interruptionsAtStart) {
-        AnswerState state = answerState.get();
-        CopyRequirements requirements = state.copyRequirements();
-        if (pulse.getHistoryId() != networkCopy.historyId()
-                || requirements.hasUnheldRevisionOfAnotherHistory(networkCopy.historyId(), networkCopy.loadNumber())) {
+        if (pulse.getHistoryId() != networkCopy.historyId()) {
             return LoadReason.HISTORY;
         }
-        if (requirements.hasUnheldWriteWithoutRevision(networkCopy.loadNumber())) {
-            return LoadReason.NO_REVISION;
+        LoadReason requiredSnapshot = reads.requiredSnapshotReason();
+        if (requiredSnapshot != null) {
+            return requiredSnapshot;
         }
         if (Long.compareUnsigned(pulse.getRevision(), networkCopy.revision()) > 0) {
             return LoadReason.GAP;
         }
         // NATS can deliver a queued pulse before its reconnect callback, even after losing batches.
         boolean interruptedSinceLoad = interruptionsAtStart != interruptionCountBeforeLastLoad;
-        if (interruptedSinceLoad || !state.lastHandledPulse().connectedAtStartAndEnd()) {
+        if (interruptedSinceLoad || reads.wasDisconnectedDuringLastPulse()) {
             return LoadReason.INTERRUPTION;
         }
         // A snapshot can be ahead of the relay. Only compare checksums at the same revision.
@@ -309,6 +278,7 @@ public final class NetworkCopySynchronizer {
         try {
             return loadSnapshot(LoadReason.REFRESH, interruptionsAtStart);
         } catch (IOException | RuntimeException e) {
+            reads.snapshotFailed();
             LOGGER.info("Network copy kept, its refresh failed: " + e);
             loadSchedule.scheduleNextRefresh();
             return updateMetrics(pulse);
@@ -323,6 +293,7 @@ public final class NetworkCopySynchronizer {
         try {
             return loadSnapshot(nextLoadReason, interruptionsAtStart);
         } catch (IOException | RuntimeException e) {
+            reads.snapshotFailed();
             loadSchedule.recordFailedLoad();
             LOGGER.info("Network copy not loaded, reads go to the controller: " + e);
             return null;
@@ -330,6 +301,8 @@ public final class NetworkCopySynchronizer {
     }
 
     private NetworkContents loadSnapshot(LoadReason reason, long interruptionsAtStart) throws IOException, SnapshotRefusedException {
+        snapshotLoader.pauseBeforeReload(reason);
+        reads.beginSnapshot();
         NetworkCopy loadedCopy = snapshotLoader.loadCopy(reason);
         NetworkContents contents = loadedCopy.buildContents();
         loadSchedule.recordLoadedCopy(reason);
@@ -360,39 +333,6 @@ public final class NetworkCopySynchronizer {
             LOGGER.info("Network copy dropped, reads go to the controller: " + cause);
         }
         networkCopy = null;
-        replaceContents(null);
-    }
-
-    private void replaceContents(@Nullable NetworkContents contents) {
-        answerState.updateAndGet(state -> state.withContents(contents));
-        wakeRevisionWaits();
-    }
-
-    private void wakeRevisionWaits() {
-        synchronized (revisionWaitMonitor) {
-            revisionWaitMonitor.notifyAll();
-        }
-    }
-
-    private void awaitRevisionUpToLimit(RequiredRevision revision) {
-        long deadline = System.nanoTime() + revisionWaitLimit.toNanos();
-        synchronized (revisionWaitMonitor) {
-            while (true) {
-                NetworkContents contents = findAnsweringContents();
-                if (contents == null || revision.isHeldBy(contents)) {
-                    return;
-                }
-                long remaining = deadline - System.nanoTime();
-                if (remaining <= 0) {
-                    return;
-                }
-                try {
-                    TimeUnit.NANOSECONDS.timedWait(revisionWaitMonitor, remaining);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-            }
-        }
+        reads.discard();
     }
 }
