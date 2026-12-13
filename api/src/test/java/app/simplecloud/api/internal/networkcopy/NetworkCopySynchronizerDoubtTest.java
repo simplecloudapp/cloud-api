@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * In doubt, reads go over HTTP. Each case starts with a copy loaded at revision 5 and runs its steps. Then reads must
- * go where the table says. Ten minutes and one pulse later, the copy must equal the controller's state, and the
+ * go where the table says. Five seconds and one pulse later, the copy must equal the controller's state, and the
  * loads after the first must have given the reasons the table lists.
  */
 class NetworkCopySynchronizerDoubtTest {
@@ -95,9 +95,9 @@ class NetworkCopySynchronizerDoubtTest {
                     setup.deliver(unrelayedBatch);
                     setup.deliver(setup.controller.buildPulseAt(5));
                 }), Reads.COPY, List.of("interruption")),
-                Arguments.of("checksum mismatch twice within 10 minutes", defineSteps(setup -> {
+                Arguments.of("a replacement snapshot also fails its checksum", defineSteps(setup -> {
                     setup.deliver(setup.controller.buildPulseWithWrongChecksum());
-                    setup.advanceTime(Duration.ofMinutes(9));
+                    setup.advanceTime(Duration.ofSeconds(5));
                     setup.deliver(setup.controller.buildPulseWithWrongChecksum());
                 }), Reads.HTTP, List.of("checksum", "checksum"))
         );
@@ -151,7 +151,7 @@ class NetworkCopySynchronizerDoubtTest {
         } else {
             assertCopyEqualsTheControllersState();
         }
-        setup.advanceTime(Duration.ofMinutes(10));
+        setup.advanceTime(Duration.ofSeconds(5));
         setup.deliver(controller.buildPulse());
         assertCopyEqualsTheControllersState();
         assertEquals(expectedLoadReasons, loadReasons);

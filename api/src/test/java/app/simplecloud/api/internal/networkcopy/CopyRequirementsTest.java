@@ -31,63 +31,58 @@ class CopyRequirementsTest {
 
     static Stream<Arguments> listCases() {
         return Stream.of(
-                // Case, steps in this order, copy, held, unheld revision of another history, unheld write without a revision,
-                // ended history ids.
-                Arguments.of("nothing learned", List.of(), copy(1, 5, 1), true, false, false, List.of()),
-                Arguments.of("same history, copy at the revision", List.of(learned(1, 6, 1)), copy(1, 6, 1), true, false, false, List.of()),
-                Arguments.of("same history, copy above", List.of(learned(1, 6, 1)), copy(1, 7, 1), true, false, false, List.of()),
-                Arguments.of("same history, copy below", List.of(learned(1, 6, 1)), copy(1, 5, 1), false, false, false, List.of()),
-                Arguments.of("same history, copy below, loaded after", List.of(learned(1, 6, 1)), copy(1, 5, 2), true, false, false, List.of()),
+                Arguments.of("nothing learned", List.of(), copy(1, 5, 1), true, false, false, null),
+                Arguments.of("same history, copy at the revision", List.of(learned(1, 6, 1)), copy(1, 6, 1), true, false, false, null),
+                Arguments.of("same history, copy above", List.of(learned(1, 6, 1)), copy(1, 7, 1), true, false, false, null),
+                Arguments.of("same history, copy below", List.of(learned(1, 6, 1)), copy(1, 5, 1), false, false, false, null),
+                Arguments.of("same history, copy below, loaded after", List.of(learned(1, 6, 1)), copy(1, 5, 2), true, false, false, null),
                 Arguments.of("lower revision learned later does not lower",
-                        List.of(learned(1, 7, 1), learned(1, 6, 1)), copy(1, 6, 1), false, false, false, List.of()),
+                        List.of(learned(1, 7, 1), learned(1, 6, 1)), copy(1, 6, 1), false, false, false, null),
                 Arguments.of("higher revision learned later raises",
-                        List.of(learned(1, 6, 1), learned(1, 7, 1)), copy(1, 6, 1), false, false, false, List.of()),
+                        List.of(learned(1, 6, 1), learned(1, 7, 1)), copy(1, 6, 1), false, false, false, null),
                 Arguments.of("higher revision learned later counts its own loads",
-                        List.of(learned(1, 6, 1), learned(1, 7, 3)), copy(1, 5, 2), false, false, false, List.of()),
+                        List.of(learned(1, 6, 1), learned(1, 7, 3)), copy(1, 5, 2), false, false, false, null),
                 Arguments.of("equal revision learned later keeps the first loads",
-                        List.of(learned(1, 6, 1), learned(1, 6, 3)), copy(1, 5, 2), true, false, false, List.of()),
-                Arguments.of("revision above the signed range", List.of(learned(1, -1, 1)), copy(1, 5, 1), false, false, false, List.of()),
+                        List.of(learned(1, 6, 1), learned(1, 6, 3)), copy(1, 5, 2), true, false, false, null),
+                Arguments.of("revision above the signed range", List.of(learned(1, -1, 1)), copy(1, 5, 1), false, false, false, null),
                 Arguments.of("lower revision learned later does not lower one above the signed range",
-                        List.of(learned(1, -1, 1), learned(1, 6, 1)), copy(1, 6, 1), false, false, false, List.of()),
-                Arguments.of("copy above the signed range", List.of(learned(1, 6, 1)), copy(1, -1, 1), true, false, false, List.of()),
-                Arguments.of("other history, loaded before", List.of(learned(2, 4, 1)), copy(1, 9, 1), false, true, false, List.of()),
-                Arguments.of("other history, loaded after", List.of(learned(2, 4, 1)), copy(1, 9, 2), true, false, false, List.of()),
+                        List.of(learned(1, -1, 1), learned(1, 6, 1)), copy(1, 6, 1), false, false, false, null),
+                Arguments.of("copy above the signed range", List.of(learned(1, 6, 1)), copy(1, -1, 1), true, false, false, null),
+                Arguments.of("other history, loaded before", List.of(learned(2, 4, 1)), copy(1, 9, 1), false, true, false, null),
+                Arguments.of("other history, loaded after", List.of(learned(2, 4, 1)), copy(1, 9, 2), true, false, false, null),
                 Arguments.of("late revision of an unseen history after a write of the new one",
-                        List.of(learned(2, 4, 1), learned(1, 3, 1)), copy(1, 3, 1), false, true, false, List.of()),
+                        List.of(learned(2, 4, 1), learned(1, 3, 1)), copy(1, 3, 1), false, true, false, null),
                 Arguments.of("both histories, loaded after both",
-                        List.of(learned(2, 4, 1), learned(1, 3, 1)), copy(2, 4, 2), true, false, false, List.of()),
+                        List.of(learned(2, 4, 1), learned(1, 3, 1)), copy(2, 4, 2), true, false, false, null),
                 Arguments.of("both histories, copy holds only its own",
-                        List.of(learned(1, 3, 1), learned(2, 4, 1)), copy(2, 4, 1), false, true, false, List.of()),
+                        List.of(learned(1, 3, 1), learned(2, 4, 1)), copy(2, 4, 1), false, true, false, null),
                 Arguments.of("late revision after a switchover costs no load and no wait",
-                        List.of(endedLoad(1, 1), endedLoad(2, 2), learned(1, 9, 2)), copy(2, 5, 2), true, false, false, List.of(1L)),
-                Arguments.of("load ends the history of a revision learned before it began",
-                        List.of(endedLoad(1, 1), learned(3, 4, 1), endedLoad(2, 2)), copy(2, 5, 2), true, false, false, List.of(1L, 3L)),
+                        List.of(endedLoad(1, 1), endedLoad(2, 2), learned(1, 9, 2)), copy(2, 5, 2), true, false, false, 1L),
+                Arguments.of("a revision from an unseen history does not replace the previous history",
+                        List.of(endedLoad(1, 1), learned(3, 4, 1), endedLoad(2, 2)), copy(2, 5, 2), true, false, false, 1L),
                 Arguments.of("revision learned during the load stays and its history does not end",
-                        List.of(endedLoad(1, 1), learned(3, 4, 2), endedLoad(2, 2)), copy(2, 5, 2), false, true, false, List.of(1L)),
+                        List.of(endedLoad(1, 1), learned(3, 4, 2), endedLoad(2, 2)), copy(2, 5, 2), false, true, false, 1L),
                 Arguments.of("revision of the replaced history learned during the load is dropped",
-                        List.of(endedLoad(1, 1), learned(1, 9, 2), endedLoad(2, 2)), copy(2, 5, 2), true, false, false, List.of(1L)),
+                        List.of(endedLoad(1, 1), learned(1, 9, 2), endedLoad(2, 2)), copy(2, 5, 2), true, false, false, 1L),
                 Arguments.of("revision of the loaded history learned before the load is dropped",
-                        List.of(endedLoad(1, 1), learned(2, 9, 1), endedLoad(2, 2)), copy(2, 5, 2), true, false, false, List.of(1L)),
-                Arguments.of("eight ended ids are all kept",
-                        List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 3), endedLoad(4, 4), endedLoad(5, 5),
-                                endedLoad(6, 6), endedLoad(7, 7), endedLoad(8, 8), endedLoad(9, 9), learned(1, 3, 9)),
-                        copy(9, 5, 9), true, false, false, List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L)),
-                Arguments.of("the ninth ended id drops the oldest",
-                        List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 3), endedLoad(4, 4), endedLoad(5, 5),
-                                endedLoad(6, 6), endedLoad(7, 7), endedLoad(8, 8), endedLoad(9, 9), endedLoad(10, 10),
-                                learned(1, 3, 10)),
-                        copy(10, 5, 10), false, true, false, List.of(2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L)),
+                        List.of(endedLoad(1, 1), learned(2, 9, 1), endedLoad(2, 2)), copy(2, 5, 2), true, false, false, 1L),
+                Arguments.of("refresh keeps the previous history",
+                        List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 2), learned(1, 9, 3)),
+                        copy(2, 5, 3), true, false, false, 1L),
+                Arguments.of("two switchovers make the first history unknown",
+                        List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 3), learned(1, 9, 3)),
+                        copy(3, 5, 3), false, true, false, 2L),
                 Arguments.of("write without a revision, copy loaded before it",
-                        List.of(writeWithoutRevision(1)), copy(1, 9, 1), false, false, true, List.of()),
+                        List.of(writeWithoutRevision(1)), copy(1, 9, 1), false, false, true, null),
                 Arguments.of("write without a revision, copy loaded after it",
-                        List.of(writeWithoutRevision(1)), copy(1, 5, 2), true, false, false, List.of()),
+                        List.of(writeWithoutRevision(1)), copy(1, 5, 2), true, false, false, null),
                 Arguments.of("an earlier write without a revision does not lower a later one",
-                        List.of(writeWithoutRevision(3), writeWithoutRevision(1)), copy(1, 5, 3), false, false, true, List.of()),
+                        List.of(writeWithoutRevision(3), writeWithoutRevision(1)), copy(1, 5, 3), false, false, true, null),
                 Arguments.of("an ended load keeps a write without a revision learned during it",
-                        List.of(writeWithoutRevision(2), endedLoad(2, 1)), copy(1, 5, 2), false, false, true, List.of()),
+                        List.of(writeWithoutRevision(2), endedLoad(2, 1)), copy(1, 5, 2), false, false, true, null),
                 Arguments.of("a history loaded again is no longer ended",
                         List.of(endedLoad(1, 1), endedLoad(2, 2), endedLoad(3, 1), learned(1, 9, 3)),
-                        copy(1, 5, 3), false, false, false, List.of(2L))
+                        copy(1, 5, 3), false, false, false, 2L)
         );
     }
 
@@ -100,7 +95,7 @@ class CopyRequirementsTest {
             boolean held,
             boolean unheldOfAnotherHistory,
             boolean unheldWriteWithoutRevision,
-            List<Long> endedHistoryIds) {
+            Long previousHistoryId) {
         CopyRequirements copyRequirements = applyAll(steps);
 
         assertEquals(held, copyRequirements.isHeldBy(copy.historyId(), copy.revision(), copy.loadNumber()), "held");
@@ -108,7 +103,7 @@ class CopyRequirementsTest {
                 "unheld revision of another history");
         assertEquals(unheldWriteWithoutRevision, copyRequirements.hasUnheldWriteWithoutRevision(copy.loadNumber()),
                 "unheld write without a revision");
-        assertEquals(endedHistoryIds, copyRequirements.endedHistoryIds(), "ended history ids");
+        assertEquals(previousHistoryId, copyRequirements.previousHistoryId(), "previous history");
     }
 
     @Test

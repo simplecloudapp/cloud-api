@@ -1,7 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.time.Duration;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
@@ -11,18 +9,12 @@ final class LoadSchedule {
     static final Duration LONGEST_REFRESH_INTERVAL = Duration.ofMinutes(35);
     static final Duration SHORTEST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
     static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
-    static final Duration CHECKSUM_LOAD_INTERVAL = Duration.ofMinutes(10);
 
     private final LongSupplier nanoClock;
     private final RandomGenerator random;
-    private long lastLoadEndedAtNanos;
-    private long refreshIntervalNanos;
+    private long nextRefreshAtNanos;
     private Duration loadRetryDelay = Duration.ZERO;
     private long lastFailureAtNanos;
-    // A failed refresh must not delay recovery if the copy later becomes unusable.
-    private Duration refreshRetryDelay = Duration.ZERO;
-    private long lastRefreshFailureAtNanos;
-    private @Nullable Long lastChecksumLoadStartedAtNanos;
     private boolean awaitingConfirmation;
 
     LoadSchedule(LongSupplier nanoClock, RandomGenerator random) {
@@ -30,26 +22,17 @@ final class LoadSchedule {
         this.random = random;
     }
 
-    boolean canLoad(LoadReason reason) {
-        if (isWithinDelay(lastFailureAtNanos, loadRetryDelay)) {
-            return false;
-        }
-        return reason != LoadReason.CHECKSUM || isChecksumLoadAllowed();
+    boolean isWaitingToRetry() {
+        return !loadRetryDelay.isZero() && nanoClock.getAsLong() - lastFailureAtNanos < loadRetryDelay.toNanos();
     }
 
     boolean isRefreshDue() {
-        long nanosSinceLoad = nanoClock.getAsLong() - lastLoadEndedAtNanos;
-        boolean lastLoadIsOld = nanosSinceLoad >= refreshIntervalNanos;
-        return lastLoadIsOld && !isWithinDelay(lastRefreshFailureAtNanos, refreshRetryDelay);
+        return nanoClock.getAsLong() - nextRefreshAtNanos >= 0;
     }
 
-    // During a rolling update two Controller versions can produce different checksums on every pulse.
-    boolean isChecksumLoadAllowed() {
-        if (lastChecksumLoadStartedAtNanos == null) {
-            return true;
-        }
-        long nanosSinceChecksumLoad = nanoClock.getAsLong() - lastChecksumLoadStartedAtNanos;
-        return nanosSinceChecksumLoad >= CHECKSUM_LOAD_INTERVAL.toNanos();
+    void scheduleNextRefresh() {
+        long interval = random.nextLong(SHORTEST_REFRESH_INTERVAL.toNanos(), LONGEST_REFRESH_INTERVAL.toNanos());
+        nextRefreshAtNanos = nanoClock.getAsLong() + interval;
     }
 
     void recordFailedLoad() {
@@ -57,15 +40,8 @@ final class LoadSchedule {
         lastFailureAtNanos = nanoClock.getAsLong();
     }
 
-    void recordFailedRefresh() {
-        refreshRetryDelay = lengthenRetryDelay(refreshRetryDelay);
-        lastRefreshFailureAtNanos = nanoClock.getAsLong();
-    }
-
     void recordLoadedCopy(LoadReason reason) {
-        lastLoadEndedAtNanos = nanoClock.getAsLong();
-        refreshIntervalNanos = random.nextLong(SHORTEST_REFRESH_INTERVAL.toNanos(), LONGEST_REFRESH_INTERVAL.toNanos());
-        refreshRetryDelay = Duration.ZERO;
+        scheduleNextRefresh();
         awaitingConfirmation = reason != LoadReason.START && reason != LoadReason.REFRESH;
         if (!awaitingConfirmation) {
             loadRetryDelay = Duration.ZERO;
@@ -89,18 +65,6 @@ final class LoadSchedule {
             recordFailedLoad();
             awaitingConfirmation = false;
         }
-    }
-
-    void recordChecksumLoad() {
-        lastChecksumLoadStartedAtNanos = nanoClock.getAsLong();
-    }
-
-    private boolean isWithinDelay(long failureAtNanos, Duration retryDelay) {
-        if (retryDelay.isZero()) {
-            return false;
-        }
-        long nanosSinceFailure = nanoClock.getAsLong() - failureAtNanos;
-        return nanosSinceFailure < retryDelay.toNanos();
     }
 
     private static Duration lengthenRetryDelay(Duration retryDelay) {

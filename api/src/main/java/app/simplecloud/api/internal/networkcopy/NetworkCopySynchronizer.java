@@ -108,7 +108,7 @@ public final class NetworkCopySynchronizer {
     }
 
     public void awaitAndRequireRevision(@Nullable StateRevision stateRevision) {
-        if (stateRevision == null || answerState.get().copyRequirements().isHistoryEnded(stateRevision.historyId())) {
+        if (stateRevision == null || answerState.get().copyRequirements().isPreviousHistory(stateRevision.historyId())) {
             return;
         }
         RequiredRevision required = new RequiredRevision(stateRevision, snapshotLoader.countLoadsBegun());
@@ -310,15 +310,14 @@ public final class NetworkCopySynchronizer {
             return loadSnapshot(LoadReason.REFRESH, interruptionsAtStart);
         } catch (IOException | RuntimeException e) {
             LOGGER.info("Network copy kept, its refresh failed: " + e);
-            NetworkContents contents = updateMetrics(pulse);
-            loadSchedule.recordFailedRefresh();
-            return contents;
+            loadSchedule.scheduleNextRefresh();
+            return updateMetrics(pulse);
         }
     }
 
     private @Nullable NetworkContents loadSnapshotIfDue(long interruptionsAtStart)
             throws SnapshotRefusedException {
-        if (!loadSchedule.canLoad(nextLoadReason)) {
+        if (loadSchedule.isWaitingToRetry()) {
             return null;
         }
         try {
@@ -331,9 +330,6 @@ public final class NetworkCopySynchronizer {
     }
 
     private NetworkContents loadSnapshot(LoadReason reason, long interruptionsAtStart) throws IOException, SnapshotRefusedException {
-        if (reason == LoadReason.CHECKSUM) {
-            loadSchedule.recordChecksumLoad();
-        }
         NetworkCopy loadedCopy = snapshotLoader.loadCopy(reason);
         NetworkContents contents = loadedCopy.buildContents();
         loadSchedule.recordLoadedCopy(reason);

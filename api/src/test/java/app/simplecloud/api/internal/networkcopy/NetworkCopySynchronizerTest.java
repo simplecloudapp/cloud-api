@@ -406,20 +406,26 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void secondChecksumMismatchWithinTenMinutesLoadsOnlyTenMinutesAfterTheFirstChecksumLoad() throws InterruptedException {
+    void repeatedChecksumMismatchesUseTheNormalRecoveryDelay() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
-        StatePulse pulseWithAnotherChecksum = buildPulseWithChecksum(1, 5, 1);
-        synchronizer.handlePulse(pulseWithAnotherChecksum);
-        advanceTime(Duration.ofMinutes(1));
-
-        synchronizer.handlePulse(pulseWithAnotherChecksum);
-        assertNull(synchronizer.findAnsweringContents());
-        advanceTime(Duration.ofMinutes(9).minusMillis(1));
-        synchronizer.handlePulse(pulseWithAnotherChecksum);
+        StatePulse mismatch = buildPulseWithChecksum(1, 5, ~contentHashOf(FIRST_SERVER_ID));
+        synchronizer.handlePulse(mismatch);
         assertEquals(List.of("start", "checksum"), takeLoadReasons());
 
-        advanceTime(Duration.ofMillis(1));
-        synchronizer.handlePulse(pulseWithAnotherChecksum);
+        for (int seconds : List.of(5, 10)) {
+            synchronizer.handlePulse(mismatch);
+            assertNull(synchronizer.findAnsweringContents());
+            advanceTime(Duration.ofSeconds(seconds).minusMillis(1));
+            synchronizer.handlePulse(mismatch);
+            assertEquals(List.of(), takeLoadReasons());
+
+            advanceTime(Duration.ofMillis(1));
+            synchronizer.handlePulse(mismatch);
+            assertEquals(List.of("checksum"), takeLoadReasons());
+        }
+
+        synchronizer.handlePulse(buildPulseWithChecksum(1, 5, contentHashOf(FIRST_SERVER_ID)));
+        synchronizer.handlePulse(mismatch);
         assertEquals(List.of("checksum"), takeLoadReasons());
     }
 
@@ -651,7 +657,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void pulseWhileAFailedRefreshWaitsTakesItsMetrics() {
+    void pulseAfterAFailedRefreshStillUpdatesMetrics() {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         responseCode = 500;
@@ -669,27 +675,25 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void failedRefreshIsTriedAgainAfterFiveSecondsAndThenAfterTenSeconds() {
+    void failedRefreshWaitsForTheNextRegularRefresh() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 5));
+        responseCode = 200;
 
-        assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
-        assertLoadsAgainOnlyAfter(Duration.ofSeconds(10));
+        assertLoadsAgainOnlyAfter(Duration.ofMinutes(30));
+
+        assertEquals(List.of("start", "refresh", "refresh"), takeLoadReasons());
         assertNotNull(synchronizer.findAnsweringContents());
     }
 
     @Test
-    void failedRefreshesDoNotDelayTheLoadAfterAReconnect() throws InterruptedException {
+    void failedRefreshDoesNotDelayRecoveryAfterAReconnect() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         advanceTime(Duration.ofMinutes(30));
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 5));
-        for (Duration delay : List.of(Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(20))) {
-            advanceTime(delay);
-            synchronizer.handlePulse(buildPulse(1, 5));
-        }
         responseCode = 200;
         disconnect();
         natsConnection.setStatus(Connection.Status.CONNECTED);
@@ -697,7 +701,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertEquals(List.of("start", "refresh", "refresh", "refresh", "refresh", "interruption"), takeLoadReasons());
+        assertEquals(List.of("start", "refresh", "interruption"), takeLoadReasons());
         assertNotNull(synchronizer.findAnsweringContents());
     }
 
@@ -934,7 +938,7 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void lateRevisionOfAnEndedHistoryIdCostsNoWaitAndNoLoad() throws InterruptedException {
+    void lateRevisionOfThePreviousHistoryCostsNoWaitAndNoLoad() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
@@ -944,6 +948,24 @@ class NetworkCopySynchronizerTest {
 
         assertEquals(List.of("start", "history"), takeLoadReasons());
         assertNotNull(synchronizer.findAnsweringContents());
+    }
+
+    @Test
+    void aLateRevisionFromTwoSwitchoversAgoRequiresAFreshSnapshot() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(2, 5));
+        synchronizer.handlePulse(buildPulse(2, 5));
+        servedSnapshot = buildSnapshot(3, 5, FIRST_SERVER_ID);
+        synchronizer.handlePulse(buildPulse(3, 5));
+        synchronizer.handlePulse(buildPulse(3, 5));
+
+        synchronizer.awaitAndRequireRevision(new StateRevision(1, 9));
+        assertNull(synchronizer.findAnsweringContents());
+        synchronizer.handlePulse(buildPulse(3, 5));
+
+        assertEquals(List.of("start", "history", "history", "history"), takeLoadReasons());
+        assertEquals(3, synchronizer.findAnsweringContents().historyId());
     }
 
     @Test
