@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import io.nats.client.Connection;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
@@ -9,41 +8,42 @@ import java.util.concurrent.TimeUnit;
 // Snapshot requests and batch processing run outside this lock. Plugin reads never wait for HTTP.
 final class NetworkCopyReader {
     private final NetworkCopyClock clock;
+    private final ConnectionStatus connectionStatus;
     private final Duration waitLimit;
 
     private @Nullable NetworkContents contents;
     private @Nullable HandledPulse lastPulse;
-    private long interruptions;
+    private long interruptionCount;
     private @Nullable Long currentHistory;
     private @Nullable Long previousHistory;
     private PendingChanges pending = new PendingChanges();
     private @Nullable PendingChanges duringSnapshot;
 
-    NetworkCopyReader(NetworkCopyClock clock, Duration waitLimit) {
+    NetworkCopyReader(NetworkCopyClock clock, ConnectionStatus connectionStatus, Duration waitLimit) {
         this.clock = clock;
+        this.connectionStatus = connectionStatus;
         this.waitLimit = waitLimit;
     }
 
-    static boolean isConnected(@Nullable Connection connection) {
-        return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
-    }
-
-    synchronized @Nullable NetworkContents findReadableContents(@Nullable Connection connection) {
+    synchronized @Nullable NetworkContents findReadableContents() {
         if (contents == null || pending.hasMissingChanges()) {
             return null;
         }
         if (lastPulse == null || !lastPulse.allowsAnswersAt(clock.nanoTime())) {
             return null;
         }
-        if (interruptions != lastPulse.interruptionCountAtStart() || !isConnected(connection)) {
+        if (interruptionCount != lastPulse.interruptionCountAtStart()) {
+            return null;
+        }
+        if (!connectionStatus.isConnected()) {
             return null;
         }
         return contents;
     }
 
-    synchronized void awaitRevision(StateRevision revision, @Nullable Connection connection) {
+    synchronized void awaitRevision(StateRevision revision) {
         // Keep serving unrelated reads while the batch still has time to arrive.
-        waitForBatch(revision, connection);
+        waitForBatch(revision);
         if (isChangeAccountedFor(revision)) {
             return;
         }
@@ -54,10 +54,10 @@ final class NetworkCopyReader {
         notifyAll();
     }
 
-    private void waitForBatch(StateRevision revision, @Nullable Connection connection) {
+    private void waitForBatch(StateRevision revision) {
         long deadline = System.nanoTime() + waitLimit.toNanos();
         while (true) {
-            NetworkContents readable = findReadableContents(connection);
+            NetworkContents readable = findReadableContents();
             if (readable == null || readable.historyId() != revision.historyId() || readable.includes(revision)) {
                 return;
             }
@@ -138,12 +138,12 @@ final class NetworkCopyReader {
     }
 
     synchronized void recordInterruption() {
-        interruptions++;
+        interruptionCount++;
         notifyAll();
     }
 
-    synchronized long interruptionCount() {
-        return interruptions;
+    synchronized long getInterruptionCount() {
+        return interruptionCount;
     }
 
     synchronized boolean wasDisconnectedDuringLastPulse() {

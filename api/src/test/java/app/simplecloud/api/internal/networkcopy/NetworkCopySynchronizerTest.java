@@ -780,6 +780,22 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void revisionWaitRechecksTheConnectionWhenAnEarlierBatchArrives() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        Thread waiter = Thread.ofPlatform().start(() -> synchronizer.awaitEventRevision(new StateRevision(1, 7)));
+        awaitThreadState(waiter, Thread.State.TIMED_WAITING);
+
+        natsConnection.setStatus(Connection.Status.RECONNECTING);
+        synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
+
+        assertTrue(waiter.join(Duration.ofSeconds(1)), "still waiting for revision 7 while disconnected");
+        natsConnection.setStatus(Connection.Status.CONNECTED);
+        assertNull(synchronizer.findReadableContents());
+        synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
+        assertEquals(7, synchronizer.findReadableContents().revision());
+    }
+
+    @Test
     void waitForNoRevisionReturnsAtOnce() {
         synchronizer.handlePulse(buildPulse(1, 5));
 

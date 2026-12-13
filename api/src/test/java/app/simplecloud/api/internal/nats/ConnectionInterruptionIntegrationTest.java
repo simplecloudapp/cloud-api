@@ -49,7 +49,7 @@ class ConnectionInterruptionIntegrationTest {
                     ConnectionListener.Events.RECONNECTED,
                     ConnectionListener.Events.RESUBSCRIBED);
             assertEquals(interruptionEvents, connectionEvents);
-            assertEquals(3, subscriber.interruptions.get());
+            assertEquals(3, subscriber.interruptionCount.get());
         } finally {
             manager.shutdown();
         }

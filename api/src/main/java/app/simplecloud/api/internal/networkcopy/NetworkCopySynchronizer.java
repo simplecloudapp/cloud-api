@@ -20,7 +20,7 @@ import java.util.Random;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
-public final class NetworkCopySynchronizer implements NatsSubscriber {
+public final class NetworkCopySynchronizer implements NatsSubscriber, ConnectionStatus {
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration UNPARSABLE_MESSAGE_WARNING_INTERVAL = Duration.ofMinutes(1);
@@ -56,7 +56,7 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
         this.loadSchedule = new LoadSchedule(clock, random);
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.clock = clock;
-        this.reader = new NetworkCopyReader(clock, revisionWaitLimit);
+        this.reader = new NetworkCopyReader(clock, this, revisionWaitLimit);
     }
 
     @Override
@@ -73,6 +73,12 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
         natsDispatcher = dispatcher;
     }
 
+    @Override
+    public boolean isConnected() {
+        Connection connection = natsConnection;
+        return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
+    }
+
     public void close() {
         Dispatcher dispatcher = natsDispatcher;
         if (dispatcher == null) {
@@ -86,12 +92,12 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
     }
 
     public @Nullable NetworkContents findReadableContents() {
-        return reader.findReadableContents(natsConnection);
+        return reader.findReadableContents();
     }
 
     public void awaitEventRevision(@Nullable StateRevision revision) {
         if (revision != null) {
-            reader.awaitRevision(revision, natsConnection);
+            reader.awaitRevision(revision);
         }
     }
 
@@ -100,7 +106,7 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
             reader.requireSnapshotAfterWrite();
             return;
         }
-        reader.awaitRevision(revision, natsConnection);
+        reader.awaitRevision(revision);
     }
 
     // Called at both ends of an interruption. A load during the outage can still miss batches.
@@ -154,12 +160,12 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
     void handlePulse(StatePulse pulse) {
         // Read the counter before the connection status and before waiting for the lock.
         // Otherwise a disconnect while waiting could look like an uninterrupted pulse.
-        long interruptionsAtStart = reader.interruptionCount();
-        boolean connectedAtStart = NetworkCopyReader.isConnected(natsConnection);
-        applyPulseUnderLock(pulse, interruptionsAtStart, connectedAtStart);
+        long interruptionCountAtStart = reader.getInterruptionCount();
+        boolean connectedAtStart = isConnected();
+        applyPulseUnderLock(pulse, interruptionCountAtStart, connectedAtStart);
     }
 
-    private synchronized void applyPulseUnderLock(StatePulse pulse, long interruptionsAtStart, boolean connectedAtStart) {
+    private synchronized void applyPulseUnderLock(StatePulse pulse, long interruptionCountAtStart, boolean connectedAtStart) {
         if (snapshotRefused) {
             return;
         }
@@ -169,13 +175,13 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
             return;
         }
         try {
-            NetworkContents contents = updateCopyForPulse(pulse, interruptionsAtStart);
+            NetworkContents contents = updateCopyForPulse(pulse, interruptionCountAtStart);
             if (contents == null) {
                 return;
             }
-            boolean connectedAtBothEnds = connectedAtStart && NetworkCopyReader.isConnected(natsConnection);
+            boolean connectedAtBothEnds = connectedAtStart && isConnected();
             HandledPulse handled = new HandledPulse(
-                    clock.nanoTime(), interruptionsAtStart, connectedAtBothEnds, pulse.getCopyMode());
+                    clock.nanoTime(), interruptionCountAtStart, connectedAtBothEnds, pulse.getCopyMode());
             reader.publishPulse(contents, handled);
         } catch (SnapshotRefusedException e) {
             snapshotRefused = true;
@@ -214,28 +220,28 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
         }
     }
 
-    private @Nullable NetworkContents updateCopyForPulse(StatePulse pulse, long interruptionsAtStart)
+    private @Nullable NetworkContents updateCopyForPulse(StatePulse pulse, long interruptionCountAtStart)
             throws SnapshotRefusedException {
         if (networkCopy == null) {
-            return loadSnapshotIfDue(interruptionsAtStart);
+            return loadSnapshotIfDue(interruptionCountAtStart);
         }
 
-        LoadReason reason = findRequiredReload(pulse, interruptionsAtStart);
+        LoadReason reason = findRequiredReload(pulse, interruptionCountAtStart);
         if (reason != null) {
             // Stop serving suspect data before the HTTP request starts.
             discardCopy("a pulse called for a load, reason " + reason.getHeaderValue());
             scheduleReload(reason);
-            return loadSnapshotIfDue(interruptionsAtStart);
+            return loadSnapshotIfDue(interruptionCountAtStart);
         }
 
         loadSchedule.recordAcceptedCopy();
         if (pulse.getRevision() == networkCopy.revision() && loadSchedule.isRefreshDue()) {
-            return refreshOrKeepCopy(pulse, interruptionsAtStart);
+            return refreshOrKeepCopy(pulse, interruptionCountAtStart);
         }
         return updateMetrics(pulse);
     }
 
-    private @Nullable LoadReason findRequiredReload(StatePulse pulse, long interruptionsAtStart) {
+    private @Nullable LoadReason findRequiredReload(StatePulse pulse, long interruptionCountAtStart) {
         if (pulse.getHistoryId() != networkCopy.historyId()) {
             return LoadReason.HISTORY;
         }
@@ -247,7 +253,7 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
             return LoadReason.GAP;
         }
         // NATS can deliver a queued pulse before its reconnect callback, even after losing batches.
-        boolean interruptedSinceLoad = interruptionsAtStart != interruptionCountBeforeLastLoad;
+        boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
         if (interruptedSinceLoad || reader.wasDisconnectedDuringLastPulse()) {
             return LoadReason.INTERRUPTION;
         }
@@ -274,10 +280,10 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
         return networkCopy.buildContents();
     }
 
-    private NetworkContents refreshOrKeepCopy(StatePulse pulse, long interruptionsAtStart)
+    private NetworkContents refreshOrKeepCopy(StatePulse pulse, long interruptionCountAtStart)
             throws SnapshotRefusedException {
         try {
-            return loadSnapshot(LoadReason.REFRESH, interruptionsAtStart);
+            return loadSnapshot(LoadReason.REFRESH, interruptionCountAtStart);
         } catch (IOException | RuntimeException e) {
             reader.snapshotFailed();
             LOGGER.info("Network copy kept, its refresh failed: " + e);
@@ -286,13 +292,13 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
         }
     }
 
-    private @Nullable NetworkContents loadSnapshotIfDue(long interruptionsAtStart)
+    private @Nullable NetworkContents loadSnapshotIfDue(long interruptionCountAtStart)
             throws SnapshotRefusedException {
         if (loadSchedule.isWaitingToRetry()) {
             return null;
         }
         try {
-            return loadSnapshot(nextLoadReason, interruptionsAtStart);
+            return loadSnapshot(nextLoadReason, interruptionCountAtStart);
         } catch (IOException | RuntimeException e) {
             reader.snapshotFailed();
             loadSchedule.recordFailedLoad();
@@ -301,14 +307,14 @@ public final class NetworkCopySynchronizer implements NatsSubscriber {
         }
     }
 
-    private NetworkContents loadSnapshot(LoadReason reason, long interruptionsAtStart) throws IOException, SnapshotRefusedException {
+    private NetworkContents loadSnapshot(LoadReason reason, long interruptionCountAtStart) throws IOException, SnapshotRefusedException {
         loadSchedule.pauseBeforeReload(reason);
         reader.beginSnapshot();
         NetworkCopy loadedCopy = snapshotLoader.loadCopy(reason);
         NetworkContents contents = loadedCopy.buildContents();
         loadSchedule.recordLoadedCopy(reason);
         networkCopy = loadedCopy;
-        interruptionCountBeforeLastLoad = interruptionsAtStart;
+        interruptionCountBeforeLastLoad = interruptionCountAtStart;
         return contents;
     }
 
