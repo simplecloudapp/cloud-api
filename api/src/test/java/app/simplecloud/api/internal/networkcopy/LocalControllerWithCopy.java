@@ -17,10 +17,10 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,23 +36,18 @@ public final class LocalControllerWithCopy implements Closeable {
     private static final String SNAPSHOT_LOAD = "GET /v0/network-state";
 
     private final String networkId;
-    private final Supplier<NetworkState> snapshot;
-    private final Function<String, MockResponse> respondToApiRoute;
+    private final NetworkState snapshot;
+    private final Map<String, String> listResponses = new ConcurrentHashMap<>();
+    private volatile String writeResponse;
+    private volatile boolean sendRevision = true;
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
     private final MockWebServer controllerHttp = new MockWebServer();
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
     private final NetworkCopySynchronizer synchronizer;
 
-    /**
-     * Answers {@code GET /v0/network-state} with the snapshot and every other route, given as "METHOD /path", with
-     * {@code respondToApiRoute}.
-     */
-    public LocalControllerWithCopy(String networkId,
-                                   Supplier<NetworkState> snapshot,
-                                   Function<String, MockResponse> respondToApiRoute) throws IOException {
+    public LocalControllerWithCopy(String networkId, NetworkState snapshot) throws IOException {
         this.networkId = networkId;
         this.snapshot = snapshot;
-        this.respondToApiRoute = respondToApiRoute;
         controllerHttp.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
@@ -60,12 +55,21 @@ public final class LocalControllerWithCopy implements Closeable {
             }
         });
         controllerHttp.start();
-        // No pause before a load, so a test that loses the copy does not wait for the next one.
-        LoadPause noLoadPause = duration -> {
-        };
         synchronizer = new NetworkCopySynchronizer(
-                new OkHttpClient(), getControllerUrl(), networkId, "network-password", System::nanoTime, new Random(), noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+                new OkHttpClient(), getControllerUrl(), networkId, "network-password", new TestClock(), new Random(), NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(natsConnection.connection());
+    }
+
+    public void serveList(String route, String json) {
+        listResponses.put(route, json);
+    }
+
+    public void replyToWritesWith(String json) {
+        writeResponse = json;
+    }
+
+    public void omitRevisionHeaders() {
+        sendRevision = false;
     }
 
     public String getControllerUrl() {
@@ -146,9 +150,28 @@ public final class LocalControllerWithCopy implements Closeable {
         requests.add(request);
         String route = routeOf(request);
         if (route.equals(SNAPSHOT_LOAD)) {
-            Buffer snapshotBody = new Buffer().write(snapshot.get().toByteArray());
+            Buffer snapshotBody = new Buffer().write(snapshot.toByteArray());
             return new MockResponse().setBody(snapshotBody);
         }
-        return respondToApiRoute.apply(route);
+        String list = listResponses.get(route);
+        if (list != null) {
+            return jsonResponse(list);
+        }
+        if (route.equals("DELETE /v0/blueprints")) {
+            return jsonResponse("{}").setResponseCode(400);
+        }
+        if (writeResponse == null || request.getMethod().equals("GET")) {
+            return new MockResponse().setResponseCode(500);
+        }
+        MockResponse response = jsonResponse(writeResponse);
+        if (sendRevision) {
+            response.setHeader("X-Sc-State-History", "1");
+            response.setHeader("X-Sc-State-Revision", "6");
+        }
+        return response;
+    }
+
+    private static MockResponse jsonResponse(String body) {
+        return new MockResponse().setHeader("Content-Type", "application/json").setBody(body);
     }
 }

@@ -16,7 +16,6 @@ import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
-import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,15 +67,15 @@ class PersistentServerApiImplCopyTest {
     private static final String WRITE_RESPONSE_JSON = "{\"persistent_server_id\":\"" + SURVIVAL_ID + "\",\"name\":\"survival\","
             + "\"type\":\"SERVER\",\"max_players\":30,\"properties\":{\"motd\":\"hello\"}}";
 
-    private volatile boolean sendsRevisionHeaders = true;
-    private volatile String persistentServerListJson = PERSISTENT_SERVER_LIST_JSON;
     private LocalControllerWithCopy localController;
     private NetworkCopySynchronizer synchronizer;
     private PersistentServerApiImpl api;
 
     @BeforeEach
     void startControllerAndSynchronizer() throws IOException {
-        localController = new LocalControllerWithCopy(NETWORK_ID, PersistentServerApiImplCopyTest::buildSnapshot, this::respondToApiRoute);
+        localController = new LocalControllerWithCopy(NETWORK_ID, buildSnapshot());
+        localController.serveList(PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_JSON);
+        localController.replyToWritesWith(WRITE_RESPONSE_JSON);
         synchronizer = localController.getSynchronizer();
         api = new PersistentServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, synchronizer);
     }
@@ -151,7 +150,7 @@ class PersistentServerApiImplCopyTest {
     @Test
     void lookupOfAPersistentServerTheCopyLacksFindsNothingWithoutAskingTheController() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        persistentServerListJson = SKYBLOCK_LIST_JSON;
+        localController.serveList(PERSISTENT_SERVER_LIST_READ, SKYBLOCK_LIST_JSON);
 
         Optional<PersistentServer> persistentServerFoundById = api.findPersistentServerById(SKYBLOCK_ID).join();
         Optional<PersistentServer> persistentServerFoundByName = api.findPersistentServerByName("skyblock").join();
@@ -170,10 +169,10 @@ class PersistentServerApiImplCopyTest {
                 Runnable::run,
                 synchronizer
         );
-        persistentServerListJson = SKYBLOCK_LIST_JSON;
+        localController.serveList(PERSISTENT_SERVER_LIST_READ, SKYBLOCK_LIST_JSON);
         cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
         localController.receive("pulse", buildPulseAtRevision5());
-        persistentServerListJson = "{\"persistent_servers\":[]}";
+        localController.serveList(PERSISTENT_SERVER_LIST_READ, "{\"persistent_servers\":[]}");
 
         Optional<PersistentServer> found = cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
 
@@ -237,8 +236,8 @@ class PersistentServerApiImplCopyTest {
         cachingApi.getAllPersistentServers(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
         cachingApi.getAllPersistentServers(null).join();
-        persistentServerListJson = SKYBLOCK_LIST_JSON;
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        localController.serveList(PERSISTENT_SERVER_LIST_READ, SKYBLOCK_LIST_JSON);
+        synchronizer.onConnectionInterrupted();
 
         List<PersistentServer> persistentServers = cachingApi.getAllPersistentServers(null).join();
 
@@ -287,7 +286,7 @@ class PersistentServerApiImplCopyTest {
     @Test
     void deletePersistentServerWaitsForItsRevisionAlsoWhenItsBlueprintCannotBeDeleted() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        persistentServerListJson = SURVIVAL_WITH_BLUEPRINT_LIST_JSON;
+        localController.serveList(PERSISTENT_SERVER_LIST_READ, SURVIVAL_WITH_BLUEPRINT_LIST_JSON);
         FutureTask<Void> deletion = new FutureTask<>(() -> api.deletePersistentServer(SURVIVAL_ID).join());
         Thread writer = Thread.ofPlatform().start(deletion);
 
@@ -329,7 +328,7 @@ class PersistentServerApiImplCopyTest {
     @Test
     void writesWithoutRevisionHeadersDoNotWaitAndKeepTheCopySilent() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        sendsRevisionHeaders = false;
+        localController.omitRevisionHeaders();
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
@@ -353,22 +352,6 @@ class PersistentServerApiImplCopyTest {
         api.deletePersistentServerProperties(SURVIVAL_ID, List.of("motd")).join();
     }
 
-    private MockResponse respondToApiRoute(String route) {
-        if (route.equals(PERSISTENT_SERVER_LIST_READ)) {
-            return buildJsonResponse(persistentServerListJson);
-        }
-        if (route.equals(BLUEPRINT_DELETE)) {
-            return buildJsonResponse("{}").setResponseCode(400);
-        }
-        MockResponse writeResponse = buildJsonResponse(WRITE_RESPONSE_JSON);
-        if (sendsRevisionHeaders) {
-            // The case the controller's Go server sends.
-            writeResponse.setHeader("X-Sc-State-History", "1");
-            writeResponse.setHeader("X-Sc-State-Revision", "6");
-        }
-        return writeResponse;
-    }
-
     private static CreatePersistentServerRequest buildCreateRequest() {
         return CreatePersistentServerRequest.builder()
                 .name("survival")
@@ -380,12 +363,6 @@ class PersistentServerApiImplCopyTest {
         return UpdatePersistentServerRequest.builder()
                 .maxPlayers(30)
                 .build();
-    }
-
-    private static MockResponse buildJsonResponse(String body) {
-        return new MockResponse()
-                .setHeader("Content-Type", "application/json")
-                .setBody(body);
     }
 
     private static NetworkState buildSnapshot() {

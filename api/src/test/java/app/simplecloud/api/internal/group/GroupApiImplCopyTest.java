@@ -16,7 +16,6 @@ import app.simplecloud.api.internal.web.ApiClients;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
-import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,15 +67,15 @@ class GroupApiImplCopyTest {
     private static final String WRITE_RESPONSE_JSON = "{\"server_group_id\":\"" + LOBBY_GROUP_ID + "\",\"name\":\"lobby\","
             + "\"type\":\"SERVER\",\"properties\":{\"motd\":\"hello\"}}";
 
-    private volatile boolean sendsRevisionHeaders = true;
-    private volatile String groupListJson = GROUP_LIST_JSON;
     private LocalControllerWithCopy localController;
     private NetworkCopySynchronizer synchronizer;
     private GroupApiImpl api;
 
     @BeforeEach
     void startControllerAndSynchronizer() throws IOException {
-        localController = new LocalControllerWithCopy(NETWORK_ID, GroupApiImplCopyTest::buildSnapshot, this::respondToApiRoute);
+        localController = new LocalControllerWithCopy(NETWORK_ID, buildSnapshot());
+        localController.serveList(GROUP_LIST_READ, GROUP_LIST_JSON);
+        localController.replyToWritesWith(WRITE_RESPONSE_JSON);
         synchronizer = localController.getSynchronizer();
         api = new GroupApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, synchronizer);
     }
@@ -151,7 +150,7 @@ class GroupApiImplCopyTest {
     @Test
     void lookupOfAGroupTheCopyLacksFindsNothingWithoutAskingTheController() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        groupListJson = EVENT_GROUP_LIST_JSON;
+        localController.serveList(GROUP_LIST_READ, EVENT_GROUP_LIST_JSON);
 
         Optional<Group> groupFoundById = api.findGroupById(EVENT_GROUP_ID).join();
         Optional<Group> groupFoundByName = api.findGroupByName("event").join();
@@ -170,10 +169,10 @@ class GroupApiImplCopyTest {
                 Runnable::run,
                 synchronizer
         );
-        groupListJson = EVENT_GROUP_LIST_JSON;
+        localController.serveList(GROUP_LIST_READ, EVENT_GROUP_LIST_JSON);
         cachingApi.findGroupById(EVENT_GROUP_ID).join();
         localController.receive("pulse", buildPulseAtRevision5());
-        groupListJson = "{\"server_groups\":[]}";
+        localController.serveList(GROUP_LIST_READ, "{\"server_groups\":[]}");
 
         Optional<Group> found = cachingApi.findGroupById(EVENT_GROUP_ID).join();
 
@@ -236,8 +235,8 @@ class GroupApiImplCopyTest {
         cachingApi.getAllGroups(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
         cachingApi.getAllGroups(null).join();
-        groupListJson = EVENT_GROUP_LIST_JSON;
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        localController.serveList(GROUP_LIST_READ, EVENT_GROUP_LIST_JSON);
+        synchronizer.onConnectionInterrupted();
 
         List<Group> groups = cachingApi.getAllGroups(null).join();
 
@@ -285,7 +284,7 @@ class GroupApiImplCopyTest {
     @Test
     void deleteGroupWaitsForItsRevisionAlsoWhenItsBlueprintCannotBeDeleted() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        groupListJson = LOBBY_WITH_BLUEPRINT_LIST_JSON;
+        localController.serveList(GROUP_LIST_READ, LOBBY_WITH_BLUEPRINT_LIST_JSON);
         FutureTask<Void> deletion = new FutureTask<>(() -> api.deleteGroup(LOBBY_GROUP_ID).join());
         Thread writer = Thread.ofPlatform().start(deletion);
 
@@ -327,7 +326,7 @@ class GroupApiImplCopyTest {
     @Test
     void writesWithoutRevisionHeadersDoNotWaitAndKeepTheCopySilent() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        sendsRevisionHeaders = false;
+        localController.omitRevisionHeaders();
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
@@ -351,22 +350,6 @@ class GroupApiImplCopyTest {
         api.deleteGroupProperties(LOBBY_GROUP_ID, List.of("motd")).join();
     }
 
-    private MockResponse respondToApiRoute(String route) {
-        if (route.equals(GROUP_LIST_READ)) {
-            return buildJsonResponse(groupListJson);
-        }
-        if (route.equals(BLUEPRINT_DELETE)) {
-            return buildJsonResponse("{}").setResponseCode(400);
-        }
-        MockResponse writeResponse = buildJsonResponse(WRITE_RESPONSE_JSON);
-        if (sendsRevisionHeaders) {
-            // The case the controller's Go server sends.
-            writeResponse.setHeader("X-Sc-State-History", "1");
-            writeResponse.setHeader("X-Sc-State-Revision", "6");
-        }
-        return writeResponse;
-    }
-
     private static CreateGroupRequest buildCreateRequest() {
         return CreateGroupRequest.builder()
                 .name("lobby")
@@ -378,12 +361,6 @@ class GroupApiImplCopyTest {
         return UpdateGroupRequest.builder()
                 .maxPlayers(30)
                 .build();
-    }
-
-    private static MockResponse buildJsonResponse(String body) {
-        return new MockResponse()
-                .setHeader("Content-Type", "application/json")
-                .setBody(body);
     }
 
     private static NetworkState buildSnapshot() {

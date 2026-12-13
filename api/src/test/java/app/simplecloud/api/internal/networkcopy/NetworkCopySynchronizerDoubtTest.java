@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.web.JSON;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.web.JSON;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
@@ -16,9 +16,7 @@ import okhttp3.mockwebserver.RecordedRequest;
 import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -28,87 +26,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * In doubt, reads go over HTTP. Each case starts with a copy loaded at revision 5 and runs its steps. Then reads must
- * go where the table says. Five seconds and one pulse later, the copy must equal the controller's state, and the
- * loads after the first must have given the reasons the table lists.
- */
 class NetworkCopySynchronizerDoubtTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
 
-    private enum Reads {
-        HTTP,
-        COPY
-    }
-
-    static Stream<Arguments> listDoubtCases() {
-        return Stream.of(
-                Arguments.of("lost batch", defineSteps(setup -> {
-                    setup.controller.commit(); // Its batch is lost.
-                    setup.deliver(setup.controller.commit());
-                }), Reads.HTTP, List.of("gap")),
-                Arguments.of("doubled batch", defineSteps(setup -> {
-                    StateBatch batch = setup.controller.commit();
-                    setup.deliver(batch);
-                    setup.deliver(batch);
-                }), Reads.COPY, List.of()),
-                Arguments.of("owner change", defineSteps(setup -> {
-                    setup.deliver(setup.controller.commit());
-                    setup.controller.commit(); // The old owner stops before it relays this.
-                    setup.deliver(setup.controller.buildBatchSince(5));
-                }), Reads.COPY, List.of()),
-                Arguments.of("failover that lost relayed commits", defineSteps(setup -> {
-                    setup.deliver(setup.controller.commit());
-                    setup.deliver(setup.controller.commit()); // The new primary lost this one.
-                    setup.controller.startHistoryFrom(6);
-                    setup.deliver(setup.controller.commit());
-                }), Reads.HTTP, List.of("history")),
-                Arguments.of("failover that lost unrelayed commits", defineSteps(setup -> {
-                    setup.tellRevisionOf(setup.controller.commit());
-                    setup.controller.startHistoryFrom(5);
-                }), Reads.HTTP, List.of("history")),
-                Arguments.of("restore to an older state", defineSteps(setup -> {
-                    setup.deliver(setup.controller.commit());
-                    setup.deliver(setup.controller.commit());
-                    setup.controller.startHistoryFrom(5);
-                    setup.tellRevisionOf(setup.controller.commit()); // The first write after the restore.
-                }), Reads.HTTP, List.of("history")),
-                Arguments.of("quiet network after a rewind", defineSteps(setup -> {
-                    setup.deliver(setup.controller.commit());
-                    setup.deliver(setup.controller.commit());
-                    setup.controller.startHistoryFrom(5);
-                    setup.deliver(setup.controller.buildPulse());
-                }), Reads.COPY, List.of("history")),
-                Arguments.of("snapshot ahead of the relay", defineSteps(setup -> {
-                    StateBatch unrelayedBatch = setup.controller.commit();
-                    setup.synchronizer.stopAnsweringUntilNextPulseLoads();
-                    setup.deliver(setup.controller.buildPulseAt(5));
-                    setup.deliver(unrelayedBatch);
-                    setup.deliver(setup.controller.buildPulseAt(5));
-                }), Reads.COPY, List.of("interruption")),
-                Arguments.of("a replacement snapshot also fails its checksum", defineSteps(setup -> {
-                    setup.deliver(setup.controller.buildPulseWithWrongChecksum());
-                    setup.advanceTime(Duration.ofSeconds(5));
-                    setup.deliver(setup.controller.buildPulseWithWrongChecksum());
-                }), Reads.HTTP, List.of("checksum", "checksum"))
-        );
-    }
-
-    private final AtomicLong nanoTime = new AtomicLong();
+    private final TestClock clock = new TestClock();
     private final List<String> loadReasons = new CopyOnWriteArrayList<>();
     private final FakeController controller = new FakeController();
     private MockWebServer controllerHttp;
-    private CaseSetup setup;
+    private NetworkCopySynchronizer synchronizer;
 
     @BeforeEach
     void startControllerAndLoadTheCopy() throws IOException {
@@ -123,13 +55,9 @@ class NetworkCopySynchronizerDoubtTest {
         });
         controllerHttp.start();
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-        LoadPause noLoadPause = duration -> {
-        };
-        NetworkCopySynchronizer synchronizer =
-                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", nanoTime::get, new Random(1), noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", clock, new Random(1), NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(FakeNatsConnection.withoutRequests().connection());
-        setup = new CaseSetup(synchronizer, controller, nanoTime);
-        setup.deliver(controller.buildPulse());
+        synchronizer.handlePulse(controller.buildPulse());
         assertEquals(List.of("start"), loadReasons);
         loadReasons.clear();
     }
@@ -139,61 +67,118 @@ class NetworkCopySynchronizerDoubtTest {
         controllerHttp.close();
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("listDoubtCases")
-    void readsGoOverHttpWhileTheCopyIsInDoubt(String description,
-                                              Consumer<CaseSetup> steps,
-                                              Reads readsAfterSteps,
-                                              List<String> expectedLoadReasons) {
-        steps.accept(setup);
+    @Test
+    void lostBatchNeedsASnapshot() {
+        controller.commit(); // Its batch is lost.
+        synchronizer.handleBatch(controller.commit());
 
-        if (readsAfterSteps == Reads.HTTP) {
-            assertNull(setup.synchronizer.findReadableContents());
-        } else {
-            assertCopyEqualsTheControllersState();
-        }
-        setup.advanceTime(Duration.ofSeconds(5));
-        setup.deliver(controller.buildPulse());
-        assertCopyEqualsTheControllersState();
-        assertEquals(expectedLoadReasons, loadReasons);
+        assertNull(synchronizer.findReadableContents());
+        assertCaughtUpAfterNextPulse("gap");
     }
 
-    // Gives the table's lambdas their type.
-    private static Consumer<CaseSetup> defineSteps(Consumer<CaseSetup> steps) {
-        return steps;
+    @Test
+    void duplicateBatchKeepsTheCopyReadable() {
+        StateBatch batch = controller.commit();
+        synchronizer.handleBatch(batch);
+        synchronizer.handleBatch(batch);
+
+        assertCopyEqualsTheControllersState();
+        assertCaughtUpAfterNextPulse();
+    }
+
+    @Test
+    void newOwnerCanRelayOverlappingChanges() {
+        synchronizer.handleBatch(controller.commit());
+        controller.commit(); // The old owner stops before it relays this.
+        synchronizer.handleBatch(controller.buildBatchSince(5));
+
+        assertCopyEqualsTheControllersState();
+        assertCaughtUpAfterNextPulse();
+    }
+
+    @Test
+    void failoverLosesRelayedCommits() {
+        synchronizer.handleBatch(controller.commit());
+        synchronizer.handleBatch(controller.commit()); // The new primary lost this one.
+        controller.startHistoryFrom(6);
+        synchronizer.handleBatch(controller.commit());
+
+        assertNull(synchronizer.findReadableContents());
+        assertCaughtUpAfterNextPulse("history");
+    }
+
+    @Test
+    void failoverLosesUnrelayedCommits() {
+        tellRevisionOf(controller.commit());
+        controller.startHistoryFrom(5);
+
+        assertNull(synchronizer.findReadableContents());
+        assertCaughtUpAfterNextPulse("history");
+    }
+
+    @Test
+    void restoreStartsANewHistory() {
+        synchronizer.handleBatch(controller.commit());
+        synchronizer.handleBatch(controller.commit());
+        controller.startHistoryFrom(5);
+        tellRevisionOf(controller.commit()); // The first write after the restore.
+
+        assertNull(synchronizer.findReadableContents());
+        assertCaughtUpAfterNextPulse("history");
+    }
+
+    @Test
+    void quietNetworkRewinds() {
+        synchronizer.handleBatch(controller.commit());
+        synchronizer.handleBatch(controller.commit());
+        controller.startHistoryFrom(5);
+        synchronizer.handlePulse(controller.buildPulse());
+
+        assertCopyEqualsTheControllersState();
+        assertCaughtUpAfterNextPulse("history");
+    }
+
+    @Test
+    void snapshotIsAheadOfTheRelay() {
+        StateBatch unrelayedBatch = controller.commit();
+        synchronizer.onConnectionInterrupted();
+        synchronizer.handlePulse(controller.buildPulseAt(5));
+        synchronizer.handleBatch(unrelayedBatch);
+        synchronizer.handlePulse(controller.buildPulseAt(5));
+
+        assertCopyEqualsTheControllersState();
+        assertCaughtUpAfterNextPulse("interruption");
+    }
+
+    @Test
+    void replacementSnapshotAlsoFailsItsChecksum() {
+        synchronizer.handlePulse(controller.buildPulseWithWrongChecksum());
+        clock.advance(Duration.ofSeconds(5));
+        synchronizer.handlePulse(controller.buildPulseWithWrongChecksum());
+
+        assertNull(synchronizer.findReadableContents());
+        assertCaughtUpAfterNextPulse("checksum", "checksum");
+    }
+
+    private void assertCaughtUpAfterNextPulse(String... expectedLoadReasons) {
+        clock.advance(Duration.ofSeconds(5));
+        synchronizer.handlePulse(controller.buildPulse());
+        assertCopyEqualsTheControllersState();
+        assertEquals(List.of(expectedLoadReasons), loadReasons);
     }
 
     private void assertCopyEqualsTheControllersState() {
         NetworkContents controllerContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
-        NetworkContents copiedContents = setup.synchronizer.findReadableContents();
+        NetworkContents copiedContents = synchronizer.findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(JSON.serialize(controllerContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
     }
 
-    /**
-     * What a case's steps act on.
-     */
-    record CaseSetup(NetworkCopySynchronizer synchronizer, FakeController controller, AtomicLong nanoTime) {
-
-        void deliver(StateBatch batch) {
-            synchronizer.handleBatch(batch);
-        }
-
-        void deliver(StatePulse pulse) {
-            synchronizer.handlePulse(pulse);
-        }
-
-        // As a write response names its revision. The interrupt ends the wait at its first sleep, so the test does
-        // not wait the 3 seconds a copy that lacks the revision would wait.
-        void tellRevisionOf(StateBatch batch) {
-            Thread.currentThread().interrupt();
-            synchronizer.awaitEventRevision(new StateRevision(batch.getHistoryId(), batch.getRevision()));
-            Thread.interrupted();
-        }
-
-        void advanceTime(Duration duration) {
-            nanoTime.addAndGet(duration.toNanos());
-        }
+    private void tellRevisionOf(StateBatch batch) {
+        // End the wait immediately when the revision has not arrived yet.
+        Thread.currentThread().interrupt();
+        synchronizer.awaitEventRevision(new StateRevision(batch.getHistoryId(), batch.getRevision()));
+        Thread.interrupted();
     }
 
     /**

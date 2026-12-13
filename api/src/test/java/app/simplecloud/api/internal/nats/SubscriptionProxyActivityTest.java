@@ -12,7 +12,6 @@ import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -29,7 +28,7 @@ class SubscriptionProxyActivityTest {
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         AtomicReference<Connection> connectionRef = (AtomicReference<Connection>) field.get(manager);
-        connectionRef.set(fakeBrokerConnection());
+        connectionRef.set(fakeBroker(Connection.class));
     }
 
     @AfterEach
@@ -61,30 +60,17 @@ class SubscriptionProxyActivityTest {
     }
 
     // closeDispatcher returns before the subscription ends, as jnats may.
-    private Connection fakeBrokerConnection() {
-        Subscription subscription = proxy(Subscription.class, "isActive", brokerSubscriptionActive::get);
-        Dispatcher dispatcher = proxy(Dispatcher.class, "subscribe", () -> subscription);
-        return (Connection) Proxy.newProxyInstance(
-                Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "createDispatcher" -> dispatcher;
-                    case "getStatus" -> Connection.Status.CONNECTED;
-                    case "closeDispatcher", "flush", "close" -> null;
-                    default -> throw new AssertionError("Unexpected connection call: " + method.getName());
-                }
-        );
-    }
-
-    private static <T> T proxy(Class<T> type, String methodName, Supplier<Object> answer) {
+    private <T> T fakeBroker(Class<T> type) {
         return type.cast(Proxy.newProxyInstance(
                 type.getClassLoader(),
                 new Class<?>[]{type},
-                (proxy, method, args) -> {
-                    if (method.getName().equals(methodName)) {
-                        return answer.get();
-                    }
-                    throw new AssertionError("Unexpected " + type.getSimpleName() + " call: " + method.getName());
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "createDispatcher" -> fakeBroker(Dispatcher.class);
+                    case "subscribe" -> fakeBroker(Subscription.class);
+                    case "isActive" -> brokerSubscriptionActive.get();
+                    case "getStatus" -> Connection.Status.CONNECTED;
+                    case "closeDispatcher", "flush", "close" -> null;
+                    default -> throw new AssertionError("Unexpected " + type.getSimpleName() + " call: " + method.getName());
                 }
         ));
     }

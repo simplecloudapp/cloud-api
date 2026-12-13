@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.nats.NatsSubscriber;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiClient;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
@@ -488,8 +489,18 @@ class SharedResourcesTest {
                     natsServer.url(), networkId, "secret", Duration.ofSeconds(1)
             );
             List<Connection> currentConnectionsAtInterruptions = new CopyOnWriteArrayList<>();
-            manager.addInterruptionListener(() -> currentConnectionsAtInterruptions.add(currentBrokerConnectionOrFail(manager)));
             try {
+                manager.startSubscriber(new NatsSubscriber() {
+                    @Override
+                    public void start(Connection connection) {
+                        assertSame(manager.getConnection(), connection);
+                    }
+
+                    @Override
+                    public void onConnectionInterrupted() {
+                        currentConnectionsAtInterruptions.add(currentBrokerConnectionOrFail(manager));
+                    }
+                });
                 awaitCondition(() -> manager.getConnection().getStatus() == Connection.Status.CONNECTED);
                 Connection firstBrokerConnection = currentBrokerConnection(manager);
 

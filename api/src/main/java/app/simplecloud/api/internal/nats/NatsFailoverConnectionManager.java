@@ -42,7 +42,6 @@ public final class NatsFailoverConnectionManager {
     private final AtomicReference<Connection> connectionRef;
     private final Connection connectionProxy;
     private final List<DispatcherProxyState> dispatchers = new CopyOnWriteArrayList<>();
-    private final List<Runnable> interruptionListeners = new CopyOnWriteArrayList<>();
     private final Object bindLock = new Object();
     private boolean shutdown;
     private final AtomicBoolean reconnecting = new AtomicBoolean(false);
@@ -73,9 +72,8 @@ public final class NatsFailoverConnectionManager {
         this.networkSecret = networkSecret;
         this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
         this.natsThreads = natsThreads;
-        this.natsListener = new SimpleCloudNatsListener(this::handleInterruption);
-
         this.connectionRef = new AtomicReference<>(null);
+        this.natsListener = new SimpleCloudNatsListener(connectionRef);
         this.connectionProxy = createConnectionProxy();
 
         this.monitorExecutor = Executors.newSingleThreadScheduledExecutor(daemonFactory("simplecloud-nats-failover-monitor"));
@@ -103,13 +101,8 @@ public final class NatsFailoverConnectionManager {
         return connectionProxy;
     }
 
-    /**
-     * Runs the listener on each disconnect, reconnect and resubscribe of the current connection, and after each forced
-     * failover. A disconnect starts a time in which messages may be lost, and the resubscribe ends it. It runs on a
-     * NATS callback thread or the reconnect thread, so it must not block.
-     */
-    public void addInterruptionListener(Runnable listener) {
-        interruptionListeners.add(listener);
+    public void startSubscriber(NatsSubscriber subscriber) {
+        natsListener.startSubscriber(subscriber, connectionProxy);
     }
 
     public void shutdown() {
@@ -248,7 +241,7 @@ public final class NatsFailoverConnectionManager {
                 } else {
                     LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
                     // After the old connection closed, so what it delivered counts as before the interruption.
-                    notifyInterruptionListeners();
+                    natsListener.reportInterruption();
                 }
                 return;
             } catch (InterruptedException e) {
@@ -268,20 +261,6 @@ public final class NatsFailoverConnectionManager {
                 }
                 backoffMillis = Math.min(backoffMillis * 2, maxBackoffMillis);
             }
-        }
-    }
-
-    private void handleInterruption(Connection connection) {
-        // A connection that a failover replaced is closed afterwards, which jnats also reports as a disconnect.
-        boolean isCurrentConnection = connection == connectionRef.get();
-        if (isCurrentConnection) {
-            notifyInterruptionListeners();
-        }
-    }
-
-    private void notifyInterruptionListeners() {
-        for (Runnable listener : interruptionListeners) {
-            listener.run();
         }
     }
 

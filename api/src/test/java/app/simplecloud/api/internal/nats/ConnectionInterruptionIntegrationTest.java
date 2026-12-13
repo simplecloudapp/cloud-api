@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,22 +20,18 @@ class ConnectionInterruptionIntegrationTest {
 
     // Run against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
     @Test
-    void disconnectReconnectAndResubscribeOfTheCurrentConnectionEachRunTheInterruptionListener() throws Exception {
+    void disconnectReconnectAndResubscribeEachNotifyTheSubscriber() throws Exception {
         String url = System.getenv("NATS_TEST_URL");
         assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
         NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
                 url, "network-1", "secret", Duration.ofSeconds(30)
         );
-        AtomicInteger interruptionListenerRuns = new AtomicInteger();
-        CountDownLatch threeInterruptionListenerRuns = new CountDownLatch(3);
-        manager.addInterruptionListener(() -> {
-            interruptionListenerRuns.incrementAndGet();
-            threeInterruptionListenerRuns.countDown();
-        });
+        RecordingSubscriber subscriber = new RecordingSubscriber(3);
         List<ConnectionListener.Events> connectionEvents = new CopyOnWriteArrayList<>();
         CountDownLatch resubscribed = new CountDownLatch(1);
         try {
-            Connection connection = manager.getConnection();
+            manager.startSubscriber(subscriber);
+            Connection connection = subscriber.connection;
             awaitConnected(connection);
             connection.addConnectionListener((eventConnection, event) -> {
                 connectionEvents.add(event);
@@ -48,13 +43,13 @@ class ConnectionInterruptionIntegrationTest {
             connection.forceReconnect();
 
             assertTrue(resubscribed.await(10, TimeUnit.SECONDS), "connection was not resubscribed");
-            assertTrue(threeInterruptionListenerRuns.await(10, TimeUnit.SECONDS), "interruption listener did not run three times");
+            assertTrue(subscriber.expectedInterruptions.await(10, TimeUnit.SECONDS));
             List<ConnectionListener.Events> interruptionEvents = List.of(
                     ConnectionListener.Events.DISCONNECTED,
                     ConnectionListener.Events.RECONNECTED,
                     ConnectionListener.Events.RESUBSCRIBED);
             assertEquals(interruptionEvents, connectionEvents);
-            assertEquals(3, interruptionListenerRuns.get());
+            assertEquals(3, subscriber.interruptions.get());
         } finally {
             manager.shutdown();
         }

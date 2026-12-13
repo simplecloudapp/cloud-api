@@ -19,7 +19,6 @@ import build.buf.gen.simplecloud.controller.v2.StateServer;
 import com.google.protobuf.ByteString;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
-import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,16 +73,15 @@ class ServerApiImplCopyTest {
     private static final String WRITE_RESPONSE_JSON = "{\"server\":{\"server_id\":\"" + FIRST_SERVER_ID + "\",\"state\":\"AVAILABLE\"},"
             + "\"properties\":{\"motd\":\"hello\"}}";
 
-    private volatile boolean sendsRevisionHeaders = true;
-    private volatile String serverListJson = SERVER_LIST_JSON;
-    private volatile String writeResponseJson = WRITE_RESPONSE_JSON;
     private LocalControllerWithCopy localController;
     private NetworkCopySynchronizer synchronizer;
     private ServerApiImpl api;
 
     @BeforeEach
     void startControllerAndSynchronizer() throws IOException {
-        localController = new LocalControllerWithCopy(NETWORK_ID, ServerApiImplCopyTest::buildSnapshot, this::respondToApiRoute);
+        localController = new LocalControllerWithCopy(NETWORK_ID, buildSnapshot());
+        localController.serveList(SERVER_LIST_READ, SERVER_LIST_JSON);
+        localController.replyToWritesWith(WRITE_RESPONSE_JSON);
         synchronizer = localController.getSynchronizer();
         api = new ServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, synchronizer);
     }
@@ -194,7 +192,7 @@ class ServerApiImplCopyTest {
     @Test
     void lookupOfAServerTheCopyLacksFindsNothingWithoutAskingTheController() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        serverListJson = THIRD_SERVER_LIST_JSON;
+        localController.serveList(SERVER_LIST_READ, THIRD_SERVER_LIST_JSON);
 
         Optional<Server> serverFoundById = api.findServerById(THIRD_SERVER_ID).join();
         Optional<Server> serverFoundByNumericalId = api.findServerByNumericalId("lobby", 3).join();
@@ -213,10 +211,10 @@ class ServerApiImplCopyTest {
                 Runnable::run,
                 synchronizer
         );
-        serverListJson = THIRD_SERVER_LIST_JSON;
+        localController.serveList(SERVER_LIST_READ, THIRD_SERVER_LIST_JSON);
         cachingApi.findServerById(THIRD_SERVER_ID).join();
         localController.receive("pulse", buildPulseAtRevision5());
-        serverListJson = "{\"servers\":[]}";
+        localController.serveList(SERVER_LIST_READ, "{\"servers\":[]}");
 
         Optional<Server> found = cachingApi.findServerById(THIRD_SERVER_ID).join();
 
@@ -255,7 +253,7 @@ class ServerApiImplCopyTest {
                 heldTasks::add,
                 synchronizer
         );
-        serverListJson = "{\"servers\":[]}";
+        localController.serveList(SERVER_LIST_READ, "{\"servers\":[]}");
         ServerQuery exactLookup = ServerQuery.create().filterByServerGroupName("lobby").filterByNumericalId(1);
 
         CompletableFuture<List<Server>> servers = apiWithHeldExecutor.getAllServers(exactLookup);
@@ -287,8 +285,8 @@ class ServerApiImplCopyTest {
         cachingApi.getAllServers(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
         cachingApi.getAllServers(null).join();
-        serverListJson = THIRD_SERVER_LIST_JSON;
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        localController.serveList(SERVER_LIST_READ, THIRD_SERVER_LIST_JSON);
+        synchronizer.onConnectionInterrupted();
 
         List<Server> servers = cachingApi.getAllServers(null).join();
 
@@ -323,7 +321,7 @@ class ServerApiImplCopyTest {
     @Test
     void updateServerWaitsForItsRevisionAlsoWhenTheResponseHasNoServer() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        writeResponseJson = "{}";
+        localController.replyToWritesWith("{}");
         FutureTask<Server> update = new FutureTask<>(() -> api.updateServer(FIRST_SERVER_ID, buildUpdateRequest()).join());
         Thread writer = Thread.ofPlatform().start(update);
 
@@ -364,7 +362,7 @@ class ServerApiImplCopyTest {
     @Test
     void writesWithoutRevisionHeadersDoNotWaitAndKeepTheCopySilentUntilItLoadsAgain() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        sendsRevisionHeaders = false;
+        localController.omitRevisionHeaders();
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
         NetworkContents contentsAfterWrites = synchronizer.findReadableContents();
@@ -401,29 +399,10 @@ class ServerApiImplCopyTest {
         api.deleteServerProperties(FIRST_SERVER_ID, List.of("motd")).join();
     }
 
-    private MockResponse respondToApiRoute(String route) {
-        if (route.equals(SERVER_LIST_READ)) {
-            return buildJsonResponse(serverListJson);
-        }
-        MockResponse writeResponse = buildJsonResponse(writeResponseJson);
-        if (sendsRevisionHeaders) {
-            // The case the controller's Go server sends.
-            writeResponse.setHeader("X-Sc-State-History", "1");
-            writeResponse.setHeader("X-Sc-State-Revision", "6");
-        }
-        return writeResponse;
-    }
-
     private static UpdateServerRequest buildUpdateRequest() {
         return UpdateServerRequest.builder()
                 .maxPlayers(30)
                 .build();
-    }
-
-    private static MockResponse buildJsonResponse(String body) {
-        return new MockResponse()
-                .setHeader("Content-Type", "application/json")
-                .setBody(body);
     }
 
     private static NetworkState buildSnapshot() {

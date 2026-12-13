@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import java.io.InterruptedIOException;
 import java.time.Duration;
-import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 
 final class LoadSchedule {
@@ -10,34 +10,55 @@ final class LoadSchedule {
     static final Duration SHORTEST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
     static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
 
-    private final LongSupplier nanoClock;
+    private static final Duration LONGEST_LOAD_PAUSE = Duration.ofSeconds(3);
+
+    private final NetworkCopyClock clock;
     private final RandomGenerator random;
     private long nextRefreshAtNanos;
     private Duration loadRetryDelay = Duration.ZERO;
     private long lastFailureAtNanos;
     private boolean awaitingConfirmation;
+    private boolean requestedSnapshot;
 
-    LoadSchedule(LongSupplier nanoClock, RandomGenerator random) {
-        this.nanoClock = nanoClock;
+    LoadSchedule(NetworkCopyClock clock, RandomGenerator random) {
+        this.clock = clock;
         this.random = random;
     }
 
+    void pauseBeforeReload(LoadReason reason) throws InterruptedIOException {
+        if (!requestedSnapshot) {
+            requestedSnapshot = true;
+            return;
+        }
+        // Clients can lose their copies together. Periodic refreshes are already spread out.
+        if (reason == LoadReason.REFRESH) {
+            return;
+        }
+        Duration pause = Duration.ofNanos(random.nextLong(LONGEST_LOAD_PAUSE.toNanos()));
+        try {
+            clock.sleep(pause);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("the pause before the network state load was interrupted");
+        }
+    }
+
     boolean isWaitingToRetry() {
-        return !loadRetryDelay.isZero() && nanoClock.getAsLong() - lastFailureAtNanos < loadRetryDelay.toNanos();
+        return !loadRetryDelay.isZero() && clock.nanoTime() - lastFailureAtNanos < loadRetryDelay.toNanos();
     }
 
     boolean isRefreshDue() {
-        return nanoClock.getAsLong() - nextRefreshAtNanos >= 0;
+        return clock.nanoTime() - nextRefreshAtNanos >= 0;
     }
 
     void scheduleNextRefresh() {
         long interval = random.nextLong(SHORTEST_REFRESH_INTERVAL.toNanos(), LONGEST_REFRESH_INTERVAL.toNanos());
-        nextRefreshAtNanos = nanoClock.getAsLong() + interval;
+        nextRefreshAtNanos = clock.nanoTime() + interval;
     }
 
     void recordFailedLoad() {
         loadRetryDelay = lengthenRetryDelay(loadRetryDelay);
-        lastFailureAtNanos = nanoClock.getAsLong();
+        lastFailureAtNanos = clock.nanoTime();
     }
 
     void recordLoadedCopy(LoadReason reason) {

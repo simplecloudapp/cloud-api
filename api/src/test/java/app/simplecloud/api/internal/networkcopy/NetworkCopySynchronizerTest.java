@@ -37,8 +37,6 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -111,11 +109,8 @@ class NetworkCopySynchronizerTest {
     private static final String FIRST_SERVER_ID = "00000000-0000-4000-8000-000000000201";
     private static final String SECOND_SERVER_ID = "00000000-0000-4000-8000-000000000202";
 
-    // Close to the end of the long range, so the tests of both limits cross the wrap, as System.nanoTime may.
-    private final AtomicLong nanoTime = new AtomicLong(Long.MAX_VALUE - Duration.ofSeconds(10).toNanos());
+    private final TestClock clock = new TestClock();
     private final QueuedRandom random = new QueuedRandom();
-    private final List<Duration> loadPauses = new CopyOnWriteArrayList<>();
-    private volatile boolean loadPauseInterrupted;
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
     private volatile int responseCode = 200;
@@ -125,6 +120,8 @@ class NetworkCopySynchronizerTest {
 
     @BeforeEach
     void startControllerAndCreateSynchronizer() throws IOException {
+        // Cross the nanoTime wraparound in the pulse and refresh tests.
+        clock.advance(Duration.ofNanos(Long.MAX_VALUE).minusSeconds(10));
         controllerHttp = new MockWebServer();
         controllerHttp.setDispatcher(new Dispatcher() {
             @Override
@@ -141,7 +138,7 @@ class NetworkCopySynchronizerTest {
             }
         });
         controllerHttp.start();
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", nanoTime::get, random, this::pauseForLoad, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(natsConnection.connection());
     }
 
@@ -179,9 +176,9 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 6));
         servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 6));
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.onConnectionInterrupted();
         synchronizer.handlePulse(buildPulse(2, 6));
-        advanceTime(Duration.ofMinutes(30));
+        clock.advance(Duration.ofMinutes(30));
         synchronizer.handlePulse(buildPulse(2, 6));
 
         assertEquals(List.of("start", "gap", "history", "interruption", "refresh"), takeLoadReasons());
@@ -208,16 +205,16 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofSeconds(5).minusNanos(1));
+        clock.advance(Duration.ofSeconds(5).minusNanos(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         int loadsBeforeTheFirstDelayEnds = takeLoadReasons().size();
-        advanceTime(Duration.ofNanos(1));
+        clock.advance(Duration.ofNanos(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofSeconds(10).minusNanos(1));
+        clock.advance(Duration.ofSeconds(10).minusNanos(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         int loadsBeforeTheSecondDelayEnds = takeLoadReasons().size();
-        advanceTime(Duration.ofNanos(1));
+        clock.advance(Duration.ofNanos(1));
         synchronizer.handlePulse(buildPulse(1, 5));
 
         assertEquals(2, loadsBeforeTheFirstDelayEnds);
@@ -233,7 +230,7 @@ class NetworkCopySynchronizerTest {
         responseCode = 200;
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
 
-        advanceTime(Duration.ofSeconds(5));
+        clock.advance(Duration.ofSeconds(5));
         synchronizer.handlePulse(buildPulse(1, 6));
 
         assertEquals(List.of("start", "gap", "gap"), takeLoadReasons());
@@ -264,7 +261,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertEquals(1, loadPauses.size());
+        assertEquals(1, clock.pauses.size());
     }
 
     @Test
@@ -318,11 +315,11 @@ class NetworkCopySynchronizerTest {
     void pulseAtTheCopysRevisionLoadsAgainOnceTheDrawnRefreshIntervalIsOver() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        advanceTime(Duration.ofMinutes(30).minusMillis(1));
+        clock.advance(Duration.ofMinutes(30).minusMillis(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(1, controllerHttp.getRequestCount());
 
-        advanceTime(Duration.ofMillis(1));
+        clock.advance(Duration.ofMillis(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(2, controllerHttp.getRequestCount());
     }
@@ -345,13 +342,13 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 6));
         servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 6));
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.onConnectionInterrupted();
         synchronizer.handlePulse(buildPulse(2, 6));
-        advanceTime(Duration.ofMinutes(30));
+        clock.advance(Duration.ofMinutes(30));
         synchronizer.handlePulse(buildPulse(2, 6));
 
         assertEquals(5, controllerHttp.getRequestCount());
-        assertEquals(3, loadPauses.size());
+        assertEquals(3, clock.pauses.size());
     }
 
     @Test
@@ -365,13 +362,13 @@ class NetworkCopySynchronizerTest {
         random.queuedDraws.add(Draw.HIGHEST);
         synchronizer.handlePulse(buildPulse(1, 7));
 
-        assertEquals(List.of(Duration.ZERO, Duration.ofSeconds(3).minusNanos(1)), loadPauses);
+        assertEquals(List.of(Duration.ZERO, Duration.ofSeconds(3).minusNanos(1)), clock.pauses);
     }
 
     @Test
     void interruptDuringTheLoadPauseFailsTheLoadAndKeepsTheInterrupt() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        loadPauseInterrupted = true;
+        clock.interruptSleep = true;
 
         synchronizer.handlePulse(buildPulse(1, 6));
 
@@ -379,7 +376,7 @@ class NetworkCopySynchronizerTest {
         assertTrue(interruptKept, "the load cleared the interrupt");
         assertEquals(1, controllerHttp.getRequestCount());
         assertNull(synchronizer.findReadableContents());
-        loadPauseInterrupted = false;
+        clock.interruptSleep = false;
         assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
     }
 
@@ -415,11 +412,11 @@ class NetworkCopySynchronizerTest {
         for (int seconds : List.of(5, 10)) {
             synchronizer.handlePulse(mismatch);
             assertNull(synchronizer.findReadableContents());
-            advanceTime(Duration.ofSeconds(seconds).minusMillis(1));
+            clock.advance(Duration.ofSeconds(seconds).minusMillis(1));
             synchronizer.handlePulse(mismatch);
             assertEquals(List.of(), takeLoadReasons());
 
-            advanceTime(Duration.ofMillis(1));
+            clock.advance(Duration.ofMillis(1));
             synchronizer.handlePulse(mismatch);
             assertEquals(List.of("checksum"), takeLoadReasons());
         }
@@ -449,7 +446,7 @@ class NetworkCopySynchronizerTest {
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        advanceTime(Duration.ofMinutes(35));
+        clock.advance(Duration.ofMinutes(35));
         synchronizer.handlePulse(buildPulse(1, 5));
 
         assertEquals(1, controllerHttp.getRequestCount());
@@ -520,10 +517,10 @@ class NetworkCopySynchronizerTest {
     void readsGoToTheControllerOnceNoPulseCameFor15Seconds() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        advanceTime(Duration.ofSeconds(15));
+        clock.advance(Duration.ofSeconds(15));
         assertNotNull(synchronizer.findReadableContents());
 
-        advanceTime(Duration.ofMillis(1));
+        clock.advance(Duration.ofMillis(1));
         assertNull(synchronizer.findReadableContents());
 
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -585,7 +582,7 @@ class NetworkCopySynchronizerTest {
         assertNull(synchronizer.findReadableContents());
 
         servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
-        advanceTime(Duration.ofSeconds(5));
+        clock.advance(Duration.ofSeconds(5));
         synchronizer.handlePulse(buildPulse(1, 5));
         assertNotNull(synchronizer.findReadableContents());
     }
@@ -614,7 +611,7 @@ class NetworkCopySynchronizerTest {
     void successfulLoadResetsTheDelayBetweenFailedLoads() {
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofSeconds(5));
+        clock.advance(Duration.ofSeconds(5));
         responseCode = 200;
         synchronizer.handlePulse(buildPulse(1, 5));
         assertNotNull(synchronizer.findReadableContents());
@@ -629,7 +626,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void failedRefreshKeepsTheCopyAnswering() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofMinutes(30));
+        clock.advance(Duration.ofMinutes(30));
         responseCode = 500;
 
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -641,7 +638,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void refreshSnapshotWhoseContentsCannotBeBuiltKeepsTheCopyAsItWas() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofMinutes(30));
+        clock.advance(Duration.ofMinutes(30));
         StateServer serverInAnUnknownState = buildStateServer(SECOND_SERVER_ID).toBuilder()
                 .setState("HIBERNATING")
                 .build();
@@ -659,13 +656,13 @@ class NetworkCopySynchronizerTest {
     @Test
     void pulseAfterAFailedRefreshStillUpdatesMetrics() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofMinutes(30));
+        clock.advance(Duration.ofMinutes(30));
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 5));
         StatePulse pulseWithMetrics = buildPulse(1, 5).toBuilder()
                 .addMetrics(buildMetrics(FIRST_SERVER_ID, 6))
                 .build();
-        advanceTime(Duration.ofSeconds(1));
+        clock.advance(Duration.ofSeconds(1));
 
         synchronizer.handlePulse(pulseWithMetrics);
 
@@ -677,7 +674,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void failedRefreshWaitsForTheNextRegularRefresh() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofMinutes(30));
+        clock.advance(Duration.ofMinutes(30));
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 5));
         responseCode = 200;
@@ -691,13 +688,13 @@ class NetworkCopySynchronizerTest {
     @Test
     void failedRefreshDoesNotDelayRecoveryAfterAReconnect() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofMinutes(30));
+        clock.advance(Duration.ofMinutes(30));
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 5));
         responseCode = 200;
         disconnect();
         natsConnection.setStatus(Connection.Status.CONNECTED);
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.onConnectionInterrupted();
 
         synchronizer.handlePulse(buildPulse(1, 5));
 
@@ -730,7 +727,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void networkIdThatIsNoUuidNeverSubscribes() {
         FakeNatsConnection nonUuidSynchronizerNatsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer synchronizerWithNonUuidId = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), "lobby-network", "", nanoTime::get, random, this::pauseForLoad, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+        NetworkCopySynchronizer synchronizerWithNonUuidId = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), "lobby-network", "", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
 
         synchronizerWithNonUuidId.start(nonUuidSynchronizerNatsConnection.connection());
 
@@ -740,7 +737,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void pulseOnTheLowerCaseSubjectReachesASynchronizerOfAnUpperCaseNetworkId() throws InterruptedException {
         FakeNatsConnection upperCaseSynchronizerNatsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random, this::pauseForLoad, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         upperCaseSynchronizer.start(upperCaseSynchronizerNatsConnection.connection());
         String subject = NETWORK_ID + ".state.v1.pulse";
         byte[] pulseBytes = buildPulse(1, 5).toByteArray();
@@ -756,7 +753,7 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void serversOfACopyOfAnUpperCaseNetworkIdShowTheLowerCaseId() {
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", nanoTime::get, random, this::pauseForLoad, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         upperCaseSynchronizer.start(FakeNatsConnection.withoutRequests().connection());
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
@@ -800,7 +797,7 @@ class NetworkCopySynchronizerTest {
     @Timeout(10)
     void waitThatGivesUpAtItsLimitStopsAnswersUntilTheCopyHoldsTheRevision() {
         Duration revisionWaitLimit = Duration.ofMillis(200);
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "", nanoTime::get, random, this::pauseForLoad, revisionWaitLimit);
+        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "", clock, random, revisionWaitLimit);
         synchronizer.start(FakeNatsConnection.withoutRequests().connection());
         synchronizer.handlePulse(buildPulse(1, 5));
         StateRevision missingRevision = new StateRevision(1, 6);
@@ -899,10 +896,10 @@ class NetworkCopySynchronizerTest {
         try {
             deliverUnparsable(NETWORK_ID + ".state.v1.pulse");
             deliverUnparsable(NETWORK_ID + ".state.v1.batch");
-            nanoTime.addAndGet(Duration.ofMinutes(1).minusNanos(1).toNanos());
+            clock.advance(Duration.ofMinutes(1).minusNanos(1));
             deliverUnparsable(NETWORK_ID + ".state.v1.pulse");
             int warningsWithinAMinute = warnings.size();
-            nanoTime.incrementAndGet();
+            clock.advance(Duration.ofNanos(1));
             deliverUnparsable(NETWORK_ID + ".state.v1.batch");
 
             assertEquals(1, warningsWithinAMinute);
@@ -917,10 +914,10 @@ class NetworkCopySynchronizerTest {
     void readDuringARefreshNeverAnswersWithoutARevisionLearnedBeforeIt() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         Duration refreshInterval = Duration.ofMinutes(30);
-        nanoTime.addAndGet(refreshInterval.minusSeconds(10).toNanos());
+        clock.advance(refreshInterval.minusSeconds(10));
         synchronizer.handlePulse(buildPulse(1, 5));
         waitUntilTheInterruptEndsTheWait(new StateRevision(1, 6));
-        nanoTime.addAndGet(Duration.ofSeconds(10).toNanos());
+        clock.advance(Duration.ofSeconds(10));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
         // The refresh interval is drawn after the load, before the loaded copy answers.
         SlowLoad draw = new SlowLoad(new CountDownLatch(1), new CountDownLatch(1));
@@ -987,7 +984,10 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.awaitWriteRevision(null);
 
-        handlePulseDuringSlowLoad(buildPulse(1, 5), () -> synchronizer.awaitWriteRevision(null));
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 5))) {
+            snapshot.awaitRequest();
+            synchronizer.awaitWriteRevision(null);
+        }
 
         assertNull(synchronizer.findReadableContents());
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -1017,15 +1017,16 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
 
-        handlePulseDuringSlowLoad(buildPulse(2, 6), () -> {
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(2, 6))) {
+            snapshot.awaitRequest();
             synchronizer.awaitEventRevision(new StateRevision(1, 7));
             synchronizer.awaitEventRevision(new StateRevision(2, 6));
-        });
+        }
 
         assertNull(synchronizer.findReadableContents());
         synchronizer.handlePulse(buildPulse(2, 6));
         assertNull(synchronizer.findReadableContents());
-        advanceTime(Duration.ofSeconds(5));
+        clock.advance(Duration.ofSeconds(5));
         synchronizer.handlePulse(buildPulse(2, 6));
         assertEquals(2, synchronizer.findReadableContents().historyId());
         assertEquals(List.of("start", "history", "history"), takeLoadReasons());
@@ -1036,7 +1037,7 @@ class NetworkCopySynchronizerTest {
     void failedRefreshKeepsChangesThatWereMissingBeforeItStarted() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         waitUntilTheInterruptEndsTheWait(new StateRevision(1, 7));
-        advanceTime(Duration.ofMinutes(31));
+        clock.advance(Duration.ofMinutes(31));
         responseCode = 503;
 
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -1067,7 +1068,10 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
 
-        handlePulseDuringSlowLoad(buildPulse(1, 6), () -> synchronizer.awaitEventRevision(new StateRevision(1, 7)));
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 6))) {
+            snapshot.awaitRequest();
+            synchronizer.awaitEventRevision(new StateRevision(1, 7));
+        }
 
         assertNull(synchronizer.findReadableContents());
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
@@ -1134,7 +1138,10 @@ class NetworkCopySynchronizerTest {
         StatePulse secondPulseQueuedBeforeTheOutage = buildPulse(1, 5);
         disconnect();
 
-        handlePulseDuringSlowLoad(firstPulseQueuedBeforeTheOutage, () -> natsConnection.setStatus(Connection.Status.CONNECTED));
+        try (HeldSnapshot snapshot = new HeldSnapshot(firstPulseQueuedBeforeTheOutage)) {
+            snapshot.awaitRequest();
+            natsConnection.setStatus(Connection.Status.CONNECTED);
+        }
 
         assertNull(synchronizer.findReadableContents());
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
@@ -1147,7 +1154,7 @@ class NetworkCopySynchronizerTest {
     void interruptionStopsAnswersAtOnce() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.onConnectionInterrupted();
 
         assertNull(synchronizer.findReadableContents());
     }
@@ -1157,7 +1164,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         StatePulse pulseQueuedBeforeTheInterruption = buildPulse(1, 5);
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.onConnectionInterrupted();
 
         synchronizer.handlePulse(pulseQueuedBeforeTheInterruption);
 
@@ -1170,12 +1177,11 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         StatePulse firstQueuedPulse = buildPulse(1, 5);
         StatePulse secondQueuedPulse = buildPulse(1, 5);
-        Runnable reportInterruption = synchronizer::stopAnsweringUntilNextPulseLoads;
-        reportInterruption.run();
+        synchronizer.onConnectionInterrupted();
         synchronizer.handlePulse(firstQueuedPulse);
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
 
-        reportInterruption.run();
+        synchronizer.onConnectionInterrupted();
         synchronizer.handlePulse(secondQueuedPulse);
 
         assertEquals(3, controllerHttp.getRequestCount());
@@ -1188,8 +1194,10 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
 
-        handlePulseDuringSlowLoad(buildPulse(1, 6), () ->
-                assertTimeoutPreemptively(Duration.ofSeconds(1), synchronizer::stopAnsweringUntilNextPulseLoads));
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 6))) {
+            snapshot.awaitRequest();
+            assertTimeoutPreemptively(Duration.ofSeconds(1), synchronizer::onConnectionInterrupted);
+        }
 
         assertNull(synchronizer.findReadableContents());
         synchronizer.handlePulse(buildPulse(1, 6));
@@ -1201,15 +1209,15 @@ class NetworkCopySynchronizerTest {
     void pulseThatWaitedForTheLockWhenTheInterruptionCameDoesNotAnswerAgain() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
-        AtomicReference<Thread> waitingPulseThread = new AtomicReference<>();
+        Thread waitingPulseThread;
 
-        handlePulseDuringSlowLoad(buildPulse(1, 6), () -> {
-            Thread pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(buildPulse(1, 6)));
-            waitingPulseThread.set(pulseThread);
-            awaitThreadState(pulseThread, Thread.State.BLOCKED);
-            synchronizer.stopAnsweringUntilNextPulseLoads();
-        });
-        waitingPulseThread.get().join();
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 6))) {
+            snapshot.awaitRequest();
+            waitingPulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(buildPulse(1, 6)));
+            awaitThreadState(waitingPulseThread, Thread.State.BLOCKED);
+            synchronizer.onConnectionInterrupted();
+        }
+        waitingPulseThread.join();
 
         assertNull(synchronizer.findReadableContents());
     }
@@ -1220,7 +1228,11 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
 
-        handlePulseDuringSlowLoad(buildPulse(1, 6), () -> assertNull(synchronizer.findReadableContents()));
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 6))) {
+            snapshot.awaitRequest();
+            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
+            assertNull(contents);
+        }
 
         assertEquals(6, synchronizer.findReadableContents().revision());
     }
@@ -1231,7 +1243,11 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
 
-        handlePulseDuringSlowLoad(buildPulse(2, 5), () -> assertNull(synchronizer.findReadableContents()));
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(2, 5))) {
+            snapshot.awaitRequest();
+            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
+            assertNull(contents);
+        }
 
         assertEquals(2, synchronizer.findReadableContents().historyId());
     }
@@ -1240,12 +1256,16 @@ class NetworkCopySynchronizerTest {
     @Timeout(10)
     void refreshAfterTheDrawnIntervalKeepsAnsweringWhileItLoads() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofMinutes(30).minusMillis(1));
+        clock.advance(Duration.ofMinutes(30).minusMillis(1));
         // Keeps the last pulse younger than 15 seconds, so the copy may still answer during the refresh.
         synchronizer.handlePulse(buildPulse(1, 5));
-        advanceTime(Duration.ofMillis(1));
+        clock.advance(Duration.ofMillis(1));
 
-        handlePulseDuringSlowLoad(buildPulse(1, 5), () -> assertNotNull(synchronizer.findReadableContents()));
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 5))) {
+            snapshot.awaitRequest();
+            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
+            assertNotNull(contents);
+        }
 
         assertEquals(2, controllerHttp.getRequestCount());
     }
@@ -1264,13 +1284,6 @@ class NetworkCopySynchronizerTest {
         assertNull(neverStarted.findReadableContents());
     }
 
-    private void pauseForLoad(Duration duration) throws InterruptedException {
-        loadPauses.add(duration);
-        if (loadPauseInterrupted) {
-            throw new InterruptedException();
-        }
-    }
-
     // The reason header of each request since the last call, in order.
     private List<String> takeLoadReasons() throws InterruptedException {
         List<String> loadReasons = new ArrayList<>();
@@ -1284,11 +1297,11 @@ class NetworkCopySynchronizerTest {
 
     private void assertLoadsAgainOnlyAfter(Duration delay) {
         int requestCountBefore = controllerHttp.getRequestCount();
-        advanceTime(delay.minusMillis(1));
+        clock.advance(delay.minusMillis(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(requestCountBefore, controllerHttp.getRequestCount(), "loaded before " + delay);
 
-        advanceTime(Duration.ofMillis(1));
+        clock.advance(Duration.ofMillis(1));
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(requestCountBefore + 1, controllerHttp.getRequestCount(), "did not load after " + delay);
     }
@@ -1296,18 +1309,24 @@ class NetworkCopySynchronizerTest {
     // The interruption jnats reports when the connection drops.
     private void disconnect() {
         natsConnection.setStatus(Connection.Status.RECONNECTING);
-        synchronizer.stopAnsweringUntilNextPulseLoads();
+        synchronizer.onConnectionInterrupted();
     }
 
-    // Holds the snapshot load of this pulse open while duringLoad runs on this thread.
-    private void handlePulseDuringSlowLoad(StatePulse pulse, Runnable duringLoad) throws InterruptedException {
-        SlowLoad load = new SlowLoad(new CountDownLatch(1), new CountDownLatch(1));
-        slowLoad = load;
-        Thread pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(pulse));
-        try {
+    private final class HeldSnapshot implements AutoCloseable {
+        private final SlowLoad load = new SlowLoad(new CountDownLatch(1), new CountDownLatch(1));
+        private final Thread pulseThread;
+
+        HeldSnapshot(StatePulse pulse) {
+            slowLoad = load;
+            pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(pulse));
+        }
+
+        void awaitRequest() throws InterruptedException {
             assertTrue(load.started().await(5, TimeUnit.SECONDS), "the pulse did not load");
-            duringLoad.run();
-        } finally {
+        }
+
+        @Override
+        public void close() throws InterruptedException {
             load.released().countDown();
             pulseThread.join();
             slowLoad = null;
@@ -1406,9 +1425,5 @@ class NetworkCopySynchronizerTest {
     // Any number that differs between the test servers will do: the controller computes the real one.
     private static long contentHashOf(String serverId) {
         return UUID.fromString(serverId).getLeastSignificantBits();
-    }
-
-    private void advanceTime(Duration duration) {
-        nanoTime.addAndGet(duration.toNanos());
     }
 }

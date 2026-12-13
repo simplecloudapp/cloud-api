@@ -4,7 +4,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Duration;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,8 +47,9 @@ class LoadScheduleTest {
             next refresh after a failure                   | load +25m reschedule +25m         | false | true
             """)
     void answersAfterSteps(String caseName, String steps, boolean waitingToRetry, boolean refreshDue) {
-        AtomicLong nanoTime = new AtomicLong(Duration.ofHours(1).toNanos());
-        LoadSchedule loadSchedule = new LoadSchedule(nanoTime::get, LOWEST_RANDOM);
+        TestClock clock = new TestClock();
+        clock.advance(Duration.ofHours(1));
+        LoadSchedule loadSchedule = new LoadSchedule(clock, LOWEST_RANDOM);
 
         for (String step : steps == null ? new String[0] : steps.trim().split("\\s+")) {
             switch (step) {
@@ -59,11 +59,11 @@ class LoadScheduleTest {
                 case "reschedule" -> loadSchedule.scheduleNextRefresh();
                 case "accept" -> loadSchedule.recordAcceptedCopy();
                 case "drop" -> loadSchedule.recordDroppedCopy(LoadReason.GAP);
-                case "+5s" -> nanoTime.addAndGet(Duration.ofSeconds(5).toNanos());
-                case "+10s" -> nanoTime.addAndGet(Duration.ofSeconds(10).toNanos());
-                case "+5m" -> nanoTime.addAndGet(Duration.ofMinutes(5).toNanos());
-                case "+25m" -> nanoTime.addAndGet(Duration.ofMinutes(25).toNanos());
-                case "-1ns" -> nanoTime.decrementAndGet();
+                case "+5s" -> clock.advance(Duration.ofSeconds(5));
+                case "+10s" -> clock.advance(Duration.ofSeconds(10));
+                case "+5m" -> clock.advance(Duration.ofMinutes(5));
+                case "+25m" -> clock.advance(Duration.ofMinutes(25));
+                case "-1ns" -> clock.advance(Duration.ofNanos(-1));
                 default -> throw new IllegalArgumentException("unknown step " + step);
             }
         }

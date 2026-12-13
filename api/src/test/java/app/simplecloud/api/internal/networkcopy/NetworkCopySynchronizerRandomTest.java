@@ -38,8 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
 
@@ -66,7 +64,7 @@ class NetworkCopySynchronizerRandomTest {
     private volatile NetworkState servedSnapshot = NetworkState.getDefaultInstance();
     private final List<String> loadReasons = new CopyOnWriteArrayList<>();
     // Moved on only right before a pulse, so no check sees a pulse grow old.
-    private static final AtomicLong nanoTime = new AtomicLong();
+    private final TestClock clock = new TestClock();
 
     @BeforeEach
     void startController() throws IOException {
@@ -232,13 +230,10 @@ class NetworkCopySynchronizerRandomTest {
 
     private NetworkCopySynchronizer createStartedSynchronizer(FakeNatsConnection natsConnection) {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-        LongSupplier nanoClock = nanoTime::get;
         // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
         RandomGenerator loadRandom = new Random(0);
-        LoadPause noLoadPause = duration -> {
-        };
         NetworkCopySynchronizer synchronizer =
-                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", nanoClock, loadRandom, noLoadPause, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+                new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", clock, loadRandom, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.start(natsConnection.connection());
         return synchronizer;
     }
@@ -276,8 +271,8 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     // Copies dropped one after another make loads wait up to 5 minutes. Every fifth pulse or so then loads again.
-    private static void handlePulseAfterAnyRetryDelay(NetworkCopySynchronizer synchronizer, StatePulse pulse) {
-        nanoTime.addAndGet(LoadSchedule.LONGEST_LOAD_RETRY_DELAY.toNanos());
+    private void handlePulseAfterAnyRetryDelay(NetworkCopySynchronizer synchronizer, StatePulse pulse) {
+        clock.advance(LoadSchedule.LONGEST_LOAD_RETRY_DELAY);
         synchronizer.handlePulse(pulse);
     }
 
@@ -305,7 +300,7 @@ class NetworkCopySynchronizerRandomTest {
      * Delivers the controller's messages as jnats does: through the dispatcher's queue while the connection is up,
      * not at all while it is down, and with each status change reported a little later.
      */
-    private static final class NatsDelivery {
+    private final class NatsDelivery {
         private final NetworkCopySynchronizer synchronizer;
         private final FakeNatsConnection natsConnection;
         private final FakeController controller;
@@ -359,7 +354,7 @@ class NetworkCopySynchronizerRandomTest {
 
         void reportStatusChange() {
             if (statusChangeUnreported) {
-                synchronizer.stopAnsweringUntilNextPulseLoads();
+                synchronizer.onConnectionInterrupted();
                 statusChangeUnreported = false;
             }
         }

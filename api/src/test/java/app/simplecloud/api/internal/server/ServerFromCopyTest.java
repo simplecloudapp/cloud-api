@@ -17,7 +17,6 @@ import build.buf.gen.simplecloud.controller.v2.StateServer;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
-import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -154,8 +153,7 @@ class ServerFromCopyTest {
     }
 
     private static LocalControllerWithCopy startAnswering(NetworkState snapshot) throws IOException, InterruptedException {
-        LocalControllerWithCopy localController =
-                new LocalControllerWithCopy(NETWORK_ID, () -> snapshot, route -> new MockResponse().setResponseCode(500));
+        LocalControllerWithCopy localController = new LocalControllerWithCopy(NETWORK_ID, snapshot);
         StatePulse pulse = StatePulse.newBuilder()
                 .setHistoryId(snapshot.getHistoryId())
                 .setRevision(snapshot.getRevision())

@@ -46,8 +46,7 @@ final class SharedResources {
                 sharingKey.natsFailoverReconnectAfter()
         );
         try {
-            natsConnectionManager.addInterruptionListener(networkCopySynchronizer::stopAnsweringUntilNextPulseLoads);
-            networkCopySynchronizer.start(natsConnectionManager.getConnection());
+            natsConnectionManager.startSubscriber(networkCopySynchronizer);
         } catch (RuntimeException | Error e) {
             close();
             throw e;

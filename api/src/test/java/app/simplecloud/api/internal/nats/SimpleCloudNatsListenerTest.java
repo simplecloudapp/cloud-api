@@ -5,13 +5,14 @@ import io.nats.client.ConnectionListener;
 import io.nats.client.Options;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -24,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SimpleCloudNatsListenerTest {
 
-    private static final Consumer<Connection> IGNORE_INTERRUPTIONS = connection -> {
-    };
+    private final AtomicReference<Connection> currentConnection = new AtomicReference<>();
+    private final SimpleCloudNatsListener listener = new SimpleCloudNatsListener(currentConnection);
 
     @Test
     void recognizesRoutineReadChannelClosure() {
@@ -65,7 +66,7 @@ class SimpleCloudNatsListenerTest {
     @Test
     void suppressesRoutineReadChannelClosureInsteadOfUsingDefaultErrorLogger() {
         List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener(IGNORE_INTERRUPTIONS).exceptionOccurred(
+                listener.exceptionOccurred(
                         null,
                         new IOException("Read channel closed.")
                 )
@@ -77,7 +78,7 @@ class SimpleCloudNatsListenerTest {
     @Test
     void retainsDefaultLoggingForUnexpectedExceptions() {
         List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener(IGNORE_INTERRUPTIONS).exceptionOccurred(
+                listener.exceptionOccurred(
                         null,
                         new IOException("Unexpected transport failure")
                 )
@@ -91,7 +92,6 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void failoverConnectionsUseNetworkInboxesAndSimpleCloudListeners() {
-        SimpleCloudNatsListener listener = new SimpleCloudNatsListener(IGNORE_INTERRUPTIONS);
         Options options = NatsFailoverConnectionManager.createOptions(
                 "nats://localhost:4222",
                 "network",
@@ -105,37 +105,21 @@ class SimpleCloudNatsListenerTest {
         assertEquals("network._INBOX.", options.getInboxPrefix());
     }
 
-    @Test
-    void disconnectIsHandedToTheHandler() {
-        AtomicReference<Connection> handedConnection = new AtomicReference<>();
-        SimpleCloudNatsListener listener = new SimpleCloudNatsListener(handedConnection::set);
-        Connection connection = FakeNatsConnection.withoutRequests().connection();
+    @ParameterizedTest
+    @EnumSource(value = ConnectionListener.Events.class, names = {"DISCONNECTED", "RECONNECTED", "RESUBSCRIBED"})
+    void onlyEventsFromTheCurrentConnectionInterruptTheSubscriber(ConnectionListener.Events event) {
+        Connection oldConnection = FakeNatsConnection.withoutRequests().connection();
+        Connection replacement = FakeNatsConnection.withoutRequests().connection();
+        currentConnection.set(oldConnection);
+        RecordingSubscriber subscriber = new RecordingSubscriber(1);
+        listener.startSubscriber(subscriber, oldConnection);
 
-        listener.connectionEvent(connection, ConnectionListener.Events.DISCONNECTED);
+        currentConnection.set(replacement);
+        listener.connectionEvent(oldConnection, event);
+        assertEquals(0, subscriber.interruptions.get());
 
-        assertSame(connection, handedConnection.get());
-    }
-
-    @Test
-    void reconnectIsHandedToTheHandler() {
-        AtomicReference<Connection> handedConnection = new AtomicReference<>();
-        SimpleCloudNatsListener listener = new SimpleCloudNatsListener(handedConnection::set);
-        Connection connection = FakeNatsConnection.withoutRequests().connection();
-
-        listener.connectionEvent(connection, ConnectionListener.Events.RECONNECTED);
-
-        assertSame(connection, handedConnection.get());
-    }
-
-    @Test
-    void resubscribeIsHandedToTheHandler() {
-        AtomicReference<Connection> handedConnection = new AtomicReference<>();
-        SimpleCloudNatsListener listener = new SimpleCloudNatsListener(handedConnection::set);
-        Connection connection = FakeNatsConnection.withoutRequests().connection();
-
-        listener.connectionEvent(connection, ConnectionListener.Events.RESUBSCRIBED);
-
-        assertSame(connection, handedConnection.get());
+        listener.connectionEvent(replacement, event);
+        assertEquals(1, subscriber.interruptions.get());
     }
 
     private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {

@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.internal.nats.NatsSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader.SnapshotRefusedException;
 import app.simplecloud.api.internal.web.Identifiers;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -16,18 +17,17 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Random;
-import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
-public final class NetworkCopySynchronizer {
+public final class NetworkCopySynchronizer implements NatsSubscriber {
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration UNPARSABLE_MESSAGE_WARNING_INTERVAL = Duration.ofMinutes(1);
 
     private final SnapshotLoader snapshotLoader;
     private final String networkId;
-    private final LongSupplier nanoClock;
+    private final NetworkCopyClock clock;
     private final NetworkCopyReader reader;
     private volatile @Nullable Dispatcher natsDispatcher;
 
@@ -42,24 +42,24 @@ public final class NetworkCopySynchronizer {
     private volatile @Nullable Connection natsConnection;
 
     public NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
-        this(httpClient, controllerUrl, networkId, networkSecret, System::nanoTime, new Random(), Thread::sleep, REVISION_WAIT_LIMIT);
+        this(httpClient, controllerUrl, networkId, networkSecret, new NetworkCopyClock(), new Random(), REVISION_WAIT_LIMIT);
     }
 
     NetworkCopySynchronizer(OkHttpClient httpClient,
                             String controllerUrl,
                             String networkId,
                             String networkSecret,
-                            LongSupplier nanoClock,
+                            NetworkCopyClock clock,
                             RandomGenerator random,
-                            LoadPause loadPause,
                             Duration revisionWaitLimit) {
-        this.snapshotLoader = new SnapshotLoader(httpClient, controllerUrl, networkId, networkSecret, random, loadPause);
-        this.loadSchedule = new LoadSchedule(nanoClock, random);
+        this.snapshotLoader = new SnapshotLoader(httpClient, controllerUrl, networkId, networkSecret);
+        this.loadSchedule = new LoadSchedule(clock, random);
         this.networkId = networkId.toLowerCase(Locale.ROOT);
-        this.nanoClock = nanoClock;
-        this.reader = new NetworkCopyReader(nanoClock, this::isNatsConnected, revisionWaitLimit);
+        this.clock = clock;
+        this.reader = new NetworkCopyReader(clock, revisionWaitLimit);
     }
 
+    @Override
     public void start(Connection connection) {
         if (!Identifiers.isUuid(networkId)) {
             return;
@@ -86,12 +86,12 @@ public final class NetworkCopySynchronizer {
     }
 
     public @Nullable NetworkContents findReadableContents() {
-        return reader.findReadableContents();
+        return reader.findReadableContents(natsConnection);
     }
 
     public void awaitEventRevision(@Nullable StateRevision revision) {
         if (revision != null) {
-            reader.awaitRevision(revision);
+            reader.awaitRevision(revision, natsConnection);
         }
     }
 
@@ -100,11 +100,12 @@ public final class NetworkCopySynchronizer {
             reader.requireSnapshotAfterWrite();
             return;
         }
-        reader.awaitRevision(revision);
+        reader.awaitRevision(revision, natsConnection);
     }
 
     // Called at both ends of an interruption. A load during the outage can still miss batches.
-    public void stopAnsweringUntilNextPulseLoads() {
+    @Override
+    public void onConnectionInterrupted() {
         reader.recordInterruption();
     }
 
@@ -139,7 +140,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private void warnOfUnparsableMessage(String warning) {
-        long nowNanos = nanoClock.getAsLong();
+        long nowNanos = clock.nanoTime();
         Long lastWarningAtNanos = lastUnparsableMessageWarningAtNanos;
         boolean warnedRecently = lastWarningAtNanos != null
                 && nowNanos - lastWarningAtNanos < UNPARSABLE_MESSAGE_WARNING_INTERVAL.toNanos();
@@ -154,7 +155,7 @@ public final class NetworkCopySynchronizer {
         // Read the counter before the connection status and before waiting for the lock.
         // Otherwise a disconnect while waiting could look like an uninterrupted pulse.
         long interruptionsAtStart = reader.interruptionCount();
-        boolean connectedAtStart = isNatsConnected();
+        boolean connectedAtStart = NetworkCopyReader.isConnected(natsConnection);
         applyPulseUnderLock(pulse, interruptionsAtStart, connectedAtStart);
     }
 
@@ -172,9 +173,9 @@ public final class NetworkCopySynchronizer {
             if (contents == null) {
                 return;
             }
-            boolean connectedAtBothEnds = connectedAtStart && isNatsConnected();
+            boolean connectedAtBothEnds = connectedAtStart && NetworkCopyReader.isConnected(natsConnection);
             HandledPulse handled = new HandledPulse(
-                    nanoClock.getAsLong(), interruptionsAtStart, connectedAtBothEnds, pulse.getCopyMode());
+                    clock.nanoTime(), interruptionsAtStart, connectedAtBothEnds, pulse.getCopyMode());
             reader.publishPulse(contents, handled);
         } catch (SnapshotRefusedException e) {
             snapshotRefused = true;
@@ -301,7 +302,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private NetworkContents loadSnapshot(LoadReason reason, long interruptionsAtStart) throws IOException, SnapshotRefusedException {
-        snapshotLoader.pauseBeforeReload(reason);
+        loadSchedule.pauseBeforeReload(reason);
         reader.beginSnapshot();
         NetworkCopy loadedCopy = snapshotLoader.loadCopy(reason);
         NetworkContents contents = loadedCopy.buildContents();
@@ -313,14 +314,6 @@ public final class NetworkCopySynchronizer {
 
     private static boolean isCopyOn(StateCopyMode copyMode) {
         return copyMode == StateCopyMode.STATE_COPY_MODE_SYNC || copyMode == StateCopyMode.STATE_COPY_MODE_ANSWER;
-    }
-
-    private boolean isNatsConnected() {
-        Connection connection = natsConnection;
-        if (connection == null) {
-            return false;
-        }
-        return connection.getStatus() == Connection.Status.CONNECTED;
     }
 
     private void scheduleReload(LoadReason reason) {
