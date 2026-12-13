@@ -5,6 +5,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
@@ -62,12 +63,14 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
     }
 
     @Override
-    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
+    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery submittedQuery) {
+        // The caller may reuse its builder, so queued requests and refreshes read this copy.
+        GroupFilters query = submittedQuery == null ? null : GroupFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);
 
         return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsListServerGroupsResponse response = listServerGroupsOverHttp(query);
+                ModelsListServerGroupsResponse response = listServerGroupsOverHttp(query, null, null);
                 List<ModelsServerGroupSummary> groups = response.getServerGroups();
                 if (groups == null) {
                     return List.of();
@@ -102,23 +105,19 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         }, executor);
     }
 
-    private ModelsListServerGroupsResponse listServerGroupsOverHttp(@Nullable GroupQuery query) throws ApiException {
-        return listServerGroupsOverHttp(query, null, null);
-    }
-
-    ModelsListServerGroupsResponse listServerGroupsOverHttp(@Nullable GroupQuery query,
+    ModelsListServerGroupsResponse listServerGroupsOverHttp(@Nullable GroupFilters query,
                                                             @Nullable String serverGroupId,
                                                             @Nullable String name) throws ApiException {
         return serverGroupsApi.listServerGroups(
                 this.options.getNetworkId(),
                 serverGroupId,
                 name,
-                query != null && query.getType() != null ? query.getType().name() : null,
-                query != null ? query.getTag() : null,
+                query != null && query.type() != null ? query.type().name() : null,
+                query != null ? query.tag() : null,
                 null,
                 null,
                 null,
-                query != null ? query.getLimit() : null,
+                query != null ? query.limit() : null,
                 null
         );
     }
@@ -143,14 +142,22 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         }, executor);
     }
 
-    private QueryKey buildQueryKey(@Nullable GroupQuery query) {
+    private QueryKey buildQueryKey(@Nullable GroupFilters query) {
         if (query == null) {
             return QueryKey.of("groups");
         }
         return QueryKey.of("groups", "query",
-                query.getType(),
-                query.getTag(),
-                query.getLimit()
+                query.type(),
+                query.tag(),
+                query.limit()
         );
+    }
+
+    // Package-private only because GroupApiImpl passes null for it.
+    record GroupFilters(@Nullable GroupServerType type, @Nullable String tag, @Nullable Integer limit) {
+
+        static GroupFilters copyOf(GroupQuery query) {
+            return new GroupFilters(query.getType(), query.getTag(), query.getLimit());
+        }
     }
 }

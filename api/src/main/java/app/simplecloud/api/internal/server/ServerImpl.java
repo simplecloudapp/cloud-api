@@ -16,7 +16,6 @@ import java.util.Map;
 
 public class ServerImpl implements Server {
     private final ModelsServerSummary delegate;
-    private Blueprint blueprint;
     private Group group;
     private PersistentServer persistentServer;
 

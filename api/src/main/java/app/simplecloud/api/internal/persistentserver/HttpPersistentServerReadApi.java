@@ -65,7 +65,9 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
     }
 
     @Override
-    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
+    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery submittedQuery) {
+        // The caller may reuse its builder, so queued requests and refreshes read this copy.
+        PersistentServerFilters query = submittedQuery == null ? null : PersistentServerFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);
 
         return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
@@ -105,23 +107,23 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         }, executor);
     }
 
-    ModelsListPersistentServersResponse listPersistentServersOverHttp(@Nullable PersistentServerQuery query,
+    ModelsListPersistentServersResponse listPersistentServersOverHttp(@Nullable PersistentServerFilters query,
                                                                       @Nullable String persistentServerId,
                                                                       @Nullable String name) throws ApiException {
-        String tags = query == null || query.getTags() == null || query.getTags().isEmpty()
+        String tags = query == null || query.tags() == null || query.tags().isEmpty()
                 ? null
-                : String.join(",", query.getTags());
+                : String.join(",", query.tags());
         return persistentServersApi.listPersistentServers(
                 options.getNetworkId(),
                 persistentServerId,
                 name,
                 null,
                 tags,
-                query != null ? query.getActive() : null,
+                query != null ? query.active() : null,
                 null,
                 null,
-                query != null ? query.getServerhostId() : null,
-                query != null ? query.getLimit() : null,
+                query != null ? query.serverhostId() : null,
+                query != null ? query.limit() : null,
                 null
         );
     }
@@ -146,15 +148,28 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         }, executor);
     }
 
-    private QueryKey buildQueryKey(@Nullable PersistentServerQuery query) {
+    private QueryKey buildQueryKey(@Nullable PersistentServerFilters query) {
         if (query == null) {
             return QueryKey.of("persistentServers");
         }
         return QueryKey.of("persistentServers", "query",
-                query.getActive(),
-                query.getServerhostId(),
-                query.getTags() == null ? null : List.copyOf(query.getTags()),
-                query.getLimit()
+                query.active(),
+                query.serverhostId(),
+                query.tags(),
+                query.limit()
         );
+    }
+
+    // Package-private only because PersistentServerApiImpl passes null for it.
+    record PersistentServerFilters(@Nullable Boolean active,
+                                   @Nullable String serverhostId,
+                                   @Nullable List<String> tags,
+                                   @Nullable Integer limit) {
+
+        // List.copyOf refuses null elements; callers check the query for them first.
+        static PersistentServerFilters copyOf(PersistentServerQuery query) {
+            List<String> tags = query.getTags() == null ? null : List.copyOf(query.getTags());
+            return new PersistentServerFilters(query.getActive(), query.getServerhostId(), tags, query.getLimit());
+        }
     }
 }

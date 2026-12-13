@@ -5,6 +5,7 @@ import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import com.google.protobuf.MessageLite;
 import io.nats.client.impl.NatsMessage;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
@@ -14,6 +15,7 @@ import okio.Buffer;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -36,7 +38,7 @@ public final class LocalControllerWithCopy implements Closeable {
     private final String networkId;
     private final Supplier<NetworkState> snapshot;
     private final Function<String, MockResponse> respondToApiRoute;
-    private final List<String> requests = new CopyOnWriteArrayList<>();
+    private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
     private final MockWebServer controllerHttp = new MockWebServer();
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
     private final NetworkCopySynchronizer synchronizer;
@@ -78,7 +80,14 @@ public final class LocalControllerWithCopy implements Closeable {
      * Each request the controller got, as "METHOD /path", in order.
      */
     public List<String> getRequests() {
-        return requests;
+        return requests.stream().map(LocalControllerWithCopy::routeOf).toList();
+    }
+
+    /**
+     * The full URL of each request the controller got, in the order of {@link #getRequests()}.
+     */
+    public List<HttpUrl> getRequestUrls() {
+        return requests.stream().map(RecordedRequest::getRequestUrl).toList();
     }
 
     /**
@@ -99,7 +108,7 @@ public final class LocalControllerWithCopy implements Closeable {
      */
     public void receiveOnceWaitingForARevision(Thread writer, String writeRoute, StateBatch batch) throws InterruptedException {
         Thread.State writerState = awaitWriteSentAndWriterSleepingOrDone(writer, writeRoute);
-        assertTrue(requests.contains(writeRoute), "the writer ended without sending " + writeRoute + ", the controller got " + requests);
+        assertTrue(getRequests().contains(writeRoute), "the writer ended without sending " + writeRoute + ", the controller got " + requests);
         assertEquals(Thread.State.TIMED_WAITING, writerState, "the write did not wait for its revision");
         NetworkContents contents = synchronizer.findAnsweringContents();
         boolean copyHeldTheRevision = contents != null && contents.revision() >= batch.getRevision();
@@ -114,22 +123,28 @@ public final class LocalControllerWithCopy implements Closeable {
 
     // Also returns once the writer ended, so a write that does not wait fails the caller's assertion instead of
     // spinning forever.
-    private Thread.State awaitWriteSentAndWriterSleepingOrDone(Thread writer, String writeRoute) {
-        while (true) {
+    private Thread.State awaitWriteSentAndWriterSleepingOrDone(Thread writer, String writeRoute) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
             // The route first, so the state is read after the write was sent.
-            boolean writeSent = requests.contains(writeRoute);
+            boolean writeSent = requests.stream().anyMatch(request -> routeOf(request).equals(writeRoute));
             Thread.State writerState = writer.getState();
             boolean sleeping = writerState == Thread.State.TIMED_WAITING;
             if (writerState == Thread.State.TERMINATED || (writeSent && sleeping)) {
                 return writerState;
             }
-            Thread.onSpinWait();
+            Thread.sleep(1);
         }
+        throw new AssertionError("Timed out waiting for " + writeRoute + " and its revision wait");
+    }
+
+    private static String routeOf(RecordedRequest request) {
+        return request.getMethod() + " " + request.getRequestUrl().encodedPath();
     }
 
     private MockResponse respondTo(RecordedRequest request) {
-        String route = request.getMethod() + " " + request.getRequestUrl().encodedPath();
-        requests.add(route);
+        requests.add(request);
+        String route = routeOf(request);
         if (route.equals(SNAPSHOT_LOAD)) {
             Buffer snapshotBody = new Buffer().write(snapshot.get().toByteArray());
             return new MockResponse().setBody(snapshotBody);

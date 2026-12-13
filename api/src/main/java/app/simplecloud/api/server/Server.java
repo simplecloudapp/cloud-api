@@ -174,10 +174,8 @@ public interface Server {
     /**
      * Returns the server group this server belongs to, if spawned from a group.
      *
-     * <p>When the local copy answers, this is the whole group, as the group list returns it. When the server is read
-     * over HTTP, the group's memory, player limit, priority and active getters return null, and its deployment,
-     * scaling and workflows getters return null when the group has none set, where the local copy gives objects with
-     * default values.
+     * <p>The local copy returns the same details as the group list. Over HTTP, the nested group omits
+     * memory, player limit, priority and active status. Its configuration can also be incomplete.
      *
      * @return the server group, or null if this server was spawned from a persistent server
      */

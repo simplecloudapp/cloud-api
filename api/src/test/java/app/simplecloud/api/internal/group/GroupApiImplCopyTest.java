@@ -14,6 +14,7 @@ import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -177,6 +178,30 @@ class GroupApiImplCopyTest {
         Optional<Group> found = cachingApi.findGroupById(EVENT_GROUP_ID).join();
 
         assertEquals(Optional.empty(), found);
+    }
+
+    @Test
+    void aQueryChangedAfterTheCallKeepsItsFiltersInTheRequest() {
+        List<Runnable> heldTasks = new ArrayList<>();
+        GroupApiImpl apiWithHeldExecutor = new GroupApiImpl(
+                buildOptions(),
+                new NoOpQueryCache(),
+                ApiClients.create(buildOptions()),
+                heldTasks::add,
+                synchronizer
+        );
+        GroupQuery query = GroupQuery.create().filterByType(GroupServerType.SERVER).filterByTag("hub").limit(5);
+
+        CompletableFuture<List<Group>> groups = apiWithHeldExecutor.getAllGroups(query);
+        query.filterByType(null).filterByTag("minigame").limit(9);
+        heldTasks.forEach(Runnable::run);
+
+        assertEquals(List.of(LOBBY_GROUP_ID), listGroupIds(groups.join()));
+        assertEquals(List.of(GROUP_LIST_READ), localController.getRequests());
+        HttpUrl requestUrl = localController.getRequestUrls().getFirst();
+        assertEquals("SERVER", requestUrl.queryParameter("type"));
+        assertEquals("hub", requestUrl.queryParameter("tags"));
+        assertEquals("5", requestUrl.queryParameter("limit"));
     }
 
     @Test

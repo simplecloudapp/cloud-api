@@ -14,6 +14,7 @@ import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -177,6 +178,30 @@ class PersistentServerApiImplCopyTest {
         Optional<PersistentServer> found = cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
 
         assertEquals(Optional.empty(), found);
+    }
+
+    @Test
+    void aQueryChangedAfterTheCallKeepsItsFiltersInTheRequest() {
+        List<Runnable> heldTasks = new ArrayList<>();
+        PersistentServerApiImpl apiWithHeldExecutor = new PersistentServerApiImpl(
+                buildOptions(),
+                new NoOpQueryCache(),
+                ApiClients.create(buildOptions()),
+                heldTasks::add,
+                synchronizer
+        );
+        PersistentServerQuery query = PersistentServerQuery.create().filterByTags("main").filterByActive(true).limit(5);
+
+        CompletableFuture<List<PersistentServer>> persistentServers = apiWithHeldExecutor.getAllPersistentServers(query);
+        query.filterByTags("hub").filterByActive(false).limit(9);
+        heldTasks.forEach(Runnable::run);
+
+        assertEquals(List.of(SURVIVAL_ID), listPersistentServerIds(persistentServers.join()));
+        assertEquals(List.of(PERSISTENT_SERVER_LIST_READ), localController.getRequests());
+        HttpUrl requestUrl = localController.getRequestUrls().getFirst();
+        assertEquals("main", requestUrl.queryParameter("tags"));
+        assertEquals("true", requestUrl.queryParameter("active"));
+        assertEquals("5", requestUrl.queryParameter("limit"));
     }
 
     @Test

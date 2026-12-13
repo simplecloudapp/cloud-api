@@ -17,6 +17,7 @@ import app.simplecloud.api.server.UpdateServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateServer;
 import com.google.protobuf.ByteString;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -29,11 +30,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildBatchToRevision6;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
@@ -42,6 +46,7 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -238,6 +243,36 @@ class ServerApiImplCopyTest {
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(serversOfGroup));
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(allServers));
         assertEquals(List.of(SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ), localController.getRequests());
+    }
+
+    @Test
+    void aQueryChangedAfterTheCallKeepsItsFiltersInTheRequestAndItsRetries() throws InterruptedException {
+        BlockingQueue<Runnable> heldTasks = new LinkedBlockingQueue<>();
+        ServerApiImpl apiWithHeldExecutor = new ServerApiImpl(
+                buildOptions(),
+                new NoOpQueryCache(),
+                ApiClients.create(buildOptions()),
+                heldTasks::add,
+                synchronizer
+        );
+        serverListJson = "{\"servers\":[]}";
+        ServerQuery exactLookup = ServerQuery.create().filterByServerGroupName("lobby").filterByNumericalId(1);
+
+        CompletableFuture<List<Server>> servers = apiWithHeldExecutor.getAllServers(exactLookup);
+        exactLookup.filterByServerGroupName("game").filterByNumericalId(2);
+        // An exact lookup that finds nothing asks twice more.
+        for (int request = 1; request <= 3; request++) {
+            Runnable heldRequest = heldTasks.poll(5, TimeUnit.SECONDS);
+            assertNotNull(heldRequest, "request " + request + " was not queued");
+            heldRequest.run();
+        }
+
+        assertEquals(List.of(), servers.join());
+        assertEquals(List.of(SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ), localController.getRequests());
+        for (HttpUrl requestUrl : localController.getRequestUrls()) {
+            assertEquals("lobby", requestUrl.queryParameter("name"));
+            assertEquals("1", requestUrl.queryParameter("numerical_id"));
+        }
     }
 
     @Test

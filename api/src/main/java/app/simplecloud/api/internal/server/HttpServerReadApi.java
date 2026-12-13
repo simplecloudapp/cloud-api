@@ -3,9 +3,11 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServersApi;
 import app.simplecloud.api.web.models.ModelsListServersResponse;
@@ -20,8 +22,10 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 final class HttpServerReadApi implements InternalServerReadApi {
+    private static final ServerFilters NO_FILTERS = ServerFilters.copyOf(ServerQuery.create());
     // Logs under ServerApiImpl's name, so existing log filters keep matching.
     private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
@@ -69,28 +73,15 @@ final class HttpServerReadApi implements InternalServerReadApi {
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         QueryKey key = QueryKey.of("servers", "group", groupName);
 
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
-            try {
-                ServerQuery query = ServerQuery.create()
-                        .filterByServerGroupName(groupName);
-                ModelsListServersResponse serversResponse = listServersOverHttp(query);
-
-                List<ModelsServerSummary> servers = serversResponse.getServers();
-                if (servers == null) {
-                    return List.of();
-                }
-
-                return servers.stream()
-                        .<Server>map(ServerImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor));
+        ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
+        ServerFilters filters = ServerFilters.copyOf(query);
+        return cache.fetch(key, () -> fetchServersFromController(filters));
     }
 
     @Override
-    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
+    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery submittedQuery) {
+        // The caller may reuse its builder, so queued requests and refreshes read this copy.
+        ServerFilters query = submittedQuery == null ? null : ServerFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);
 
         CompletableFuture<List<Server>> future;
@@ -107,11 +98,11 @@ final class HttpServerReadApi implements InternalServerReadApi {
         }
 
         return future.thenApply(servers -> {
-                    if (debugEmptyServerResultsEnabled() && servers.isEmpty()) {
-                        logEmptyServerResult(query, key);
-                    }
-                    return servers;
-                });
+            if (debugEmptyServerResultsEnabled() && servers.isEmpty()) {
+                logEmptyServerResult(query, key);
+            }
+            return servers;
+        });
     }
 
     private CompletableFuture<Server> fetchServerByIdFromController(String id) {
@@ -133,67 +124,32 @@ final class HttpServerReadApi implements InternalServerReadApi {
         }, executor);
     }
 
-    private ModelsListServersResponse listServersOverHttp(@Nullable ServerQuery query) throws ApiException {
-        return listServersOverHttp(query, null);
-    }
-
-    private ModelsListServersResponse listServersOverHttp(@Nullable ServerQuery query, @Nullable String serverId) throws ApiException {
-        String serverGroupId = null;
-        if (query != null && query.getServerGroupIds() != null && !query.getServerGroupIds().isEmpty()) {
-            serverGroupId = String.join(",", query.getServerGroupIds());
-        }
-
-        String state = null;
-        if (query != null && query.getStates() != null && !query.getStates().isEmpty()) {
-            state = query.getStates().stream()
-                    .map(Enum::name)
-                    .collect(java.util.stream.Collectors.joining(","));
-        }
-
-        String serverhostId = query != null ? query.getServerhostId() : null;
-        String persistentServerId = query != null ? query.getPersistentServerId() : null;
-
-        String serverGroupType = null;
-        if (query != null && query.getServerGroupTypes() != null && !query.getServerGroupTypes().isEmpty()) {
-            serverGroupType = query.getServerGroupTypes().stream()
-                    .map(Enum::name)
-                    .collect(java.util.stream.Collectors.joining(","));
-        }
-
-        String serverGroupName = null;
-        if (query != null && query.getServerGroupNames() != null && !query.getServerGroupNames().isEmpty()) {
-            serverGroupName = String.join(",", query.getServerGroupNames());
-        }
-
-        String serverGroupTags = null;
-        if (query != null && query.getServerGroupTags() != null && !query.getServerGroupTags().isEmpty()) {
-            serverGroupTags = String.join(",", query.getServerGroupTags());
-        }
-
-        String numericalIds = null;
-        if (query != null && query.getNumericalIds() != null && !query.getNumericalIds().isEmpty()) {
-            numericalIds = query.getNumericalIds().stream().map(Object::toString).collect(java.util.stream.Collectors.joining(","));
-        }
-
-        String sortBy = query != null ? query.getSortBy() : null;
-        String sortOrder = query != null ? query.getSortOrder() : null;
-
+    private ModelsListServersResponse listServersOverHttp(@Nullable ServerFilters query, @Nullable String serverId) throws ApiException {
+        ServerFilters filters = query == null ? NO_FILTERS : query;
         return serversApi.listServers(
-                this.options.getNetworkId(),
+                options.getNetworkId(),
                 serverId,
-                serverGroupId,
-                state,
-                serverhostId,
-                persistentServerId,
-                serverGroupType,
-                serverGroupName,
-                serverGroupTags,
-                numericalIds,
-                sortBy,
-                sortOrder,
+                joinValues(filters.serverGroupIds()),
+                joinNames(filters.states()),
+                filters.serverhostId(),
+                filters.persistentServerId(),
+                joinNames(filters.serverGroupTypes()),
+                joinValues(filters.serverGroupNames()),
+                joinValues(filters.serverGroupTags()),
+                joinValues(filters.numericalIds()),
+                filters.sortBy(),
+                filters.sortOrder(),
                 null,
                 null
         );
+    }
+
+    private static @Nullable String joinNames(@Nullable List<? extends Enum<?>> values) {
+        return values == null || values.isEmpty() ? null : values.stream().map(Enum::name).collect(Collectors.joining(","));
+    }
+
+    private static @Nullable String joinValues(@Nullable List<?> values) {
+        return values == null || values.isEmpty() ? null : values.stream().map(Object::toString).collect(Collectors.joining(","));
     }
 
     private CompletableFuture<Server> fetchServerByNumericalIdFromController(String groupName, int numericalId) {
@@ -201,17 +157,17 @@ final class HttpServerReadApi implements InternalServerReadApi {
                 .filterByServerGroupName(groupName)
                 .filterByNumericalId(numericalId);
 
-        return fetchServersFromController(query)
+        return fetchServersFromController(ServerFilters.copyOf(query))
                 .thenApply(servers -> servers.stream()
                         .filter(server -> server.getNumericalId() == numericalId)
                         .findFirst()
                         .orElse(null));
     }
 
-    private CompletableFuture<List<Server>> fetchServersFromController(@Nullable ServerQuery query) {
+    private CompletableFuture<List<Server>> fetchServersFromController(@Nullable ServerFilters query) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsListServersResponse serversResponse = listServersOverHttp(query);
+                ModelsListServersResponse serversResponse = listServersOverHttp(query, null);
 
                 List<ModelsServerSummary> servers = serversResponse.getServers();
                 if (servers == null) {
@@ -227,41 +183,36 @@ final class HttpServerReadApi implements InternalServerReadApi {
         }, executor);
     }
 
-    private QueryKey buildQueryKey(@Nullable ServerQuery query) {
+    private QueryKey buildQueryKey(@Nullable ServerFilters query) {
         if (query == null) {
             return QueryKey.of("servers");
         }
-        // Snapshot mutable builder state so cache keys remain stable after query construction.
         return QueryKey.of("servers", "query",
-                snapshot(query.getServerGroupIds()),
-                snapshot(query.getStates()),
-                query.getServerhostId(),
-                query.getPersistentServerId(),
-                snapshot(query.getServerGroupTypes()),
-                snapshot(query.getServerGroupNames()),
-                snapshot(query.getServerGroupTags()),
-                snapshot(query.getNumericalIds()),
-                query.getSortBy(),
-                query.getSortOrder()
+                query.serverGroupIds(),
+                query.states(),
+                query.serverhostId(),
+                query.persistentServerId(),
+                query.serverGroupTypes(),
+                query.serverGroupNames(),
+                query.serverGroupTags(),
+                query.numericalIds(),
+                query.sortBy(),
+                query.sortOrder()
         );
     }
 
-    private static <T> List<T> snapshot(@Nullable List<T> values) {
-        return values == null ? null : List.copyOf(values);
-    }
-
-    private boolean isExactServerLookup(@Nullable ServerQuery query) {
+    private boolean isExactServerLookup(@Nullable ServerFilters query) {
         return query != null
-                && hasExactlyOneValue(query.getServerGroupNames())
-                && hasExactlyOneValue(query.getNumericalIds())
-                && isNullOrEmpty(query.getServerGroupIds())
-                && isNullOrEmpty(query.getStates())
-                && isBlank(query.getServerhostId())
-                && isBlank(query.getPersistentServerId())
-                && isNullOrEmpty(query.getServerGroupTypes())
-                && isNullOrEmpty(query.getServerGroupTags())
-                && isBlank(query.getSortBy())
-                && isBlank(query.getSortOrder());
+                && hasExactlyOneValue(query.serverGroupNames())
+                && hasExactlyOneValue(query.numericalIds())
+                && isNullOrEmpty(query.serverGroupIds())
+                && isNullOrEmpty(query.states())
+                && isBlank(query.serverhostId())
+                && isBlank(query.persistentServerId())
+                && isNullOrEmpty(query.serverGroupTypes())
+                && isNullOrEmpty(query.serverGroupTags())
+                && isBlank(query.sortBy())
+                && isBlank(query.sortOrder());
     }
 
     private boolean hasExactlyOneValue(@Nullable List<?> values) {
@@ -288,7 +239,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
         return value == null ? "" : value.trim();
     }
 
-    private void logEmptyServerResult(@Nullable ServerQuery query, QueryKey key) {
+    private void logEmptyServerResult(@Nullable ServerFilters query, QueryKey key) {
         LOGGER.warning(() -> "getAllServers returned an empty result"
                 + " [runtimeServer=" + runtimeServerName()
                 + ", uniqueId=" + envValue("SIMPLECLOUD_UNIQUE_ID")
@@ -313,21 +264,54 @@ final class HttpServerReadApi implements InternalServerReadApi {
         return envValue("SIMPLECLOUD_UNIQUE_ID");
     }
 
-    private String describeQuery(@Nullable ServerQuery query) {
+    private String describeQuery(@Nullable ServerFilters query) {
         if (query == null) {
             return "null";
         }
 
-        return "{serverGroupIds=" + query.getServerGroupIds()
-                + ", states=" + query.getStates()
-                + ", serverhostId=" + query.getServerhostId()
-                + ", persistentServerId=" + query.getPersistentServerId()
-                + ", serverGroupTypes=" + query.getServerGroupTypes()
-                + ", serverGroupNames=" + query.getServerGroupNames()
-                + ", serverGroupTags=" + query.getServerGroupTags()
-                + ", numericalIds=" + query.getNumericalIds()
-                + ", sortBy=" + query.getSortBy()
-                + ", sortOrder=" + query.getSortOrder()
+        return "{serverGroupIds=" + query.serverGroupIds()
+                + ", states=" + query.states()
+                + ", serverhostId=" + query.serverhostId()
+                + ", persistentServerId=" + query.persistentServerId()
+                + ", serverGroupTypes=" + query.serverGroupTypes()
+                + ", serverGroupNames=" + query.serverGroupNames()
+                + ", serverGroupTags=" + query.serverGroupTags()
+                + ", numericalIds=" + query.numericalIds()
+                + ", sortBy=" + query.sortBy()
+                + ", sortOrder=" + query.sortOrder()
                 + "}";
+    }
+
+    private record ServerFilters(@Nullable List<String> serverGroupIds,
+                                 @Nullable List<ServerState> states,
+                                 @Nullable String serverhostId,
+                                 @Nullable String persistentServerId,
+                                 @Nullable List<GroupServerType> serverGroupTypes,
+                                 @Nullable List<String> serverGroupNames,
+                                 @Nullable List<String> serverGroupTags,
+                                 @Nullable List<Integer> numericalIds,
+                                 @Nullable String sortBy,
+                                 @Nullable String sortOrder) {
+
+        // List.copyOf refuses null elements; callers check the query for them first.
+        static ServerFilters copyOf(ServerQuery query) {
+            return new ServerFilters(
+                    copyList(query.getServerGroupIds()),
+                    copyList(query.getStates()),
+                    query.getServerhostId(),
+                    query.getPersistentServerId(),
+                    copyList(query.getServerGroupTypes()),
+                    copyList(query.getServerGroupNames()),
+                    copyList(query.getServerGroupTags()),
+                    copyList(query.getNumericalIds()),
+                    query.getSortBy(),
+                    query.getSortOrder()
+            );
+        }
+
+        @Nullable
+        private static <T> List<T> copyList(@Nullable List<T> values) {
+            return values == null ? null : List.copyOf(values);
+        }
     }
 }
