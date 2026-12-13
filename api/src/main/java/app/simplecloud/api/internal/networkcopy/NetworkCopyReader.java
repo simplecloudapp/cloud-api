@@ -8,7 +8,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 // Snapshot requests and batch processing run outside this lock. Plugin reads never wait for HTTP.
-final class NetworkCopyReads {
+final class NetworkCopyReader {
     private final LongSupplier nanoClock;
     private final BooleanSupplier isConnected;
     private final Duration waitLimit;
@@ -21,7 +21,7 @@ final class NetworkCopyReads {
     private PendingChanges pending = new PendingChanges();
     private @Nullable PendingChanges duringSnapshot;
 
-    NetworkCopyReads(LongSupplier nanoClock, BooleanSupplier isConnected, Duration waitLimit) {
+    NetworkCopyReader(LongSupplier nanoClock, BooleanSupplier isConnected, Duration waitLimit) {
         this.nanoClock = nanoClock;
         this.isConnected = isConnected;
         this.waitLimit = waitLimit;

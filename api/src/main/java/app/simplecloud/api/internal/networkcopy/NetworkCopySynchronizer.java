@@ -28,7 +28,7 @@ public final class NetworkCopySynchronizer {
     private final SnapshotLoader snapshotLoader;
     private final String networkId;
     private final LongSupplier nanoClock;
-    private final NetworkCopyReads reads;
+    private final NetworkCopyReader reader;
     private volatile @Nullable Dispatcher natsDispatcher;
 
     // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
@@ -57,7 +57,7 @@ public final class NetworkCopySynchronizer {
         this.loadSchedule = new LoadSchedule(nanoClock, random);
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.nanoClock = nanoClock;
-        this.reads = new NetworkCopyReads(nanoClock, this::isNatsConnected, revisionWaitLimit);
+        this.reader = new NetworkCopyReader(nanoClock, this::isNatsConnected, revisionWaitLimit);
     }
 
     public void start(Connection connection) {
@@ -86,26 +86,26 @@ public final class NetworkCopySynchronizer {
     }
 
     public @Nullable NetworkContents findReadableContents() {
-        return reads.findReadableContents();
+        return reader.findReadableContents();
     }
 
     public void awaitEventRevision(@Nullable StateRevision revision) {
         if (revision != null) {
-            reads.awaitRevision(revision);
+            reader.awaitRevision(revision);
         }
     }
 
     public void awaitWriteRevision(@Nullable StateRevision revision) {
         if (revision == null) {
-            reads.requireSnapshotAfterWrite();
+            reader.requireSnapshotAfterWrite();
             return;
         }
-        reads.awaitRevision(revision);
+        reader.awaitRevision(revision);
     }
 
     // Called at both ends of an interruption. A load during the outage can still miss batches.
     public void stopAnsweringUntilNextPulseLoads() {
-        reads.recordInterruption();
+        reader.recordInterruption();
     }
 
     private void handlePulseMessage(Message message) {
@@ -153,7 +153,7 @@ public final class NetworkCopySynchronizer {
     void handlePulse(StatePulse pulse) {
         // Read the counter before the connection status and before waiting for the lock.
         // Otherwise a disconnect while waiting could look like an uninterrupted pulse.
-        long interruptionsAtStart = reads.interruptionCount();
+        long interruptionsAtStart = reader.interruptionCount();
         boolean connectedAtStart = isNatsConnected();
         applyPulseUnderLock(pulse, interruptionsAtStart, connectedAtStart);
     }
@@ -175,7 +175,7 @@ public final class NetworkCopySynchronizer {
             boolean connectedAtBothEnds = connectedAtStart && isNatsConnected();
             HandledPulse handled = new HandledPulse(
                     nanoClock.getAsLong(), interruptionsAtStart, connectedAtBothEnds, pulse.getCopyMode());
-            reads.publishPulse(contents, handled);
+            reader.publishPulse(contents, handled);
         } catch (SnapshotRefusedException e) {
             snapshotRefused = true;
             discardCopy("the controller refuses the network state to this credential");
@@ -206,7 +206,7 @@ public final class NetworkCopySynchronizer {
         }
         try {
             networkCopy.applyBatch(batch);
-            reads.publishContents(networkCopy.buildContents());
+            reader.publishContents(networkCopy.buildContents());
         } catch (RuntimeException e) {
             discardCopy("a change message could not be read: " + e);
             scheduleReload(LoadReason.UNREADABLE);
@@ -238,7 +238,7 @@ public final class NetworkCopySynchronizer {
         if (pulse.getHistoryId() != networkCopy.historyId()) {
             return LoadReason.HISTORY;
         }
-        LoadReason requiredSnapshot = reads.requiredSnapshotReason();
+        LoadReason requiredSnapshot = reader.requiredSnapshotReason();
         if (requiredSnapshot != null) {
             return requiredSnapshot;
         }
@@ -247,7 +247,7 @@ public final class NetworkCopySynchronizer {
         }
         // NATS can deliver a queued pulse before its reconnect callback, even after losing batches.
         boolean interruptedSinceLoad = interruptionsAtStart != interruptionCountBeforeLastLoad;
-        if (interruptedSinceLoad || reads.wasDisconnectedDuringLastPulse()) {
+        if (interruptedSinceLoad || reader.wasDisconnectedDuringLastPulse()) {
             return LoadReason.INTERRUPTION;
         }
         // A snapshot can be ahead of the relay. Only compare checksums at the same revision.
@@ -278,7 +278,7 @@ public final class NetworkCopySynchronizer {
         try {
             return loadSnapshot(LoadReason.REFRESH, interruptionsAtStart);
         } catch (IOException | RuntimeException e) {
-            reads.snapshotFailed();
+            reader.snapshotFailed();
             LOGGER.info("Network copy kept, its refresh failed: " + e);
             loadSchedule.scheduleNextRefresh();
             return updateMetrics(pulse);
@@ -293,7 +293,7 @@ public final class NetworkCopySynchronizer {
         try {
             return loadSnapshot(nextLoadReason, interruptionsAtStart);
         } catch (IOException | RuntimeException e) {
-            reads.snapshotFailed();
+            reader.snapshotFailed();
             loadSchedule.recordFailedLoad();
             LOGGER.info("Network copy not loaded, reads go to the controller: " + e);
             return null;
@@ -302,7 +302,7 @@ public final class NetworkCopySynchronizer {
 
     private NetworkContents loadSnapshot(LoadReason reason, long interruptionsAtStart) throws IOException, SnapshotRefusedException {
         snapshotLoader.pauseBeforeReload(reason);
-        reads.beginSnapshot();
+        reader.beginSnapshot();
         NetworkCopy loadedCopy = snapshotLoader.loadCopy(reason);
         NetworkContents contents = loadedCopy.buildContents();
         loadSchedule.recordLoadedCopy(reason);
@@ -333,6 +333,6 @@ public final class NetworkCopySynchronizer {
             LOGGER.info("Network copy dropped, reads go to the controller: " + cause);
         }
         networkCopy = null;
-        reads.discard();
+        reader.discard();
     }
 }
