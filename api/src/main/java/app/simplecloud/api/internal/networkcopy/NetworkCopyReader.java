@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.networkcopy;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 // Snapshot requests and batch processing run outside this lock. Plugin reads never wait for HTTP.
@@ -14,10 +15,10 @@ final class NetworkCopyReader {
     private @Nullable NetworkContents contents;
     private @Nullable HandledPulse lastPulse;
     private long interruptionCount;
-    private @Nullable Long currentHistory;
-    private @Nullable Long previousHistory;
-    private PendingChanges pending = new PendingChanges();
-    private @Nullable PendingChanges duringSnapshot;
+    private @Nullable Long currentHistoryId;
+    private @Nullable Long previousHistoryId;
+    private PendingChanges pendingChanges = new PendingChanges();
+    private @Nullable PendingChanges changesDuringSnapshot;
 
     NetworkCopyReader(NetworkCopyClock clock, ConnectionStatus connectionStatus, Duration waitLimit) {
         this.clock = clock;
@@ -26,7 +27,7 @@ final class NetworkCopyReader {
     }
 
     synchronized @Nullable NetworkContents findReadableContents() {
-        if (contents == null || pending.hasMissingChanges()) {
+        if (contents == null || pendingChanges.hasMissingChanges()) {
             return null;
         }
         if (lastPulse == null || !lastPulse.allowsAnswersAt(clock.nanoTime())) {
@@ -47,9 +48,9 @@ final class NetworkCopyReader {
         if (isChangeAccountedFor(revision)) {
             return;
         }
-        pending.require(revision);
-        if (duringSnapshot != null) {
-            duringSnapshot.require(revision);
+        pendingChanges.require(revision);
+        if (changesDuringSnapshot != null) {
+            changesDuringSnapshot.require(revision);
         }
         notifyAll();
     }
@@ -75,65 +76,72 @@ final class NetworkCopyReader {
     }
 
     private boolean isChangeAccountedFor(StateRevision revision) {
-        if (previousHistory != null && previousHistory == revision.historyId()) {
+        if (previousHistoryId != null && previousHistoryId == revision.historyId()) {
             return true;
         }
         return contents != null && contents.includes(revision);
     }
 
     synchronized void requireSnapshotAfterWrite() {
-        pending.snapshotNeeded = LoadReason.NO_REVISION;
-        if (duringSnapshot != null) {
-            duringSnapshot.snapshotNeeded = LoadReason.NO_REVISION;
+        pendingChanges.snapshotReason = LoadReason.NO_REVISION;
+        if (changesDuringSnapshot != null) {
+            changesDuringSnapshot.snapshotReason = LoadReason.NO_REVISION;
         }
         notifyAll();
     }
 
     synchronized @Nullable LoadReason requiredSnapshotReason() {
-        if (contents != null && pending.missingRevision != null
-                && pending.missingRevision.historyId() != contents.historyId()) {
+        StateRevision missing = pendingChanges.missingRevision;
+        if (contents != null && missing != null && missing.historyId() != contents.historyId()) {
             return LoadReason.HISTORY;
         }
-        return pending.snapshotNeeded;
+        return pendingChanges.snapshotReason;
     }
 
     synchronized void beginSnapshot() {
         // The primary guarantees that a snapshot covers every change known before its request.
-        duringSnapshot = new PendingChanges();
+        changesDuringSnapshot = new PendingChanges();
     }
 
     synchronized void snapshotFailed() {
-        duringSnapshot = null;
+        changesDuringSnapshot = null;
     }
 
-    synchronized void publishPulse(NetworkContents updated, HandledPulse pulse) {
-        if (duringSnapshot != null) {
-            rememberHistory(updated.historyId());
-            pending = duringSnapshot;
-            duringSnapshot = null;
-        }
+    synchronized void publishSnapshot(NetworkContents snapshot, HandledPulse pulse) {
+        pendingChanges = Objects.requireNonNull(changesDuringSnapshot, "No snapshot in progress");
+        changesDuringSnapshot = null;
+        rememberHistory(snapshot.historyId());
+        lastPulse = pulse;
+        publishContents(snapshot);
+    }
+
+    synchronized void publishMetrics(NetworkContents updated, HandledPulse pulse) {
         lastPulse = pulse;
         publishContents(updated);
     }
 
-    private void rememberHistory(long history) {
-        if (currentHistory != null && currentHistory != history) {
-            previousHistory = currentHistory;
-        }
-        currentHistory = history;
+    synchronized void publishBatch(NetworkContents updated) {
+        publishContents(updated);
     }
 
-    synchronized void publishContents(NetworkContents updated) {
+    private void rememberHistory(long historyId) {
+        if (currentHistoryId != null && currentHistoryId != historyId) {
+            previousHistoryId = currentHistoryId;
+        }
+        currentHistoryId = historyId;
+    }
+
+    private void publishContents(NetworkContents updated) {
         contents = updated;
-        if (pending.missingRevision != null && isChangeAccountedFor(pending.missingRevision)) {
-            pending.missingRevision = null;
+        if (pendingChanges.missingRevision != null && isChangeAccountedFor(pendingChanges.missingRevision)) {
+            pendingChanges.missingRevision = null;
         }
         notifyAll();
     }
 
     synchronized void withdrawContents() {
         contents = null;
-        duringSnapshot = null;
+        changesDuringSnapshot = null;
         notifyAll();
     }
 
@@ -152,17 +160,17 @@ final class NetworkCopyReader {
 
     private static final class PendingChanges {
         private @Nullable StateRevision missingRevision;
-        private @Nullable LoadReason snapshotNeeded;
+        private @Nullable LoadReason snapshotReason;
 
         boolean hasMissingChanges() {
-            return missingRevision != null || snapshotNeeded != null;
+            return missingRevision != null || snapshotReason != null;
         }
 
         void require(StateRevision revision) {
             if (missingRevision == null) {
                 missingRevision = revision;
             } else if (missingRevision.historyId() != revision.historyId()) {
-                snapshotNeeded = LoadReason.HISTORY;
+                snapshotReason = LoadReason.HISTORY;
             } else if (Long.compareUnsigned(revision.revision(), missingRevision.revision()) > 0) {
                 missingRevision = revision;
             }
