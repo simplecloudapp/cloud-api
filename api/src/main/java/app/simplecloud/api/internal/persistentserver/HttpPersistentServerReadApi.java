@@ -1,8 +1,8 @@
 package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
@@ -19,18 +19,18 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-final class HttpPersistentServerReadApi implements InternalPersistentServerReadApi {
+final class HttpPersistentServerReadApi {
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
     private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
     private final CloudApiOptions options;
     private final PersistentServersApi persistentServersApi;
-    private final QueryCache cache;
+    private final HttpReadCache cache;
     private final Executor executor;
 
     HttpPersistentServerReadApi(CloudApiOptions options,
                                   PersistentServersApi persistentServersApi,
-                                  QueryCache cache,
+                                  HttpReadCache cache,
                                   Executor executor) {
         this.options = options;
         this.persistentServersApi = persistentServersApi;
@@ -38,8 +38,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         this.executor = executor;
     }
 
-    @Override
-    public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
+    CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
         QueryKey key = QueryKey.of("persistentServer", id);
 
         return cache.fetchWithTransientMissRecovery(
@@ -51,8 +50,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         ).thenApply(Optional::ofNullable);
     }
 
-    @Override
-    public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
+    CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
         QueryKey key = QueryKey.of("persistentServer", "name", name);
 
         return cache.fetchWithTransientMissRecovery(
@@ -64,8 +62,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         ).thenApply(Optional::ofNullable);
     }
 
-    @Override
-    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery submittedQuery) {
+    CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery submittedQuery) {
         // The caller may reuse its builder, so queued requests and refreshes read this copy.
         PersistentServerFilters query = submittedQuery == null ? null : PersistentServerFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);

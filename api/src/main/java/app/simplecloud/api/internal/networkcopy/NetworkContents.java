@@ -25,7 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class NetworkContents {
+public final class NetworkContents implements ReadSource {
     private final long historyId;
     private final long revision;
     private final Map<String, Group> groupsById = new LinkedHashMap<>();

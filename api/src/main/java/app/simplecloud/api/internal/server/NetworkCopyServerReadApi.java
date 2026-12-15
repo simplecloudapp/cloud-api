@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.server;
 
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -9,38 +10,35 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * A lookup that finds nothing in the copy ends there, even if the caller learned the ID from another server.
- */
-final class NetworkCopyServerReadApi implements InternalServerReadApi {
-    private final NetworkContents contents;
+final class NetworkCopyServerReadApi {
+    private final HttpReadCache httpCache;
 
-    NetworkCopyServerReadApi(NetworkContents contents) {
-        this.contents = contents;
+    NetworkCopyServerReadApi(HttpReadCache httpCache) {
+        this.httpCache = httpCache;
     }
 
-    @Override
-    public CompletableFuture<Optional<Server>> findServerById(String id) {
+    CompletableFuture<Optional<Server>> findServerById(NetworkContents contents, String id) {
+        httpCache.markOutdated();
         return CompletableFuture.completedFuture(Optional.ofNullable(contents.findServerById(id)));
     }
 
-    @Override
-    public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+    CompletableFuture<Optional<Server>> findServerByNumericalId(NetworkContents contents, String groupName, int numericalId) {
+        httpCache.markOutdated();
         ServerQuery query = ServerQuery.create()
                 .filterByServerGroupName(groupName)
                 .filterByNumericalId(numericalId);
         return CompletableFuture.completedFuture(contents.listServers(query).stream().findFirst());
     }
 
-    @Override
-    public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
+    CompletableFuture<List<Server>> getServersByGroup(NetworkContents contents, String groupName) {
+        httpCache.markOutdated();
         ServerQuery query = ServerQuery.create()
                 .filterByServerGroupName(groupName);
         return CompletableFuture.completedFuture(contents.listServers(query));
     }
 
-    @Override
-    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
+    CompletableFuture<List<Server>> getAllServers(NetworkContents contents, @Nullable ServerQuery query) {
+        httpCache.markOutdated();
         return CompletableFuture.completedFuture(contents.listServers(query));
     }
 }

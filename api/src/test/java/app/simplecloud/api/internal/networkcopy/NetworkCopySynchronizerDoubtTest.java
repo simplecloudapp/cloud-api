@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.web.JSON;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -29,8 +30,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class NetworkCopySynchronizerDoubtTest {
 
@@ -72,7 +73,7 @@ class NetworkCopySynchronizerDoubtTest {
         controller.commit(); // Its batch is lost.
         synchronizer.handleBatch(controller.commit());
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertCaughtUpAfterNextPulse("gap");
     }
 
@@ -103,7 +104,7 @@ class NetworkCopySynchronizerDoubtTest {
         controller.startHistoryFrom(6);
         synchronizer.handleBatch(controller.commit());
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertCaughtUpAfterNextPulse("history");
     }
 
@@ -112,7 +113,7 @@ class NetworkCopySynchronizerDoubtTest {
         tellRevisionOf(controller.commit());
         controller.startHistoryFrom(5);
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertCaughtUpAfterNextPulse("history");
     }
 
@@ -123,7 +124,7 @@ class NetworkCopySynchronizerDoubtTest {
         controller.startHistoryFrom(5);
         tellRevisionOf(controller.commit()); // The first write after the restore.
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertCaughtUpAfterNextPulse("history");
     }
 
@@ -156,7 +157,7 @@ class NetworkCopySynchronizerDoubtTest {
         clock.advance(Duration.ofSeconds(5));
         synchronizer.handlePulse(controller.buildPulseWithWrongChecksum());
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertCaughtUpAfterNextPulse("checksum", "checksum");
     }
 
@@ -169,8 +170,7 @@ class NetworkCopySynchronizerDoubtTest {
 
     private void assertCopyEqualsTheControllersState() {
         NetworkContents controllerContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
-        NetworkContents copiedContents = synchronizer.findReadableContents();
-        assertNotNull(copiedContents);
+        NetworkContents copiedContents = assertInstanceOf(NetworkContents.class, synchronizer.selectReadSource());
         assertEquals(JSON.serialize(controllerContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
     }
 

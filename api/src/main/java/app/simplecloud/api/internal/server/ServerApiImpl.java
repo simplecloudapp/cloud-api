@@ -6,9 +6,10 @@ import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.QueryChecks;
-import app.simplecloud.api.internal.ReadSource;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -41,7 +42,7 @@ public class ServerApiImpl implements ServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpServerReadApi httpReadApi;
-    private final ReadSource readSource;
+    private final NetworkCopyServerReadApi networkCopyReadApi;
 
     public ServerApiImpl(CloudApiOptions options,
                          QueryCache cache,
@@ -53,8 +54,9 @@ public class ServerApiImpl implements ServerApi {
         this.serversApi = createServersApi(options, httpClient);
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
-        this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);
-        this.readSource = new ReadSource(networkCopySynchronizer, cache, EntityType.SERVER);
+        HttpReadCache httpCache = new HttpReadCache(cache, EntityType.SERVER);
+        this.httpReadApi = new HttpServerReadApi(options, serversApi, httpCache, executor);
+        this.networkCopyReadApi = new NetworkCopyServerReadApi(httpCache);
     }
 
     @Override
@@ -69,7 +71,10 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectServerReadApi().findServerById(id);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.findServerById(id);
+            case NetworkContents copy -> networkCopyReadApi.findServerById(copy, id);
+        };
     }
 
     @Override
@@ -86,7 +91,10 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectServerReadApi().findServerByNumericalId(groupName, numericalId);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.findServerByNumericalId(groupName, numericalId);
+            case NetworkContents copy -> networkCopyReadApi.findServerByNumericalId(copy, groupName, numericalId);
+        };
     }
 
     @Override
@@ -96,7 +104,10 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectServerReadApi().getServersByGroup(groupName);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.getServersByGroup(groupName);
+            case NetworkContents copy -> networkCopyReadApi.getServersByGroup(copy, groupName);
+        };
     }
 
     @Override
@@ -106,12 +117,10 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectServerReadApi().getAllServers(query);
-    }
-
-    private InternalServerReadApi selectServerReadApi() {
-        NetworkContents contents = readSource.selectCopyOrPrepareHttp();
-        return contents == null ? httpReadApi : new NetworkCopyServerReadApi(contents);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.getAllServers(query);
+            case NetworkContents copy -> networkCopyReadApi.getAllServers(copy, query);
+        };
     }
 
     private static ServersApi createServersApi(CloudApiOptions options, ApiClient httpClient) {

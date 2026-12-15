@@ -24,6 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -94,9 +95,10 @@ public final class LocalControllerWithCopy implements Closeable {
         return requests.stream().map(RecordedRequest::getRequestUrl).toList();
     }
 
-    /**
-     * Delivers a pulse or a batch, by its kind "pulse" or "batch", to the synchronizer on this thread.
-     */
+    public NetworkContents assertCopySelected() {
+        return assertInstanceOf(NetworkContents.class, synchronizer.selectReadSource());
+    }
+
     public void receive(String kind, MessageLite message) throws InterruptedException {
         String subject = networkId + ".state.v1." + kind;
         NatsMessage natsMessage = NatsMessage.builder()
@@ -114,8 +116,8 @@ public final class LocalControllerWithCopy implements Closeable {
         Thread.State writerState = awaitWriteSentAndWriterSleepingOrDone(writer, writeRoute);
         assertTrue(getRequests().contains(writeRoute), "the writer ended without sending " + writeRoute + ", the controller got " + requests);
         assertEquals(Thread.State.TIMED_WAITING, writerState, "the write did not wait for its revision");
-        NetworkContents contents = synchronizer.findReadableContents();
-        boolean copyHeldTheRevision = contents != null && contents.revision() >= batch.getRevision();
+        boolean copyHeldTheRevision = synchronizer.selectReadSource() instanceof NetworkContents copy
+                && copy.revision() >= batch.getRevision();
         assertFalse(copyHeldTheRevision, "the copy held the revision before its batch came");
         receive("batch", batch);
     }

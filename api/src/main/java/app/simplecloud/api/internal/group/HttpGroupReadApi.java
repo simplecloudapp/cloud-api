@@ -1,11 +1,11 @@
 package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
@@ -20,24 +20,23 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-final class HttpGroupReadApi implements InternalGroupReadApi {
+final class HttpGroupReadApi {
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
     private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
     private final CloudApiOptions options;
     private final ServerGroupsApi serverGroupsApi;
-    private final QueryCache cache;
+    private final HttpReadCache cache;
     private final Executor executor;
 
-    HttpGroupReadApi(CloudApiOptions options, ServerGroupsApi serverGroupsApi, QueryCache cache, Executor executor) {
+    HttpGroupReadApi(CloudApiOptions options, ServerGroupsApi serverGroupsApi, HttpReadCache cache, Executor executor) {
         this.options = options;
         this.serverGroupsApi = serverGroupsApi;
         this.cache = cache;
         this.executor = executor;
     }
 
-    @Override
-    public CompletableFuture<Optional<Group>> findGroupByName(String name) {
+    CompletableFuture<Optional<Group>> findGroupByName(String name) {
         QueryKey key = QueryKey.of("group", "name", name);
 
         return cache.fetchWithTransientMissRecovery(
@@ -49,8 +48,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    @Override
-    public CompletableFuture<Optional<Group>> findGroupById(String id) {
+    CompletableFuture<Optional<Group>> findGroupById(String id) {
         QueryKey key = QueryKey.of("group", id);
 
         return cache.fetchWithTransientMissRecovery(
@@ -62,8 +60,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    @Override
-    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery submittedQuery) {
+    CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery submittedQuery) {
         // The caller may reuse its builder, so queued requests and refreshes read this copy.
         GroupFilters query = submittedQuery == null ? null : GroupFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);

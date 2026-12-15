@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.persistentserver;
 
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
@@ -9,28 +10,25 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * A lookup that finds nothing in the copy ends there, even if the caller learned the ID from another server.
- */
-final class NetworkCopyPersistentServerReadApi implements InternalPersistentServerReadApi {
-    private final NetworkContents contents;
+final class NetworkCopyPersistentServerReadApi {
+    private final HttpReadCache httpCache;
 
-    NetworkCopyPersistentServerReadApi(NetworkContents contents) {
-        this.contents = contents;
+    NetworkCopyPersistentServerReadApi(HttpReadCache httpCache) {
+        this.httpCache = httpCache;
     }
 
-    @Override
-    public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
+    CompletableFuture<Optional<PersistentServer>> findPersistentServerById(NetworkContents contents, String id) {
+        httpCache.markOutdated();
         return CompletableFuture.completedFuture(Optional.ofNullable(contents.findPersistentServerById(id)));
     }
 
-    @Override
-    public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
+    CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(NetworkContents contents, String name) {
+        httpCache.markOutdated();
         return CompletableFuture.completedFuture(Optional.ofNullable(contents.findPersistentServerByName(name)));
     }
 
-    @Override
-    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
+    CompletableFuture<List<PersistentServer>> getAllPersistentServers(NetworkContents contents, @Nullable PersistentServerQuery query) {
+        httpCache.markOutdated();
         return CompletableFuture.completedFuture(contents.listPersistentServers(query));
     }
 }

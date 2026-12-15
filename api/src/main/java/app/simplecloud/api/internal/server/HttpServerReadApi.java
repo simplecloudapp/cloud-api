@@ -1,9 +1,9 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -24,7 +24,7 @@ import java.util.concurrent.Executor;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-final class HttpServerReadApi implements InternalServerReadApi {
+final class HttpServerReadApi {
     private static final ServerFilters NO_FILTERS = ServerFilters.copyOf(ServerQuery.create());
     // Logs under ServerApiImpl's name, so existing log filters keep matching.
     private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
@@ -33,18 +33,17 @@ final class HttpServerReadApi implements InternalServerReadApi {
 
     private final CloudApiOptions options;
     private final ServersApi serversApi;
-    private final QueryCache cache;
+    private final HttpReadCache cache;
     private final Executor executor;
 
-    HttpServerReadApi(CloudApiOptions options, ServersApi serversApi, QueryCache cache, Executor executor) {
+    HttpServerReadApi(CloudApiOptions options, ServersApi serversApi, HttpReadCache cache, Executor executor) {
         this.options = options;
         this.serversApi = serversApi;
         this.cache = cache;
         this.executor = executor;
     }
 
-    @Override
-    public CompletableFuture<Optional<Server>> findServerById(String id) {
+    CompletableFuture<Optional<Server>> findServerById(String id) {
         QueryKey key = QueryKey.of("server", id);
 
         return cache.fetchWithTransientMissRecovery(
@@ -56,8 +55,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    @Override
-    public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+    CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
         QueryKey key = QueryKey.of("server", "numerical", groupName, numericalId);
 
         return cache.fetchWithTransientMissRecovery(
@@ -69,8 +67,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    @Override
-    public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
+    CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         QueryKey key = QueryKey.of("servers", "group", groupName);
 
         ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
@@ -78,8 +75,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
         return cache.fetch(key, () -> fetchServersFromController(filters));
     }
 
-    @Override
-    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery submittedQuery) {
+    CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery submittedQuery) {
         // The caller may reuse its builder, so queued requests and refreshes read this copy.
         ServerFilters query = submittedQuery == null ? null : ServerFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);

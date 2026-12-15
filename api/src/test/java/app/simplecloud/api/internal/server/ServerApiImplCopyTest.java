@@ -9,6 +9,8 @@ import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
+import app.simplecloud.api.internal.networkcopy.ReadSource;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -46,7 +48,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -99,6 +100,18 @@ class ServerApiImplCopyTest {
 
         assertEquals(SECOND_SERVER_ID, server.orElseThrow().getServerId());
         assertEquals(List.of(SNAPSHOT_LOAD), localController.getRequests());
+    }
+
+    @Test
+    void disconnectKeepsTheSelectedCopyForThisReadButSendsTheNextReadOverHttp() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        NetworkContents selected = assertInstanceOf(NetworkContents.class, synchronizer.selectReadSource());
+
+        synchronizer.onConnectionInterrupted();
+
+        assertNotNull(selected.findServerById(SECOND_SERVER_ID));
+        assertEquals(List.of(FIRST_SERVER_ID), listServerIds(api.getAllServers(null).join()));
+        assertEquals(List.of(SNAPSHOT_LOAD, SERVER_LIST_READ), localController.getRequests());
     }
 
     @Test
@@ -302,7 +315,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_STOP, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> stop.get());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, localController.assertCopySelected().revision());
     }
 
     @Test
@@ -315,7 +328,7 @@ class ServerApiImplCopyTest {
 
         Server updatedServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(FIRST_SERVER_ID, updatedServer.getServerId());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, localController.assertCopySelected().revision());
     }
 
     @Test
@@ -329,7 +342,7 @@ class ServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, update::get);
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, localController.assertCopySelected().revision());
     }
 
     @Test
@@ -343,7 +356,7 @@ class ServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, localController.assertCopySelected().revision());
     }
 
     @Test
@@ -356,7 +369,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, localController.assertCopySelected().revision());
     }
 
     @Test
@@ -365,11 +378,11 @@ class ServerApiImplCopyTest {
         localController.omitRevisionHeaders();
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
-        NetworkContents contentsAfterWrites = synchronizer.findReadableContents();
+        ReadSource sourceAfterWrites = synchronizer.selectReadSource();
         localController.receive("pulse", buildPulseAtRevision5());
 
-        assertNull(contentsAfterWrites);
-        assertEquals(5, synchronizer.findReadableContents().revision());
+        assertSame(Controller.HTTP, sourceAfterWrites);
+        assertEquals(5, localController.assertCopySelected().revision());
         assertEquals(List.of(SNAPSHOT_LOAD, SNAPSHOT_LOAD), listSnapshotLoads());
     }
 

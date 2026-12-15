@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.player.PlayerApi;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
@@ -21,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 class EventApiImplTest {
@@ -60,7 +61,7 @@ class EventApiImplTest {
         AtomicInteger handledEventCount = new AtomicInteger();
         eventApi.player().onProfileChanged(event -> handledEventCount.incrementAndGet());
         eventApi.blueprint().onCreated(event -> handledEventCount.incrementAndGet());
-        assertNotNull(synchronizer.findReadableContents());
+        assertInstanceOf(NetworkContents.class, synchronizer.selectReadSource());
 
         assertTimeout(Duration.ofSeconds(1), () -> {
             deliverAtRevision6(NETWORK_ID + ".event.player.profile-changed");

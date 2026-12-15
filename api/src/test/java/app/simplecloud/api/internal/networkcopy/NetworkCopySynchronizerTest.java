@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.server.Server;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -46,8 +47,10 @@ import java.util.random.RandomGenerator;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -147,13 +150,17 @@ class NetworkCopySynchronizerTest {
         controllerHttp.close();
     }
 
+    private NetworkContents assertCopySelected() {
+        return assertInstanceOf(NetworkContents.class, synchronizer.selectReadSource());
+    }
+
     @Test
     void readsGoToTheControllerUntilTheFirstPulseLoads() {
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertNotNull(synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(FIRST_SERVER_ID));
     }
 
     @Test
@@ -234,7 +241,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 6));
 
         assertEquals(List.of("start", "gap", "gap"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -274,7 +281,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseWithMetrics);
 
         assertEquals(1, controllerHttp.getRequestCount());
-        Server server = synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID);
+        Server server = assertCopySelected().findServerById(FIRST_SERVER_ID);
         assertEquals(6, server.getPlayerCount());
     }
 
@@ -286,7 +293,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 6));
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -297,7 +304,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(2, 5));
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertEquals(2, synchronizer.findReadableContents().historyId());
+        assertEquals(2, assertCopySelected().historyId());
     }
 
     @Test
@@ -308,7 +315,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(2, 3));
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNull(synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID));
+        assertNull(assertCopySelected().findServerById(FIRST_SERVER_ID));
     }
 
     @Test
@@ -375,7 +382,7 @@ class NetworkCopySynchronizerTest {
         boolean interruptKept = Thread.interrupted();
         assertTrue(interruptKept, "the load cleared the interrupt");
         assertEquals(1, controllerHttp.getRequestCount());
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         clock.interruptSleep = false;
         assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
     }
@@ -387,7 +394,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulseWithChecksum(1, 5, contentHashOf(FIRST_SERVER_ID)));
 
         assertEquals(1, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -399,7 +406,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulseWithChecksum(1, 5, controllerChecksum));
 
         assertEquals(List.of("start", "checksum"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -411,7 +418,7 @@ class NetworkCopySynchronizerTest {
 
         for (int seconds : List.of(5, 10)) {
             synchronizer.handlePulse(mismatch);
-            assertNull(synchronizer.findReadableContents());
+            assertSame(Controller.HTTP, synchronizer.selectReadSource());
             clock.advance(Duration.ofSeconds(seconds).minusMillis(1));
             synchronizer.handlePulse(mismatch);
             assertEquals(List.of(), takeLoadReasons());
@@ -437,7 +444,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseWithMetrics);
 
         assertEquals(1, controllerHttp.getRequestCount());
-        Server server = synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID);
+        Server server = assertCopySelected().findServerById(FIRST_SERVER_ID);
         assertEquals(6, server.getPlayerCount());
     }
 
@@ -461,8 +468,8 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handleBatch(fittingBatch);
 
-        assertEquals(6, synchronizer.findReadableContents().revision());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertEquals(6, assertCopySelected().revision());
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -470,11 +477,11 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
 
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -485,11 +492,11 @@ class NetworkCopySynchronizerTest {
                 .build();
 
         synchronizer.handleBatch(unreadableBatch);
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -498,7 +505,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handleBatch(createBatchBuilder(2, 3, 4).build());
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -510,7 +517,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handleBatch(alreadyAppliedBatch);
 
-        assertNotNull(synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(FIRST_SERVER_ID));
     }
 
     @Test
@@ -518,13 +525,13 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
 
         clock.advance(Duration.ofSeconds(15));
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
 
         clock.advance(Duration.ofMillis(1));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @ParameterizedTest
@@ -538,22 +545,22 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(copiesOffPulse);
         synchronizer.handlePulse(copiesOffPulse);
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertEquals(1, controllerHttp.getRequestCount());
     }
 
     @Test
     void pulseInSyncModeLoadsAndAppliesBatchesWithoutAnswering() {
         synchronizer.handlePulse(buildSyncPulse(1, 5));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).addServers(buildStateServer(SECOND_SERVER_ID)).build());
         synchronizer.handlePulse(buildSyncPulse(1, 6));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handlePulse(buildPulse(1, 6));
         assertEquals(1, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -562,7 +569,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handlePulse(buildSyncPulse(1, 5));
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -579,12 +586,12 @@ class NetworkCopySynchronizerTest {
                 .build();
 
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
         clock.advance(Duration.ofSeconds(5));
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -614,7 +621,7 @@ class NetworkCopySynchronizerTest {
         clock.advance(Duration.ofSeconds(5));
         responseCode = 200;
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
 
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 6));
@@ -632,7 +639,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -650,7 +657,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, assertCopySelected().revision());
     }
 
     @Test
@@ -667,7 +674,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseWithMetrics);
 
         assertEquals(2, controllerHttp.getRequestCount());
-        Server server = synchronizer.findReadableContents().findServerById(FIRST_SERVER_ID);
+        Server server = assertCopySelected().findServerById(FIRST_SERVER_ID);
         assertEquals(6, server.getPlayerCount());
     }
 
@@ -682,7 +689,7 @@ class NetworkCopySynchronizerTest {
         assertLoadsAgainOnlyAfter(Duration.ofMinutes(30));
 
         assertEquals(List.of("start", "refresh", "refresh"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -699,7 +706,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
 
         assertEquals(List.of("start", "refresh", "interruption"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -708,7 +715,7 @@ class NetworkCopySynchronizerTest {
         responseCode = 500;
 
         synchronizer.handlePulse(buildPulse(1, 6));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         assertLoadsAgainOnlyAfter(Duration.ofSeconds(5));
     }
@@ -720,7 +727,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertEquals(1, controllerHttp.getRequestCount());
     }
 
@@ -748,7 +755,7 @@ class NetworkCopySynchronizerTest {
 
         upperCaseSynchronizerNatsConnection.deliver(subject, pulseMessage);
 
-        assertNotNull(upperCaseSynchronizer.findReadableContents());
+        assertInstanceOf(NetworkContents.class, upperCaseSynchronizer.selectReadSource());
     }
 
     @Test
@@ -758,7 +765,7 @@ class NetworkCopySynchronizerTest {
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
 
-        NetworkContents contents = upperCaseSynchronizer.findReadableContents();
+        NetworkContents contents = assertInstanceOf(NetworkContents.class, upperCaseSynchronizer.selectReadSource());
         Server summary = contents.findServerById(FIRST_SERVER_ID);
         assertEquals(NETWORK_ID, summary.getNetworkId());
     }
@@ -772,11 +779,11 @@ class NetworkCopySynchronizerTest {
         Thread waiter = Thread.ofPlatform().start(() -> synchronizer.awaitEventRevision(new StateRevision(1, 6)));
 
         awaitThreadState(waiter, Thread.State.TIMED_WAITING);
-        assertEquals(5, synchronizer.findReadableContents().revision());
+        assertEquals(5, assertCopySelected().revision());
         synchronizer.handleBatch(writeBatch);
 
         assertTimeout(Duration.ofSeconds(2), () -> waiter.join());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, assertCopySelected().revision());
     }
 
     @Test
@@ -790,9 +797,9 @@ class NetworkCopySynchronizerTest {
 
         assertTrue(waiter.join(Duration.ofSeconds(1)), "still waiting for revision 7 while disconnected");
         natsConnection.setStatus(Connection.Status.CONNECTED);
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
-        assertEquals(7, synchronizer.findReadableContents().revision());
+        assertEquals(7, assertCopySelected().revision());
     }
 
     @Test
@@ -825,11 +832,11 @@ class NetworkCopySynchronizerTest {
         Duration waited = Duration.ofNanos(System.nanoTime() - startNanos);
         assertTrue(waited.compareTo(revisionWaitLimit) >= 0, "waited " + waited);
         assertTrue(waited.compareTo(longestWait) <= 0, "waited " + waited);
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitEventRevision(missingRevision));
 
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, assertCopySelected().revision());
     }
 
     @Test
@@ -838,11 +845,11 @@ class NetworkCopySynchronizerTest {
         StateRevision revisionWrittenAfterTheFailover = new StateRevision(2, 3);
 
         assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitEventRevision(revisionWrittenAfterTheFailover));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         servedSnapshot = buildSnapshot(2, 3, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 3));
-        assertEquals(2, synchronizer.findReadableContents().historyId());
+        assertEquals(2, assertCopySelected().historyId());
     }
 
     @Test
@@ -853,7 +860,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.handlePulse(buildPulse(2, 4));
 
-        assertEquals(4, synchronizer.findReadableContents().revision());
+        assertEquals(4, assertCopySelected().revision());
     }
 
     @Test
@@ -863,7 +870,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.awaitEventRevision(new StateRevision(1, 9));
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -874,7 +881,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.awaitEventRevision(new StateRevision(2, 5));
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -941,13 +948,13 @@ class NetworkCopySynchronizerTest {
 
         Thread pulseThread = Thread.ofPlatform().start(() -> synchronizer.handlePulse(buildPulse(1, 5)));
         assertTrue(draw.started().await(5, TimeUnit.SECONDS), "the pulse did not load");
-        NetworkContents contentsDuringLoad = synchronizer.findReadableContents();
+        ReadSource sourceDuringLoad = synchronizer.selectReadSource();
         draw.released().countDown();
         pulseThread.join();
 
-        assertNull(contentsDuringLoad);
+        assertSame(Controller.HTTP, sourceDuringLoad);
         assertEquals(List.of("start", "refresh"), takeLoadReasons());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, assertCopySelected().revision());
     }
 
     @Test
@@ -960,7 +967,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(2, 5));
 
         assertEquals(List.of("start", "history"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -974,11 +981,11 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(3, 5));
 
         synchronizer.awaitEventRevision(new StateRevision(1, 9));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handlePulse(buildPulse(3, 5));
 
         assertEquals(List.of("start", "history", "history", "history"), takeLoadReasons());
-        assertEquals(3, synchronizer.findReadableContents().historyId());
+        assertEquals(3, assertCopySelected().historyId());
     }
 
     @Test
@@ -986,12 +993,12 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
 
         assertTimeout(Duration.ofSeconds(1), () -> synchronizer.awaitWriteRevision(null));
-        NetworkContents contentsAfterWrite = synchronizer.findReadableContents();
+        ReadSource sourceAfterWrite = synchronizer.selectReadSource();
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertNull(contentsAfterWrite);
+        assertSame(Controller.HTTP, sourceAfterWrite);
         assertEquals(List.of("start", "no-revision"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -1005,9 +1012,9 @@ class NetworkCopySynchronizerTest {
             synchronizer.awaitWriteRevision(null);
         }
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
         assertEquals(List.of("start", "no-revision", "no-revision"), takeLoadReasons());
     }
 
@@ -1018,12 +1025,12 @@ class NetworkCopySynchronizerTest {
         synchronizer.awaitEventRevision(new StateRevision(1, 6));
 
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
-        assertEquals(7, synchronizer.findReadableContents().revision());
+        assertEquals(7, assertCopySelected().revision());
         assertEquals(1, controllerHttp.getRequestCount());
     }
 
@@ -1039,12 +1046,12 @@ class NetworkCopySynchronizerTest {
             synchronizer.awaitEventRevision(new StateRevision(2, 6));
         }
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handlePulse(buildPulse(2, 6));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         clock.advance(Duration.ofSeconds(5));
         synchronizer.handlePulse(buildPulse(2, 6));
-        assertEquals(2, synchronizer.findReadableContents().historyId());
+        assertEquals(2, assertCopySelected().historyId());
         assertEquals(List.of("start", "history", "history"), takeLoadReasons());
     }
 
@@ -1059,9 +1066,9 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
 
         assertEquals(List.of("start", "refresh"), takeLoadReasons());
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handleBatch(createBatchBuilder(1, 5, 7).build());
-        assertEquals(7, synchronizer.findReadableContents().revision());
+        assertEquals(7, assertCopySelected().revision());
     }
 
     @Test
@@ -1069,13 +1076,13 @@ class NetworkCopySynchronizerTest {
         servedSnapshot = buildSnapshot(2, 5, FIRST_SERVER_ID);
         synchronizer.handlePulse(buildPulse(2, 5));
         synchronizer.awaitEventRevision(new StateRevision(1, 9));
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handlePulse(buildPulse(2, 5));
         synchronizer.handlePulse(buildPulse(2, 5));
 
         assertEquals(List.of("start", "history"), takeLoadReasons());
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
     }
 
     @Test
@@ -1089,9 +1096,9 @@ class NetworkCopySynchronizerTest {
             synchronizer.awaitEventRevision(new StateRevision(1, 7));
         }
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
-        assertEquals(7, synchronizer.findReadableContents().revision());
+        assertEquals(7, assertCopySelected().revision());
     }
 
     @Test
@@ -1102,10 +1109,10 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.awaitWriteRevision(new StateRevision(1, higherUnsignedRevision));
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
 
         synchronizer.handleBatch(createBatchBuilder(1, 6, higherUnsignedRevision).build());
-        assertEquals(higherUnsignedRevision, synchronizer.findReadableContents().revision());
+        assertEquals(higherUnsignedRevision, assertCopySelected().revision());
     }
 
     @Test
@@ -1114,7 +1121,7 @@ class NetworkCopySynchronizerTest {
 
         natsConnection.setStatus(Connection.Status.RECONNECTING);
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -1127,7 +1134,7 @@ class NetworkCopySynchronizerTest {
 
         natsConnection.setStatus(Connection.Status.CONNECTED);
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -1143,7 +1150,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
 
         assertEquals(3, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -1159,11 +1166,11 @@ class NetworkCopySynchronizerTest {
             natsConnection.setStatus(Connection.Status.CONNECTED);
         }
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
         synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
         assertEquals(3, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -1172,7 +1179,7 @@ class NetworkCopySynchronizerTest {
 
         synchronizer.onConnectionInterrupted();
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -1185,7 +1192,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseQueuedBeforeTheInterruption);
 
         assertEquals(2, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -1201,7 +1208,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(secondQueuedPulse);
 
         assertEquals(3, controllerHttp.getRequestCount());
-        assertNotNull(synchronizer.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertNotNull(assertCopySelected().findServerById(SECOND_SERVER_ID));
     }
 
     @Test
@@ -1215,9 +1222,9 @@ class NetworkCopySynchronizerTest {
             assertTimeoutPreemptively(Duration.ofSeconds(1), synchronizer::onConnectionInterrupted);
         }
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handlePulse(buildPulse(1, 6));
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, assertCopySelected().revision());
     }
 
     @Test
@@ -1235,7 +1242,7 @@ class NetworkCopySynchronizerTest {
         }
         waitingPulseThread.join();
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
     }
 
     @Test
@@ -1246,11 +1253,11 @@ class NetworkCopySynchronizerTest {
 
         try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 6))) {
             snapshot.awaitRequest();
-            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
-            assertNull(contents);
+            ReadSource source = assertTimeout(Duration.ofSeconds(1), synchronizer::selectReadSource);
+            assertSame(Controller.HTTP, source);
         }
 
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, assertCopySelected().revision());
     }
 
     @Test
@@ -1261,11 +1268,11 @@ class NetworkCopySynchronizerTest {
 
         try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(2, 5))) {
             snapshot.awaitRequest();
-            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
-            assertNull(contents);
+            ReadSource source = assertTimeout(Duration.ofSeconds(1), synchronizer::selectReadSource);
+            assertSame(Controller.HTTP, source);
         }
 
-        assertEquals(2, synchronizer.findReadableContents().historyId());
+        assertEquals(2, assertCopySelected().historyId());
     }
 
     @Test
@@ -1275,8 +1282,8 @@ class NetworkCopySynchronizerTest {
 
         try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 5))) {
             snapshot.awaitRequest();
-            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
-            assertNotNull(contents);
+            ReadSource source = assertTimeout(Duration.ofSeconds(1), synchronizer::selectReadSource);
+            assertInstanceOf(NetworkContents.class, source);
         }
 
         assertEquals(2, controllerHttp.getRequestCount());
@@ -1290,13 +1297,13 @@ class NetworkCopySynchronizerTest {
 
         try (HeldSnapshot snapshot = new HeldSnapshot(buildSyncPulse(1, 5))) {
             snapshot.awaitRequest();
-            NetworkContents contents = assertTimeout(Duration.ofSeconds(1), synchronizer::findReadableContents);
-            assertNull(contents);
+            ReadSource source = assertTimeout(Duration.ofSeconds(1), synchronizer::selectReadSource);
+            assertSame(Controller.HTTP, source);
         }
 
-        assertNull(synchronizer.findReadableContents());
+        assertSame(Controller.HTTP, synchronizer.selectReadSource());
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertNotNull(synchronizer.findReadableContents());
+        assertCopySelected();
         assertEquals(2, controllerHttp.getRequestCount());
     }
 
@@ -1318,7 +1325,7 @@ class NetworkCopySynchronizerTest {
     void aSynchronizerThatWasNeverStartedHasNoContents() {
         NetworkCopySynchronizer neverStarted = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "");
 
-        assertNull(neverStarted.findReadableContents());
+        assertSame(Controller.HTTP, neverStarted.selectReadSource());
     }
 
     // The reason header of each request since the last call, in order.

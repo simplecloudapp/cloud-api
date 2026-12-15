@@ -8,11 +8,12 @@ import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.QueryChecks;
-import app.simplecloud.api.internal.ReadSource;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -40,7 +41,7 @@ public class GroupApiImpl implements GroupApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpGroupReadApi httpReadApi;
-    private final ReadSource readSource;
+    private final NetworkCopyGroupReadApi networkCopyReadApi;
 
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
@@ -70,8 +71,9 @@ public class GroupApiImpl implements GroupApi {
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
-        this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
-        this.readSource = new ReadSource(networkCopySynchronizer, cache, EntityType.GROUP);
+        HttpReadCache httpCache = new HttpReadCache(cache, EntityType.GROUP);
+        this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, httpCache, executor);
+        this.networkCopyReadApi = new NetworkCopyGroupReadApi(httpCache);
     }
 
     @Override
@@ -156,7 +158,10 @@ public class GroupApiImpl implements GroupApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectGroupReadApi().findGroupByName(name);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.findGroupByName(name);
+            case NetworkContents copy -> networkCopyReadApi.findGroupByName(copy, name);
+        };
     }
 
     @Override
@@ -171,7 +176,10 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectGroupReadApi().findGroupById(id);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.findGroupById(id);
+            case NetworkContents copy -> networkCopyReadApi.findGroupById(copy, id);
+        };
     }
 
     @Override
@@ -181,12 +189,10 @@ public class GroupApiImpl implements GroupApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectGroupReadApi().getAllGroups(query);
-    }
-
-    private InternalGroupReadApi selectGroupReadApi() {
-        NetworkContents contents = readSource.selectCopyOrPrepareHttp();
-        return contents == null ? httpReadApi : new NetworkCopyGroupReadApi(contents);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.getAllGroups(query);
+            case NetworkContents copy -> networkCopyReadApi.getAllGroups(copy, query);
+        };
     }
 
     private boolean groupExistsWithBlueprint(String name, @Nullable String blueprintId) {

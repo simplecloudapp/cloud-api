@@ -10,11 +10,12 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.QueryChecks;
-import app.simplecloud.api.internal.ReadSource;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -43,7 +44,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final Executor executor;
     private final NetworkCopySynchronizer networkCopySynchronizer;
     private final HttpPersistentServerReadApi httpReadApi;
-    private final ReadSource readSource;
+    private final NetworkCopyPersistentServerReadApi networkCopyReadApi;
 
     public PersistentServerApiImpl(CloudApiOptions options,
                                    QueryCache cache,
@@ -73,8 +74,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
-        this.httpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, cache, executor);
-        this.readSource = new ReadSource(networkCopySynchronizer, cache, EntityType.PERSISTENT_SERVER);
+        HttpReadCache httpCache = new HttpReadCache(cache, EntityType.PERSISTENT_SERVER);
+        this.httpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, httpCache, executor);
+        this.networkCopyReadApi = new NetworkCopyPersistentServerReadApi(httpCache);
     }
 
     @Override
@@ -89,7 +91,10 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectPersistentServerReadApi().findPersistentServerById(id);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.findPersistentServerById(id);
+            case NetworkContents copy -> networkCopyReadApi.findPersistentServerById(copy, id);
+        };
     }
 
     @Override
@@ -106,7 +111,10 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectPersistentServerReadApi().findPersistentServerByName(name);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.findPersistentServerByName(name);
+            case NetworkContents copy -> networkCopyReadApi.findPersistentServerByName(copy, name);
+        };
     }
 
     @Override
@@ -116,12 +124,10 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectPersistentServerReadApi().getAllPersistentServers(query);
-    }
-
-    private InternalPersistentServerReadApi selectPersistentServerReadApi() {
-        NetworkContents contents = readSource.selectCopyOrPrepareHttp();
-        return contents == null ? httpReadApi : new NetworkCopyPersistentServerReadApi(contents);
+        return switch (networkCopySynchronizer.selectReadSource()) {
+            case Controller.HTTP -> httpReadApi.getAllPersistentServers(query);
+            case NetworkContents copy -> networkCopyReadApi.getAllPersistentServers(copy, query);
+        };
     }
 
     private boolean persistentServerExistsWithBlueprint(String name, @Nullable String blueprintId) {

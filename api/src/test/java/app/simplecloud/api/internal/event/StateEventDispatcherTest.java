@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.event;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.ReadSource;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
@@ -120,8 +121,8 @@ class StateEventDispatcherTest {
 
     private void countCallAndRecordRevisionTheHandlerReads() {
         handlerCallCount.incrementAndGet();
-        NetworkContents contents = synchronizer.findReadableContents();
-        revisionReadByHandler.set(contents == null ? NO_READ : contents.revision());
+        ReadSource source = synchronizer.selectReadSource();
+        revisionReadByHandler.set(source instanceof NetworkContents copy ? copy.revision() : NO_READ);
     }
 
     private void deliver(String subject, byte[] data, Headers headers) throws InterruptedException {

@@ -91,8 +91,8 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
         }
     }
 
-    public @Nullable NetworkContents findReadableContents() {
-        return reader.findReadableContents();
+    public ReadSource selectReadSource() {
+        return reader.selectReadSource();
     }
 
     public void awaitEventRevision(@Nullable StateRevision revision) {

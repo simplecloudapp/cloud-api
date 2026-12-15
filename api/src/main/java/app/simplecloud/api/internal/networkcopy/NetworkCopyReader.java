@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
@@ -26,18 +27,18 @@ final class NetworkCopyReader {
         this.waitLimit = waitLimit;
     }
 
-    synchronized @Nullable NetworkContents findReadableContents() {
+    synchronized ReadSource selectReadSource() {
         if (contents == null || pendingChanges.hasMissingChanges()) {
-            return null;
+            return Controller.HTTP;
         }
         if (lastPulse == null || !lastPulse.allowsAnswersAt(clock.nanoTime())) {
-            return null;
+            return Controller.HTTP;
         }
         if (interruptionCount != lastPulse.interruptionCountAtStart()) {
-            return null;
+            return Controller.HTTP;
         }
         if (!connectionStatus.isConnected()) {
-            return null;
+            return Controller.HTTP;
         }
         return contents;
     }
@@ -57,9 +58,8 @@ final class NetworkCopyReader {
 
     private void waitForBatch(StateRevision revision) {
         long deadline = System.nanoTime() + waitLimit.toNanos();
-        while (true) {
-            NetworkContents readable = findReadableContents();
-            if (readable == null || readable.historyId() != revision.historyId() || readable.includes(revision)) {
+        while (selectReadSource() instanceof NetworkContents readable) {
+            if (readable.historyId() != revision.historyId() || readable.includes(revision)) {
                 return;
             }
             long remaining = deadline - System.nanoTime();
