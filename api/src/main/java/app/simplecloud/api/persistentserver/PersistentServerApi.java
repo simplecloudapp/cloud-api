@@ -24,7 +24,8 @@ import java.util.concurrent.CompletableFuture;
  *       before completing the future. If the wait expires, the copy stops answering until it catches up.</li>
  *   <li>Waiting for that future in an event handler delays later events on the same thread.</li>
  * </ul>
- * When the copy cannot answer, including during a reconnect, reads use HTTP and its usual caches.
+ * A read that starts just as the copy stops answering can fail with {@link CloudApiException.Reason#UNAVAILABLE}.
+ * Later reads use HTTP and its usual caches until the copy can answer again.
  * A cached result can predate the write.
  */
 public interface PersistentServerApi {

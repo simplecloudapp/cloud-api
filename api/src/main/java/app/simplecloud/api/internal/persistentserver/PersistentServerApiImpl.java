@@ -120,7 +120,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private InternalPersistentServerReadApi selectPersistentServerReadApi() {
-        return switch (networkCopySynchronizer.prepareRead()) {
+        return switch (networkCopySynchronizer.getReadMode()) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };

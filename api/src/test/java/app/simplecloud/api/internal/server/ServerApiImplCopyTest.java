@@ -3,12 +3,15 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.ReadMode;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -89,6 +92,25 @@ class ServerApiImplCopyTest {
     @AfterEach
     void stopController() throws IOException {
         localController.close();
+    }
+
+    @Test
+    void losingTheCopyAfterSelectionFailsOnlyThatRead() throws InterruptedException {
+        localController.receive("pulse", buildPulseAtRevision5());
+        HttpReadCache httpCache = new HttpReadCache(new NoOpQueryCache(), EntityType.SERVER);
+        NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(synchronizer, httpCache);
+        assertEquals(ReadMode.LOCAL, synchronizer.getReadMode());
+
+        synchronizer.onConnectionInterrupted();
+
+        CompletableFuture<List<Server>> read = localReader.getAllServers(null);
+        CompletionException failure = assertThrows(CompletionException.class, read::join);
+        CloudApiException cause = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.UNAVAILABLE, cause.getReason());
+
+        assertEquals(ReadMode.HTTP, synchronizer.getReadMode());
+        assertEquals(List.of(FIRST_SERVER_ID), listServerIds(api.getAllServers(null).join()));
+        assertEquals(List.of(SNAPSHOT_LOAD, SERVER_LIST_READ), localController.getRequests());
     }
 
     @Test

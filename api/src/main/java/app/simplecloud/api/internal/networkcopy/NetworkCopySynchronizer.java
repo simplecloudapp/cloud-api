@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.nats.NatsSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader.SnapshotRefusedException;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -17,6 +18,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
@@ -29,7 +31,6 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
     private final String networkId;
     private final NetworkCopyClock clock;
     private final NetworkCopyReader reader;
-    private final ThreadLocal<NetworkContents> selectedCopy = new ThreadLocal<>();
     private volatile @Nullable Dispatcher natsDispatcher;
 
     // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
@@ -92,23 +93,17 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
         }
     }
 
-    // Selection and lookup run on the calling thread. A disconnect between them must not change this read.
-    public ReadMode prepareRead() {
-        NetworkContents copy = findReadableContents();
-        if (copy == null) {
-            return ReadMode.HTTP;
-        }
-        selectedCopy.set(copy);
-        return ReadMode.LOCAL;
+    public ReadMode getReadMode() {
+        return reader.canAnswerReads() ? ReadMode.LOCAL : ReadMode.HTTP;
     }
 
-    public NetworkContents takeSelectedCopy() {
-        NetworkContents copy = selectedCopy.get();
-        selectedCopy.remove();
-        if (copy == null) {
-            throw new IllegalStateException("No local read was prepared on this thread");
+    public CompletableFuture<NetworkContents> getReadableContents() {
+        NetworkContents contents = findReadableContents();
+        if (contents == null) {
+            return CompletableFuture.failedFuture(new CloudApiException(
+                    CloudApiException.Reason.UNAVAILABLE, "The network copy is no longer available"));
         }
-        return copy;
+        return CompletableFuture.completedFuture(contents);
     }
 
     public @Nullable NetworkContents findReadableContents() {

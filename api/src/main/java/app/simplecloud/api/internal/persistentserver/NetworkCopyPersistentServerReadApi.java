@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.internal.cache.HttpReadCache;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
@@ -22,22 +21,22 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
-        NetworkContents contents = synchronizer.takeSelectedCopy();
         httpCache.markOutdated();
-        return CompletableFuture.completedFuture(Optional.ofNullable(contents.findPersistentServerById(id)));
+        return synchronizer.getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findPersistentServerById(id)));
     }
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
-        NetworkContents contents = synchronizer.takeSelectedCopy();
         httpCache.markOutdated();
-        return CompletableFuture.completedFuture(Optional.ofNullable(contents.findPersistentServerByName(name)));
+        return synchronizer.getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findPersistentServerByName(name)));
     }
 
     @Override
     public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
-        NetworkContents contents = synchronizer.takeSelectedCopy();
         httpCache.markOutdated();
-        return CompletableFuture.completedFuture(contents.listPersistentServers(query));
+        return synchronizer.getReadableContents()
+                .thenApply(contents -> contents.listPersistentServers(query));
     }
 }

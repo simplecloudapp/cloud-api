@@ -36,7 +36,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -49,7 +48,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -240,26 +238,13 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void overlappingReadsKeepTheirOwnRevisionEvenAfterSwitchingOff() throws Exception {
+    void checkingTheReadModeDoesNotPinTheCopyToAnEarlierRevision() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertEquals(ReadMode.LOCAL, synchronizer.prepareRead());
+        assertEquals(ReadMode.LOCAL, synchronizer.getReadMode());
 
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
-        FutureTask<Long> secondRead = new FutureTask<>(() -> {
-            assertEquals(ReadMode.LOCAL, synchronizer.prepareRead());
-            return synchronizer.takeSelectedCopy().revision();
-        });
-        Thread.ofPlatform().start(secondRead);
-        assertEquals(6L, secondRead.get(5, TimeUnit.SECONDS));
 
-        StatePulse off = buildPulse(1, 6).toBuilder()
-                .setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF)
-                .build();
-        synchronizer.handlePulse(off);
-
-        assertEquals(5, synchronizer.takeSelectedCopy().revision());
-        assertThrows(IllegalStateException.class, synchronizer::takeSelectedCopy);
-        assertEquals(ReadMode.HTTP, synchronizer.prepareRead());
+        assertEquals(6, synchronizer.getReadableContents().join().revision());
     }
 
     @Test

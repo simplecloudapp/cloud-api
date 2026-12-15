@@ -26,20 +26,21 @@ final class NetworkCopyReader {
         this.waitLimit = waitLimit;
     }
 
-    synchronized @Nullable NetworkContents findReadableContents() {
+    synchronized boolean canAnswerReads() {
         if (contents == null || pendingChanges.hasMissingChanges()) {
-            return null;
+            return false;
         }
         if (lastPulse == null || !lastPulse.allowsAnswersAt(clock.nanoTime())) {
-            return null;
+            return false;
         }
         if (interruptionCount != lastPulse.interruptionCountAtStart()) {
-            return null;
+            return false;
         }
-        if (!connectionStatus.isConnected()) {
-            return null;
-        }
-        return contents;
+        return connectionStatus.isConnected();
+    }
+
+    synchronized @Nullable NetworkContents findReadableContents() {
+        return canAnswerReads() ? contents : null;
     }
 
     synchronized void awaitRevision(StateRevision revision) {

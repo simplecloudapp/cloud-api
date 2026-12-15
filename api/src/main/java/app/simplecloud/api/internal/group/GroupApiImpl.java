@@ -185,7 +185,7 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private InternalGroupReadApi selectGroupReadApi() {
-        return switch (networkCopySynchronizer.prepareRead()) {
+        return switch (networkCopySynchronizer.getReadMode()) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };
