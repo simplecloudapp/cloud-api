@@ -1,16 +1,17 @@
 package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.group.*;
-import app.simplecloud.api.web.models.ModelsServerGroupInfo;
-import app.simplecloud.api.web.models.ModelsServerGroupSummary;
+import app.simplecloud.api.internal.ServerConfigs;
+import app.simplecloud.api.web.models.*;
 import com.google.gson.Gson;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
 
-public class GroupImpl implements app.simplecloud.api.group.Group {
+public class GroupImpl implements Group {
     private static final Gson GSON = new Gson();
+    private final boolean shared;
     private final ModelsServerGroupSummary summaryDelegate;
     private final ModelsServerGroupInfo infoDelegate;
     private DeploymentConfig deployment;
@@ -19,11 +20,21 @@ public class GroupImpl implements app.simplecloud.api.group.Group {
     private WorkflowsConfig workflows;
 
     public GroupImpl(ModelsServerGroupSummary delegate) {
+        this(delegate, false);
+    }
+
+    public static Group fromNetworkCopy(ModelsServerGroupSummary summary) {
+        return new GroupImpl(summary, true);
+    }
+
+    private GroupImpl(ModelsServerGroupSummary delegate, boolean shared) {
+        this.shared = shared;
         this.summaryDelegate = delegate;
         this.infoDelegate = null;
     }
 
     public GroupImpl(ModelsServerGroupInfo delegate) {
+        this.shared = false;
         this.summaryDelegate = null;
         this.infoDelegate = delegate;
     }
@@ -109,94 +120,114 @@ public class GroupImpl implements app.simplecloud.api.group.Group {
     @Override
     @Nullable
     public DeploymentConfig getDeployment() {
-        if (deployment == null) {
-            app.simplecloud.api.web.models.ModelsDeploymentConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getDeployment();
-            } else if (infoDelegate != null) {
-                Map<String, Object> deploymentConfig = infoDelegate.getDeploymentConfig();
-                String strategy = infoDelegate.getDeploymentStrategy();
-                if (deploymentConfig != null && !deploymentConfig.isEmpty()) {
-                    config = mapToModel(deploymentConfig, app.simplecloud.api.web.models.ModelsDeploymentConfig.class);
-                }
-                if (config == null && strategy != null) {
-                    config = new app.simplecloud.api.web.models.ModelsDeploymentConfig();
-                }
-                if (config != null && config.getStrategy() == null && strategy != null) {
-                    config.setStrategy(strategy);
-                }
+        if (deployment != null) {
+            return deployment;
+        }
+        ModelsDeploymentConfig config = null;
+        if (summaryDelegate != null) {
+            config = summaryDelegate.getDeployment();
+        } else if (infoDelegate != null) {
+            Map<String, Object> deploymentConfig = infoDelegate.getDeploymentConfig();
+            String strategy = infoDelegate.getDeploymentStrategy();
+            if (deploymentConfig != null && !deploymentConfig.isEmpty()) {
+                config = mapToModel(deploymentConfig, ModelsDeploymentConfig.class);
             }
-            if (config != null) {
-                deployment = convertDeploymentConfig(config);
+            if (config == null && strategy != null) {
+                config = new ModelsDeploymentConfig();
+            }
+            if (config != null && config.getStrategy() == null && strategy != null) {
+                config.setStrategy(strategy);
             }
         }
-        return deployment;
+        if (config == null) {
+            return null;
+        }
+        DeploymentConfig result = convertDeploymentConfig(config);
+        if (!shared) {
+            deployment = result;
+        }
+        return result;
     }
 
     @Override
     @Nullable
     public ScalingConfig getScaling() {
-        if (scaling == null) {
-            app.simplecloud.api.web.models.ModelsScalingConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getScaling();
-            } else if (infoDelegate != null) {
-                Map<String, Object> scalingConfig = infoDelegate.getScalingConfig();
-                if (scalingConfig != null && !scalingConfig.isEmpty()) {
-                    config = mapToModel(scalingConfig, app.simplecloud.api.web.models.ModelsScalingConfig.class);
-                }
-            }
-            if (config != null) {
-                scaling = convertScalingConfig(config);
+        if (scaling != null) {
+            return scaling;
+        }
+        ModelsScalingConfig config = null;
+        if (summaryDelegate != null) {
+            config = summaryDelegate.getScaling();
+        } else if (infoDelegate != null) {
+            Map<String, Object> scalingConfig = infoDelegate.getScalingConfig();
+            if (scalingConfig != null && !scalingConfig.isEmpty()) {
+                config = mapToModel(scalingConfig, ModelsScalingConfig.class);
             }
         }
-        return scaling;
+        if (config == null) {
+            return null;
+        }
+        ScalingConfig result = convertScalingConfig(config);
+        if (!shared) {
+            scaling = result;
+        }
+        return result;
     }
 
     @Override
     @Nullable
     public SourceConfig getSource() {
-        if (source == null) {
-            app.simplecloud.api.web.models.ModelsSourceConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getSource();
-            } else if (infoDelegate != null) {
-                app.simplecloud.api.web.models.ModelsSourceInfo sourceInfo = infoDelegate.getSource();
-                if (sourceInfo != null) {
-                    config = new app.simplecloud.api.web.models.ModelsSourceConfig();
-                    config.setType(app.simplecloud.api.web.models.ModelsSourceConfig.TypeEnum.fromValue(sourceInfo.getType()));
-                    app.simplecloud.api.web.models.ModelsBlueprintInfo blueprintInfo = sourceInfo.getBlueprint();
-                    if (blueprintInfo != null) {
-                        config.setBlueprint(blueprintInfo.getId());
-                    }
-                    config.setImage(sourceInfo.getImage());
+        if (source != null) {
+            return source;
+        }
+        ModelsSourceConfig config = null;
+        if (summaryDelegate != null) {
+            config = summaryDelegate.getSource();
+        } else if (infoDelegate != null) {
+            ModelsSourceInfo sourceInfo = infoDelegate.getSource();
+            if (sourceInfo != null) {
+                config = new ModelsSourceConfig();
+                config.setType(ModelsSourceConfig.TypeEnum.fromValue(sourceInfo.getType()));
+                ModelsBlueprintInfo blueprintInfo = sourceInfo.getBlueprint();
+                if (blueprintInfo != null) {
+                    config.setBlueprint(blueprintInfo.getId());
                 }
-            }
-            if (config != null) {
-                source = convertSourceConfig(config);
+                config.setImage(sourceInfo.getImage());
             }
         }
-        return source;
+        if (config == null) {
+            return null;
+        }
+        SourceConfig result = ServerConfigs.toSource(config);
+        if (!shared) {
+            source = result;
+        }
+        return result;
     }
 
     @Override
     @Nullable
     public WorkflowsConfig getWorkflows() {
-        if (workflows == null) {
-            app.simplecloud.api.web.models.ModelsWorkflowsConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getWorkflows();
-            } else if (infoDelegate != null) {
-                Map<String, Object> workflowsConfig = infoDelegate.getWorkflowsConfig();
-                if (workflowsConfig != null && !workflowsConfig.isEmpty()) {
-                    config = mapToModel(workflowsConfig, app.simplecloud.api.web.models.ModelsWorkflowsConfig.class);
-                }
-            }
-            if (config != null) {
-                workflows = convertWorkflowsConfig(config);
+        if (workflows != null) {
+            return workflows;
+        }
+        ModelsWorkflowsConfig config = null;
+        if (summaryDelegate != null) {
+            config = summaryDelegate.getWorkflows();
+        } else if (infoDelegate != null) {
+            Map<String, Object> workflowsConfig = infoDelegate.getWorkflowsConfig();
+            if (workflowsConfig != null && !workflowsConfig.isEmpty()) {
+                config = mapToModel(workflowsConfig, ModelsWorkflowsConfig.class);
             }
         }
-        return workflows;
+        if (config == null) {
+            return null;
+        }
+        WorkflowsConfig result = ServerConfigs.toWorkflows(config);
+        if (!shared) {
+            workflows = result;
+        }
+        return result;
     }
 
     @Override
@@ -263,7 +294,7 @@ public class GroupImpl implements app.simplecloud.api.group.Group {
         return updatedAt;
     }
 
-    private DeploymentConfig convertDeploymentConfig(app.simplecloud.api.web.models.ModelsDeploymentConfig config) {
+    private DeploymentConfig convertDeploymentConfig(ModelsDeploymentConfig config) {
         DeploymentConfig result = new DeploymentConfig();
         String strategyStr = config.getStrategy();
         if (strategyStr != null) {
@@ -286,7 +317,7 @@ public class GroupImpl implements app.simplecloud.api.group.Group {
         return result;
     }
 
-    private ScalingConfig convertScalingConfig(app.simplecloud.api.web.models.ModelsScalingConfig config) {
+    private ScalingConfig convertScalingConfig(ModelsScalingConfig config) {
         ScalingConfig result = new ScalingConfig();
         result.setAvailableSlots(config.getAvailableSlots() != null ? config.getAvailableSlots() : 0);
         result.setMaxServers(config.getMaxServers() != null ? config.getMaxServers() : 0);
@@ -318,32 +349,6 @@ public class GroupImpl implements app.simplecloud.api.group.Group {
             case "SERVERS" -> ScalingMode.PLAYERS;
             default -> null;
         };
-    }
-
-    private SourceConfig convertSourceConfig(app.simplecloud.api.web.models.ModelsSourceConfig config) {
-        SourceConfig result = new SourceConfig();
-        String typeStr = config.getType() == null ? null : config.getType().getValue();
-        if (typeStr != null) {
-            try {
-                result.setType(SourceType.valueOf(typeStr.toUpperCase()));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        result.setBlueprint(config.getBlueprint());
-        result.setImage(config.getImage());
-        return result;
-    }
-
-    private WorkflowsConfig convertWorkflowsConfig(app.simplecloud.api.web.models.ModelsWorkflowsConfig config) {
-        WorkflowsConfig result = new WorkflowsConfig();
-        result.setManual(config.getManual());
-        if (config.getWhen() != null) {
-            WorkflowWhen when = new WorkflowWhen();
-            when.setStart(config.getWhen().getStart());
-            when.setStop(config.getWhen().getStop());
-            result.setWhen(when);
-        }
-        return result;
     }
 
     private <T> T mapToModel(Map<String, Object> source, Class<T> type) {

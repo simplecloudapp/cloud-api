@@ -2,9 +2,8 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
-import app.simplecloud.api.group.SourceType;
-import app.simplecloud.api.group.WorkflowWhen;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.ServerConfigs;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
@@ -14,17 +13,34 @@ import java.util.List;
 import java.util.Map;
 
 public class PersistentServerImpl implements PersistentServer {
+    private final boolean shared;
+    private final int playerCount;
     private final ModelsPersistentServerSummary summaryDelegate;
     private final ModelsPersistentServerInfo infoDelegate;
     private SourceConfig source;
     private WorkflowsConfig workflows;
 
     public PersistentServerImpl(ModelsPersistentServerSummary delegate) {
+        this.shared = false;
+        this.playerCount = delegate.getPlayerCount() == null ? 0 : Math.max(delegate.getPlayerCount(), 0);
+        this.summaryDelegate = delegate;
+        this.infoDelegate = null;
+    }
+
+    public static PersistentServer fromNetworkCopy(ModelsPersistentServerSummary summary, int playerCount) {
+        return new PersistentServerImpl(summary, playerCount);
+    }
+
+    private PersistentServerImpl(ModelsPersistentServerSummary delegate, int playerCount) {
+        this.shared = true;
+        this.playerCount = Math.max(playerCount, 0);
         this.summaryDelegate = delegate;
         this.infoDelegate = null;
     }
 
     public PersistentServerImpl(ModelsPersistentServerInfo delegate) {
+        this.shared = false;
+        this.playerCount = 0;
         this.summaryDelegate = null;
         this.infoDelegate = delegate;
     }
@@ -68,12 +84,7 @@ public class PersistentServerImpl implements PersistentServer {
 
     @Override
     public int getPlayerCount() {
-        if (summaryDelegate != null) {
-            Integer count = summaryDelegate.getPlayerCount();
-            return count != null ? Math.max(count, 0) : 0;
-        }
-
-        return 0;
+        return playerCount;
     }
 
     @Override
@@ -129,35 +140,35 @@ public class PersistentServerImpl implements PersistentServer {
     @Override
     @Nullable
     public SourceConfig getSource() {
-        if (source == null) {
-            app.simplecloud.api.web.models.ModelsSourceConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getSource();
-            } else if (infoDelegate != null) {
-                config = infoDelegate.getSource();
-            }
-            if (config != null) {
-                source = convertSourceConfig(config);
-            }
+        if (source != null) {
+            return source;
         }
-        return source;
+        var config = summaryDelegate != null ? summaryDelegate.getSource() : infoDelegate.getSource();
+        if (config == null) {
+            return null;
+        }
+        SourceConfig result = ServerConfigs.toSource(config);
+        if (!shared) {
+            source = result;
+        }
+        return result;
     }
 
     @Override
     @Nullable
     public WorkflowsConfig getWorkflows() {
-        if (workflows == null) {
-            app.simplecloud.api.web.models.ModelsWorkflowsConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getWorkflows();
-            } else if (infoDelegate != null) {
-                config = infoDelegate.getWorkflows();
-            }
-            if (config != null) {
-                workflows = convertWorkflowsConfig(config);
-            }
+        if (workflows != null) {
+            return workflows;
         }
-        return workflows;
+        var config = summaryDelegate != null ? summaryDelegate.getWorkflows() : infoDelegate.getWorkflows();
+        if (config == null) {
+            return null;
+        }
+        WorkflowsConfig result = ServerConfigs.toWorkflows(config);
+        if (!shared) {
+            workflows = result;
+        }
+        return result;
     }
 
     @Override
@@ -222,31 +233,5 @@ public class PersistentServerImpl implements PersistentServer {
             throw new IllegalStateException("Updated at timestamp is null");
         }
         return updatedAt;
-    }
-
-    private SourceConfig convertSourceConfig(app.simplecloud.api.web.models.ModelsSourceConfig config) {
-        SourceConfig result = new SourceConfig();
-        String typeStr = config.getType() == null ? null : config.getType().getValue();
-        if (typeStr != null) {
-            try {
-                result.setType(SourceType.valueOf(typeStr.toUpperCase()));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        result.setBlueprint(config.getBlueprint());
-        result.setImage(config.getImage());
-        return result;
-    }
-
-    private WorkflowsConfig convertWorkflowsConfig(app.simplecloud.api.web.models.ModelsWorkflowsConfig config) {
-        WorkflowsConfig result = new WorkflowsConfig();
-        result.setManual(config.getManual());
-        if (config.getWhen() != null) {
-            WorkflowWhen when = new WorkflowWhen();
-            when.setStart(config.getWhen().getStart());
-            when.setStop(config.getWhen().getStop());
-            result.setWhen(when);
-        }
-        return result;
     }
 }
