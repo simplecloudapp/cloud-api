@@ -1,11 +1,11 @@
 package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
-import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
@@ -26,10 +26,10 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
 
     private final CloudApiOptions options;
     private final ServerGroupsApi serverGroupsApi;
-    private final HttpReadCache cache;
+    private final QueryCache cache;
     private final Executor executor;
 
-    HttpGroupReadApi(CloudApiOptions options, ServerGroupsApi serverGroupsApi, HttpReadCache cache, Executor executor) {
+    HttpGroupReadApi(CloudApiOptions options, ServerGroupsApi serverGroupsApi, QueryCache cache, Executor executor) {
         this.options = options;
         this.serverGroupsApi = serverGroupsApi;
         this.cache = cache;

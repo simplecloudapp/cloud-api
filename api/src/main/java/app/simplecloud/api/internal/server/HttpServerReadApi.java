@@ -1,9 +1,9 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
-import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -33,10 +33,10 @@ final class HttpServerReadApi implements InternalServerReadApi {
 
     private final CloudApiOptions options;
     private final ServersApi serversApi;
-    private final HttpReadCache cache;
+    private final QueryCache cache;
     private final Executor executor;
 
-    HttpServerReadApi(CloudApiOptions options, ServersApi serversApi, HttpReadCache cache, Executor executor) {
+    HttpServerReadApi(CloudApiOptions options, ServersApi serversApi, QueryCache cache, Executor executor) {
         this.options = options;
         this.serversApi = serversApi;
         this.cache = cache;

@@ -2,14 +2,12 @@ package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.QueryChecks;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
-import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
@@ -69,9 +67,8 @@ public class GroupApiImpl implements GroupApi {
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
-        HttpReadCache httpCache = new HttpReadCache(cache, EntityType.GROUP);
-        this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, httpCache, executor);
-        this.networkCopyReadApi = new NetworkCopyGroupReadApi(networkCopySynchronizer, httpCache);
+        this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
+        this.networkCopyReadApi = new NetworkCopyGroupReadApi(networkCopySynchronizer);
     }
 
     @Override

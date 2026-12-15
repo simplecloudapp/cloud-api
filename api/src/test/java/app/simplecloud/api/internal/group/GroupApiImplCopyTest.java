@@ -224,7 +224,7 @@ class GroupApiImplCopyTest {
     }
 
     @Test
-    void readAfterTheCopyStopsAnsweringDoesNotReturnAGroupListCachedBeforeTheCopyAnswered() throws InterruptedException {
+    void localReadsLeaveTheHttpCacheIntact() throws InterruptedException {
         GroupApiImpl cachingApi = new GroupApiImpl(
                 buildOptions(),
                 new QueryCacheImpl(CacheConfig.DEFAULT),
@@ -234,13 +234,15 @@ class GroupApiImplCopyTest {
         );
         cachingApi.getAllGroups(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
-        cachingApi.getAllGroups(null).join();
+        List<Group> local = cachingApi.getAllGroups(null).join();
+        assertEquals(List.of(GAME_GROUP_ID, LOBBY_GROUP_ID), listGroupIds(local));
+
         localController.serveList(GROUP_LIST_READ, EVENT_GROUP_LIST_JSON);
         synchronizer.onConnectionInterrupted();
 
         List<Group> groups = cachingApi.getAllGroups(null).join();
 
-        assertEquals(List.of(EVENT_GROUP_ID), listGroupIds(groups));
+        assertEquals(List.of(LOBBY_GROUP_ID), listGroupIds(groups));
     }
 
     @Test

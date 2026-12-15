@@ -3,9 +3,7 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
-import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.group.GroupServerType;
-import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
@@ -97,8 +95,7 @@ class ServerApiImplCopyTest {
     @Test
     void losingTheCopyAfterSelectionFailsOnlyThatRead() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        HttpReadCache httpCache = new HttpReadCache(new NoOpQueryCache(), EntityType.SERVER);
-        NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(synchronizer, httpCache);
+        NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(synchronizer);
         assertEquals(ReadMode.LOCAL, synchronizer.getReadMode());
 
         synchronizer.onConnectionInterrupted();
@@ -296,7 +293,7 @@ class ServerApiImplCopyTest {
     }
 
     @Test
-    void readAfterTheCopyStopsAnsweringDoesNotReturnAServerListCachedBeforeTheCopyAnswered() throws InterruptedException {
+    void localReadsLeaveTheHttpCacheIntact() throws InterruptedException {
         ServerApiImpl cachingApi = new ServerApiImpl(
                 buildOptions(),
                 new QueryCacheImpl(CacheConfig.DEFAULT),
@@ -306,13 +303,15 @@ class ServerApiImplCopyTest {
         );
         cachingApi.getAllServers(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
-        cachingApi.getAllServers(null).join();
+        List<Server> local = cachingApi.getAllServers(null).join();
+        assertEquals(List.of(FIRST_SERVER_ID, SECOND_SERVER_ID), listServerIds(local));
+
         localController.serveList(SERVER_LIST_READ, THIRD_SERVER_LIST_JSON);
         synchronizer.onConnectionInterrupted();
 
         List<Server> servers = cachingApi.getAllServers(null).join();
 
-        assertEquals(List.of(THIRD_SERVER_ID), listServerIds(servers));
+        assertEquals(List.of(FIRST_SERVER_ID), listServerIds(servers));
     }
 
     @Test

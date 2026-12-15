@@ -2,11 +2,9 @@ package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.cache.EntityType;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.QueryChecks;
-import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiErrors;
@@ -52,9 +50,8 @@ public class ServerApiImpl implements ServerApi {
         this.serversApi = createServersApi(options, httpClient);
         this.executor = executor;
         this.networkCopySynchronizer = networkCopySynchronizer;
-        HttpReadCache httpCache = new HttpReadCache(cache, EntityType.SERVER);
-        this.httpReadApi = new HttpServerReadApi(options, serversApi, httpCache, executor);
-        this.networkCopyReadApi = new NetworkCopyServerReadApi(networkCopySynchronizer, httpCache);
+        this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);
+        this.networkCopyReadApi = new NetworkCopyServerReadApi(networkCopySynchronizer);
     }
 
     @Override

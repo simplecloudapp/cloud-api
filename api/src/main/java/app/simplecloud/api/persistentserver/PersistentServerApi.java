@@ -26,7 +26,7 @@ import java.util.concurrent.CompletableFuture;
  * </ul>
  * A read that starts just as the copy stops answering can fail with {@link CloudApiException.Reason#UNAVAILABLE}.
  * Later reads use HTTP and its usual caches until the copy can answer again.
- * A cached result can predate the write.
+ * A cached HTTP result can be older than a previous local read or a recent write.
  */
 public interface PersistentServerApi {
 

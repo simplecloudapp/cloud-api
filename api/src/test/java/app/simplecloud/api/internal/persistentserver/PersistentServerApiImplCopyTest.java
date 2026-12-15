@@ -225,7 +225,7 @@ class PersistentServerApiImplCopyTest {
     }
 
     @Test
-    void readAfterTheCopyStopsAnsweringDoesNotReturnAPersistentServerListCachedBeforeTheCopyAnswered() throws InterruptedException {
+    void localReadsLeaveTheHttpCacheIntact() throws InterruptedException {
         PersistentServerApiImpl cachingApi = new PersistentServerApiImpl(
                 buildOptions(),
                 new QueryCacheImpl(CacheConfig.DEFAULT),
@@ -235,13 +235,15 @@ class PersistentServerApiImplCopyTest {
         );
         cachingApi.getAllPersistentServers(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
-        cachingApi.getAllPersistentServers(null).join();
+        List<PersistentServer> local = cachingApi.getAllPersistentServers(null).join();
+        assertEquals(List.of(CREATIVE_ID, SURVIVAL_ID), listPersistentServerIds(local));
+
         localController.serveList(PERSISTENT_SERVER_LIST_READ, SKYBLOCK_LIST_JSON);
         synchronizer.onConnectionInterrupted();
 
         List<PersistentServer> persistentServers = cachingApi.getAllPersistentServers(null).join();
 
-        assertEquals(List.of(SKYBLOCK_ID), listPersistentServerIds(persistentServers));
+        assertEquals(List.of(SURVIVAL_ID), listPersistentServerIds(persistentServers));
     }
 
     @Test
