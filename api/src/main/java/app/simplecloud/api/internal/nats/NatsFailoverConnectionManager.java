@@ -102,6 +102,11 @@ public final class NatsFailoverConnectionManager {
         return connectionProxy;
     }
 
+    // The listener spans both jnats reconnects and replacements of the underlying connection.
+    public long interruptionCount() {
+        return natsListener.interruptionCount();
+    }
+
     public void shutdown() {
         monitorExecutor.shutdownNow();
         reconnectExecutor.shutdownNow();

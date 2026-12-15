@@ -14,6 +14,8 @@ import app.simplecloud.api.internal.group.GroupApiImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
+import app.simplecloud.api.internal.state.NetworkReads;
+import app.simplecloud.api.internal.state.NetworkStateClient;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.persistentserver.PersistentServerApi;
@@ -40,6 +42,7 @@ public class CloudApiImpl implements CloudApi {
     private final InstanceNatsConnection natsConnection;
     private final ApiClient apiClient;
     private final QueryCache queryCache;
+    private final NetworkStateClient state;
     private final CacheEventListener cacheEventListener;
     private final ServerApi serverApi;
     private final GroupApi groupApi;
@@ -71,17 +74,20 @@ public class CloudApiImpl implements CloudApi {
 
             // Initialize APIs with cache
             this.apiClient = ApiClients.create(options, sharedResources.getHttpClient());
+            this.state = new NetworkStateClient(options, apiClient, natsConnection.asConnection(), sharedResources::interruptionCount);
+            NetworkReads reads = new NetworkReads(queryCache, state);
             this.playerApi = new PlayerApiImpl(options, natsConnection.asConnection(), apiClient, executor);
-            this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi);
-            this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor);
-            this.groupApi = new GroupApiImpl(options, queryCache, apiClient, executor);
-            this.persistentServerApi = new PersistentServerApiImpl(options, queryCache, apiClient, executor);
+            this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi, state);
+            this.serverApi = new ServerApiImpl(options, reads, apiClient, executor);
+            this.groupApi = new GroupApiImpl(options, reads, apiClient, executor);
+            this.persistentServerApi = new PersistentServerApiImpl(options, reads, apiClient, executor);
 
             if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
                 long batchWindowMs = cacheConfig.getEventBatchWindow().toMillis();
                 cacheEventListener = new CacheEventListener(queryCache, eventApi, batchWindowMs);
             }
             this.cacheEventListener = cacheEventListener;
+            state.start(queryCache);
         } catch (RuntimeException | Error e) {
             // Also releases the shared resources, which would otherwise stay open after their last user closed.
             closeResources(cacheEventListener, queryCache, natsConnection);
@@ -149,6 +155,7 @@ public class CloudApiImpl implements CloudApi {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        state.close();
         closeResources(cacheEventListener, queryCache, natsConnection);
     }
 

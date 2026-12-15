@@ -19,6 +19,11 @@ import app.simplecloud.api.server.ServerApi;
  * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
  * of the API does not. The shared connections stay open until the last instance that uses them is closed.
  *
+ * <p>With caching enabled, the controller can ask each instance to keep a synchronized copy of the
+ * network's servers, groups and persistent servers. In sync mode these queries use HTTP. In answer
+ * mode they use the copy while it is current and HTTP otherwise. Both modes bypass the query cache
+ * for these reads. With copies off, the usual query cache settings apply.
+ *
  * <p>Example usage:
  * <pre>{@code
  * CloudApi api = CloudApi.create(CloudApiOptions.builder()
