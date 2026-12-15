@@ -6,6 +6,7 @@ import io.nats.client.impl.ErrorListenerLoggerImpl;
 
 import java.io.IOException;
 import java.net.SocketException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -20,6 +21,12 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
     private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
     private static final String CONNECTION_RESET = "Connection reset";
 
+    private final AtomicLong interruptions = new AtomicLong();
+
+    long interruptionCount() {
+        return interruptions.get();
+    }
+
     @Override
     public void exceptionOccurred(Connection connection, Exception exception) {
         if (isRoutineChannelClosure(exception)) {
@@ -33,7 +40,10 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
     @Override
     public void connectionEvent(Connection connection, Events event) {
         switch (event) {
-            case DISCONNECTED -> LOGGER.fine("NATS connection interrupted; reconnecting automatically");
+            case DISCONNECTED -> {
+                interruptions.incrementAndGet();
+                LOGGER.fine("NATS connection interrupted; reconnecting automatically");
+            }
             case RECONNECTED -> LOGGER.fine("NATS connection restored");
             default -> {
                 // The connection manager already reports initial connections,

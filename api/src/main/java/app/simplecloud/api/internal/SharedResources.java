@@ -51,6 +51,10 @@ final class SharedResources {
         return natsConnectionManager.getConnection();
     }
 
+    long interruptionCount() {
+        return natsConnectionManager.interruptionCount();
+    }
+
     OkHttpClient getHttpClient() {
         return httpClient;
     }

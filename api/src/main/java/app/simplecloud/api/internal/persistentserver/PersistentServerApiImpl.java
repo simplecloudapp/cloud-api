@@ -9,6 +9,7 @@ import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.state.NetworkReads;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -20,7 +21,6 @@ import app.simplecloud.api.web.apis.PersistentServersApi;
 import app.simplecloud.api.web.models.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,13 +31,12 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 
 public class PersistentServerApiImpl implements PersistentServerApi {
-    private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
     private final CloudApiOptions options;
     private final PersistentServersApi persistentServersApi;
     private final InlineBlueprintSupport inlineBlueprintSupport;
     private final CreateRequestDefaults createRequestDefaults;
+    private final NetworkReads reads;
     private final QueryCache cache;
     private final Executor executor;
 
@@ -46,13 +45,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
+        this(options, new NetworkReads(cache), httpClient, ForkJoinPool.commonPool());
     }
 
-    public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public PersistentServerApiImpl(CloudApiOptions options, NetworkReads reads, ApiClient httpClient, Executor executor) {
         this(
                 options,
-                cache,
+                reads,
                 createPersistentServersApi(options, httpClient),
                 new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
                 executor
@@ -63,7 +62,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             QueryCache cache,
                             PersistentServersApi persistentServersApi,
                             BlueprintsApi blueprintsApi) {
-        this(options, cache, persistentServersApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
+        this(options, new NetworkReads(cache), persistentServersApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
     }
 
     PersistentServerApiImpl(CloudApiOptions options,
@@ -73,7 +72,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
         this(
                 options,
-                cache,
+                new NetworkReads(cache),
                 persistentServersApi,
                 new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
                 ForkJoinPool.commonPool()
@@ -81,12 +80,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private PersistentServerApiImpl(CloudApiOptions options,
-                                    QueryCache cache,
+                                    NetworkReads reads,
                                     PersistentServersApi persistentServersApi,
                                     InlineBlueprintSupport inlineBlueprintSupport,
                                     Executor executor) {
         this.options = options;
-        this.cache = cache;
+        this.reads = reads;
+        this.cache = reads.cache();
         this.persistentServersApi = persistentServersApi;
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.createRequestDefaults = new CreateRequestDefaults();
@@ -107,13 +107,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         }
         QueryKey key = QueryKey.of("persistentServer", id);
 
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchPersistentServerByIdFromController(id),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return reads.find(key, view -> view.findPersistentServerById(id),
+                () -> fetchPersistentServerByIdFromController(id));
     }
 
     @Override
@@ -127,20 +122,19 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
         QueryKey key = QueryKey.of("persistentServer", "name", name);
 
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchPersistentServerByNameFromController(name),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return reads.find(key, view -> view.findPersistentServerByName(name),
+                () -> fetchPersistentServerByNameFromController(name));
     }
 
     @Override
     public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
         QueryKey key = buildQueryKey(query);
 
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
+        return reads.list(key, view -> view.listPersistentServers(query), () -> fetchPersistentServersFromController(query), false);
+    }
+
+    private CompletableFuture<List<PersistentServer>> fetchPersistentServersFromController(@Nullable PersistentServerQuery query) {
+        return CompletableFuture.supplyAsync(() -> {
             try {
                 ModelsListPersistentServersResponse response = executeQuery(query, null, null);
                 List<ModelsPersistentServerSummary> servers = response.getPersistentServers();
@@ -154,7 +148,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
-        }, executor));
+        }, executor);
     }
 
     private QueryKey buildQueryKey(@Nullable PersistentServerQuery query) {

@@ -7,6 +7,7 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.state.NetworkReads;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -17,7 +18,6 @@ import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,13 +28,12 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 
 public class GroupApiImpl implements GroupApi {
-    private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
     private final CloudApiOptions options;
     private final ServerGroupsApi serverGroupsApi;
     private final InlineBlueprintSupport inlineBlueprintSupport;
     private final CreateRequestDefaults createRequestDefaults;
+    private final NetworkReads reads;
     private final QueryCache cache;
     private final Executor executor;
 
@@ -43,13 +42,13 @@ public class GroupApiImpl implements GroupApi {
     }
 
     public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
+        this(options, new NetworkReads(cache), httpClient, ForkJoinPool.commonPool());
     }
 
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public GroupApiImpl(CloudApiOptions options, NetworkReads reads, ApiClient httpClient, Executor executor) {
         this(
                 options,
-                cache,
+                reads,
                 createServerGroupsApi(options, httpClient),
                 new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
                 executor
@@ -60,7 +59,7 @@ public class GroupApiImpl implements GroupApi {
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
                  BlueprintsApi blueprintsApi) {
-        this(options, cache, serverGroupsApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
+        this(options, new NetworkReads(cache), serverGroupsApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
     }
 
     GroupApiImpl(CloudApiOptions options,
@@ -70,7 +69,7 @@ public class GroupApiImpl implements GroupApi {
                  InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
         this(
                 options,
-                cache,
+                new NetworkReads(cache),
                 serverGroupsApi,
                 new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
                 ForkJoinPool.commonPool()
@@ -78,12 +77,13 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private GroupApiImpl(CloudApiOptions options,
-                         QueryCache cache,
+                         NetworkReads reads,
                          ServerGroupsApi serverGroupsApi,
                          InlineBlueprintSupport inlineBlueprintSupport,
                          Executor executor) {
         this.options = options;
-        this.cache = cache;
+        this.reads = reads;
+        this.cache = reads.cache();
         this.serverGroupsApi = serverGroupsApi;
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.createRequestDefaults = new CreateRequestDefaults();
@@ -169,13 +169,8 @@ public class GroupApiImpl implements GroupApi {
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
         QueryKey key = QueryKey.of("group", "name", name);
 
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchGroupByNameFromController(name),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return reads.find(key, view -> view.findGroupByName(name),
+                () -> fetchGroupByNameFromController(name));
     }
 
     @Override
@@ -192,20 +187,19 @@ public class GroupApiImpl implements GroupApi {
         }
         QueryKey key = QueryKey.of("group", id);
 
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchGroupByIdFromController(id),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return reads.find(key, view -> view.findGroupById(id),
+                () -> fetchGroupByIdFromController(id));
     }
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@org.jetbrains.annotations.Nullable GroupQuery query) {
         QueryKey key = buildQueryKey(query);
 
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
+        return reads.list(key, view -> view.listGroups(query), () -> fetchGroupsFromController(query), false);
+    }
+
+    private CompletableFuture<List<Group>> fetchGroupsFromController(@Nullable GroupQuery query) {
+        return CompletableFuture.supplyAsync(() -> {
             try {
                 ModelsListServerGroupsResponse response = executeQuery(query);
                 List<ModelsServerGroupSummary> groups = response.getServerGroups();
@@ -219,7 +213,7 @@ public class GroupApiImpl implements GroupApi {
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
-        }, executor));
+        }, executor);
     }
 
     private QueryKey buildQueryKey(@org.jetbrains.annotations.Nullable GroupQuery query) {

@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.state.NetworkReads;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -25,7 +26,6 @@ import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -34,11 +34,10 @@ import java.util.logging.Logger;
 
 public class ServerApiImpl implements ServerApi {
     private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
-    private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
     private final CloudApiOptions options;
     private final ServersApi serversApi;
+    private final NetworkReads reads;
     private final QueryCache cache;
     private final Executor executor;
 
@@ -47,16 +46,17 @@ public class ServerApiImpl implements ServerApi {
     }
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
+        this(options, new NetworkReads(cache), httpClient, ForkJoinPool.commonPool());
     }
 
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
-        this(options, cache, createServersApi(options, httpClient), executor);
+    public ServerApiImpl(CloudApiOptions options, NetworkReads reads, ApiClient httpClient, Executor executor) {
+        this(options, reads, createServersApi(options, httpClient), executor);
     }
 
-    private ServerApiImpl(CloudApiOptions options, QueryCache cache, ServersApi serversApi, Executor executor) {
+    private ServerApiImpl(CloudApiOptions options, NetworkReads reads, ServersApi serversApi, Executor executor) {
         this.options = options;
-        this.cache = cache;
+        this.reads = reads;
+        this.cache = reads.cache();
         this.serversApi = serversApi;
         this.executor = executor;
     }
@@ -75,13 +75,8 @@ public class ServerApiImpl implements ServerApi {
         }
         QueryKey key = QueryKey.of("server", id);
 
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchServerByIdFromController(id),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return reads.find(key, view -> view.findServerById(id),
+                () -> fetchServerByIdFromController(id));
     }
 
     @Override
@@ -95,55 +90,31 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
         QueryKey key = QueryKey.of("server", "numerical", groupName, numericalId);
 
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchServerByNumericalIdFromController(groupName, numericalId),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName).filterByNumericalId(numericalId);
+        return reads.find(key, view -> view.listServers(query).stream().findFirst().orElse(null),
+                () -> fetchServerByNumericalIdFromController(query, numericalId));
+    }
+
+    private CompletableFuture<Server> fetchServerByNumericalIdFromController(ServerQuery query, int numericalId) {
+        return fetchServersFromController(query).thenApply(servers -> servers.stream()
+                .filter(server -> server.getNumericalId() == numericalId)
+                .findFirst().orElse(null));
     }
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         QueryKey key = QueryKey.of("servers", "group", groupName);
 
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
-            try {
-                ServerQuery query = ServerQuery.create()
-                        .filterByServerGroupName(groupName);
-                ModelsListServersResponse serversResponse = executeQuery(query);
-
-                List<ModelsServerSummary> servers = serversResponse.getServers();
-                if (servers == null) {
-                    return List.of();
-                }
-
-                return servers.stream()
-                        .<Server>map(ServerImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor));
+        ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
+        return reads.list(key, view -> view.listServers(query), () -> fetchServersFromController(query), false);
     }
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
         QueryKey key = buildQueryKey(query);
 
-        CompletableFuture<List<Server>> future;
-        if (isExactServerLookup(query)) {
-            future = cache.fetchWithTransientMissRecovery(
-                    key,
-                    () -> fetchServersFromController(query),
-                    List::isEmpty,
-                    TRANSIENT_MISS_RETRY_DELAY,
-                    TRANSIENT_MISS_MAX_RETRIES
-            );
-        } else {
-            future = cache.fetch(key, () -> fetchServersFromController(query));
-        }
+        CompletableFuture<List<Server>> future = reads.list(key, view -> view.listServers(query),
+                () -> fetchServersFromController(query), isExactServerLookup(query));
 
         return future.thenApply(servers -> {
                     if (debugEmptyServerResultsEnabled() && servers.isEmpty()) {
@@ -189,18 +160,6 @@ public class ServerApiImpl implements ServerApi {
                 throw ApiErrors.from(e);
             }
         }, executor);
-    }
-
-    private CompletableFuture<Server> fetchServerByNumericalIdFromController(String groupName, int numericalId) {
-        ServerQuery query = ServerQuery.create()
-                .filterByServerGroupName(groupName)
-                .filterByNumericalId(numericalId);
-
-        return fetchServersFromController(query)
-                .thenApply(servers -> servers.stream()
-                        .filter(server -> server.getNumericalId() == numericalId)
-                        .findFirst()
-                        .orElse(null));
     }
 
     private boolean isExactServerLookup(@Nullable ServerQuery query) {
