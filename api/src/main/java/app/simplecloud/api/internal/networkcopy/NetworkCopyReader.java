@@ -57,12 +57,9 @@ final class NetworkCopyReader {
     }
 
     private void waitForBatch(StateRevision revision) {
+        // The monitor waits in real time even when tests pause the clock for pulses.
         long deadline = System.nanoTime() + waitLimit.toNanos();
-        while (true) {
-            NetworkContents readable = findReadableContents();
-            if (readable == null || readable.historyId() != revision.historyId() || readable.includes(revision)) {
-                return;
-            }
+        while (canCatchUpWithBatch(revision)) {
             long remaining = deadline - System.nanoTime();
             if (remaining <= 0) {
                 return;
@@ -74,6 +71,11 @@ final class NetworkCopyReader {
                 return;
             }
         }
+    }
+
+    private boolean canCatchUpWithBatch(StateRevision revision) {
+        NetworkContents readable = findReadableContents();
+        return readable != null && readable.historyId() == revision.historyId() && !readable.includes(revision);
     }
 
     private boolean isChangeAccountedFor(StateRevision revision) {

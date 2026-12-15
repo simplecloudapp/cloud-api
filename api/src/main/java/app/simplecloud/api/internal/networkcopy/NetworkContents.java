@@ -3,9 +3,6 @@ package app.simplecloud.api.internal.networkcopy;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.group.GroupImpl;
-import app.simplecloud.api.internal.networkcopy.ListQueries.GroupListQuery;
-import app.simplecloud.api.internal.networkcopy.ListQueries.PersistentServerListQuery;
-import app.simplecloud.api.internal.networkcopy.ListQueries.ServerListQuery;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.server.ServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -93,14 +90,13 @@ public final class NetworkContents {
         if (query == null) {
             return servers;
         }
-        ServerListQuery listQuery = ServerListQuery.read(query);
         List<Server> matching = new ArrayList<>();
         for (ServerImpl server : serversById.values()) {
-            if (listQuery.matches(server)) {
+            if (QueryFilters.matches(server, query)) {
                 matching.add(server);
             }
         }
-        sortServers(matching, listQuery.sortField(), listQuery.sortOrder());
+        sortServers(matching, query);
         return List.copyOf(matching);
     }
 
@@ -121,14 +117,13 @@ public final class NetworkContents {
         if (query == null) {
             return groups;
         }
-        GroupListQuery listQuery = GroupListQuery.read(query);
         List<Group> matching = new ArrayList<>();
         for (Group group : groups) {
-            if (listQuery.matches(group)) {
+            if (QueryFilters.matches(group, query)) {
                 matching.add(group);
             }
         }
-        return limitResults(matching, listQuery.limit());
+        return limitResults(matching, query.getLimit());
     }
 
     public @Nullable PersistentServer findPersistentServerById(String id) {
@@ -148,41 +143,29 @@ public final class NetworkContents {
         if (query == null) {
             return persistentServers;
         }
-        PersistentServerListQuery listQuery = PersistentServerListQuery.read(query);
         List<PersistentServer> matching = new ArrayList<>();
         for (PersistentServer persistentServer : persistentServers) {
-            if (listQuery.matches(persistentServer)) {
+            if (QueryFilters.matches(persistentServer, query)) {
                 matching.add(persistentServer);
             }
         }
-        return limitResults(matching, listQuery.limit());
+        return limitResults(matching, query.getLimit());
     }
 
-    private static void sortServers(List<Server> servers, String sortField, String sortOrder) {
-        if (sortField.isEmpty()) {
+    private static void sortServers(List<Server> servers, ServerQuery query) {
+        String field = query.getSortBy();
+        if (field == null || field.isEmpty()) {
             return;
         }
-        boolean descending = sortOrder.equals("desc");
-        Comparator<Server> ascendingComparator = (first, second) -> compareByField(sortField, first, second);
-        Comparator<Server> comparator = descending ? ascendingComparator.reversed() : ascendingComparator;
-        servers.sort(comparator);
-    }
-
-    private static int compareByField(String field, Server first, Server second) {
-        return switch (field) {
-            case "created_at" -> compareTimes(first.getCreatedAt(), second.getCreatedAt());
-            case "updated_at" -> compareTimes(first.getUpdatedAt(), second.getUpdatedAt());
-            case "numerical_id" -> Integer.compare(first.getNumericalId(), second.getNumericalId());
-            case "state" -> first.getState().name().compareTo(second.getState().name());
+        // Fractional seconds have variable width, so timestamps can sort incorrectly as text.
+        Comparator<Server> order = switch (field) {
+            case "created_at" -> Comparator.comparing(server -> Instant.parse(server.getCreatedAt()));
+            case "updated_at" -> Comparator.comparing(server -> Instant.parse(server.getUpdatedAt()));
+            case "numerical_id" -> Comparator.comparingInt(Server::getNumericalId);
+            case "state" -> Comparator.comparing(server -> server.getState().name());
             default -> throw new IllegalStateException("unchecked sort field " + field);
         };
-    }
-
-    // Parsed, because a text with fewer fraction digits can sort after one with more.
-    private static int compareTimes(String first, String second) {
-        Instant firstTime = Instant.parse(first);
-        Instant secondTime = Instant.parse(second);
-        return firstTime.compareTo(secondTime);
+        servers.sort("desc".equals(query.getSortOrder()) ? order.reversed() : order);
     }
 
     private static <T> List<T> limitResults(List<T> matches, @Nullable Integer limit) {

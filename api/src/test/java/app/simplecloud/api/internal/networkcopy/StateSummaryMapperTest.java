@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class SummaryBuildersTest {
+class StateSummaryMapperTest {
 
     private static final String GROUP_ID = "0a000000-0000-4000-8000-000000000301";
     private static final String PERSISTENT_SERVER_ID = "0c000000-0000-4000-8000-000000000401";
@@ -63,7 +63,7 @@ class SummaryBuildersTest {
                 + "\"scaling\":" + SCALING_JSON + ",\"workflows\":" + WORKFLOWS_JSON + ",\"source\":" + SOURCE_JSON + ","
                 + "\"created_at\":\"2026-11-17T09:00:00.123456Z\",\"updated_at\":\"2026-11-18T10:30:00Z\"}";
 
-        ModelsServerGroupSummary summary = NetworkCopy.buildGroupSummary(stateServerGroup);
+        ModelsServerGroupSummary summary = StateSummaryMapper.buildGroupSummary(stateServerGroup);
 
         assertEquals(JSON.deserialize(expectedJson, ModelsServerGroupSummary.class), summary);
     }
@@ -95,7 +95,7 @@ class SummaryBuildersTest {
                 + "\"workflows\":" + WORKFLOWS_JSON + ",\"source\":" + SOURCE_JSON + ","
                 + "\"created_at\":\"2026-11-17T09:00:00.123456Z\",\"updated_at\":\"2026-11-18T10:30:00Z\"}";
 
-        ModelsPersistentServerSummary summary = NetworkCopy.buildPersistentServerSummary(statePersistentServer);
+        ModelsPersistentServerSummary summary = StateSummaryMapper.buildPersistentServerSummary(statePersistentServer);
 
         assertEquals(JSON.deserialize(expectedJson, ModelsPersistentServerSummary.class), summary);
     }
@@ -107,7 +107,7 @@ class SummaryBuildersTest {
                 .setSourceType("image")
                 .build();
 
-        ModelsServerGroupSummary summary = NetworkCopy.buildGroupSummary(stateServerGroup);
+        ModelsServerGroupSummary summary = StateSummaryMapper.buildGroupSummary(stateServerGroup);
 
         assertEquals(new ModelsSourceConfig().type(ModelsSourceConfig.TypeEnum.IMAGE), summary.getSource());
         assertEquals(List.of(), summary.getTags());
@@ -122,7 +122,7 @@ class SummaryBuildersTest {
                 .setSourceType("image")
                 .build();
 
-        ModelsPersistentServerSummary summary = NetworkCopy.buildPersistentServerSummary(statePersistentServer);
+        ModelsPersistentServerSummary summary = StateSummaryMapper.buildPersistentServerSummary(statePersistentServer);
 
         assertNull(summary.getServerhostId());
         assertEquals(new ModelsSourceConfig().type(ModelsSourceConfig.TypeEnum.IMAGE), summary.getSource());
@@ -139,7 +139,7 @@ class SummaryBuildersTest {
                 .setWorkflowsJson(ByteString.copyFromUtf8("{\"when\":{\"start\":null,\"stop\":null},\"manual\":null}"))
                 .build();
 
-        ModelsServerGroupSummary summary = NetworkCopy.buildGroupSummary(stateServerGroup);
+        ModelsServerGroupSummary summary = StateSummaryMapper.buildGroupSummary(stateServerGroup);
 
         assertEquals("", summary.getDeployment().getStrategy());
         assertNull(summary.getDeployment().getHosts());
@@ -161,7 +161,7 @@ class SummaryBuildersTest {
                 .build();
         NetworkState snapshot = NetworkState.newBuilder().addServerGroups(stateServerGroup).build();
 
-        assertThrows(IllegalArgumentException.class, () -> NetworkCopy.buildGroupSummary(stateServerGroup));
+        assertThrows(IllegalArgumentException.class, () -> StateSummaryMapper.buildGroupSummary(stateServerGroup));
         assertThrows(IllegalArgumentException.class, () -> NetworkCopy.createFromSnapshot(snapshot, "0d000000-0000-4000-8000-000000000001"));
     }
 }
