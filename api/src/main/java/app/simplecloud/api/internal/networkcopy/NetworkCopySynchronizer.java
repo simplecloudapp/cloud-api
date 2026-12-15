@@ -29,7 +29,7 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
 
     private final SnapshotLoader snapshotLoader;
     private final String networkId;
-    private final NetworkCopyClock clock;
+    private final Clock clock;
     private final NetworkCopyReader reader;
     private volatile @Nullable Dispatcher natsDispatcher;
 
@@ -44,14 +44,14 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
     private volatile @Nullable Connection natsConnection;
 
     public NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
-        this(httpClient, controllerUrl, networkId, networkSecret, new NetworkCopyClock(), new Random(), REVISION_WAIT_LIMIT);
+        this(httpClient, controllerUrl, networkId, networkSecret, new SystemClock(), new Random(), REVISION_WAIT_LIMIT);
     }
 
     NetworkCopySynchronizer(OkHttpClient httpClient,
                             String controllerUrl,
                             String networkId,
                             String networkSecret,
-                            NetworkCopyClock clock,
+                            Clock clock,
                             RandomGenerator random,
                             Duration revisionWaitLimit) {
         this.snapshotLoader = new SnapshotLoader(httpClient, controllerUrl, networkId, networkSecret);

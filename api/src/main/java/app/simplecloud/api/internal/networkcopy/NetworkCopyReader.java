@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 
 // Snapshot requests and batch processing run outside this lock. Plugin reads never wait for HTTP.
 final class NetworkCopyReader {
-    private final NetworkCopyClock clock;
+    private final Clock clock;
     private final ConnectionStatus connectionStatus;
     private final Duration waitLimit;
 
@@ -20,7 +20,7 @@ final class NetworkCopyReader {
     private PendingChanges pendingChanges = new PendingChanges();
     private @Nullable PendingChanges changesDuringSnapshot;
 
-    NetworkCopyReader(NetworkCopyClock clock, ConnectionStatus connectionStatus, Duration waitLimit) {
+    NetworkCopyReader(Clock clock, ConnectionStatus connectionStatus, Duration waitLimit) {
         this.clock = clock;
         this.connectionStatus = connectionStatus;
         this.waitLimit = waitLimit;

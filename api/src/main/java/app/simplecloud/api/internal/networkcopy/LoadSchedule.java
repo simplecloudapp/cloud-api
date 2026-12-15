@@ -12,7 +12,7 @@ final class LoadSchedule {
 
     private static final Duration LONGEST_LOAD_PAUSE = Duration.ofSeconds(3);
 
-    private final NetworkCopyClock clock;
+    private final Clock clock;
     private final RandomGenerator random;
     private long nextRefreshAtNanos;
     private Duration loadRetryDelay = Duration.ZERO;
@@ -20,7 +20,7 @@ final class LoadSchedule {
     private boolean awaitingConfirmation;
     private boolean requestedSnapshot;
 
-    LoadSchedule(NetworkCopyClock clock, RandomGenerator random) {
+    LoadSchedule(Clock clock, RandomGenerator random) {
         this.clock = clock;
         this.random = random;
     }

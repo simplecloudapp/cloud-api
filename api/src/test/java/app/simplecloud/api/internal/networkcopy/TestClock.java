@@ -5,13 +5,13 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
-final class TestClock extends NetworkCopyClock {
+final class TestClock implements Clock {
     private final AtomicLong now = new AtomicLong();
     final List<Duration> pauses = new CopyOnWriteArrayList<>();
     volatile boolean interruptSleep;
 
     @Override
-    long nanoTime() {
+    public long nanoTime() {
         return now.get();
     }
 
@@ -20,7 +20,7 @@ final class TestClock extends NetworkCopyClock {
     }
 
     @Override
-    void sleep(Duration duration) throws InterruptedException {
+    public void sleep(Duration duration) throws InterruptedException {
         pauses.add(duration);
         if (interruptSleep) {
             throw new InterruptedException();
