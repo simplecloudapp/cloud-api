@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-final class HttpGroupReadApi {
+final class HttpGroupReadApi implements InternalGroupReadApi {
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
     private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
@@ -36,7 +36,8 @@ final class HttpGroupReadApi {
         this.executor = executor;
     }
 
-    CompletableFuture<Optional<Group>> findGroupByName(String name) {
+    @Override
+    public CompletableFuture<Optional<Group>> findGroupByName(String name) {
         QueryKey key = QueryKey.of("group", "name", name);
 
         return cache.fetchWithTransientMissRecovery(
@@ -48,7 +49,8 @@ final class HttpGroupReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    CompletableFuture<Optional<Group>> findGroupById(String id) {
+    @Override
+    public CompletableFuture<Optional<Group>> findGroupById(String id) {
         QueryKey key = QueryKey.of("group", id);
 
         return cache.fetchWithTransientMissRecovery(
@@ -60,7 +62,8 @@ final class HttpGroupReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery submittedQuery) {
+    @Override
+    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery submittedQuery) {
         // The caller may reuse its builder, so queued requests and refreshes read this copy.
         GroupFilters query = submittedQuery == null ? null : GroupFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);

@@ -8,7 +8,6 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
-import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -39,7 +38,7 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateP
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -255,7 +254,7 @@ class PersistentServerApiImplCopyTest {
 
         PersistentServer createdPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> creation.get());
         assertEquals(SURVIVAL_ID, createdPersistentServer.getPersistentServerId());
-        assertEquals(6, localController.assertCopySelected().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -269,7 +268,7 @@ class PersistentServerApiImplCopyTest {
 
         PersistentServer updatedPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Integer.valueOf(30), updatedPersistentServer.getMaxPlayers());
-        assertEquals(6, localController.assertCopySelected().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -281,7 +280,7 @@ class PersistentServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, localController.assertCopySelected().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -295,7 +294,7 @@ class PersistentServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, deletion::get);
-        assertEquals(6, localController.assertCopySelected().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
         assertTrue(localController.getRequests().contains(BLUEPRINT_DELETE));
     }
 
@@ -310,7 +309,7 @@ class PersistentServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, localController.assertCopySelected().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -323,7 +322,7 @@ class PersistentServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, localController.assertCopySelected().revision());
+        assertEquals(6, synchronizer.findReadableContents().revision());
     }
 
     @Test
@@ -333,7 +332,7 @@ class PersistentServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertSame(Controller.HTTP, synchronizer.selectReadSource());
+        assertNull(synchronizer.findReadableContents());
     }
 
     private List<CompletableFuture<?>> runEachRefusedRead(PersistentServerQuery refusedQuery) {

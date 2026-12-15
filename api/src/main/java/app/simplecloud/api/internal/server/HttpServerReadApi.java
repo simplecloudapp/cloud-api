@@ -24,7 +24,7 @@ import java.util.concurrent.Executor;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-final class HttpServerReadApi {
+final class HttpServerReadApi implements InternalServerReadApi {
     private static final ServerFilters NO_FILTERS = ServerFilters.copyOf(ServerQuery.create());
     // Logs under ServerApiImpl's name, so existing log filters keep matching.
     private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
@@ -43,7 +43,8 @@ final class HttpServerReadApi {
         this.executor = executor;
     }
 
-    CompletableFuture<Optional<Server>> findServerById(String id) {
+    @Override
+    public CompletableFuture<Optional<Server>> findServerById(String id) {
         QueryKey key = QueryKey.of("server", id);
 
         return cache.fetchWithTransientMissRecovery(
@@ -55,7 +56,8 @@ final class HttpServerReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+    @Override
+    public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
         QueryKey key = QueryKey.of("server", "numerical", groupName, numericalId);
 
         return cache.fetchWithTransientMissRecovery(
@@ -67,7 +69,8 @@ final class HttpServerReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    CompletableFuture<List<Server>> getServersByGroup(String groupName) {
+    @Override
+    public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         QueryKey key = QueryKey.of("servers", "group", groupName);
 
         ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
@@ -75,7 +78,8 @@ final class HttpServerReadApi {
         return cache.fetch(key, () -> fetchServersFromController(filters));
     }
 
-    CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery submittedQuery) {
+    @Override
+    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery submittedQuery) {
         // The caller may reuse its builder, so queued requests and refreshes read this copy.
         ServerFilters query = submittedQuery == null ? null : ServerFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);

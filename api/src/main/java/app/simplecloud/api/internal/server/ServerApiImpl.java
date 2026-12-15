@@ -7,9 +7,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.QueryChecks;
 import app.simplecloud.api.internal.cache.HttpReadCache;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
-import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -56,7 +54,7 @@ public class ServerApiImpl implements ServerApi {
         this.networkCopySynchronizer = networkCopySynchronizer;
         HttpReadCache httpCache = new HttpReadCache(cache, EntityType.SERVER);
         this.httpReadApi = new HttpServerReadApi(options, serversApi, httpCache, executor);
-        this.networkCopyReadApi = new NetworkCopyServerReadApi(httpCache);
+        this.networkCopyReadApi = new NetworkCopyServerReadApi(networkCopySynchronizer, httpCache);
     }
 
     @Override
@@ -71,10 +69,7 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return switch (networkCopySynchronizer.selectReadSource()) {
-            case Controller.HTTP -> httpReadApi.findServerById(id);
-            case NetworkContents copy -> networkCopyReadApi.findServerById(copy, id);
-        };
+        return selectServerReadApi().findServerById(id);
     }
 
     @Override
@@ -91,10 +86,7 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return switch (networkCopySynchronizer.selectReadSource()) {
-            case Controller.HTTP -> httpReadApi.findServerByNumericalId(groupName, numericalId);
-            case NetworkContents copy -> networkCopyReadApi.findServerByNumericalId(copy, groupName, numericalId);
-        };
+        return selectServerReadApi().findServerByNumericalId(groupName, numericalId);
     }
 
     @Override
@@ -104,10 +96,7 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return switch (networkCopySynchronizer.selectReadSource()) {
-            case Controller.HTTP -> httpReadApi.getServersByGroup(groupName);
-            case NetworkContents copy -> networkCopyReadApi.getServersByGroup(copy, groupName);
-        };
+        return selectServerReadApi().getServersByGroup(groupName);
     }
 
     @Override
@@ -117,9 +106,13 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return switch (networkCopySynchronizer.selectReadSource()) {
-            case Controller.HTTP -> httpReadApi.getAllServers(query);
-            case NetworkContents copy -> networkCopyReadApi.getAllServers(copy, query);
+        return selectServerReadApi().getAllServers(query);
+    }
+
+    private InternalServerReadApi selectServerReadApi() {
+        return switch (networkCopySynchronizer.prepareRead()) {
+            case HTTP -> httpReadApi;
+            case LOCAL -> networkCopyReadApi;
         };
     }
 

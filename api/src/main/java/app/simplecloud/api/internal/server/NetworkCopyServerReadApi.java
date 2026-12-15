@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import org.jetbrains.annotations.Nullable;
@@ -10,19 +11,25 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-final class NetworkCopyServerReadApi {
+final class NetworkCopyServerReadApi implements InternalServerReadApi {
+    private final NetworkCopySynchronizer synchronizer;
     private final HttpReadCache httpCache;
 
-    NetworkCopyServerReadApi(HttpReadCache httpCache) {
+    NetworkCopyServerReadApi(NetworkCopySynchronizer synchronizer, HttpReadCache httpCache) {
+        this.synchronizer = synchronizer;
         this.httpCache = httpCache;
     }
 
-    CompletableFuture<Optional<Server>> findServerById(NetworkContents contents, String id) {
+    @Override
+    public CompletableFuture<Optional<Server>> findServerById(String id) {
+        NetworkContents contents = synchronizer.takeSelectedCopy();
         httpCache.markOutdated();
         return CompletableFuture.completedFuture(Optional.ofNullable(contents.findServerById(id)));
     }
 
-    CompletableFuture<Optional<Server>> findServerByNumericalId(NetworkContents contents, String groupName, int numericalId) {
+    @Override
+    public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+        NetworkContents contents = synchronizer.takeSelectedCopy();
         httpCache.markOutdated();
         ServerQuery query = ServerQuery.create()
                 .filterByServerGroupName(groupName)
@@ -30,14 +37,18 @@ final class NetworkCopyServerReadApi {
         return CompletableFuture.completedFuture(contents.listServers(query).stream().findFirst());
     }
 
-    CompletableFuture<List<Server>> getServersByGroup(NetworkContents contents, String groupName) {
+    @Override
+    public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
+        NetworkContents contents = synchronizer.takeSelectedCopy();
         httpCache.markOutdated();
         ServerQuery query = ServerQuery.create()
                 .filterByServerGroupName(groupName);
         return CompletableFuture.completedFuture(contents.listServers(query));
     }
 
-    CompletableFuture<List<Server>> getAllServers(NetworkContents contents, @Nullable ServerQuery query) {
+    @Override
+    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
+        NetworkContents contents = synchronizer.takeSelectedCopy();
         httpCache.markOutdated();
         return CompletableFuture.completedFuture(contents.listServers(query));
     }

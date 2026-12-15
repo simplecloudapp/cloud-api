@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-final class HttpPersistentServerReadApi {
+final class HttpPersistentServerReadApi implements InternalPersistentServerReadApi {
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
     private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
@@ -38,7 +38,8 @@ final class HttpPersistentServerReadApi {
         this.executor = executor;
     }
 
-    CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
+    @Override
+    public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
         QueryKey key = QueryKey.of("persistentServer", id);
 
         return cache.fetchWithTransientMissRecovery(
@@ -50,7 +51,8 @@ final class HttpPersistentServerReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
+    @Override
+    public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
         QueryKey key = QueryKey.of("persistentServer", "name", name);
 
         return cache.fetchWithTransientMissRecovery(
@@ -62,7 +64,8 @@ final class HttpPersistentServerReadApi {
         ).thenApply(Optional::ofNullable);
     }
 
-    CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery submittedQuery) {
+    @Override
+    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery submittedQuery) {
         // The caller may reuse its builder, so queued requests and refreshes read this copy.
         PersistentServerFilters query = submittedQuery == null ? null : PersistentServerFilters.copyOf(submittedQuery);
         QueryKey key = buildQueryKey(query);

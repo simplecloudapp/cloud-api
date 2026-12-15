@@ -5,7 +5,6 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.nats.NatsSubscriber;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiClient;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
@@ -462,7 +461,7 @@ class SharedResourcesTest {
                 // its subscriptions.
                 api.getNatsConnection().flush(Duration.ofSeconds(5));
                 publishPulse(controllerNats, copyNetworkId);
-                awaitCondition(() -> synchronizer.selectReadSource() instanceof NetworkContents);
+                awaitCondition(() -> synchronizer.findReadableContents() != null);
 
                 readEachKindById(api);
                 assertEquals(0, listReadCount.get());

@@ -29,6 +29,7 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
     private final String networkId;
     private final NetworkCopyClock clock;
     private final NetworkCopyReader reader;
+    private final ThreadLocal<NetworkContents> selectedCopy = new ThreadLocal<>();
     private volatile @Nullable Dispatcher natsDispatcher;
 
     // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
@@ -91,8 +92,27 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
         }
     }
 
-    public ReadSource selectReadSource() {
-        return reader.selectReadSource();
+    // Selection and lookup run on the calling thread. A disconnect between them must not change this read.
+    public ReadMode prepareRead() {
+        NetworkContents copy = findReadableContents();
+        if (copy == null) {
+            return ReadMode.HTTP;
+        }
+        selectedCopy.set(copy);
+        return ReadMode.LOCAL;
+    }
+
+    public NetworkContents takeSelectedCopy() {
+        NetworkContents copy = selectedCopy.get();
+        selectedCopy.remove();
+        if (copy == null) {
+            throw new IllegalStateException("No local read was prepared on this thread");
+        }
+        return copy;
+    }
+
+    public @Nullable NetworkContents findReadableContents() {
+        return reader.findReadableContents();
     }
 
     public void awaitEventRevision(@Nullable StateRevision revision) {

@@ -10,12 +10,10 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.QueryChecks;
-import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
+import app.simplecloud.api.internal.cache.HttpReadCache;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
-import app.simplecloud.api.internal.networkcopy.ReadSource.Controller;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -76,7 +74,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         this.networkCopySynchronizer = networkCopySynchronizer;
         HttpReadCache httpCache = new HttpReadCache(cache, EntityType.PERSISTENT_SERVER);
         this.httpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, httpCache, executor);
-        this.networkCopyReadApi = new NetworkCopyPersistentServerReadApi(httpCache);
+        this.networkCopyReadApi = new NetworkCopyPersistentServerReadApi(networkCopySynchronizer, httpCache);
     }
 
     @Override
@@ -91,10 +89,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return switch (networkCopySynchronizer.selectReadSource()) {
-            case Controller.HTTP -> httpReadApi.findPersistentServerById(id);
-            case NetworkContents copy -> networkCopyReadApi.findPersistentServerById(copy, id);
-        };
+        return selectPersistentServerReadApi().findPersistentServerById(id);
     }
 
     @Override
@@ -111,10 +106,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return switch (networkCopySynchronizer.selectReadSource()) {
-            case Controller.HTTP -> httpReadApi.findPersistentServerByName(name);
-            case NetworkContents copy -> networkCopyReadApi.findPersistentServerByName(copy, name);
-        };
+        return selectPersistentServerReadApi().findPersistentServerByName(name);
     }
 
     @Override
@@ -124,9 +116,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return switch (networkCopySynchronizer.selectReadSource()) {
-            case Controller.HTTP -> httpReadApi.getAllPersistentServers(query);
-            case NetworkContents copy -> networkCopyReadApi.getAllPersistentServers(copy, query);
+        return selectPersistentServerReadApi().getAllPersistentServers(query);
+    }
+
+    private InternalPersistentServerReadApi selectPersistentServerReadApi() {
+        return switch (networkCopySynchronizer.prepareRead()) {
+            case HTTP -> httpReadApi;
+            case LOCAL -> networkCopyReadApi;
         };
     }
 
