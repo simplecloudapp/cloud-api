@@ -7,6 +7,8 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.networkstate.NetworkStateReads;
+import app.simplecloud.api.internal.networkstate.StateCopyReader;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -37,22 +39,30 @@ public class GroupApiImpl implements GroupApi {
     private final CreateRequestDefaults createRequestDefaults;
     private final QueryCache cache;
     private final Executor executor;
+    private final NetworkStateReads networkState;
 
     public GroupApiImpl(CloudApiOptions options, QueryCache cache) {
         this(options, cache, ApiClients.create(options));
     }
 
     public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
+        this(options, cache, httpClient, ForkJoinPool.commonPool(), NetworkStateReads.NONE);
     }
 
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public GroupApiImpl(
+            CloudApiOptions options,
+            QueryCache cache,
+            ApiClient httpClient,
+            Executor executor,
+            NetworkStateReads networkState
+    ) {
         this(
                 options,
                 cache,
                 createServerGroupsApi(options, httpClient),
                 new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
-                executor
+                executor,
+                networkState
         );
     }
 
@@ -60,7 +70,14 @@ public class GroupApiImpl implements GroupApi {
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
                  BlueprintsApi blueprintsApi) {
-        this(options, cache, serverGroupsApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
+        this(
+                options,
+                cache,
+                serverGroupsApi,
+                new InlineBlueprintSupport(options, blueprintsApi),
+                ForkJoinPool.commonPool(),
+                NetworkStateReads.NONE
+        );
     }
 
     GroupApiImpl(CloudApiOptions options,
@@ -73,7 +90,8 @@ public class GroupApiImpl implements GroupApi {
                 cache,
                 serverGroupsApi,
                 new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
-                ForkJoinPool.commonPool()
+                ForkJoinPool.commonPool(),
+                NetworkStateReads.NONE
         );
     }
 
@@ -81,13 +99,15 @@ public class GroupApiImpl implements GroupApi {
                          QueryCache cache,
                          ServerGroupsApi serverGroupsApi,
                          InlineBlueprintSupport inlineBlueprintSupport,
-                         Executor executor) {
+                         Executor executor,
+                         NetworkStateReads networkState) {
         this.options = options;
         this.cache = cache;
         this.serverGroupsApi = serverGroupsApi;
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
+        this.networkState = networkState;
     }
 
     @Override
@@ -167,6 +187,11 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
+        // A miss goes over HTTP: the copy may not show an item that was just created.
+        Optional<Group> copied = networkState.findReader().flatMap(reader -> reader.findGroupByName(name));
+        if (copied.isPresent()) {
+            return CompletableFuture.completedFuture(copied);
+        }
         QueryKey key = QueryKey.of("group", "name", name);
 
         return cache.fetchWithTransientMissRecovery(
@@ -190,6 +215,11 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
+        // A miss goes over HTTP: the copy may not show an item that was just created.
+        Optional<Group> copied = networkState.findReader().flatMap(reader -> reader.findGroupById(id));
+        if (copied.isPresent()) {
+            return CompletableFuture.completedFuture(copied);
+        }
         QueryKey key = QueryKey.of("group", id);
 
         return cache.fetchWithTransientMissRecovery(
@@ -203,6 +233,10 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@org.jetbrains.annotations.Nullable GroupQuery query) {
+        Optional<StateCopyReader> reader = networkState.findReader();
+        if (reader.isPresent() && reader.get().canAnswer(query)) {
+            return CompletableFuture.completedFuture(reader.get().listGroups(query));
+        }
         QueryKey key = buildQueryKey(query);
 
         return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
