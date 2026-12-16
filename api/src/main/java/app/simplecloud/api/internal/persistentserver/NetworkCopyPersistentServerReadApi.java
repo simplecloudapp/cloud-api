@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.persistentserver;
 
-import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import org.jetbrains.annotations.Nullable;
@@ -10,27 +10,27 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 final class NetworkCopyPersistentServerReadApi implements InternalPersistentServerReadApi {
-    private final NetworkCopySynchronizer synchronizer;
+    private final NetworkCopyReader copyReader;
 
-    NetworkCopyPersistentServerReadApi(NetworkCopySynchronizer synchronizer) {
-        this.synchronizer = synchronizer;
+    NetworkCopyPersistentServerReadApi(NetworkCopyReader copyReader) {
+        this.copyReader = copyReader;
     }
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
-        return synchronizer.getReadableContents()
+        return copyReader.getReadableContents()
                 .thenApply(contents -> Optional.ofNullable(contents.findPersistentServerById(id)));
     }
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
-        return synchronizer.getReadableContents()
+        return copyReader.getReadableContents()
                 .thenApply(contents -> Optional.ofNullable(contents.findPersistentServerByName(name)));
     }
 
     @Override
     public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
-        return synchronizer.getReadableContents()
+        return copyReader.getReadableContents()
                 .thenApply(contents -> contents.listPersistentServers(query));
     }
 }

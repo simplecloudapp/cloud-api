@@ -11,7 +11,7 @@ import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
-import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
 import app.simplecloud.api.internal.web.ApiClients;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import okhttp3.HttpUrl;
@@ -67,7 +67,7 @@ class GroupApiImplCopyTest {
             + "\"type\":\"SERVER\",\"properties\":{\"motd\":\"hello\"}}";
 
     private LocalControllerWithCopy localController;
-    private NetworkCopySynchronizer synchronizer;
+    private NetworkCopyReader copyReader;
     private GroupApiImpl api;
 
     @BeforeEach
@@ -75,8 +75,8 @@ class GroupApiImplCopyTest {
         localController = new LocalControllerWithCopy(NETWORK_ID, buildSnapshot());
         localController.serveList(GROUP_LIST_READ, GROUP_LIST_JSON);
         localController.replyToWritesWith(WRITE_RESPONSE_JSON);
-        synchronizer = localController.getSynchronizer();
-        api = new GroupApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, synchronizer);
+        copyReader = localController.getReader();
+        api = new GroupApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, copyReader);
     }
 
     @AfterEach
@@ -123,7 +123,7 @@ class GroupApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 executorThatFailsTheTest,
-                synchronizer
+                copyReader
         );
         localController.receive("pulse", buildPulseAtRevision5());
 
@@ -166,7 +166,7 @@ class GroupApiImplCopyTest {
                 new QueryCacheImpl(CacheConfig.DEFAULT),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                synchronizer
+                copyReader
         );
         localController.serveList(GROUP_LIST_READ, EVENT_GROUP_LIST_JSON);
         cachingApi.findGroupById(EVENT_GROUP_ID).join();
@@ -186,7 +186,7 @@ class GroupApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 heldTasks::add,
-                synchronizer
+                copyReader
         );
         GroupQuery query = GroupQuery.create().filterByType(GroupServerType.SERVER).filterByTag("hub").limit(5);
 
@@ -209,7 +209,7 @@ class GroupApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                LocalControllerWithCopy.disconnectedSynchronizer(buildOptions())
+                LocalControllerWithCopy.disconnectedReader()
         );
 
         Optional<Group> groupFoundById = apiWithoutCopy.findGroupById(LOBBY_GROUP_ID).join();
@@ -229,7 +229,7 @@ class GroupApiImplCopyTest {
                 new QueryCacheImpl(CacheConfig.DEFAULT),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                synchronizer
+                copyReader
         );
         cachingApi.getAllGroups(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
@@ -254,7 +254,7 @@ class GroupApiImplCopyTest {
 
         Group createdGroup = assertTimeout(Duration.ofSeconds(2), () -> creation.get());
         assertEquals(LOBBY_GROUP_ID, createdGroup.getServerGroupId());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, copyReader.findReadableContents().revision());
     }
 
     @Test
@@ -267,7 +267,7 @@ class GroupApiImplCopyTest {
 
         Group updatedGroup = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(LOBBY_GROUP_ID, updatedGroup.getServerGroupId());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, copyReader.findReadableContents().revision());
     }
 
     @Test
@@ -279,7 +279,7 @@ class GroupApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, GROUP_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, copyReader.findReadableContents().revision());
     }
 
     @Test
@@ -293,7 +293,7 @@ class GroupApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, deletion::get);
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, copyReader.findReadableContents().revision());
         assertTrue(localController.getRequests().contains(BLUEPRINT_DELETE));
     }
 
@@ -308,7 +308,7 @@ class GroupApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, copyReader.findReadableContents().revision());
     }
 
     @Test
@@ -321,7 +321,7 @@ class GroupApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, GROUP_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, synchronizer.findReadableContents().revision());
+        assertEquals(6, copyReader.findReadableContents().revision());
     }
 
     @Test
@@ -331,7 +331,7 @@ class GroupApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertNull(synchronizer.findReadableContents());
+        assertNull(copyReader.findReadableContents());
     }
 
     private List<CompletableFuture<?>> runEachRefusedRead(GroupQuery refusedQuery) {

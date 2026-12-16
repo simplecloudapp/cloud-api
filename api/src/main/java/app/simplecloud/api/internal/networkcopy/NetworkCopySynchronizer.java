@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.connection.ConnectionStatus;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader.SnapshotRefusedException;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -11,12 +10,10 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Random;
-import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
 public final class NetworkCopySynchronizer {
-    static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
 
     private final SnapshotLoader snapshotLoader;
@@ -29,10 +26,9 @@ public final class NetworkCopySynchronizer {
     private @Nullable NetworkCopy networkCopy;
     private boolean snapshotRefused;
     private LoadReason nextLoadReason = LoadReason.START;
-    private long interruptionCountBeforeLastLoad;
 
     public NetworkCopySynchronizer(SnapshotLoader snapshotLoader, ConnectionStatus connectionStatus) {
-        this(snapshotLoader, connectionStatus, new SystemClock(), new Random(), REVISION_WAIT_LIMIT);
+        this(snapshotLoader, connectionStatus, new SystemClock(), new Random(), NetworkCopyReader.REVISION_WAIT_LIMIT);
     }
 
     NetworkCopySynchronizer(SnapshotLoader snapshotLoader,
@@ -47,40 +43,40 @@ public final class NetworkCopySynchronizer {
         this.loadSchedule = new LoadSchedule(clock, random);
     }
 
-    public ReadMode getReadMode() {
-        return reader.canAnswerReads() ? ReadMode.LOCAL : ReadMode.HTTP;
-    }
-
-    public CompletableFuture<NetworkContents> getReadableContents() {
-        NetworkContents contents = findReadableContents();
-        if (contents == null) {
-            return CompletableFuture.failedFuture(new CloudApiException(
-                    CloudApiException.Reason.UNAVAILABLE, "The network copy is no longer available"));
-        }
-        return CompletableFuture.completedFuture(contents);
-    }
-
-    public @Nullable NetworkContents findReadableContents() {
-        return reader.findReadableContents();
-    }
-
-    public void awaitEventRevision(@Nullable StateRevision revision) {
-        if (revision != null) {
-            reader.awaitRevision(revision);
-        }
-    }
-
-    public void awaitWriteRevision(@Nullable StateRevision revision) {
-        if (revision == null) {
-            reader.requireSnapshotAfterWrite();
-            return;
-        }
-        reader.awaitRevision(revision);
+    public NetworkCopyReader getReader() {
+        return reader;
     }
 
     // Called at both ends of an interruption. A load during the outage can still miss batches.
     void onConnectionInterrupted() {
         reader.recordInterruption();
+    }
+
+    synchronized void handleBatch(StateBatch batch) {
+        if (networkCopy == null) {
+            return;
+        }
+        if (batch.getHistoryId() != networkCopy.historyId()) {
+            discardCopy("the batch belongs to another history");
+            scheduleReload(LoadReason.HISTORY);
+            return;
+        }
+        if (!networkCopy.coversRevision(batch.getBaseRevision())) {
+            discardCopy("the batch starts after the copy's revision");
+            scheduleReload(LoadReason.GAP);
+            return;
+        }
+        if (networkCopy.coversRevision(batch.getRevision())) {
+            return;
+        }
+        try {
+            networkCopy = networkCopy.withBatch(batch);
+            NetworkContents contents = networkCopy.buildContents();
+            reader.publishBatch(contents);
+        } catch (RuntimeException e) {
+            discardCopy("the batch could not be read: " + e);
+            scheduleReload(LoadReason.UNREADABLE);
+        }
     }
 
     synchronized void discardCopyAfterUnparsableBatch() {
@@ -93,7 +89,8 @@ public final class NetworkCopySynchronizer {
     void handlePulse(StatePulse pulse) {
         // A disconnect while waiting for the lock must still invalidate this pulse.
         long interruptionCount = reader.getInterruptionCount();
-        applyPulse(pulse, new ConnectionAtArrival(interruptionCount, connectionStatus.isConnected()));
+        var arrival = new ConnectionAtArrival(interruptionCount, connectionStatus.isConnected());
+        applyPulse(pulse, arrival);
     }
 
     private record ConnectionAtArrival(long interruptionCount, boolean connected) {
@@ -149,19 +146,25 @@ public final class NetworkCopySynchronizer {
         if (requiredSnapshot != null) {
             return requiredSnapshot;
         }
-        if (Long.compareUnsigned(pulse.getRevision(), networkCopy.revision()) > 0) {
+        if (!networkCopy.coversRevision(pulse.getRevision())) {
             return LoadReason.GAP;
         }
-        // A queued pulse can arrive before the reconnect notification, even after losing batches.
-        boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
-        if (interruptedSinceLoad || reader.wasDisconnectedDuringLastPulse()) {
+        if (reader.needsReloadAfterInterruption(interruptionCountAtStart)) {
             return LoadReason.INTERRUPTION;
         }
-        // A snapshot can be ahead of the relay. Only compare checksums at the same revision.
-        if (pulse.getRevision() != networkCopy.revision() || !pulse.hasChecksum()) {
-            return null;
+        if (hasChecksumMismatch(pulse)) {
+            return LoadReason.CHECKSUM;
         }
-        return pulse.getChecksum() == networkCopy.computeChecksum() ? null : LoadReason.CHECKSUM;
+        return null;
+    }
+
+    private boolean hasChecksumMismatch(StatePulse pulse) {
+        // A snapshot can be ahead of the relay.
+        if (!pulse.hasChecksum() || pulse.getRevision() != networkCopy.revision()) {
+            return false;
+        }
+        long localChecksum = networkCopy.computeChecksum();
+        return localChecksum != pulse.getChecksum();
     }
 
     private void replaceInvalidCopy(LoadReason reason, StatePulse pulse, ConnectionAtArrival arrival)
@@ -215,45 +218,20 @@ public final class NetworkCopySynchronizer {
         NetworkContents contents = loadedCopy.buildContents();
         loadSchedule.recordLoadedCopy(reason);
         networkCopy = loadedCopy;
-        interruptionCountBeforeLastLoad = arrival.interruptionCount();
-        reader.publishSnapshot(contents, handledPulse(pulse, arrival));
+        HandledPulse handled = finishPulse(pulse, arrival);
+        reader.publishSnapshot(contents, handled);
     }
 
     private void publishMetrics(StatePulse pulse, ConnectionAtArrival arrival) {
         networkCopy = networkCopy.withMetrics(pulse.getMetricsList());
         NetworkContents contents = networkCopy.buildContents();
-        reader.publishMetrics(contents, handledPulse(pulse, arrival));
+        HandledPulse handled = finishPulse(pulse, arrival);
+        reader.publishMetrics(contents, handled);
     }
 
-    private HandledPulse handledPulse(StatePulse pulse, ConnectionAtArrival arrival) {
+    private HandledPulse finishPulse(StatePulse pulse, ConnectionAtArrival arrival) {
         boolean connectedAtBothEnds = arrival.connected() && connectionStatus.isConnected();
         return new HandledPulse(clock.nanoTime(), arrival.interruptionCount(), connectedAtBothEnds, pulse.getCopyMode());
-    }
-
-    synchronized void handleBatch(StateBatch batch) {
-        if (networkCopy == null) {
-            return;
-        }
-        if (batch.getHistoryId() != networkCopy.historyId()) {
-            discardCopy("the batch belongs to another history");
-            scheduleReload(LoadReason.HISTORY);
-            return;
-        }
-        if (Long.compareUnsigned(batch.getBaseRevision(), networkCopy.revision()) > 0) {
-            discardCopy("the batch starts after the copy's revision");
-            scheduleReload(LoadReason.GAP);
-            return;
-        }
-        if (Long.compareUnsigned(batch.getRevision(), networkCopy.revision()) <= 0) {
-            return;
-        }
-        try {
-            networkCopy = networkCopy.withBatch(batch);
-            reader.publishBatch(networkCopy.buildContents());
-        } catch (RuntimeException e) {
-            discardCopy("the batch could not be read: " + e);
-            scheduleReload(LoadReason.UNREADABLE);
-        }
     }
 
     private static boolean isCopyOn(StateCopyMode copyMode) {

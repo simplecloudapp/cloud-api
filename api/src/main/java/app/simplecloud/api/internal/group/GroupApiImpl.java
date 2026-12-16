@@ -9,8 +9,7 @@ import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.model.GroupImpl;
-import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
-import app.simplecloud.api.internal.networkcopy.StateRevision;
+import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -36,7 +35,7 @@ public class GroupApiImpl implements GroupApi {
     private final CreateRequestDefaults createRequestDefaults;
     private final QueryCache cache;
     private final Executor executor;
-    private final NetworkCopySynchronizer networkCopySynchronizer;
+    private final NetworkCopyReader copyReader;
     private final HttpGroupReadApi httpReadApi;
     private final NetworkCopyGroupReadApi networkCopyReadApi;
 
@@ -44,14 +43,14 @@ public class GroupApiImpl implements GroupApi {
                         QueryCache cache,
                         ApiClient httpClient,
                         Executor executor,
-                        NetworkCopySynchronizer networkCopySynchronizer) {
+                        NetworkCopyReader copyReader) {
         this(
                 options,
                 cache,
                 createServerGroupsApi(options, httpClient),
                 new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
                 executor,
-                networkCopySynchronizer
+                copyReader
         );
     }
 
@@ -60,16 +59,16 @@ public class GroupApiImpl implements GroupApi {
                  ServerGroupsApi serverGroupsApi,
                  InlineBlueprintSupport inlineBlueprintSupport,
                  Executor executor,
-                 NetworkCopySynchronizer networkCopySynchronizer) {
+                 NetworkCopyReader copyReader) {
         this.options = options;
         this.cache = cache;
         this.serverGroupsApi = serverGroupsApi;
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
-        this.networkCopySynchronizer = networkCopySynchronizer;
+        this.copyReader = copyReader;
         this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
-        this.networkCopyReadApi = new NetworkCopyGroupReadApi(networkCopySynchronizer);
+        this.networkCopyReadApi = new NetworkCopyGroupReadApi(copyReader);
     }
 
     @Override
@@ -154,7 +153,8 @@ public class GroupApiImpl implements GroupApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectGroupReadApi().findGroupByName(name);
+        var reader = selectGroupReadApi();
+        return reader.findGroupByName(name);
     }
 
     @Override
@@ -169,7 +169,8 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectGroupReadApi().findGroupById(id);
+        var reader = selectGroupReadApi();
+        return reader.findGroupById(id);
     }
 
     @Override
@@ -179,11 +180,12 @@ public class GroupApiImpl implements GroupApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectGroupReadApi().getAllGroups(query);
+        var reader = selectGroupReadApi();
+        return reader.getAllGroups(query);
     }
 
     private InternalGroupReadApi selectGroupReadApi() {
-        return switch (networkCopySynchronizer.getReadMode()) {
+        return switch (copyReader.getReadMode()) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };
@@ -259,8 +261,7 @@ public class GroupApiImpl implements GroupApi {
                             () -> groupExistsWithBlueprint(request.getName(), blueprintId)
                     );
                 }
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 ModelsCreateServerGroupResponse response = httpResponse.getData();
 
@@ -328,8 +329,7 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         apiRequest
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 ModelsUpdateServerGroupResponse response = httpResponse.getData();
 
@@ -473,8 +473,7 @@ public class GroupApiImpl implements GroupApi {
                         this.options.getNetworkId(),
                         id
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 // Invalidate this group and list caches
                 cache.invalidate(QueryKey.of("group", id));
@@ -500,8 +499,7 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -530,8 +528,7 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

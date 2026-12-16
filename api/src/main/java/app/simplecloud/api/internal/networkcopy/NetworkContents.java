@@ -25,9 +25,9 @@ import java.util.Map;
 public final class NetworkContents {
     private final long historyId;
     private final long revision;
-    private final Map<String, Group> groupsById = new LinkedHashMap<>();
-    private final Map<String, PersistentServer> persistentServersById = new LinkedHashMap<>();
-    private final Map<String, ServerImpl> serversById = new LinkedHashMap<>();
+    private final Map<String, Group> groupsById;
+    private final Map<String, PersistentServer> persistentServersById;
+    private final Map<String, ServerImpl> serversById;
     private final List<Group> groups;
     private final List<PersistentServer> persistentServers;
     private final List<Server> servers;
@@ -40,22 +40,26 @@ public final class NetworkContents {
                     List<ModelsPersistentServerSummary> persistentServerSummaries) {
         this.historyId = historyId;
         this.revision = revision;
-        for (ModelsServerGroupSummary summary : groupSummaries) {
-            groupsById.put(summary.getServerGroupId(), GroupImpl.fromNetworkCopy(summary));
-        }
-        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(serverSummaries);
-        for (ModelsPersistentServerSummary summary : persistentServerSummaries) {
-            String id = summary.getPersistentServerId();
-            persistentServersById.put(id, PersistentServerImpl.fromNetworkCopy(summary, playerCounts.getOrDefault(id, 0)));
-        }
-        for (ModelsServerSummary summary : serverSummaries) {
-            Group group = groupsById.get(summary.getServerGroupId());
-            PersistentServer persistentServer = persistentServersById.get(summary.getPersistentServerId());
-            serversById.put(summary.getServerId(), new ServerImpl(summary, group, persistentServer));
-        }
+
+        groupsById = buildGroupsById(groupSummaries);
         groups = List.copyOf(groupsById.values());
+
+        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(serverSummaries);
+        persistentServersById = buildPersistentServersById(persistentServerSummaries, playerCounts);
         persistentServers = List.copyOf(persistentServersById.values());
+
+        serversById = buildServersById(serverSummaries);
         servers = List.copyOf(serversById.values());
+    }
+
+    private static Map<String, Group> buildGroupsById(List<ModelsServerGroupSummary> summaries) {
+        Map<String, Group> byId = new LinkedHashMap<>();
+        for (ModelsServerGroupSummary summary : summaries) {
+            String id = summary.getServerGroupId();
+            Group group = GroupImpl.fromNetworkCopy(summary);
+            byId.put(id, group);
+        }
+        return byId;
     }
 
     private static Map<String, Integer> countPlayersByPersistentServerId(List<ModelsServerSummary> servers) {
@@ -68,6 +72,32 @@ public final class NetworkContents {
             }
         }
         return counts;
+    }
+
+    private static Map<String, PersistentServer> buildPersistentServersById(
+            List<ModelsPersistentServerSummary> summaries, Map<String, Integer> playerCounts) {
+        Map<String, PersistentServer> byId = new LinkedHashMap<>();
+        for (ModelsPersistentServerSummary summary : summaries) {
+            String id = summary.getPersistentServerId();
+            int playerCount = playerCounts.getOrDefault(id, 0);
+            PersistentServer persistentServer = PersistentServerImpl.fromNetworkCopy(summary, playerCount);
+            byId.put(id, persistentServer);
+        }
+        return byId;
+    }
+
+    private Map<String, ServerImpl> buildServersById(List<ModelsServerSummary> summaries) {
+        Map<String, ServerImpl> byId = new LinkedHashMap<>();
+        for (ModelsServerSummary summary : summaries) {
+            String id = summary.getServerId();
+            String groupId = summary.getServerGroupId();
+            String persistentServerId = summary.getPersistentServerId();
+            Group group = groupsById.get(groupId);
+            PersistentServer persistentServer = persistentServersById.get(persistentServerId);
+            ServerImpl server = new ServerImpl(summary, group, persistentServer);
+            byId.put(id, server);
+        }
+        return byId;
     }
 
     public long historyId() {
@@ -84,6 +114,18 @@ public final class NetworkContents {
 
     public @Nullable Server findServerById(String id) {
         return serversById.get(id);
+    }
+
+    public @Nullable Server findServerByNumericalId(String groupName, int numericalId) {
+        ServerQuery query = ServerQuery.create();
+        query.filterByServerGroupName(groupName);
+        query.filterByNumericalId(numericalId);
+        for (ServerImpl server : serversById.values()) {
+            if (QueryFilters.matches(server, query)) {
+                return server;
+            }
+        }
+        return null;
     }
 
     public List<Server> listServers(@Nullable ServerQuery query) {

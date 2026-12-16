@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -44,7 +43,7 @@ public final class LocalControllerWithCopy implements Closeable {
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
     private final MockWebServer controllerHttp = new MockWebServer();
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
-    private final NetworkCopySynchronizer synchronizer;
+    private final NetworkCopyReader reader;
     private final NetworkStateSubscriber subscriber;
 
     public LocalControllerWithCopy(String networkId, NetworkState snapshot) throws IOException {
@@ -58,18 +57,17 @@ public final class LocalControllerWithCopy implements Closeable {
         });
         controllerHttp.start();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), networkId, "network-password");
-        synchronizer = new NetworkCopySynchronizer(loader, natsConnection, new TestClock(), new Random(),
-                NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(loader, natsConnection, new TestClock(), new Random(),
+                NetworkCopyReader.REVISION_WAIT_LIMIT);
+        reader = synchronizer.getReader();
         subscriber = new NetworkStateSubscriber(networkId, synchronizer);
         subscriber.start(natsConnection.connection());
     }
 
-    public static NetworkCopySynchronizer disconnectedSynchronizer(CloudApiOptions options) {
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), options.getControllerUrl(),
-                options.getNetworkId(), options.getNetworkSecret());
+    public static NetworkCopyReader disconnectedReader() {
         TestConnectionStatus connection = new TestConnectionStatus();
         connection.connected = false;
-        return new NetworkCopySynchronizer(loader, connection);
+        return new NetworkCopyReader(new TestClock(), connection, NetworkCopyReader.REVISION_WAIT_LIMIT);
     }
 
     public void reportInterruption() {
@@ -92,8 +90,8 @@ public final class LocalControllerWithCopy implements Closeable {
         return "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
     }
 
-    public NetworkCopySynchronizer getSynchronizer() {
-        return synchronizer;
+    public NetworkCopyReader getReader() {
+        return reader;
     }
 
     /**
@@ -130,7 +128,7 @@ public final class LocalControllerWithCopy implements Closeable {
         Thread.State writerState = awaitWriteSentAndWriterSleepingOrDone(writer, writeRoute);
         assertTrue(getRequests().contains(writeRoute), "the writer ended without sending " + writeRoute + ", the controller got " + requests);
         assertEquals(Thread.State.TIMED_WAITING, writerState, "the write did not wait for its revision");
-        NetworkContents contents = synchronizer.findReadableContents();
+        NetworkContents contents = reader.findReadableContents();
         boolean copyHeldTheRevision = contents != null && contents.revision() >= batch.getRevision();
         assertFalse(copyHeldTheRevision, "the copy held the revision before its batch came");
         receive("batch", batch);

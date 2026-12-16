@@ -36,6 +36,7 @@ class NetworkStateSubscriberTest {
     private final TestClock clock = new TestClock();
     private final MockWebServer controller = new MockWebServer();
     private NetworkCopySynchronizer synchronizer;
+    private NetworkCopyReader reader;
     private NetworkStateSubscriber subscriber;
 
     @BeforeEach
@@ -44,7 +45,8 @@ class NetworkStateSubscriberTest {
         String url = "http://" + controller.getHostName() + ":" + controller.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
         synchronizer = new NetworkCopySynchronizer(loader, nats, clock, new Random(1),
-                NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+                NetworkCopyReader.REVISION_WAIT_LIMIT);
+        reader = synchronizer.getReader();
         subscriber = new NetworkStateSubscriber(NETWORK_ID, synchronizer, clock);
     }
 
@@ -83,11 +85,11 @@ class NetworkStateSubscriberTest {
     void anInterruptionStopsLocalReadsBeforeTheNextPulse() throws InterruptedException {
         subscriber.start(nats.connection());
         deliverPulse();
-        assertNotNull(synchronizer.findReadableContents());
+        assertNotNull(reader.findReadableContents());
 
         subscriber.onConnectionInterrupted();
 
-        assertNull(synchronizer.findReadableContents());
+        assertNull(reader.findReadableContents());
     }
 
     @Test
@@ -96,9 +98,9 @@ class NetworkStateSubscriberTest {
         deliverPulse();
 
         deliverUnparsable("pulse");
-        assertNotNull(synchronizer.findReadableContents());
+        assertNotNull(reader.findReadableContents());
         deliverUnparsable("batch");
-        assertNull(synchronizer.findReadableContents());
+        assertNull(reader.findReadableContents());
 
         deliverPulse();
         assertEquals(2, controller.getRequestCount());

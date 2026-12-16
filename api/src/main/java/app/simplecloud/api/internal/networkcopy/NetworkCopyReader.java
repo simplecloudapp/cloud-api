@@ -1,14 +1,19 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.web.ApiResponse;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 // Snapshot requests and batch processing run outside this lock. Plugin reads never wait for HTTP.
-final class NetworkCopyReader {
+public final class NetworkCopyReader {
+    static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
+
     private final Clock clock;
     private final ConnectionStatus connectionStatus;
     private final Duration waitLimit;
@@ -27,29 +32,58 @@ final class NetworkCopyReader {
         this.waitLimit = waitLimit;
     }
 
-    synchronized boolean canAnswerReads() {
+    public synchronized ReadMode getReadMode() {
+        return canAnswerReads() ? ReadMode.LOCAL : ReadMode.HTTP;
+    }
+
+    public CompletableFuture<NetworkContents> getReadableContents() {
+        NetworkContents readable = findReadableContents();
+        if (readable == null) {
+            return CompletableFuture.failedFuture(new CloudApiException(
+                    CloudApiException.Reason.UNAVAILABLE, "The network copy is no longer available"));
+        }
+        return CompletableFuture.completedFuture(readable);
+    }
+
+    public synchronized @Nullable NetworkContents findReadableContents() {
+        return canAnswerReads() ? contents : null;
+    }
+
+    private boolean canAnswerReads() {
         if (contents == null || pendingChanges.hasMissingChanges()) {
             return false;
         }
-        if (lastPulse == null || !lastPulse.allowsAnswersAt(clock.nanoTime())) {
-            return false;
-        }
-        if (interruptionCount != lastPulse.interruptionCountAtStart()) {
+        if (lastPulse == null || !lastPulse.allowsAnswersAt(clock.nanoTime(), interruptionCount)) {
             return false;
         }
         return connectionStatus.isConnected();
     }
 
-    synchronized @Nullable NetworkContents findReadableContents() {
-        return canAnswerReads() ? contents : null;
+    public void awaitEventRevision(@Nullable StateRevision revision) {
+        if (revision != null) {
+            awaitRevision(revision);
+        }
     }
 
-    synchronized void awaitRevision(StateRevision revision) {
+    public void awaitWriteRevision(ApiResponse<?> response) {
+        StateRevision revision = StateRevision.fromHttpHeaders(response.getHeaders());
+        if (revision == null) {
+            requireSnapshotAfterWrite();
+            return;
+        }
+        awaitRevision(revision);
+    }
+
+    private synchronized void awaitRevision(StateRevision revision) {
         // Keep serving unrelated reads while the batch still has time to arrive.
         waitForBatch(revision);
         if (isChangeAccountedFor(revision)) {
             return;
         }
+        requireBeforeAnswering(revision);
+    }
+
+    private void requireBeforeAnswering(StateRevision revision) {
         pendingChanges.require(revision);
         if (changesDuringSnapshot != null) {
             changesDuringSnapshot.require(revision);
@@ -86,7 +120,7 @@ final class NetworkCopyReader {
         return contents != null && contents.includes(revision);
     }
 
-    synchronized void requireSnapshotAfterWrite() {
+    private synchronized void requireSnapshotAfterWrite() {
         pendingChanges.snapshotReason = LoadReason.NO_REVISION;
         if (changesDuringSnapshot != null) {
             changesDuringSnapshot.snapshotReason = LoadReason.NO_REVISION;
@@ -158,8 +192,9 @@ final class NetworkCopyReader {
         return interruptionCount;
     }
 
-    synchronized boolean wasDisconnectedDuringLastPulse() {
-        return lastPulse != null && !lastPulse.connectedAtStartAndEnd();
+    synchronized boolean needsReloadAfterInterruption(long interruptionCountAtArrival) {
+        // A pulse queued before a disconnect may finish after the connection has recovered.
+        return lastPulse != null && lastPulse.wasInterrupted(interruptionCountAtArrival);
     }
 
     private static final class PendingChanges {

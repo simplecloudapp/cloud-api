@@ -121,9 +121,9 @@ class ComponentHeaderIsolationTest {
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
-                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedSynchronizer(options)),
-                options -> new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedSynchronizer(options)),
-                options -> new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedSynchronizer(options)),
+                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedReader()),
+                options -> new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedReader()),
+                options -> new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedReader()),
                 options -> new PlayerApiImpl(options, null)
         );
 

@@ -40,6 +40,7 @@ class NetworkCopySynchronizerDoubtTest {
     private final FakeController controller = new FakeController();
     private MockWebServer controllerHttp;
     private NetworkCopySynchronizer synchronizer;
+    private NetworkCopyReader reader;
 
     @BeforeEach
     void startControllerAndLoadTheCopy() throws IOException {
@@ -56,7 +57,8 @@ class NetworkCopySynchronizerDoubtTest {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         synchronizer = new NetworkCopySynchronizer(loader, new TestConnectionStatus(), clock, new Random(1),
-                NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+                NetworkCopyReader.REVISION_WAIT_LIMIT);
+        reader = synchronizer.getReader();
         synchronizer.handlePulse(controller.buildPulse());
         assertEquals(List.of("start"), loadReasons);
         loadReasons.clear();
@@ -72,7 +74,7 @@ class NetworkCopySynchronizerDoubtTest {
         controller.commit(); // Its batch is lost.
         synchronizer.handleBatch(controller.commit());
 
-        assertNull(synchronizer.findReadableContents());
+        assertNull(reader.findReadableContents());
         assertCaughtUpAfterNextPulse("gap");
     }
 
@@ -103,7 +105,7 @@ class NetworkCopySynchronizerDoubtTest {
         controller.startHistoryFrom(6);
         synchronizer.handleBatch(controller.commit());
 
-        assertNull(synchronizer.findReadableContents());
+        assertNull(reader.findReadableContents());
         assertCaughtUpAfterNextPulse("history");
     }
 
@@ -112,7 +114,7 @@ class NetworkCopySynchronizerDoubtTest {
         tellRevisionOf(controller.commit());
         controller.startHistoryFrom(5);
 
-        assertNull(synchronizer.findReadableContents());
+        assertNull(reader.findReadableContents());
         assertCaughtUpAfterNextPulse("history");
     }
 
@@ -123,7 +125,7 @@ class NetworkCopySynchronizerDoubtTest {
         controller.startHistoryFrom(5);
         tellRevisionOf(controller.commit()); // The first write after the restore.
 
-        assertNull(synchronizer.findReadableContents());
+        assertNull(reader.findReadableContents());
         assertCaughtUpAfterNextPulse("history");
     }
 
@@ -156,7 +158,7 @@ class NetworkCopySynchronizerDoubtTest {
         clock.advance(Duration.ofSeconds(5));
         synchronizer.handlePulse(controller.buildPulseWithWrongChecksum());
 
-        assertNull(synchronizer.findReadableContents());
+        assertNull(reader.findReadableContents());
         assertCaughtUpAfterNextPulse("checksum", "checksum");
     }
 
@@ -169,7 +171,7 @@ class NetworkCopySynchronizerDoubtTest {
 
     private void assertCopyEqualsTheControllersState() {
         NetworkContents controllerContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
-        NetworkContents copiedContents = synchronizer.findReadableContents();
+        NetworkContents copiedContents = reader.findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(JSON.serialize(controllerContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
     }
@@ -177,7 +179,7 @@ class NetworkCopySynchronizerDoubtTest {
     private void tellRevisionOf(StateBatch batch) {
         // End the wait immediately when the revision has not arrived yet.
         Thread.currentThread().interrupt();
-        synchronizer.awaitEventRevision(new StateRevision(batch.getHistoryId(), batch.getRevision()));
+        reader.awaitEventRevision(new StateRevision(batch.getHistoryId(), batch.getRevision()));
         Thread.interrupted();
     }
 

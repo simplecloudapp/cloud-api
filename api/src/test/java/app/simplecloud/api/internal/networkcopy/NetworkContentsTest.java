@@ -182,6 +182,15 @@ class NetworkContentsTest {
     }
 
     @Test
+    void numericalIdLookupReturnsTheFirstMatchByGroupOrPersistentServerName() {
+        assertEquals(LOBBY_1, CONTENTS.findServerByNumericalId("lobby", 1).getServerId());
+        assertEquals(LOBBY_2, CONTENTS.findServerByNumericalId("lobby", 2).getServerId());
+        assertEquals(SURVIVAL_1, CONTENTS.findServerByNumericalId("survival", 1).getServerId());
+        assertNull(CONTENTS.findServerByNumericalId("Lobby", 1));
+        assertNull(CONTENTS.findServerByNumericalId("lobby", 9));
+    }
+
+    @Test
     void groupIsFoundByIdAndByName() {
         assertEquals(GAME, CONTENTS.findGroupById(GAME).getServerGroupId());
         assertEquals(GAME, CONTENTS.findGroupByName("game").getServerGroupId());

@@ -5,8 +5,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.model.ServerImpl;
-import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
-import app.simplecloud.api.internal.networkcopy.StateRevision;
+import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -37,7 +36,7 @@ public class ServerApiImpl implements ServerApi {
     private final ServersApi serversApi;
     private final QueryCache cache;
     private final Executor executor;
-    private final NetworkCopySynchronizer networkCopySynchronizer;
+    private final NetworkCopyReader copyReader;
     private final HttpServerReadApi httpReadApi;
     private final NetworkCopyServerReadApi networkCopyReadApi;
 
@@ -45,14 +44,14 @@ public class ServerApiImpl implements ServerApi {
                          QueryCache cache,
                          ApiClient httpClient,
                          Executor executor,
-                         NetworkCopySynchronizer networkCopySynchronizer) {
+                         NetworkCopyReader copyReader) {
         this.options = options;
         this.cache = cache;
         this.serversApi = createServersApi(options, httpClient);
         this.executor = executor;
-        this.networkCopySynchronizer = networkCopySynchronizer;
+        this.copyReader = copyReader;
         this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);
-        this.networkCopyReadApi = new NetworkCopyServerReadApi(networkCopySynchronizer);
+        this.networkCopyReadApi = new NetworkCopyServerReadApi(copyReader);
     }
 
     @Override
@@ -67,7 +66,8 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectServerReadApi().findServerById(id);
+        var reader = selectServerReadApi();
+        return reader.findServerById(id);
     }
 
     @Override
@@ -84,7 +84,8 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectServerReadApi().findServerByNumericalId(groupName, numericalId);
+        var reader = selectServerReadApi();
+        return reader.findServerByNumericalId(groupName, numericalId);
     }
 
     @Override
@@ -94,7 +95,8 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectServerReadApi().getServersByGroup(groupName);
+        var reader = selectServerReadApi();
+        return reader.getServersByGroup(groupName);
     }
 
     @Override
@@ -104,11 +106,12 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return selectServerReadApi().getAllServers(query);
+        var reader = selectServerReadApi();
+        return reader.getAllServers(query);
     }
 
     private InternalServerReadApi selectServerReadApi() {
-        return switch (networkCopySynchronizer.getReadMode()) {
+        return switch (copyReader.getReadMode()) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };
@@ -128,8 +131,7 @@ public class ServerApiImpl implements ServerApi {
                         this.options.getNetworkId(),
                         id
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 // Invalidate this server and list caches
                 cache.invalidate(QueryKey.of("server", id));
@@ -152,8 +154,7 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         patchRequest
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 ModelsPatchServerResponse response = httpResponse.getData();
 
@@ -214,8 +215,7 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         request
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -244,8 +244,7 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         request
                 );
-                StateRevision writeRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopySynchronizer.awaitWriteRevision(writeRevision);
+                copyReader.awaitWriteRevision(httpResponse);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

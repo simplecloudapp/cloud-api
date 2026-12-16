@@ -52,11 +52,12 @@ final class NetworkCopy {
     }
 
     static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId) {
+        var servers = indexServers(snapshot.getServersList());
+        var groups = indexGroups(snapshot.getServerGroupsList());
+        var persistentServers = indexPersistentServers(snapshot.getPersistentServersList());
+        var metrics = indexMetrics(snapshot.getMetricsList());
         return new NetworkCopy(networkId, snapshot.getHistoryId(), snapshot.getRevision(),
-                indexServers(snapshot.getServersList()),
-                indexGroups(snapshot.getServerGroupsList()),
-                indexPersistentServers(snapshot.getPersistentServersList()),
-                indexMetrics(snapshot.getMetricsList()));
+                servers, groups, persistentServers, metrics);
     }
 
     long historyId() {
@@ -67,13 +68,17 @@ final class NetworkCopy {
         return revision;
     }
 
+    boolean coversRevision(long requestedRevision) {
+        return Long.compareUnsigned(revision, requestedRevision) >= 0;
+    }
+
     NetworkCopy withBatch(StateBatch batch) {
+        var servers = updated(serverItemsById, indexServers(batch.getServersList()), batch.getDeletedServerIdsList());
+        var groups = updated(groupItemsById, indexGroups(batch.getServerGroupsList()), batch.getDeletedServerGroupIdsList());
+        var persistentServers = updated(persistentServerItemsById,
+                indexPersistentServers(batch.getPersistentServersList()), batch.getDeletedPersistentServerIdsList());
         return new NetworkCopy(networkId, historyId, batch.getRevision(),
-                updated(serverItemsById, indexServers(batch.getServersList()), batch.getDeletedServerIdsList()),
-                updated(groupItemsById, indexGroups(batch.getServerGroupsList()), batch.getDeletedServerGroupIdsList()),
-                updated(persistentServerItemsById, indexPersistentServers(batch.getPersistentServersList()),
-                        batch.getDeletedPersistentServerIdsList()),
-                metricsByServerId);
+                servers, groups, persistentServers, metricsByServerId);
     }
 
     private static <T> Map<String, T> updated(Map<String, T> current, Map<String, T> changes, List<ByteString> deletions) {
