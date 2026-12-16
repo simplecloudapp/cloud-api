@@ -11,6 +11,9 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.event.EventApiImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkstate.HttpSnapshotLoader;
+import app.simplecloud.api.internal.networkstate.NetworkStateSync;
+import app.simplecloud.api.internal.networkstate.OwnWrites;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
@@ -70,12 +73,22 @@ public class CloudApiImpl implements CloudApi {
             this.queryCache = queryCache;
 
             // Initialize APIs with cache
-            this.apiClient = ApiClients.create(options, sharedResources.getHttpClient());
+            OwnWrites ownWrites = new OwnWrites();
+            this.apiClient = ApiClients.create(
+                    options,
+                    sharedResources.getHttpClient().newBuilder().addInterceptor(ownWrites).build()
+            );
+            NetworkStateSync networkState = NetworkStateSync.start(
+                    natsConnection.asConnection(),
+                    options.getNetworkId(),
+                    new HttpSnapshotLoader(apiClient, options.getControllerUrl(), options.getNetworkId()),
+                    ownWrites
+            );
             this.playerApi = new PlayerApiImpl(options, natsConnection.asConnection(), apiClient, executor);
             this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi);
-            this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor);
-            this.groupApi = new GroupApiImpl(options, queryCache, apiClient, executor);
-            this.persistentServerApi = new PersistentServerApiImpl(options, queryCache, apiClient, executor);
+            this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor, networkState);
+            this.groupApi = new GroupApiImpl(options, queryCache, apiClient, executor, networkState);
+            this.persistentServerApi = new PersistentServerApiImpl(options, queryCache, apiClient, executor, networkState);
 
             if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
                 long batchWindowMs = cacheConfig.getEventBatchWindow().toMillis();

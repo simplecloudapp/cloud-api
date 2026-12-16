@@ -4,6 +4,8 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.networkstate.NetworkStateReads;
+import app.simplecloud.api.internal.networkstate.StateCopyReader;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -41,24 +43,28 @@ public class ServerApiImpl implements ServerApi {
     private final ServersApi serversApi;
     private final QueryCache cache;
     private final Executor executor;
+    private final NetworkStateReads networkState;
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache) {
         this(options, cache, ApiClients.create(options));
     }
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
+        this(options, cache, httpClient, ForkJoinPool.commonPool(), NetworkStateReads.NONE);
     }
 
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
-        this(options, cache, createServersApi(options, httpClient), executor);
-    }
-
-    private ServerApiImpl(CloudApiOptions options, QueryCache cache, ServersApi serversApi, Executor executor) {
+    public ServerApiImpl(
+            CloudApiOptions options,
+            QueryCache cache,
+            ApiClient httpClient,
+            Executor executor,
+            NetworkStateReads networkState
+    ) {
         this.options = options;
         this.cache = cache;
-        this.serversApi = serversApi;
+        this.serversApi = createServersApi(options, httpClient);
         this.executor = executor;
+        this.networkState = networkState;
     }
 
     @Override
@@ -72,6 +78,11 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Optional<Server>> findServerById(String id) {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
+        }
+        // A miss goes over HTTP: the copy may not show an item that was just created.
+        Optional<Server> copied = networkState.findReader().flatMap(reader -> reader.findServer(id));
+        if (copied.isPresent()) {
+            return CompletableFuture.completedFuture(copied);
         }
         QueryKey key = QueryKey.of("server", id);
 
@@ -93,6 +104,15 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+        ServerQuery query = ServerQuery.create()
+                .filterByServerGroupName(groupName)
+                .filterByNumericalId(numericalId);
+        // A miss goes over HTTP: the copy may not show a server that was just created.
+        Optional<Server> copied = networkState.findReader()
+                .flatMap(reader -> reader.listServers(query).stream().findFirst());
+        if (copied.isPresent()) {
+            return CompletableFuture.completedFuture(copied);
+        }
         QueryKey key = QueryKey.of("server", "numerical", groupName, numericalId);
 
         return cache.fetchWithTransientMissRecovery(
@@ -106,6 +126,11 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
+        Optional<StateCopyReader> reader = networkState.findReader();
+        if (reader.isPresent()) {
+            ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
+            return CompletableFuture.completedFuture(reader.get().listServers(query));
+        }
         QueryKey key = QueryKey.of("servers", "group", groupName);
 
         return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
@@ -130,6 +155,14 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
+        Optional<List<Server>> copied = networkState.findReader()
+                .filter(reader -> reader.canAnswer(query))
+                .map(reader -> reader.listServers(query))
+                // Like a single lookup, an exact lookup that misses goes over HTTP.
+                .filter(servers -> !servers.isEmpty() || !isExactServerLookup(query));
+        if (copied.isPresent()) {
+            return CompletableFuture.completedFuture(copied.get());
+        }
         QueryKey key = buildQueryKey(query);
 
         CompletableFuture<List<Server>> future;
