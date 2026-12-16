@@ -148,7 +148,9 @@ public interface Server {
     @Nullable String getLastActivity();
 
     /**
-     * Returns custom properties attached to this server.
+     * Returns custom properties attached to this server. The local network copy shares
+     * server objects across plugins. The map and all nested maps and lists are read-only
+     * there. Copy the values you need to change.
      *
      * @return the properties map, or null if none set
      */
@@ -174,12 +176,18 @@ public interface Server {
     /**
      * Returns the server group this server belongs to, if spawned from a group.
      *
+     * <p>The local copy returns the same details as the group list. Over HTTP, the nested group omits
+     * memory, player limit, priority and active status. Its configuration can also be incomplete.
+     *
      * @return the server group, or null if this server was spawned from a persistent server
      */
     @Nullable Group getGroup();
 
     /**
      * Returns the persistent server configuration, if spawned from a persistent server.
+     *
+     * <p>When the local copy answers, this is the whole persistent server, as the persistent server list returns it.
+     * When the server is read over HTTP, its priority is null and its player count is 0.
      *
      * @return the persistent server, or null if this server was spawned from a group
      */

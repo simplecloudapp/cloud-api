@@ -13,6 +13,19 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Server groups define templates for server instances, including memory limits,
  * scaling configuration, deployment strategy, and source configuration.
+ *
+ * <p>The controller can let a local copy of the network answer group lookups and list queries.
+ * <ul>
+ *   <li>Reads from the copy complete on the caller's thread. If the copy lacks an item, the lookup reports
+ *       it as missing without asking the controller. An ID received from another server may appear later.</li>
+ *   <li>After a successful group write, the API can wait up to 3 seconds for the copy to catch up
+ *       before completing the future. If the wait expires, the copy stops answering until it catches up.</li>
+ *   <li>Waiting for that future in an event handler delays later events on the same thread.</li>
+ * </ul>
+ * A read that starts just as the copy stops answering can fail with {@link CloudApiException.Reason#UNAVAILABLE}.
+ * Later reads use HTTP and its usual caches until the copy can answer again.
+ * A cached HTTP result can be older than a previous local read or a recent write.
+ * Start queue requests always use HTTP.
  */
 public interface GroupApi {
 
@@ -61,6 +74,8 @@ public interface GroupApi {
 
     /**
      * Retrieves a server group by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or fails with a
@@ -70,6 +85,8 @@ public interface GroupApi {
 
     /**
      * Finds a server group by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or an empty Optional if it does not exist

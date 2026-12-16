@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.event.server;
 
 import app.simplecloud.api.internal.ProtoConversionUtil;
-import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.server.ServerImpl;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.web.models.ModelsBlueprintInfo;
@@ -63,8 +62,6 @@ final class ServerEventModelMapper {
         applyBaseConfig(summary, config, runtimeInfo);
         applyRuntime(summary, runtimeInfo, state, config);
 
-        ServerImpl server = new ServerImpl(summary);
-
         if (groupConfig != null && groupConfig.hasBaseConfig()) {
             summary.setServerGroup(toGroupInfo(serverGroupId, groupConfig, timestamp));
         }
@@ -77,10 +74,9 @@ final class ServerEventModelMapper {
             );
             summary.setPersistentServer(persistentServer);
             summary.setPersistentServerId(persistentServerId);
-            server.setPersistentServer(new PersistentServerImpl(persistentServer));
         }
 
-        return server;
+        return new ServerImpl(summary);
     }
 
     private static void applyBaseConfig(

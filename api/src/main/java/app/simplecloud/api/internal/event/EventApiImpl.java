@@ -11,6 +11,7 @@ import app.simplecloud.api.internal.event.group.GroupEventApiImpl;
 import app.simplecloud.api.internal.event.persistentserver.PersistentServerEventApiImpl;
 import app.simplecloud.api.internal.event.player.PlayerEventApiImpl;
 import app.simplecloud.api.internal.event.server.ServerEventApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.player.PlayerApi;
 import io.nats.client.Connection;
 
@@ -22,10 +23,14 @@ public class EventApiImpl implements EventApi {
     private final BlueprintEventApi blueprintEventApi;
     private final PlayerEventApi playerEventApi;
 
-    public EventApiImpl(Connection natsClient, String networkId, PlayerApi playerApi) {
-        this.groupEventApi = new GroupEventApiImpl(natsClient, networkId);
-        this.serverEventApi = new ServerEventApiImpl(natsClient, networkId);
-        this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkId);
+    public EventApiImpl(Connection natsClient, String networkId, PlayerApi playerApi, NetworkCopySynchronizer synchronizer) {
+        // A wait for a group update must not hold up server events.
+        this.groupEventApi = new GroupEventApiImpl(
+                new ResourceEvents(natsClient, networkId, "group", synchronizer));
+        this.serverEventApi = new ServerEventApiImpl(
+                new ResourceEvents(natsClient, networkId, "server", synchronizer));
+        this.persistentServerEventApi = new PersistentServerEventApiImpl(
+                new ResourceEvents(natsClient, networkId, "persistent-server", synchronizer));
         this.blueprintEventApi = new BlueprintEventApiImpl(natsClient, networkId);
         this.playerEventApi = new PlayerEventApiImpl(natsClient, networkId, playerApi);
     }

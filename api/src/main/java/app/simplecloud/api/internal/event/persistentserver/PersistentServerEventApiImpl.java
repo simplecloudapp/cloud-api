@@ -2,10 +2,8 @@ package app.simplecloud.api.internal.event.persistentserver;
 
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.persistentserver.PersistentServerEventApi;
-import app.simplecloud.api.internal.event.SubscriptionImpl;
+import app.simplecloud.api.internal.event.ResourceEvents;
 import build.buf.gen.simplecloud.controller.v2.*;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 
 import java.util.function.Consumer;
@@ -16,18 +14,15 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
 
     private static final Logger LOGGER = Logger.getLogger(PersistentServerEventApiImpl.class.getName());
 
-    private final String networkId;
-    private final Dispatcher dispatcher;
+    private final ResourceEvents events;
 
-    public PersistentServerEventApiImpl(Connection natsConnection, String networkId) {
-        this.networkId = networkId;
-        this.dispatcher = natsConnection.createDispatcher(null);
+    public PersistentServerEventApiImpl(ResourceEvents events) {
+        this.events = events;
     }
 
     @Override
     public Subscription onCreated(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerCreatedEvent> handler) {
-        String subject = networkId + ".event.persistent-server.created";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
+        return events.subscribe("created", (Message msg) -> {
             try {
                 PersistentServerCreatedEvent protoEvent = PersistentServerCreatedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.persistentserver.PersistentServerCreatedEvent event = new PersistentServerCreatedEventImpl(protoEvent);
@@ -36,13 +31,11 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
                 LOGGER.log(Level.SEVERE, "Error handling PersistentServerCreatedEvent", e);
             }
         });
-        return new SubscriptionImpl(natsSub);
     }
 
     @Override
     public Subscription onStarted(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerStartedEvent> handler) {
-        String subject = networkId + ".event.persistent-server.started";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
+        return events.subscribe("started", (Message msg) -> {
             try {
                 PersistentServerStartedEvent protoEvent = PersistentServerStartedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.persistentserver.PersistentServerStartedEvent event = new PersistentServerStartedEventImpl(protoEvent);
@@ -51,13 +44,11 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
                 LOGGER.log(Level.SEVERE, "Error handling PersistentServerStartedEvent", e);
             }
         });
-        return new SubscriptionImpl(natsSub);
     }
 
     @Override
     public Subscription onStopped(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerStoppedEvent> handler) {
-        String subject = networkId + ".event.persistent-server.stopped";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
+        return events.subscribe("stopped", (Message msg) -> {
             try {
                 PersistentServerStoppedEvent protoEvent = PersistentServerStoppedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.persistentserver.PersistentServerStoppedEvent event = new PersistentServerStoppedEventImpl(protoEvent);
@@ -66,13 +57,11 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
                 LOGGER.log(Level.SEVERE, "Error handling PersistentServerStoppedEvent", e);
             }
         });
-        return new SubscriptionImpl(natsSub);
     }
 
     @Override
     public Subscription onUpdated(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerUpdatedEvent> handler) {
-        String subject = networkId + ".event.persistent-server.updated";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
+        return events.subscribe("updated", (Message msg) -> {
             try {
                 PersistentServerUpdatedEvent protoEvent = PersistentServerUpdatedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.persistentserver.PersistentServerUpdatedEvent event = new PersistentServerUpdatedEventImpl(protoEvent);
@@ -81,13 +70,11 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
                 LOGGER.log(Level.SEVERE, "Error handling PersistentServerUpdatedEvent", e);
             }
         });
-        return new SubscriptionImpl(natsSub);
     }
 
     @Override
     public Subscription onDeleted(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerDeletedEvent> handler) {
-        String subject = networkId + ".event.persistent-server.deleted";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
+        return events.subscribe("deleted", (Message msg) -> {
             try {
                 PersistentServerDeletedEvent protoEvent = PersistentServerDeletedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.persistentserver.PersistentServerDeletedEvent event = new PersistentServerDeletedEventImpl(protoEvent);
@@ -96,7 +83,6 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
                 LOGGER.log(Level.SEVERE, "Error handling PersistentServerDeletedEvent", e);
             }
         });
-        return new SubscriptionImpl(natsSub);
     }
 
 }
