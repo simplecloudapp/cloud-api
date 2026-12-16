@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.server.Server;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -10,8 +9,6 @@ import build.buf.gen.simplecloud.controller.v2.StateServer;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
-import io.nats.client.Connection;
-import io.nats.client.impl.NatsMessage;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
@@ -32,19 +29,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Handler;
-import java.util.logging.Level;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -115,7 +105,7 @@ class NetworkCopySynchronizerTest {
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
     private volatile int responseCode = 200;
     private volatile @Nullable SlowLoad slowLoad;
-    private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
+    private final TestConnectionStatus connectionStatus = new TestConnectionStatus();
     private NetworkCopySynchronizer synchronizer;
 
     @BeforeEach
@@ -138,8 +128,9 @@ class NetworkCopySynchronizerTest {
             }
         });
         controllerHttp.start();
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
-        synchronizer.start(natsConnection.connection());
+        synchronizer = new NetworkCopySynchronizer(
+                new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password"),
+                connectionStatus, clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
     }
 
     @AfterEach
@@ -692,7 +683,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         responseCode = 200;
         disconnect();
-        natsConnection.setStatus(Connection.Status.CONNECTED);
+        connectionStatus.connected = true;
         synchronizer.onConnectionInterrupted();
 
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -724,36 +715,10 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void networkIdThatIsNoUuidNeverSubscribes() {
-        FakeNatsConnection nonUuidSynchronizerNatsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer synchronizerWithNonUuidId = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), "lobby-network", "", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
-
-        synchronizerWithNonUuidId.start(nonUuidSynchronizerNatsConnection.connection());
-
-        assertEquals(Set.of(), nonUuidSynchronizerNatsConnection.subscribedSubjects());
-    }
-
-    @Test
-    void pulseOnTheLowerCaseSubjectReachesASynchronizerOfAnUpperCaseNetworkId() throws InterruptedException {
-        FakeNatsConnection upperCaseSynchronizerNatsConnection = FakeNatsConnection.withoutRequests();
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
-        upperCaseSynchronizer.start(upperCaseSynchronizerNatsConnection.connection());
-        String subject = NETWORK_ID + ".state.v1.pulse";
-        byte[] pulseBytes = buildPulse(1, 5).toByteArray();
-        NatsMessage pulseMessage = NatsMessage.builder()
-                .subject(subject)
-                .data(pulseBytes)
-                .build();
-
-        upperCaseSynchronizerNatsConnection.deliver(subject, pulseMessage);
-
-        assertNotNull(upperCaseSynchronizer.findReadableContents());
-    }
-
-    @Test
     void serversOfACopyOfAnUpperCaseNetworkIdShowTheLowerCaseId() {
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "", clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
-        upperCaseSynchronizer.start(FakeNatsConnection.withoutRequests().connection());
+        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(
+                new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), ""),
+                connectionStatus, clock, random, NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
 
@@ -784,11 +749,11 @@ class NetworkCopySynchronizerTest {
         Thread waiter = Thread.ofPlatform().start(() -> synchronizer.awaitEventRevision(new StateRevision(1, 7)));
         awaitThreadState(waiter, Thread.State.TIMED_WAITING);
 
-        natsConnection.setStatus(Connection.Status.RECONNECTING);
+        connectionStatus.connected = false;
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
 
         assertTrue(waiter.join(Duration.ofSeconds(1)), "still waiting for revision 7 while disconnected");
-        natsConnection.setStatus(Connection.Status.CONNECTED);
+        connectionStatus.connected = true;
         assertNull(synchronizer.findReadableContents());
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
         assertEquals(7, synchronizer.findReadableContents().revision());
@@ -812,8 +777,9 @@ class NetworkCopySynchronizerTest {
     @Timeout(10)
     void waitThatGivesUpAtItsLimitStopsAnswersUntilTheCopyHoldsTheRevision() {
         Duration revisionWaitLimit = Duration.ofMillis(200);
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "", clock, random, revisionWaitLimit);
-        synchronizer.start(FakeNatsConnection.withoutRequests().connection());
+        synchronizer = new NetworkCopySynchronizer(
+                new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, ""),
+                connectionStatus, clock, random, revisionWaitLimit);
         synchronizer.handlePulse(buildPulse(1, 5));
         StateRevision missingRevision = new StateRevision(1, 6);
         Duration longestWait = revisionWaitLimit.plusSeconds(2);
@@ -874,54 +840,6 @@ class NetworkCopySynchronizerTest {
         synchronizer.awaitEventRevision(new StateRevision(2, 5));
 
         assertNull(synchronizer.findReadableContents());
-    }
-
-    @Test
-    void batchThatCannotBeParsedDropsTheCopy() throws InterruptedException {
-        synchronizer.handlePulse(buildPulse(1, 5));
-
-        deliverUnparsable(NETWORK_ID + ".state.v1.batch");
-        synchronizer.handlePulse(buildPulse(1, 5));
-
-        assertEquals(List.of("start", "unreadable"), takeLoadReasons());
-    }
-
-    @Test
-    void messagesThatCannotBeParsedAreReportedAtMostOnceAMinute() throws InterruptedException {
-        synchronizer.handlePulse(buildPulse(1, 5));
-        List<LogRecord> warnings = new CopyOnWriteArrayList<>();
-        Handler warningCollector = new Handler() {
-            @Override
-            public void publish(LogRecord logRecord) {
-                if (logRecord.getLevel() == Level.WARNING) {
-                    warnings.add(logRecord);
-                }
-            }
-
-            @Override
-            public void flush() {
-            }
-
-            @Override
-            public void close() {
-            }
-        };
-        Logger synchronizerLogger = Logger.getLogger(NetworkCopySynchronizer.class.getName());
-        synchronizerLogger.addHandler(warningCollector);
-        try {
-            deliverUnparsable(NETWORK_ID + ".state.v1.pulse");
-            deliverUnparsable(NETWORK_ID + ".state.v1.batch");
-            clock.advance(Duration.ofMinutes(1).minusNanos(1));
-            deliverUnparsable(NETWORK_ID + ".state.v1.pulse");
-            int warningsWithinAMinute = warnings.size();
-            clock.advance(Duration.ofNanos(1));
-            deliverUnparsable(NETWORK_ID + ".state.v1.batch");
-
-            assertEquals(1, warningsWithinAMinute);
-            assertEquals(2, warnings.size());
-        } finally {
-            synchronizerLogger.removeHandler(warningCollector);
-        }
     }
 
     @Test
@@ -1111,7 +1029,7 @@ class NetworkCopySynchronizerTest {
     void readsGoToTheControllerWhileTheConnectionIsDown() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        natsConnection.setStatus(Connection.Status.RECONNECTING);
+        connectionStatus.connected = false;
 
         assertNull(synchronizer.findReadableContents());
     }
@@ -1124,7 +1042,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseQueuedBeforeTheOutage);
         assertEquals(2, controllerHttp.getRequestCount());
 
-        natsConnection.setStatus(Connection.Status.CONNECTED);
+        connectionStatus.connected = true;
 
         assertNull(synchronizer.findReadableContents());
     }
@@ -1137,7 +1055,7 @@ class NetworkCopySynchronizerTest {
         disconnect();
         synchronizer.handlePulse(firstPulseQueuedBeforeTheOutage);
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
-        natsConnection.setStatus(Connection.Status.CONNECTED);
+        connectionStatus.connected = true;
 
         synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
 
@@ -1155,7 +1073,7 @@ class NetworkCopySynchronizerTest {
 
         try (HeldSnapshot snapshot = new HeldSnapshot(firstPulseQueuedBeforeTheOutage)) {
             snapshot.awaitRequest();
-            natsConnection.setStatus(Connection.Status.CONNECTED);
+            connectionStatus.connected = true;
         }
 
         assertNull(synchronizer.findReadableContents());
@@ -1306,20 +1224,6 @@ class NetworkCopySynchronizerTest {
         clock.advance(Duration.ofSeconds(5));
     }
 
-    @Test
-    void closeReturnsNormallyWhenTheNatsConnectionIsAlreadyClosed() {
-        natsConnection.close();
-
-        assertDoesNotThrow(synchronizer::close);
-    }
-
-    @Test
-    void aSynchronizerThatWasNeverStartedHasNoContents() {
-        NetworkCopySynchronizer neverStarted = new NetworkCopySynchronizer(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "");
-
-        assertNull(neverStarted.findReadableContents());
-    }
-
     // The reason header of each request since the last call, in order.
     private List<String> takeLoadReasons() throws InterruptedException {
         List<String> loadReasons = new ArrayList<>();
@@ -1344,7 +1248,7 @@ class NetworkCopySynchronizerTest {
 
     // The interruption jnats reports when the connection drops.
     private void disconnect() {
-        natsConnection.setStatus(Connection.Status.RECONNECTING);
+        connectionStatus.connected = false;
         synchronizer.onConnectionInterrupted();
     }
 
@@ -1377,12 +1281,6 @@ class NetworkCopySynchronizerTest {
             state = thread.getState();
         }
         assertEquals(expected, state);
-    }
-
-    // Two bytes that start a field whose number is not valid in protobuf.
-    private void deliverUnparsable(String subject) throws InterruptedException {
-        byte[] unparsable = {(byte) 0xFF, (byte) 0xFF};
-        natsConnection.deliver(subject, NatsMessage.builder().subject(subject).data(unparsable).build());
     }
 
     private void waitUntilTheInterruptEndsTheWait(StateRevision stateRevision) {

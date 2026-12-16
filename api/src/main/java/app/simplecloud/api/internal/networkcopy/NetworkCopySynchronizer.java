@@ -1,96 +1,50 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.CloudApiException;
-import app.simplecloud.api.internal.nats.NatsSubscriber;
+import app.simplecloud.api.internal.connection.ConnectionStatus;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader.SnapshotRefusedException;
-import app.simplecloud.api.internal.web.Identifiers;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
-import com.google.protobuf.InvalidProtocolBufferException;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
-import io.nats.client.Message;
-import okhttp3.OkHttpClient;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.Locale;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
-public final class NetworkCopySynchronizer implements NatsSubscriber, ConnectionStatus {
+public final class NetworkCopySynchronizer {
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
-    private static final Duration UNPARSABLE_MESSAGE_WARNING_INTERVAL = Duration.ofMinutes(1);
 
     private final SnapshotLoader snapshotLoader;
-    private final String networkId;
+    private final ConnectionStatus connectionStatus;
     private final Clock clock;
     private final NetworkCopyReader reader;
-    private volatile @Nullable Dispatcher natsDispatcher;
+    private final LoadSchedule loadSchedule;
 
     // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
-    private final LoadSchedule loadSchedule;
     private @Nullable NetworkCopy networkCopy;
     private boolean snapshotRefused;
     private LoadReason nextLoadReason = LoadReason.START;
     private long interruptionCountBeforeLastLoad;
 
-    private volatile @Nullable Long lastUnparsableMessageWarningAtNanos;
-    private volatile @Nullable Connection natsConnection;
-
-    public NetworkCopySynchronizer(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
-        this(httpClient, controllerUrl, networkId, networkSecret, new SystemClock(), new Random(), REVISION_WAIT_LIMIT);
+    public NetworkCopySynchronizer(SnapshotLoader snapshotLoader, ConnectionStatus connectionStatus) {
+        this(snapshotLoader, connectionStatus, new SystemClock(), new Random(), REVISION_WAIT_LIMIT);
     }
 
-    NetworkCopySynchronizer(OkHttpClient httpClient,
-                            String controllerUrl,
-                            String networkId,
-                            String networkSecret,
+    NetworkCopySynchronizer(SnapshotLoader snapshotLoader,
+                            ConnectionStatus connectionStatus,
                             Clock clock,
                             RandomGenerator random,
                             Duration revisionWaitLimit) {
-        this.snapshotLoader = new SnapshotLoader(httpClient, controllerUrl, networkId, networkSecret);
-        this.loadSchedule = new LoadSchedule(clock, random);
-        this.networkId = networkId.toLowerCase(Locale.ROOT);
+        this.snapshotLoader = snapshotLoader;
+        this.connectionStatus = connectionStatus;
         this.clock = clock;
-        this.reader = new NetworkCopyReader(clock, this, revisionWaitLimit);
-    }
-
-    @Override
-    public void start(Connection connection) {
-        if (!Identifiers.isUuid(networkId)) {
-            return;
-        }
-        natsConnection = connection;
-        String subjectRoot = networkId + ".state.v1.";
-        // One dispatcher for both subjects, so batches and pulses arrive in the order the controller sent them.
-        Dispatcher dispatcher = connection.createDispatcher();
-        dispatcher.subscribe(subjectRoot + "batch", this::handleBatchMessage);
-        dispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
-        natsDispatcher = dispatcher;
-    }
-
-    @Override
-    public boolean isConnected() {
-        Connection connection = natsConnection;
-        return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
-    }
-
-    public void close() {
-        Dispatcher dispatcher = natsDispatcher;
-        if (dispatcher == null) {
-            return;
-        }
-        try {
-            natsConnection.closeDispatcher(dispatcher);
-        } catch (IllegalStateException connectionAlreadyClosed) {
-            // A closed connection has no subscriptions left, so there is nothing to end.
-        }
+        this.reader = new NetworkCopyReader(clock, connectionStatus, revisionWaitLimit);
+        this.loadSchedule = new LoadSchedule(clock, random);
     }
 
     public ReadMode getReadMode() {
@@ -125,57 +79,21 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
     }
 
     // Called at both ends of an interruption. A load during the outage can still miss batches.
-    @Override
-    public void onConnectionInterrupted() {
+    void onConnectionInterrupted() {
         reader.recordInterruption();
     }
 
-    private void handlePulseMessage(Message message) {
-        StatePulse pulse;
-        try {
-            pulse = StatePulse.parseFrom(message.getData());
-        } catch (InvalidProtocolBufferException e) {
-            warnOfUnparsableMessage("Ignored a network state pulse that could not be parsed: " + e);
-            return;
-        }
-        handlePulse(pulse);
-    }
-
-    private void handleBatchMessage(Message message) {
-        StateBatch batch;
-        try {
-            batch = StateBatch.parseFrom(message.getData());
-        } catch (InvalidProtocolBufferException e) {
-            warnOfUnparsableMessage("A network state batch could not be parsed: " + e);
-            discardCopyAfterUnparsableBatch();
-            return;
-        }
-        handleBatch(batch);
-    }
-
-    private synchronized void discardCopyAfterUnparsableBatch() {
+    synchronized void discardCopyAfterUnparsableBatch() {
         if (networkCopy != null) {
             discardCopy("the batch could not be parsed");
             scheduleReload(LoadReason.UNREADABLE);
         }
     }
 
-    private void warnOfUnparsableMessage(String warning) {
-        long nowNanos = clock.nanoTime();
-        Long lastWarningAtNanos = lastUnparsableMessageWarningAtNanos;
-        boolean warnedRecently = lastWarningAtNanos != null
-                && nowNanos - lastWarningAtNanos < UNPARSABLE_MESSAGE_WARNING_INTERVAL.toNanos();
-        if (warnedRecently) {
-            return;
-        }
-        lastUnparsableMessageWarningAtNanos = nowNanos;
-        LOGGER.warning(warning);
-    }
-
     void handlePulse(StatePulse pulse) {
         // A disconnect while waiting for the lock must still invalidate this pulse.
         long interruptionCount = reader.getInterruptionCount();
-        applyPulse(pulse, new ConnectionAtArrival(interruptionCount, isConnected()));
+        applyPulse(pulse, new ConnectionAtArrival(interruptionCount, connectionStatus.isConnected()));
     }
 
     private record ConnectionAtArrival(long interruptionCount, boolean connected) {
@@ -234,7 +152,7 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
         if (Long.compareUnsigned(pulse.getRevision(), networkCopy.revision()) > 0) {
             return LoadReason.GAP;
         }
-        // NATS can deliver a queued pulse before its reconnect callback, even after losing batches.
+        // A queued pulse can arrive before the reconnect notification, even after losing batches.
         boolean interruptedSinceLoad = interruptionCountAtStart != interruptionCountBeforeLastLoad;
         if (interruptedSinceLoad || reader.wasDisconnectedDuringLastPulse()) {
             return LoadReason.INTERRUPTION;
@@ -308,7 +226,7 @@ public final class NetworkCopySynchronizer implements NatsSubscriber, Connection
     }
 
     private HandledPulse handledPulse(StatePulse pulse, ConnectionAtArrival arrival) {
-        boolean connectedAtBothEnds = arrival.connected() && isConnected();
+        boolean connectedAtBothEnds = arrival.connected() && connectionStatus.isConnected();
         return new HandledPulse(clock.nanoTime(), arrival.interruptionCount(), connectedAtBothEnds, pulse.getCopyMode());
     }
 

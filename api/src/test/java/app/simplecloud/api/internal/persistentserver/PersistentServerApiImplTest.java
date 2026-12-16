@@ -5,6 +5,7 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -23,7 +24,6 @@ import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
 import app.simplecloud.api.web.models.ModelsSourceConfig;
 import app.simplecloud.api.web.models.ModelsUpdatePersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
-import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -292,9 +292,7 @@ class PersistentServerApiImplTest {
 
     private static PersistentServerApiImpl createPersistentServerApi(PersistentServersApi persistentServersApi, InlineBlueprintSupport inlineBlueprintSupport) {
         CloudApiOptions options = options();
-        // Never started, so every read goes to the controller.
-        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(
-                new OkHttpClient(), options.getControllerUrl(), options.getNetworkId(), options.getNetworkSecret());
+        NetworkCopySynchronizer synchronizer = LocalControllerWithCopy.disconnectedSynchronizer(options);
         return new PersistentServerApiImpl(
                 options, new NoOpQueryCache(), persistentServersApi, inlineBlueprintSupport, ForkJoinPool.commonPool(), synchronizer);
     }

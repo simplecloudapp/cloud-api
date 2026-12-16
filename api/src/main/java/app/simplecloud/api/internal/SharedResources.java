@@ -3,6 +3,8 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
+import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
 import app.simplecloud.api.web.ApiClient;
 import io.nats.client.Connection;
 import okhttp3.OkHttpClient;
@@ -25,6 +27,7 @@ final class SharedResources {
     private final NatsFailoverConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
     private final NetworkCopySynchronizer networkCopySynchronizer;
+    private final NetworkStateSubscriber networkStateSubscriber;
     private int instanceCount;
 
     private SharedResources(SharingKey sharingKey) {
@@ -32,7 +35,7 @@ final class SharedResources {
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
         this.httpClient = new ApiClient().getHttpClient();
         // Reject a malformed controller URL before starting the NATS threads.
-        this.networkCopySynchronizer = new NetworkCopySynchronizer(
+        SnapshotLoader snapshotLoader = new SnapshotLoader(
                 httpClient,
                 sharingKey.controllerUrl(),
                 sharingKey.networkId(),
@@ -45,8 +48,12 @@ final class SharedResources {
                 sharingKey.networkSecret(),
                 sharingKey.natsFailoverReconnectAfter()
         );
+        this.networkCopySynchronizer = new NetworkCopySynchronizer(
+                snapshotLoader, natsConnectionManager.getConnectionStatus()
+        );
+        this.networkStateSubscriber = new NetworkStateSubscriber(sharingKey.networkId(), networkCopySynchronizer);
         try {
-            natsConnectionManager.startSubscriber(networkCopySynchronizer);
+            natsConnectionManager.startSubscriber(networkStateSubscriber);
         } catch (RuntimeException | Error e) {
             close();
             throw e;
@@ -75,7 +82,7 @@ final class SharedResources {
     }
 
     /**
-     * Call once for each {@link #acquire}. The last release closes the network copy, the NATS connection
+     * Call once for each {@link #acquire}. The last release closes the subscriber, the NATS connection
      * and the HTTP client.
      */
     void release() {
@@ -91,7 +98,7 @@ final class SharedResources {
 
     private void close() {
         try {
-            networkCopySynchronizer.close();
+            networkStateSubscriber.close();
             natsConnectionManager.shutdown();
         } finally {
             httpClient.dispatcher().executorService().shutdown();

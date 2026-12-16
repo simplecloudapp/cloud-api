@@ -14,6 +14,7 @@ import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.ApiResponse;
@@ -30,7 +31,6 @@ import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsSourceConfig;
 import app.simplecloud.api.web.models.ModelsUpdateServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsUpdateServerGroupResponse;
-import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -488,9 +488,7 @@ class GroupApiImplTest {
 
     private static GroupApiImpl createGroupApi(ServerGroupsApi serverGroupsApi, InlineBlueprintSupport inlineBlueprintSupport) {
         CloudApiOptions options = options();
-        // Never started, so every read goes to the controller.
-        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(
-                new OkHttpClient(), options.getControllerUrl(), options.getNetworkId(), options.getNetworkSecret());
+        NetworkCopySynchronizer synchronizer = LocalControllerWithCopy.disconnectedSynchronizer(options);
         return new GroupApiImpl(
                 options, new NoOpQueryCache(), serverGroupsApi, inlineBlueprintSupport, ForkJoinPool.commonPool(), synchronizer);
     }

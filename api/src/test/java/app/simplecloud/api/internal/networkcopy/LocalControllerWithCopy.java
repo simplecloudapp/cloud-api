@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -27,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A local controller and a started network copy synchronizer, for the tests of the API classes that read from the
+ * A local controller and a network copy synchronizer, for the tests of the API classes that read from the
  * copy. The synchronizer gets its messages through a fake NATS connection and loads the copy from this controller,
  * which also answers the HTTP reads and writes of the API.
  */
@@ -44,6 +45,7 @@ public final class LocalControllerWithCopy implements Closeable {
     private final MockWebServer controllerHttp = new MockWebServer();
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
     private final NetworkCopySynchronizer synchronizer;
+    private final NetworkStateSubscriber subscriber;
 
     public LocalControllerWithCopy(String networkId, NetworkState snapshot) throws IOException {
         this.networkId = networkId;
@@ -55,9 +57,23 @@ public final class LocalControllerWithCopy implements Closeable {
             }
         });
         controllerHttp.start();
-        synchronizer = new NetworkCopySynchronizer(
-                new OkHttpClient(), getControllerUrl(), networkId, "network-password", new TestClock(), new Random(), NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
-        synchronizer.start(natsConnection.connection());
+        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), networkId, "network-password");
+        synchronizer = new NetworkCopySynchronizer(loader, natsConnection, new TestClock(), new Random(),
+                NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
+        subscriber = new NetworkStateSubscriber(networkId, synchronizer);
+        subscriber.start(natsConnection.connection());
+    }
+
+    public static NetworkCopySynchronizer disconnectedSynchronizer(CloudApiOptions options) {
+        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), options.getControllerUrl(),
+                options.getNetworkId(), options.getNetworkSecret());
+        TestConnectionStatus connection = new TestConnectionStatus();
+        connection.connected = false;
+        return new NetworkCopySynchronizer(loader, connection);
+    }
+
+    public void reportInterruption() {
+        subscriber.onConnectionInterrupted();
     }
 
     public void serveList(String route, String json) {
@@ -122,6 +138,7 @@ public final class LocalControllerWithCopy implements Closeable {
 
     @Override
     public void close() throws IOException {
+        subscriber.close();
         controllerHttp.close();
     }
 

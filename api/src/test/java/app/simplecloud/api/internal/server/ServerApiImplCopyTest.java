@@ -19,7 +19,6 @@ import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateServer;
 import com.google.protobuf.ByteString;
 import okhttp3.HttpUrl;
-import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,7 +97,7 @@ class ServerApiImplCopyTest {
         NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(synchronizer);
         assertEquals(ReadMode.LOCAL, synchronizer.getReadMode());
 
-        synchronizer.onConnectionInterrupted();
+        localController.reportInterruption();
 
         CompletableFuture<List<Server>> read = localReader.getAllServers(null);
         CompletionException failure = assertThrows(CompletionException.class, read::join);
@@ -247,7 +246,7 @@ class ServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                new NetworkCopySynchronizer(new OkHttpClient(), localController.getControllerUrl(), NETWORK_ID, "network-password")
+                LocalControllerWithCopy.disconnectedSynchronizer(buildOptions())
         );
 
         Optional<Server> serverFoundById = apiWithoutCopy.findServerById(FIRST_SERVER_ID).join();
@@ -307,7 +306,7 @@ class ServerApiImplCopyTest {
         assertEquals(List.of(FIRST_SERVER_ID, SECOND_SERVER_ID), listServerIds(local));
 
         localController.serveList(SERVER_LIST_READ, THIRD_SERVER_LIST_JSON);
-        synchronizer.onConnectionInterrupted();
+        localController.reportInterruption();
 
         List<Server> servers = cachingApi.getAllServers(null).join();
 

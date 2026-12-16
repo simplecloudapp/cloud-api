@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.web.JSON;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -55,8 +54,9 @@ class NetworkCopySynchronizerDoubtTest {
         });
         controllerHttp.start();
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-        synchronizer = new NetworkCopySynchronizer(new OkHttpClient(), controllerUrl, NETWORK_ID, "", clock, new Random(1), NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
-        synchronizer.start(FakeNatsConnection.withoutRequests().connection());
+        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
+        synchronizer = new NetworkCopySynchronizer(loader, new TestConnectionStatus(), clock, new Random(1),
+                NetworkCopySynchronizer.REVISION_WAIT_LIMIT);
         synchronizer.handlePulse(controller.buildPulse());
         assertEquals(List.of("start"), loadReasons);
         loadReasons.clear();

@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.internal.connection.ConnectionStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;

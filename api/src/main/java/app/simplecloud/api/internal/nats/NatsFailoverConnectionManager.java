@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.internal.connection.ConnectionStatus;
 import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.MessageHandler;
@@ -40,6 +41,7 @@ public final class NatsFailoverConnectionManager {
     private final SimpleCloudNatsListener natsListener;
 
     private final AtomicReference<Connection> connectionRef;
+    private final ConnectionStatus connectionStatus;
     private final Connection connectionProxy;
     private final List<DispatcherProxyState> dispatchers = new CopyOnWriteArrayList<>();
     private final Object bindLock = new Object();
@@ -73,6 +75,7 @@ public final class NatsFailoverConnectionManager {
         this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
         this.natsThreads = natsThreads;
         this.connectionRef = new AtomicReference<>(null);
+        this.connectionStatus = new NatsConnectionStatus(connectionRef);
         this.natsListener = new SimpleCloudNatsListener(connectionRef);
         this.connectionProxy = createConnectionProxy();
 
@@ -99,6 +102,18 @@ public final class NatsFailoverConnectionManager {
 
     public Connection getConnection() {
         return connectionProxy;
+    }
+
+    public ConnectionStatus getConnectionStatus() {
+        return connectionStatus;
+    }
+
+    private record NatsConnectionStatus(AtomicReference<Connection> current) implements ConnectionStatus {
+        @Override
+        public boolean isConnected() {
+            Connection connection = current.get();
+            return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
+        }
     }
 
     public void startSubscriber(NatsSubscriber subscriber) {

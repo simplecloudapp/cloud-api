@@ -15,7 +15,6 @@ import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.web.ApiClients;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import okhttp3.HttpUrl;
-import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -210,7 +209,7 @@ class GroupApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                new NetworkCopySynchronizer(new OkHttpClient(), localController.getControllerUrl(), NETWORK_ID, "network-password")
+                LocalControllerWithCopy.disconnectedSynchronizer(buildOptions())
         );
 
         Optional<Group> groupFoundById = apiWithoutCopy.findGroupById(LOBBY_GROUP_ID).join();
@@ -238,7 +237,7 @@ class GroupApiImplCopyTest {
         assertEquals(List.of(GAME_GROUP_ID, LOBBY_GROUP_ID), listGroupIds(local));
 
         localController.serveList(GROUP_LIST_READ, EVENT_GROUP_LIST_JSON);
-        synchronizer.onConnectionInterrupted();
+        localController.reportInterruption();
 
         List<Group> groups = cachingApi.getAllGroups(null).join();
 

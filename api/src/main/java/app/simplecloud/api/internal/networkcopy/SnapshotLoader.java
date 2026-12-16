@@ -10,7 +10,7 @@ import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
 
-final class SnapshotLoader {
+public final class SnapshotLoader {
     private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final String LOAD_REASON_HEADER = "X-SC-State-Load-Reason";
 
@@ -18,10 +18,7 @@ final class SnapshotLoader {
     private final Request snapshotRequest;
     private final String networkId;
 
-    SnapshotLoader(OkHttpClient httpClient,
-                   String controllerUrl,
-                   String networkId,
-                   String networkSecret) {
+    public SnapshotLoader(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
         this.httpClient = httpClient.newBuilder().callTimeout(LOAD_TIME_LIMIT).build();
         this.snapshotRequest = new Request.Builder()
                 .url(controllerUrl + "/v0/network-state")

@@ -15,7 +15,6 @@ import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import okhttp3.HttpUrl;
-import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -210,7 +209,7 @@ class PersistentServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                new NetworkCopySynchronizer(new OkHttpClient(), localController.getControllerUrl(), NETWORK_ID, "network-password")
+                LocalControllerWithCopy.disconnectedSynchronizer(buildOptions())
         );
 
         Optional<PersistentServer> persistentServerFoundById = apiWithoutCopy.findPersistentServerById(SURVIVAL_ID).join();
@@ -239,7 +238,7 @@ class PersistentServerApiImplCopyTest {
         assertEquals(List.of(CREATIVE_ID, SURVIVAL_ID), listPersistentServerIds(local));
 
         localController.serveList(PERSISTENT_SERVER_LIST_READ, SKYBLOCK_LIST_JSON);
-        synchronizer.onConnectionInterrupted();
+        localController.reportInterruption();
 
         List<PersistentServer> persistentServers = cachingApi.getAllPersistentServers(null).join();
 
