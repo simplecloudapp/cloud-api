@@ -11,19 +11,16 @@ import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.MessageLite;
+import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
-import okhttp3.mockwebserver.Dispatcher;
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.mockwebserver.RecordedRequest;
-import okio.Buffer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,7 +32,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
 
@@ -47,41 +43,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * A network changes at random, and the synchronizer gets its batches and pulses in random ways. In both tests, after
- * a last pulse, the synchronizer's contents must equal contents built from a fresh snapshot, and no copy may ever
- * have differed from a pulse's checksum.
- */
 class NetworkCopySynchronizerRandomTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final int STEPS = 300;
     private static final int OUTAGE_STEPS = 400;
 
-    private MockWebServer controllerHttp;
-    private volatile NetworkState servedSnapshot = NetworkState.getDefaultInstance();
-    private final List<String> loadReasons = new CopyOnWriteArrayList<>();
-    // Moved on only right before a pulse, so no check sees a pulse grow old.
+    private NetworkState servedSnapshot = NetworkState.getDefaultInstance();
+    private final List<String> loadReasons = new ArrayList<>();
     private final TestClock clock = new TestClock();
-
-    @BeforeEach
-    void startController() throws IOException {
-        controllerHttp = new MockWebServer();
-        controllerHttp.setDispatcher(new Dispatcher() {
-            @Override
-            public MockResponse dispatch(RecordedRequest request) {
-                loadReasons.add(request.getHeader("X-SC-State-Load-Reason"));
-                Buffer snapshotBody = new Buffer().write(servedSnapshot.toByteArray());
-                return new MockResponse().setBody(snapshotBody);
-            }
-        });
-        controllerHttp.start();
-    }
-
-    @AfterEach
-    void stopController() throws IOException {
-        controllerHttp.close();
-    }
 
     /**
      * Batches reach the synchronizer dropped, doubled or swapped.
@@ -227,12 +197,25 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     private NetworkCopySynchronizer createSynchronizer(TestConnectionStatus connectionStatus) {
-        String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(this::serveSnapshot).build();
+        SnapshotLoader loader = new SnapshotLoader(client, "http://controller.test", NETWORK_ID, "");
         // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
         RandomGenerator loadRandom = new Random(0);
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         return new NetworkCopySynchronizer(loader, connectionStatus, clock, loadRandom,
                 NetworkCopyReader.REVISION_WAIT_LIMIT);
+    }
+
+    private Response serveSnapshot(Interceptor.Chain chain) {
+        Request request = chain.request();
+        loadReasons.add(request.header("X-SC-State-Load-Reason"));
+        byte[] snapshot = servedSnapshot.toByteArray();
+        return new Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(ResponseBody.create(snapshot, null))
+                .build();
     }
 
     private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
