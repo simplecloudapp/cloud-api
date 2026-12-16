@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.event.server;
 
 import app.simplecloud.api.internal.ProtoConversionUtil;
-import app.simplecloud.api.internal.server.ServerImpl;
+import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.web.models.ModelsBlueprintInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;

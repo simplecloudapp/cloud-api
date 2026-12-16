@@ -1,9 +1,8 @@
-package app.simplecloud.api.internal.persistentserver;
+package app.simplecloud.api.internal.model;
 
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
-import app.simplecloud.api.internal.ServerConfigs;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;

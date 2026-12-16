@@ -1,4 +1,4 @@
-package app.simplecloud.api.internal;
+package app.simplecloud.api.internal.model;
 
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;

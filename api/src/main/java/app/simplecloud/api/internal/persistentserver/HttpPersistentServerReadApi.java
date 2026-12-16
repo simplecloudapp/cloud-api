@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.persistentserver;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.model.PersistentServerImpl;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;

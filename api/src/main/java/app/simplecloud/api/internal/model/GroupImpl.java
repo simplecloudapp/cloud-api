@@ -1,7 +1,6 @@
-package app.simplecloud.api.internal.group;
+package app.simplecloud.api.internal.model;
 
 import app.simplecloud.api.group.*;
-import app.simplecloud.api.internal.ServerConfigs;
 import app.simplecloud.api.web.models.*;
 import com.google.gson.Gson;
 import org.jetbrains.annotations.Nullable;

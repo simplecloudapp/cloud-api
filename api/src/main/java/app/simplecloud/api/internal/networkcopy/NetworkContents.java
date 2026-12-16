@@ -2,9 +2,9 @@ package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
-import app.simplecloud.api.internal.group.GroupImpl;
-import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
-import app.simplecloud.api.internal.server.ServerImpl;
+import app.simplecloud.api.internal.model.GroupImpl;
+import app.simplecloud.api.internal.model.PersistentServerImpl;
+import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.Server;

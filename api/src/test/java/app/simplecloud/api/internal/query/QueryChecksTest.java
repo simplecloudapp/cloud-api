@@ -1,4 +1,4 @@
-package app.simplecloud.api.internal;
+package app.simplecloud.api.internal.query;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.GroupQuery;

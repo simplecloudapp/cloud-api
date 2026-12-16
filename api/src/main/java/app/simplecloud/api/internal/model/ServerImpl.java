@@ -1,10 +1,8 @@
-package app.simplecloud.api.internal.server;
+package app.simplecloud.api.internal.model;
 
 import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.internal.group.GroupImpl;
-import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;

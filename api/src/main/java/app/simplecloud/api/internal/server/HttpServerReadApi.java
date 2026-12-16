@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
@@ -27,7 +28,7 @@ import java.util.stream.Collectors;
 final class HttpServerReadApi implements InternalServerReadApi {
     private static final ServerFilters NO_FILTERS = ServerFilters.copyOf(ServerQuery.create());
     // Logs under ServerApiImpl's name, so existing log filters keep matching.
-    private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
+    private static final Logger LOGGER = Logger.getLogger("app.simplecloud.api.internal.server.ServerApiImpl");
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
     private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 

@@ -1,4 +1,4 @@
-package app.simplecloud.api.internal;
+package app.simplecloud.api.internal.query;
 
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;

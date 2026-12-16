@@ -4,7 +4,7 @@ import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
-import app.simplecloud.api.internal.server.ServerImpl;
+import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.ServerQuery;
