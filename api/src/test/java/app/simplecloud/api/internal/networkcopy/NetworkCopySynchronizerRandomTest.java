@@ -270,7 +270,6 @@ class NetworkCopySynchronizerRandomTest {
         handlePulseAfterAnyRetryDelay(synchronizer, pulse);
     }
 
-    // Copies dropped one after another make loads wait up to 5 minutes. Every fifth pulse or so then loads again.
     private void handlePulseAfterAnyRetryDelay(NetworkCopySynchronizer synchronizer, StatePulse pulse) {
         clock.advance(LoadSchedule.LONGEST_LOAD_RETRY_DELAY);
         synchronizer.handlePulse(pulse);

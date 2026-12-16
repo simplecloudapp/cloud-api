@@ -32,8 +32,8 @@ class LoadScheduleTest {
             failed load, at 5 seconds                     | fail +5s                         | false | true
             second failure doubles the delay              | fail +5s fail +10s -1ns          | true  | true
             second failure, at 10 seconds                 | fail +5s fail +10s               | false | true
-            delay stops at 5 minutes                      | fail fail fail fail fail fail fail +5m -1ns | true | true
-            delay of 5 minutes ends                       | fail fail fail fail fail fail fail +5m | false | true
+            fourth failure waits 30 seconds               | fail fail fail fail +30s -1ns    | true  | true
+            fifth failure still waits only 30 seconds     | fail fail fail fail fail +30s    | false | true
             loaded copy ends the retry delay              | fail load                        | false | false
             reloaded copy keeps the retry delay           | fail reload                      | true  | false
             accepted reloaded copy ends the retry delay   | fail reload accept               | false | false
@@ -61,7 +61,7 @@ class LoadScheduleTest {
                 case "drop" -> loadSchedule.recordDroppedCopy(LoadReason.GAP);
                 case "+5s" -> clock.advance(Duration.ofSeconds(5));
                 case "+10s" -> clock.advance(Duration.ofSeconds(10));
-                case "+5m" -> clock.advance(Duration.ofMinutes(5));
+                case "+30s" -> clock.advance(Duration.ofSeconds(30));
                 case "+25m" -> clock.advance(Duration.ofMinutes(25));
                 case "-1ns" -> clock.advance(Duration.ofNanos(-1));
                 default -> throw new IllegalArgumentException("unknown step " + step);

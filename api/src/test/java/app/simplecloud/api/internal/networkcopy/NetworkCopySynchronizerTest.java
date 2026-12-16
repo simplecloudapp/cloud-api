@@ -419,7 +419,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(mismatch);
         assertEquals(List.of("start", "checksum"), takeLoadReasons());
 
-        for (int seconds : List.of(5, 10)) {
+        for (int seconds : List.of(5, 10, 20, 30, 30)) {
             synchronizer.handlePulse(mismatch);
             assertNull(synchronizer.findReadableContents());
             clock.advance(Duration.ofSeconds(seconds).minusMillis(1));
@@ -598,22 +598,11 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
-    void delayBetweenFailedLoadsDoublesUpToFiveMinutes() {
+    void delayBetweenFailedLoadsDoublesUpToThirtySeconds() {
         responseCode = 500;
         synchronizer.handlePulse(buildPulse(1, 5));
-        List<Duration> expectedDelays = List.of(
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(10),
-                Duration.ofSeconds(20),
-                Duration.ofSeconds(40),
-                Duration.ofSeconds(80),
-                Duration.ofSeconds(160),
-                Duration.ofMinutes(5),
-                Duration.ofMinutes(5)
-        );
-
-        for (Duration expectedDelay : expectedDelays) {
-            assertLoadsAgainOnlyAfter(expectedDelay);
+        for (int seconds : List.of(5, 10, 20, 30, 30)) {
+            assertLoadsAgainOnlyAfter(Duration.ofSeconds(seconds));
         }
     }
 

@@ -8,7 +8,7 @@ final class LoadSchedule {
     static final Duration SHORTEST_REFRESH_INTERVAL = Duration.ofMinutes(25);
     static final Duration LONGEST_REFRESH_INTERVAL = Duration.ofMinutes(35);
     static final Duration SHORTEST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
-    static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofMinutes(5);
+    static final Duration LONGEST_LOAD_RETRY_DELAY = Duration.ofSeconds(30);
 
     private static final Duration LONGEST_LOAD_PAUSE = Duration.ofSeconds(3);
 
