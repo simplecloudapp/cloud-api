@@ -103,7 +103,7 @@ public class CacheConfig {
     }
 
     /**
-     * Returns the entity-specific cache configurations.
+     * Returns a read-only map of the entity-specific cache configurations.
      */
     public Map<EntityType, EntityCacheConfig> getEntityConfigs() {
         return entityConfigs;

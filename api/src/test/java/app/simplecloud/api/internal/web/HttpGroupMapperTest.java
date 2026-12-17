@@ -12,8 +12,11 @@ import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import app.simplecloud.api.web.models.ModelsSourceInfo;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -21,6 +24,28 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class HttpGroupMapperTest {
+
+    @Test
+    void embeddedGroupKeepsReadOnlyPropertiesAndTags() {
+        var limits = new HashMap<String, Object>();
+        limits.put("max", null);
+        var tags = new ArrayList<>(List.of("hub"));
+        var info = new ModelsServerGroupInfo().tags(tags).putPropertiesItem("limits", List.of(limits));
+
+        Group group = HttpGroupMapper.fromInfo(info);
+        tags.clear();
+        limits.clear();
+
+        assertEquals(List.of("hub"), group.getTags());
+        assertThrows(UnsupportedOperationException.class, group.getTags()::clear);
+        var savedLimits = (List<?>) group.getProperties().get("limits");
+        var first = (Map<?, ?>) savedLimits.getFirst();
+        assertEquals(Set.of("max"), first.keySet());
+        assertNull(first.get("max"));
+        assertThrows(UnsupportedOperationException.class, first::clear);
+        assertThrows(UnsupportedOperationException.class, savedLimits::clear);
+        assertThrows(UnsupportedOperationException.class, group.getProperties()::clear);
+    }
 
     @Test
     void serversModeMapsToPlayers() {

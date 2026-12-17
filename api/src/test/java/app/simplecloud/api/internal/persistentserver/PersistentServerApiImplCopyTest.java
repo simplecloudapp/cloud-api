@@ -310,11 +310,13 @@ class PersistentServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
+        assertThrows(UnsupportedOperationException.class, properties::clear);
         assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
     void deletePersistentServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
+        localController.replyToWritesWith("{\"properties\":{\"limits\":{\"slots\":[1,null]}}}");
         localController.receive("pulse", buildPulseAtRevision5());
         FutureTask<Map<String, Object>> deletion = new FutureTask<>(() ->
                 api.deletePersistentServerProperties(SURVIVAL_ID, List.of("motd")).join());
@@ -322,7 +324,12 @@ class PersistentServerApiImplCopyTest {
 
         localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
-        assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
+        Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
+        Map<?, ?> limits = assertInstanceOf(Map.class, properties.get("limits"));
+        List<?> slots = assertInstanceOf(List.class, limits.get("slots"));
+        assertThrows(UnsupportedOperationException.class, properties::clear);
+        assertThrows(UnsupportedOperationException.class, limits::clear);
+        assertThrows(UnsupportedOperationException.class, slots::clear);
         assertEquals(6, networkCopy.findReadableContents().revision());
     }
 

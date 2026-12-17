@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.model;
 
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -21,6 +22,11 @@ public record ServerSettings(
         String createdAt,
         String updatedAt
 ) {
+    public ServerSettings {
+        tags = ReadOnlyValues.copyTags(tags);
+        properties = ReadOnlyValues.copyMap(properties);
+    }
+
     public static ServerSettings embeddedGroup(String name, String type, List<String> tags,
                                                Map<String, Object> properties, ServerConfigs configs,
                                                String createdAt, String updatedAt) {

@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.model;
 
 import app.simplecloud.api.server.ServerState;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -22,4 +23,7 @@ public record ServerDetails(
         @Nullable String createdAt,
         @Nullable String updatedAt
 ) {
+    public ServerDetails {
+        properties = ReadOnlyValues.copyMap(properties);
+    }
 }

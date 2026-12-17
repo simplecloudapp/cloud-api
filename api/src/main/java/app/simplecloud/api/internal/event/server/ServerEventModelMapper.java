@@ -108,7 +108,7 @@ final class ServerEventModelMapper {
         BaseServerConfig base = config.getBaseConfig();
         var settings = ServerSettings.embeddedGroup(
                 base.getName(), ProtoConversionUtil.convertServerTypeToString(base.getType()),
-                new ArrayList<>(base.getTagsList()), properties(base),
+                base.getTagsList(), properties(base),
                 new EventGroupConfigs(config), time, time
         );
         return new GroupImpl(id, settings);
@@ -129,7 +129,7 @@ final class ServerEventModelMapper {
         var settings = new ServerSettings(
                 base.getName(), ProtoConversionUtil.convertServerTypeToString(base.getType()),
                 base.getMinMemory(), base.getMaxMemory(), maxPlayers(runtime, base), base.getActive(), null,
-                new ArrayList<>(base.getTagsList()), properties(base), configs, time, time
+                base.getTagsList(), properties(base), configs, time, time
         );
         String host = config.getDeploymentHost().isBlank() ? runtimeHost : config.getDeploymentHost();
         return new PersistentServerImpl(id, settings, host, 0);

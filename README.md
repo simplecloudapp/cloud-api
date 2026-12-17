@@ -73,6 +73,27 @@ compileOnly 'app.simplecloud.api:api:VERSION'
 </dependencies>
 ```
 
+#### Updating properties in 0.1.0-platform.64
+
+Maps and tag lists returned by the Java API are read-only, including nested maps and lists.
+Editing them throws `UnsupportedOperationException`, even with synchronization off.
+To save a change, send just the keys you want to update.
+
+```java
+api.server().updateServerProperty(server.getServerId(), "gameState", "INGAME");
+```
+
+For request objects, set the properties or tags on the builder or use the request's setter.
+Requests copy the maps and tag lists you supply, including nested maps and lists.
+You can still edit your original collections.
+
+#### Sharing connections
+
+Plugins using the same installed API share connections when their network, credential,
+Controller URL, NATS URL and failover delay match. Plugins bundling their own API classes
+use separate connections. Close each instance when you finish using it. The last close
+releases the shared connections.
+
 ### Go
 
 > Requires Go 1.26 or newer. For usage and examples see the [Go SDK README](go/README.md).

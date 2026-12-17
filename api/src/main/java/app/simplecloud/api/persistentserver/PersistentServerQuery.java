@@ -4,6 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -21,9 +22,10 @@ public class PersistentServerQuery {
     public PersistentServerQuery() {
     }
 
+    /** Returns a read-only view of the tag filter, or {@code null} if unset. */
     @Nullable
     public List<String> getTags() {
-        return tags;
+        return tags == null ? null : Collections.unmodifiableList(tags);
     }
 
     /**

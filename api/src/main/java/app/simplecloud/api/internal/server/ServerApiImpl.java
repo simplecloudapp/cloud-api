@@ -6,6 +6,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.query.QueryChecks;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpServerMapper;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -224,8 +225,7 @@ public class ServerApiImpl implements ServerApi {
                 cache.invalidateAll(QueryKey.of("servers"));
                 cache.invalidateAll(QueryKey.of("server", "numerical"));
 
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -253,8 +253,7 @@ public class ServerApiImpl implements ServerApi {
                 cache.invalidateAll(QueryKey.of("servers"));
                 cache.invalidateAll(QueryKey.of("server", "numerical"));
 
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }

@@ -35,15 +35,14 @@ public interface PersistentServer extends ServerBase {
     /**
      * Returns the priority of this persistent server.
      *
-     * @return the priority, or null for a persistent server nested in a server read over HTTP
+     * @return the priority, or null if omitted from the server details
      */
     @Nullable Integer getPriority();
 
     /**
      * Returns the current player count of the running instance.
      *
-     * <p>Returns {@code 0} when no running instance exists, and for a persistent server nested in a server read over
-     * HTTP.
+     * <p>Returns {@code 0} when no instance is running or the count is unavailable.
      *
      * @return current player count
      */

@@ -13,6 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 
@@ -21,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Runs connects through the generated REST client against a local HTTP server, because how that client
+ * Runs player requests through the generated REST client against a local HTTP server, because how that client
  * fails on an answer it can't read decides which exception plugins see.
  */
 class PlayerApiImplControllerAnswerTest {
@@ -40,6 +42,33 @@ class PlayerApiImplControllerAnswerTest {
     @AfterEach
     void stopController() throws IOException {
         controller.close();
+    }
+
+    @Test
+    void playerPropertyReadsAndWritesReturnReadOnlyMaps() {
+        PlayerApiImpl api = playerApi();
+        Map<String, String> properties = Map.of("rank", "member");
+        String answer = "{\"properties\":{\"rank\":\"member\"}}";
+
+        controller.enqueue(jsonAnswer(answer));
+        assertReadOnlyRank(api.getPlayerProperties(PLAYER_ID).join());
+
+        controller.enqueue(jsonAnswer(answer));
+        assertReadOnlyRank(api.setPlayerProperties(PLAYER_ID, properties).join());
+
+        controller.enqueue(jsonAnswer(answer));
+        assertReadOnlyRank(api.updatePlayerProperties(PLAYER_ID, properties).join());
+
+        controller.enqueue(jsonAnswer("{}"));
+        controller.enqueue(jsonAnswer("{\"properties\":null}"));
+        Map<String, String> remaining = api.deletePlayerProperties(PLAYER_ID, List.of("rank")).join();
+        assertEquals(Map.of(), remaining);
+        assertThrows(UnsupportedOperationException.class, () -> remaining.put("rank", "admin"));
+    }
+
+    private static void assertReadOnlyRank(Map<String, String> properties) {
+        assertEquals(Map.of("rank", "member"), properties);
+        assertThrows(UnsupportedOperationException.class, properties::clear);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.simplecloud.api.blueprint;
 
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -26,13 +27,17 @@ public class RuntimeConfig {
         this.type = type;
     }
 
+    /**
+     * Returns a read-only snapshot of the runtime settings, or {@code null} if unset.
+     * Nested maps and lists are also read-only.
+     */
     @Nullable
     public Map<String, Object> getWith() {
         return with;
     }
 
     public void setWith(@Nullable Map<String, Object> with) {
-        this.with = with;
+        this.with = ReadOnlyValues.copyMap(with);
     }
 
     public static class Builder {

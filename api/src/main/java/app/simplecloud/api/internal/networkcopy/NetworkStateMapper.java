@@ -23,9 +23,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -54,7 +51,7 @@ final class NetworkStateMapper {
                 group.getScalingJson().toStringUtf8());
         ServerSettings settings = new ServerSettings(
                 group.getName(), group.getType(), group.getMinMemory(), group.getMaxMemory(), group.getMaxPlayers(),
-                group.getActive(), group.getPriority(), List.copyOf(group.getTagsList()),
+                group.getActive(), group.getPriority(), group.getTagsList(),
                 readProperties(group.getPropertiesJson()), configs,
                 formatTimestampMicros(group.getCreatedAtMicros()), formatTimestampMicros(group.getUpdatedAtMicros()));
         return new GroupImpl(toUuidText(group.getId()), settings);
@@ -67,7 +64,7 @@ final class NetworkStateMapper {
                 server.getWorkflowsJson().toStringUtf8(), null, null);
         return new ServerSettings(
                 server.getName(), server.getType(), server.getMinMemory(), server.getMaxMemory(), server.getMaxPlayers(),
-                server.getActive(), server.getPriority(), List.copyOf(server.getTagsList()),
+                server.getActive(), server.getPriority(), server.getTagsList(),
                 readProperties(server.getPropertiesJson()), configs,
                 formatTimestampMicros(server.getCreatedAtMicros()), formatTimestampMicros(server.getUpdatedAtMicros()));
     }
@@ -99,24 +96,7 @@ final class NetworkStateMapper {
     }
 
     private static @Nullable Map<String, Object> readProperties(ByteString json) {
-        Map<String, Object> properties = GSON.fromJson(json.toStringUtf8(), PROPERTIES_TYPE);
-        if (properties == null) {
-            return null;
-        }
-        properties.replaceAll((key, value) -> readOnlyValue(value));
-        return Collections.unmodifiableMap(properties);
-    }
-
-    private static @Nullable Object readOnlyValue(@Nullable Object value) {
-        if (value instanceof Map<?, ?> map) {
-            Map<Object, Object> result = new LinkedHashMap<>();
-            map.forEach((key, nested) -> result.put(key, readOnlyValue(nested)));
-            return Collections.unmodifiableMap(result);
-        }
-        if (value instanceof List<?> list) {
-            return list.stream().map(NetworkStateMapper::readOnlyValue).toList();
-        }
-        return value;
+        return GSON.fromJson(json.toStringUtf8(), PROPERTIES_TYPE);
     }
 
     // Lower-case text, so the order of the texts is the order of the id bytes.

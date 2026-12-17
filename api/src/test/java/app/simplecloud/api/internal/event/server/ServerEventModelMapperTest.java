@@ -50,6 +50,22 @@ class ServerEventModelMapperTest {
     }
 
     @Test
+    void eventServerAndItsParentHaveReadOnlyProperties() {
+        var base = BaseServerConfig.newBuilder().putProperties("map", "Desert").addTags("hub").build();
+        var event = ServerUpdatedEvent.newBuilder()
+                .setPersistentServerId("persistent")
+                .setConfig(base)
+                .setPersistentServerConfig(PersistentServerConfig.newBuilder().setBaseConfig(base))
+                .build();
+
+        var server = new ServerUpdatedEventImpl(event).getServer();
+
+        assertThrows(UnsupportedOperationException.class, server.getProperties()::clear);
+        assertThrows(UnsupportedOperationException.class, server.getPersistentServer().getProperties()::clear);
+        assertThrows(UnsupportedOperationException.class, server.getPersistentServer().getTags()::clear);
+    }
+
+    @Test
     void onlyTheRunningServerReportsTheRuntimePlayerCount() {
         var base = BaseServerConfig.newBuilder()
                 .setMaxPlayers(20)

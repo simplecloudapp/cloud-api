@@ -10,6 +10,7 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.query.QueryChecks;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpGroupMapper;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -21,7 +22,6 @@ import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -472,8 +472,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -501,8 +500,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
