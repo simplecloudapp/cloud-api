@@ -48,10 +48,10 @@ class ServerFromCopyTest {
     void aServerShowsTheGroupAndPersistentServerOfTheLists() throws IOException, InterruptedException {
         try (LocalControllerWithCopy localController = startAnswering(buildSnapshot())) {
             CloudApiOptions options = buildOptions(localController);
-            ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getReader());
-            GroupApiImpl groupApi = new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getReader());
+            ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getNetworkCopy());
+            GroupApiImpl groupApi = new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getNetworkCopy());
             PersistentServerApiImpl persistentServerApi =
-                    new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getReader());
+                    new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getNetworkCopy());
 
             List<Server> servers = serverApi.getAllServers().join();
             Map<String, Group> groupsById = new HashMap<>();
@@ -78,7 +78,7 @@ class ServerFromCopyTest {
     void sharedObjectsHaveReadOnlyCollectionsAndSeparateConfigs() throws IOException, InterruptedException {
         try (LocalControllerWithCopy localController = startAnswering(buildSnapshot())) {
             CloudApiOptions options = buildOptions(localController);
-            ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getReader());
+            ServerApiImpl serverApi = new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, localController.getNetworkCopy());
 
             Server server = serverApi.getAllServers().join().getFirst();
             assertSame(server, serverApi.getServerById(server.getServerId()).join());

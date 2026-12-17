@@ -15,7 +15,7 @@ import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.BlueprintsApi;
@@ -488,9 +488,9 @@ class GroupApiImplTest {
 
     private static GroupApiImpl createGroupApi(ServerGroupsApi serverGroupsApi, InlineBlueprintSupport inlineBlueprintSupport) {
         CloudApiOptions options = options();
-        NetworkCopyReader copyReader = LocalControllerWithCopy.disconnectedReader();
+        NetworkCopy networkCopy = LocalControllerWithCopy.disconnectedNetworkCopy();
         return new GroupApiImpl(
-                options, new NoOpQueryCache(), serverGroupsApi, inlineBlueprintSupport, ForkJoinPool.commonPool(), copyReader);
+                options, new NoOpQueryCache(), serverGroupsApi, inlineBlueprintSupport, ForkJoinPool.commonPool(), networkCopy);
     }
 
     private static CloudApiOptions options() {

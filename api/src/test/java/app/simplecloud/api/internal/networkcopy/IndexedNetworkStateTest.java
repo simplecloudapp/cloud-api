@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class NetworkCopyTest {
+class IndexedNetworkStateTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final String GROUP_A_ID = "0a000000-0000-4000-8000-000000000301";
@@ -63,7 +63,7 @@ class NetworkCopyTest {
                 .addMetrics(metrics)
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
         Server server = contents.findServerById(serverId);
 
         assertEquals(serverId, server.getServerId());
@@ -92,7 +92,7 @@ class NetworkCopyTest {
         StateServer stateServer = buildStateServerOfPersistentServer(serverId);
         NetworkState snapshot = NetworkState.newBuilder().addServers(stateServer).build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
         Server summary = contents.findServerById(serverId);
 
         assertNull(summary.getServerGroupId());
@@ -115,7 +115,7 @@ class NetworkCopyTest {
                 .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000203", GROUP_A_ID, 1))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         List<String> expected = List.of(
                 "00000000-0000-4000-8000-000000000203",
@@ -135,7 +135,7 @@ class NetworkCopyTest {
                 .addServerGroups(buildStateServerGroup("0a000000-0000-4000-8000-000000000300", "newer too", "2026-11-17T09:00:00.5Z"))
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         List<String> names = new ArrayList<>();
         for (Group group : contents.listGroups(null)) {
@@ -158,7 +158,7 @@ class NetworkCopyTest {
                 .addMetrics(metrics)
                 .build();
 
-        NetworkContents contents = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         Server summary = contents.listServers(null).getFirst();
         assertEquals("2026-11-17T10:00:00Z", summary.getCreatedAt());
@@ -197,13 +197,13 @@ class NetworkCopyTest {
                 .addPersistentServers(buildStatePersistentServer(newPersistentServerId, "creative", "2026-11-17T09:00:00Z"))
                 .addDeletedPersistentServerIds(toUuidBytes(deletedPersistentServerId))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
+        IndexedNetworkState indexedState = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
 
-        NetworkCopy updated = networkCopy.withBatch(batch);
+        IndexedNetworkState updated = indexedState.withBatch(batch);
         NetworkContents contents = updated.buildContents();
 
-        assertEquals(10, networkCopy.revision());
-        assertEquals("lobby", networkCopy.buildContents().findGroupById(GROUP_A_ID).getName());
+        assertEquals(10, indexedState.revision());
+        assertEquals("lobby", indexedState.buildContents().findGroupById(GROUP_A_ID).getName());
         assertEquals(12, updated.revision());
         assertEquals(List.of(newServerId, changedServerId), listServerIds(contents));
         Server changedServer = contents.findServerById(changedServerId);
@@ -248,13 +248,13 @@ class NetworkCopyTest {
                 .addServers(changedServer.toBuilder().setNumericalId(7).setContentHash(0x0101).build())
                 .addDeletedServerIds(toUuidBytes(deletedServerId))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
-        assertEquals(0x8000_0000_0000_0700L, networkCopy.computeChecksum());
+        IndexedNetworkState indexedState = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        assertEquals(0x8000_0000_0000_0700L, indexedState.computeChecksum());
 
-        NetworkCopy updated = networkCopy.withBatch(batch);
+        IndexedNetworkState updated = indexedState.withBatch(batch);
 
         assertEquals(0x8000_0000_0000_0501L, updated.computeChecksum());
-        assertEquals(0x8000_0000_0000_0700L, networkCopy.computeChecksum());
+        assertEquals(0x8000_0000_0000_0700L, indexedState.computeChecksum());
     }
 
     @Test
@@ -266,12 +266,12 @@ class NetworkCopyTest {
                 .addServers(serverWithNewMetrics)
                 .addMetrics(buildMetrics(serverWithOldMetrics.getId(), 5))
                 .build();
-        NetworkCopy networkCopy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
+        IndexedNetworkState indexedState = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
 
-        NetworkCopy updated = networkCopy.withMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
+        IndexedNetworkState updated = indexedState.withMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
         List<Server> servers = updated.buildContents().listServers(null);
 
-        assertEquals(5, networkCopy.buildContents().listServers(null).getFirst().getPlayerCount());
+        assertEquals(5, indexedState.buildContents().listServers(null).getFirst().getPlayerCount());
 
         assertEquals(0, servers.get(0).getPlayerCount());
         assertEquals("", servers.get(0).getLastActivity());
@@ -297,9 +297,9 @@ class NetworkCopyTest {
                 .addMetrics(buildMetrics(starting.getId(), 5))
                 .build();
 
-        NetworkCopy copy = NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID);
-        PersistentServer before = copy.buildContents().findPersistentServerById(PERSISTENT_SERVER_ID);
-        NetworkCopy updated = copy.withMetrics(List.of(buildMetrics(available.getId(), 1)));
+        IndexedNetworkState indexedState = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        PersistentServer before = indexedState.buildContents().findPersistentServerById(PERSISTENT_SERVER_ID);
+        IndexedNetworkState updated = indexedState.withMetrics(List.of(buildMetrics(available.getId(), 1)));
         PersistentServer after = updated.buildContents().findPersistentServerById(PERSISTENT_SERVER_ID);
 
         assertEquals(7, before.getPlayerCount());
@@ -315,7 +315,7 @@ class NetworkCopyTest {
                 .addServerGroups(unreadableStateServerGroup)
                 .build();
 
-        assertThrows(RuntimeException.class, () -> NetworkCopy.createFromSnapshot(snapshot, NETWORK_ID));
+        assertThrows(RuntimeException.class, () -> IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID));
     }
 
     private static StateServer buildStateServerOfGroup(String id, String groupId, int numericalId) {

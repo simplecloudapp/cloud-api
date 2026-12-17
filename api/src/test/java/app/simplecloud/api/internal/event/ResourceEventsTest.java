@@ -3,7 +3,7 @@ package app.simplecloud.api.internal.event;
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
@@ -40,7 +40,7 @@ class ResourceEventsTest {
 
     private MockWebServer controllerHttp;
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
-    private NetworkCopyReader copyReader;
+    private NetworkCopy networkCopy;
     private final AtomicInteger handlerCallCount = new AtomicInteger();
     private final AtomicLong revisionReadByHandler = new AtomicLong(NO_READ);
     private Subscription eventSubscription;
@@ -57,10 +57,10 @@ class ResourceEventsTest {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(loader, natsConnection);
-        copyReader = synchronizer.getReader();
+        networkCopy = synchronizer.getNetworkCopy();
         new NetworkStateSubscriber(NETWORK_ID, synchronizer).start(natsConnection.connection());
         deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);
-        ResourceEvents events = new ResourceEvents(natsConnection.connection(), NETWORK_ID, "group", copyReader);
+        ResourceEvents events = new ResourceEvents(natsConnection.connection(), NETWORK_ID, "group", networkCopy);
         eventSubscription = events.subscribe("created", message -> countCallAndRecordRevisionTheHandlerReads());
     }
 
@@ -125,7 +125,7 @@ class ResourceEventsTest {
 
     private void countCallAndRecordRevisionTheHandlerReads() {
         handlerCallCount.incrementAndGet();
-        NetworkContents contents = copyReader.findReadableContents();
+        NetworkContents contents = networkCopy.findReadableContents();
         revisionReadByHandler.set(contents == null ? NO_READ : contents.revision());
     }
 

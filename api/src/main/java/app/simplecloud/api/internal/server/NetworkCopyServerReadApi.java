@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.server;
 
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import org.jetbrains.annotations.Nullable;
@@ -10,21 +10,21 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 final class NetworkCopyServerReadApi implements InternalServerReadApi {
-    private final NetworkCopyReader copyReader;
+    private final NetworkCopy networkCopy;
 
-    NetworkCopyServerReadApi(NetworkCopyReader copyReader) {
-        this.copyReader = copyReader;
+    NetworkCopyServerReadApi(NetworkCopy networkCopy) {
+        this.networkCopy = networkCopy;
     }
 
     @Override
     public CompletableFuture<Optional<Server>> findServerById(String id) {
-        return copyReader.getReadableContents()
+        return networkCopy.getReadableContents()
                 .thenApply(contents -> Optional.ofNullable(contents.findServerById(id)));
     }
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        return copyReader.getReadableContents()
+        return networkCopy.getReadableContents()
                 .thenApply(contents -> Optional.ofNullable(contents.findServerByNumericalId(groupName, numericalId)));
     }
 
@@ -37,7 +37,7 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
-        return copyReader.getReadableContents()
+        return networkCopy.getReadableContents()
                 .thenApply(contents -> contents.listServers(query));
     }
 }

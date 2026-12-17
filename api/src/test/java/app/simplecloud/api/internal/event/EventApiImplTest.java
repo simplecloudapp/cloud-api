@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
@@ -35,7 +35,7 @@ class EventApiImplTest {
 
     private MockWebServer controllerHttp;
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
-    private NetworkCopyReader copyReader;
+    private NetworkCopy networkCopy;
 
     @BeforeEach
     void startCopyAtRevision5() throws IOException, InterruptedException {
@@ -49,7 +49,7 @@ class EventApiImplTest {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(loader, natsConnection);
-        copyReader = synchronizer.getReader();
+        networkCopy = synchronizer.getNetworkCopy();
         new NetworkStateSubscriber(NETWORK_ID, synchronizer).start(natsConnection.connection());
         deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);
     }
@@ -61,11 +61,11 @@ class EventApiImplTest {
 
     @Test
     void playerAndBlueprintEventsReachTheirHandlersAtOnceAlthoughTheCopyLacksTheirRevision() {
-        EventApiImpl eventApi = new EventApiImpl(natsConnection.connection(), NETWORK_ID, NO_PLAYER_API, copyReader);
+        EventApiImpl eventApi = new EventApiImpl(natsConnection.connection(), NETWORK_ID, NO_PLAYER_API, networkCopy);
         AtomicInteger handledEventCount = new AtomicInteger();
         eventApi.player().onProfileChanged(event -> handledEventCount.incrementAndGet());
         eventApi.blueprint().onCreated(event -> handledEventCount.incrementAndGet());
-        assertNotNull(copyReader.findReadableContents());
+        assertNotNull(networkCopy.findReadableContents());
 
         assertTimeout(Duration.ofSeconds(1), () -> {
             deliverAtRevision6(NETWORK_ID + ".event.player.profile-changed");

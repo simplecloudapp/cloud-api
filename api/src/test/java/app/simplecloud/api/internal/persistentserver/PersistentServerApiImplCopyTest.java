@@ -7,7 +7,7 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -67,7 +67,7 @@ class PersistentServerApiImplCopyTest {
             + "\"type\":\"SERVER\",\"max_players\":30,\"properties\":{\"motd\":\"hello\"}}";
 
     private LocalControllerWithCopy localController;
-    private NetworkCopyReader copyReader;
+    private NetworkCopy networkCopy;
     private PersistentServerApiImpl api;
 
     @BeforeEach
@@ -75,8 +75,8 @@ class PersistentServerApiImplCopyTest {
         localController = new LocalControllerWithCopy(NETWORK_ID, buildSnapshot());
         localController.serveList(PERSISTENT_SERVER_LIST_READ, PERSISTENT_SERVER_LIST_JSON);
         localController.replyToWritesWith(WRITE_RESPONSE_JSON);
-        copyReader = localController.getReader();
-        api = new PersistentServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, copyReader);
+        networkCopy = localController.getNetworkCopy();
+        api = new PersistentServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, networkCopy);
     }
 
     @AfterEach
@@ -123,7 +123,7 @@ class PersistentServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 executorThatFailsTheTest,
-                copyReader
+                networkCopy
         );
         localController.receive("pulse", buildPulseAtRevision5());
 
@@ -166,7 +166,7 @@ class PersistentServerApiImplCopyTest {
                 new QueryCacheImpl(CacheConfig.DEFAULT),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                copyReader
+                networkCopy
         );
         localController.serveList(PERSISTENT_SERVER_LIST_READ, SKYBLOCK_LIST_JSON);
         cachingApi.findPersistentServerById(SKYBLOCK_ID).join();
@@ -186,7 +186,7 @@ class PersistentServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 heldTasks::add,
-                copyReader
+                networkCopy
         );
         PersistentServerQuery query = PersistentServerQuery.create().filterByTags("main").filterByActive(true).limit(5);
 
@@ -209,7 +209,7 @@ class PersistentServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                LocalControllerWithCopy.disconnectedReader()
+                LocalControllerWithCopy.disconnectedNetworkCopy()
         );
 
         Optional<PersistentServer> persistentServerFoundById = apiWithoutCopy.findPersistentServerById(SURVIVAL_ID).join();
@@ -230,7 +230,7 @@ class PersistentServerApiImplCopyTest {
                 new QueryCacheImpl(CacheConfig.DEFAULT),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                copyReader
+                networkCopy
         );
         cachingApi.getAllPersistentServers(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
@@ -255,7 +255,7 @@ class PersistentServerApiImplCopyTest {
 
         PersistentServer createdPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> creation.get());
         assertEquals(SURVIVAL_ID, createdPersistentServer.getPersistentServerId());
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -269,7 +269,7 @@ class PersistentServerApiImplCopyTest {
 
         PersistentServer updatedPersistentServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Integer.valueOf(30), updatedPersistentServer.getMaxPlayers());
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -281,7 +281,7 @@ class PersistentServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -295,7 +295,7 @@ class PersistentServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, deletion::get);
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
         assertTrue(localController.getRequests().contains(BLUEPRINT_DELETE));
     }
 
@@ -310,7 +310,7 @@ class PersistentServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -323,7 +323,7 @@ class PersistentServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, PERSISTENT_SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -333,7 +333,7 @@ class PersistentServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertNull(copyReader.findReadableContents());
+        assertNull(networkCopy.findReadableContents());
     }
 
     private List<CompletableFuture<?>> runEachRefusedRead(PersistentServerQuery refusedQuery) {

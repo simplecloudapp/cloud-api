@@ -8,7 +8,7 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.server.Server;
@@ -74,7 +74,7 @@ class ServerApiImplCopyTest {
             + "\"properties\":{\"motd\":\"hello\"}}";
 
     private LocalControllerWithCopy localController;
-    private NetworkCopyReader copyReader;
+    private NetworkCopy networkCopy;
     private ServerApiImpl api;
 
     @BeforeEach
@@ -82,8 +82,8 @@ class ServerApiImplCopyTest {
         localController = new LocalControllerWithCopy(NETWORK_ID, buildSnapshot());
         localController.serveList(SERVER_LIST_READ, SERVER_LIST_JSON);
         localController.replyToWritesWith(WRITE_RESPONSE_JSON);
-        copyReader = localController.getReader();
-        api = new ServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, copyReader);
+        networkCopy = localController.getNetworkCopy();
+        api = new ServerApiImpl(buildOptions(), new NoOpQueryCache(), ApiClients.create(buildOptions()), Runnable::run, networkCopy);
     }
 
     @AfterEach
@@ -94,8 +94,8 @@ class ServerApiImplCopyTest {
     @Test
     void losingTheCopyAfterSelectionFailsOnlyThatRead() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(copyReader);
-        assertEquals(ReadMode.LOCAL, copyReader.getReadMode());
+        NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(networkCopy);
+        assertEquals(ReadMode.LOCAL, networkCopy.getReadMode());
 
         localController.reportInterruption();
 
@@ -104,7 +104,7 @@ class ServerApiImplCopyTest {
         CloudApiException cause = assertInstanceOf(CloudApiException.class, failure.getCause());
         assertEquals(CloudApiException.Reason.UNAVAILABLE, cause.getReason());
 
-        assertEquals(ReadMode.HTTP, copyReader.getReadMode());
+        assertEquals(ReadMode.HTTP, networkCopy.getReadMode());
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(api.getAllServers(null).join()));
         assertEquals(List.of(SNAPSHOT_LOAD, SERVER_LIST_READ), localController.getRequests());
     }
@@ -169,7 +169,7 @@ class ServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 executorThatFailsTheTest,
-                copyReader
+                networkCopy
         );
         localController.receive("pulse", buildPulseAtRevision5());
 
@@ -227,7 +227,7 @@ class ServerApiImplCopyTest {
                 new QueryCacheImpl(CacheConfig.DEFAULT),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                copyReader
+                networkCopy
         );
         localController.serveList(SERVER_LIST_READ, THIRD_SERVER_LIST_JSON);
         cachingApi.findServerById(THIRD_SERVER_ID).join();
@@ -246,7 +246,7 @@ class ServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                LocalControllerWithCopy.disconnectedReader()
+                LocalControllerWithCopy.disconnectedNetworkCopy()
         );
 
         Optional<Server> serverFoundById = apiWithoutCopy.findServerById(FIRST_SERVER_ID).join();
@@ -269,7 +269,7 @@ class ServerApiImplCopyTest {
                 new NoOpQueryCache(),
                 ApiClients.create(buildOptions()),
                 heldTasks::add,
-                copyReader
+                networkCopy
         );
         localController.serveList(SERVER_LIST_READ, "{\"servers\":[]}");
         ServerQuery exactLookup = ServerQuery.create().filterByServerGroupName("lobby").filterByNumericalId(1);
@@ -298,7 +298,7 @@ class ServerApiImplCopyTest {
                 new QueryCacheImpl(CacheConfig.DEFAULT),
                 ApiClients.create(buildOptions()),
                 Runnable::run,
-                copyReader
+                networkCopy
         );
         cachingApi.getAllServers(null).join();
         localController.receive("pulse", buildPulseAtRevision5());
@@ -322,7 +322,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_STOP, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> stop.get());
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -335,7 +335,7 @@ class ServerApiImplCopyTest {
 
         Server updatedServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(FIRST_SERVER_ID, updatedServer.getServerId());
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -349,7 +349,7 @@ class ServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, update::get);
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -363,7 +363,7 @@ class ServerApiImplCopyTest {
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -376,7 +376,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, copyReader.findReadableContents().revision());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
@@ -385,11 +385,11 @@ class ServerApiImplCopyTest {
         localController.omitRevisionHeaders();
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
-        NetworkContents contentsAfterWrites = copyReader.findReadableContents();
+        NetworkContents contentsAfterWrites = networkCopy.findReadableContents();
         localController.receive("pulse", buildPulseAtRevision5());
 
         assertNull(contentsAfterWrites);
-        assertEquals(5, copyReader.findReadableContents().revision());
+        assertEquals(5, networkCopy.findReadableContents().revision());
         assertEquals(List.of(SNAPSHOT_LOAD, SNAPSHOT_LOAD), listSnapshotLoads());
     }
 

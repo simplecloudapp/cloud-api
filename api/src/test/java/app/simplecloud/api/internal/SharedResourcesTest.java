@@ -6,7 +6,7 @@ import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.connection.ConnectionStatus;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.nats.NatsSubscriber;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.web.ApiClient;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
@@ -456,13 +456,13 @@ class SharedResourcesTest {
                     .disableCache());
             try (CloudApiImpl api = (CloudApiImpl) CloudApi.create(brokerOptions);
                  Connection controllerNats = Nats.connect(natsServer.url())) {
-                NetworkCopyReader copyReader = sharedResources(api).getNetworkCopyReader();
+                NetworkCopy networkCopy = sharedResources(api).getNetworkCopy();
                 awaitClientId(api);
                 // The network copy subscribed before the connection became current, so after this flush the broker has
                 // its subscriptions.
                 api.getNatsConnection().flush(Duration.ofSeconds(5));
                 publishPulse(controllerNats, copyNetworkId);
-                awaitCondition(() -> copyReader.findReadableContents() != null);
+                awaitCondition(() -> networkCopy.findReadableContents() != null);
 
                 readEachKindById(api);
                 assertEquals(0, listReadCount.get());
@@ -546,7 +546,7 @@ class SharedResourcesTest {
         }
     }
 
-    // Each kind through its own API class, as each class gets its own reference to the reader.
+    // Each kind through its own API class, as each class gets its own reference to the network copy.
     private static void readEachKindById(CloudApiImpl api) {
         assertTrue(api.server().findServerById(COPY_SERVER_ID).join().isPresent());
         assertTrue(api.group().findGroupById(COPY_GROUP_ID).join().isPresent());

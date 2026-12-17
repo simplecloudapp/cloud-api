@@ -11,7 +11,7 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.event.EventApiImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
@@ -72,12 +72,12 @@ public class CloudApiImpl implements CloudApi {
 
             // Initialize APIs with cache
             this.apiClient = ApiClients.create(options, sharedResources.getHttpClient());
-            NetworkCopyReader copyReader = sharedResources.getNetworkCopyReader();
+            NetworkCopy networkCopy = sharedResources.getNetworkCopy();
             this.playerApi = new PlayerApiImpl(options, natsConnection.asConnection(), apiClient, executor);
-            this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi, copyReader);
-            this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor, copyReader);
-            this.groupApi = new GroupApiImpl(options, queryCache, apiClient, executor, copyReader);
-            this.persistentServerApi = new PersistentServerApiImpl(options, queryCache, apiClient, executor, copyReader);
+            this.eventApi = new EventApiImpl(natsConnection.asConnection(), options.getNetworkId(), playerApi, networkCopy);
+            this.serverApi = new ServerApiImpl(options, queryCache, apiClient, executor, networkCopy);
+            this.groupApi = new GroupApiImpl(options, queryCache, apiClient, executor, networkCopy);
+            this.persistentServerApi = new PersistentServerApiImpl(options, queryCache, apiClient, executor, networkCopy);
 
             if (cacheConfig.isEnabled() && cacheConfig.isAutoInvalidateOnEvents()) {
                 long batchWindowMs = cacheConfig.getEventBatchWindow().toMillis();

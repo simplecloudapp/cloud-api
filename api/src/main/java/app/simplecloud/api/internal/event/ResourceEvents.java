@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.event;
 
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
@@ -14,13 +14,13 @@ public final class ResourceEvents {
 
     private final Dispatcher dispatcher;
     private final String subjectPrefix;
-    private final NetworkCopyReader copyReader;
+    private final NetworkCopy networkCopy;
 
-    ResourceEvents(Connection natsConnection, String networkId, String resource, NetworkCopyReader copyReader) {
+    ResourceEvents(Connection natsConnection, String networkId, String resource, NetworkCopy networkCopy) {
         // Waiting for a revision here must not block delivery of the batch that supplies it.
         this.dispatcher = natsConnection.createDispatcher(null);
         this.subjectPrefix = networkId + ".event." + resource + ".";
-        this.copyReader = copyReader;
+        this.networkCopy = networkCopy;
     }
 
     public app.simplecloud.api.event.Subscription subscribe(String action, MessageHandler handler) {
@@ -38,7 +38,7 @@ public final class ResourceEvents {
             MessageHandler handler
     ) throws InterruptedException {
         StateRevision publishedRevision = StateRevision.fromNatsHeaders(message.getHeaders());
-        copyReader.awaitEventRevision(publishedRevision);
+        networkCopy.awaitEventRevision(publishedRevision);
         // jnats checks the subscription only before it calls this handler, so it misses an end during the wait.
         Subscription subscription = subscriptionHolder.get();
         boolean endedDuringWait = subscription != null && !subscription.isActive();

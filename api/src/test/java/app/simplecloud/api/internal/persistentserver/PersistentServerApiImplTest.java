@@ -6,7 +6,7 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
@@ -292,9 +292,9 @@ class PersistentServerApiImplTest {
 
     private static PersistentServerApiImpl createPersistentServerApi(PersistentServersApi persistentServersApi, InlineBlueprintSupport inlineBlueprintSupport) {
         CloudApiOptions options = options();
-        NetworkCopyReader copyReader = LocalControllerWithCopy.disconnectedReader();
+        NetworkCopy networkCopy = LocalControllerWithCopy.disconnectedNetworkCopy();
         return new PersistentServerApiImpl(
-                options, new NoOpQueryCache(), persistentServersApi, inlineBlueprintSupport, ForkJoinPool.commonPool(), copyReader);
+                options, new NoOpQueryCache(), persistentServersApi, inlineBlueprintSupport, ForkJoinPool.commonPool(), networkCopy);
     }
 
     private static CloudApiOptions options() {

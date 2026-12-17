@@ -11,7 +11,7 @@ import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.model.PersistentServerImpl;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -38,7 +38,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final CreateRequestDefaults createRequestDefaults;
     private final QueryCache cache;
     private final Executor executor;
-    private final NetworkCopyReader copyReader;
+    private final NetworkCopy networkCopy;
     private final HttpPersistentServerReadApi httpReadApi;
     private final NetworkCopyPersistentServerReadApi networkCopyReadApi;
 
@@ -46,14 +46,14 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                                    QueryCache cache,
                                    ApiClient httpClient,
                                    Executor executor,
-                                   NetworkCopyReader copyReader) {
+                                   NetworkCopy networkCopy) {
         this(
                 options,
                 cache,
                 createPersistentServersApi(options, httpClient),
                 new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
                 executor,
-                copyReader
+                networkCopy
         );
     }
 
@@ -62,16 +62,16 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             PersistentServersApi persistentServersApi,
                             InlineBlueprintSupport inlineBlueprintSupport,
                             Executor executor,
-                            NetworkCopyReader copyReader) {
+                            NetworkCopy networkCopy) {
         this.options = options;
         this.cache = cache;
         this.persistentServersApi = persistentServersApi;
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
-        this.copyReader = copyReader;
+        this.networkCopy = networkCopy;
         this.httpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, cache, executor);
-        this.networkCopyReadApi = new NetworkCopyPersistentServerReadApi(copyReader);
+        this.networkCopyReadApi = new NetworkCopyPersistentServerReadApi(networkCopy);
     }
 
     @Override
@@ -120,7 +120,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private InternalPersistentServerReadApi selectPersistentServerReadApi() {
-        return switch (copyReader.getReadMode()) {
+        return switch (networkCopy.getReadMode()) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };
@@ -193,7 +193,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             () -> persistentServerExistsWithBlueprint(request.getName(), blueprintId)
                     );
                 }
-                copyReader.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse);
 
                 ModelsCreatePersistentServerResponse response = httpResponse.getData();
 
@@ -238,7 +238,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         apiRequest
                 );
-                copyReader.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse);
 
                 ModelsUpdatePersistentServerResponse response = httpResponse.getData();
 
@@ -263,7 +263,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         options.getNetworkId(),
                         id
                 );
-                copyReader.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse);
 
                 // Invalidate this persistent server and list caches
                 cache.invalidate(QueryKey.of("persistentServer", id));
@@ -289,7 +289,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         request
                 );
-                copyReader.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -318,7 +318,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         request
                 );
-                copyReader.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

@@ -1,184 +1,247 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupSummary;
-import app.simplecloud.api.web.models.ModelsServerSummary;
-import build.buf.gen.simplecloud.controller.v2.NetworkState;
-import build.buf.gen.simplecloud.controller.v2.StateBatch;
-import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
-import build.buf.gen.simplecloud.controller.v2.StateServer;
-import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
-import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
-import com.google.protobuf.ByteString;
+import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.web.ApiResponse;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
-import static app.simplecloud.api.internal.networkcopy.StateSummaryMapper.toUuidText;
+// Snapshot requests and batch processing run outside this lock. Plugin reads never wait for HTTP.
+public final class NetworkCopy {
+    static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
 
-final class NetworkCopy {
-    private final String networkId;
-    private final long historyId;
-    private final long revision;
-    private final Map<String, ServerItem> serverItemsById;
-    private final Map<String, GroupItem> groupItemsById;
-    private final Map<String, PersistentServerItem> persistentServerItemsById;
-    private final Map<String, StateServerMetrics> metricsByServerId;
+    private final Clock clock;
+    private final ConnectionStatus connectionStatus;
+    private final Duration waitLimit;
 
-    // Player counts change between batches, so build server summaries with each pulse.
-    private record ServerItem(StateServer server, @Nullable Map<String, Object> properties) {
+    private @Nullable NetworkContents contents;
+    private @Nullable HandledPulse lastPulse;
+    private long interruptionCount;
+    private @Nullable Long currentHistoryId;
+    private @Nullable Long previousHistoryId;
+    private PendingChanges pendingChanges = new PendingChanges();
+    private @Nullable PendingChanges changesDuringSnapshot;
+
+    NetworkCopy(Clock clock, ConnectionStatus connectionStatus, Duration waitLimit) {
+        this.clock = clock;
+        this.connectionStatus = connectionStatus;
+        this.waitLimit = waitLimit;
     }
 
-    private record GroupItem(ModelsServerGroupSummary summary, long createdAtMicros, long contentHash) {
+    public synchronized ReadMode getReadMode() {
+        return canAnswerReads() ? ReadMode.LOCAL : ReadMode.HTTP;
     }
 
-    private record PersistentServerItem(ModelsPersistentServerSummary summary, long createdAtMicros, long contentHash) {
-    }
-
-    private NetworkCopy(String networkId, long historyId, long revision,
-                        Map<String, ServerItem> servers, Map<String, GroupItem> groups,
-                        Map<String, PersistentServerItem> persistentServers, Map<String, StateServerMetrics> metrics) {
-        this.networkId = networkId;
-        this.historyId = historyId;
-        this.revision = revision;
-        this.serverItemsById = servers;
-        this.groupItemsById = groups;
-        this.persistentServerItemsById = persistentServers;
-        this.metricsByServerId = metrics;
-    }
-
-    static NetworkCopy createFromSnapshot(NetworkState snapshot, String networkId) {
-        var servers = indexServers(snapshot.getServersList());
-        var groups = indexGroups(snapshot.getServerGroupsList());
-        var persistentServers = indexPersistentServers(snapshot.getPersistentServersList());
-        var metrics = indexMetrics(snapshot.getMetricsList());
-        return new NetworkCopy(networkId, snapshot.getHistoryId(), snapshot.getRevision(),
-                servers, groups, persistentServers, metrics);
-    }
-
-    long historyId() {
-        return historyId;
-    }
-
-    long revision() {
-        return revision;
-    }
-
-    boolean coversRevision(long requestedRevision) {
-        return Long.compareUnsigned(revision, requestedRevision) >= 0;
-    }
-
-    NetworkCopy withBatch(StateBatch batch) {
-        var servers = updated(serverItemsById, indexServers(batch.getServersList()), batch.getDeletedServerIdsList());
-        var groups = updated(groupItemsById, indexGroups(batch.getServerGroupsList()), batch.getDeletedServerGroupIdsList());
-        var persistentServers = updated(persistentServerItemsById,
-                indexPersistentServers(batch.getPersistentServersList()), batch.getDeletedPersistentServerIdsList());
-        return new NetworkCopy(networkId, historyId, batch.getRevision(),
-                servers, groups, persistentServers, metricsByServerId);
-    }
-
-    private static <T> Map<String, T> updated(Map<String, T> current, Map<String, T> changes, List<ByteString> deletions) {
-        if (changes.isEmpty() && deletions.isEmpty()) {
-            return current;
+    public CompletableFuture<NetworkContents> getReadableContents() {
+        NetworkContents readable = findReadableContents();
+        if (readable == null) {
+            return CompletableFuture.failedFuture(new CloudApiException(
+                    CloudApiException.Reason.UNAVAILABLE, "The network copy is no longer available"));
         }
-        Map<String, T> result = new HashMap<>(current);
-        result.putAll(changes);
-        for (ByteString id : deletions) {
-            result.remove(toUuidText(id));
+        return CompletableFuture.completedFuture(readable);
+    }
+
+    public synchronized @Nullable NetworkContents findReadableContents() {
+        return canAnswerReads() ? contents : null;
+    }
+
+    private boolean canAnswerReads() {
+        if (contents == null) {
+            return false;
         }
-        return Map.copyOf(result);
-    }
-
-    NetworkCopy withMetrics(List<StateServerMetrics> metrics) {
-        return new NetworkCopy(networkId, historyId, revision,
-                serverItemsById, groupItemsById, persistentServerItemsById, indexMetrics(metrics));
-    }
-
-    long computeChecksum() {
-        long checksum = 0;
-        for (ServerItem serverItem : serverItemsById.values()) {
-            checksum ^= serverItem.server().getContentHash();
+        if (pendingChanges.blocksReads()) {
+            return false;
         }
-        for (GroupItem groupItem : groupItemsById.values()) {
-            checksum ^= groupItem.contentHash();
+        if (lastPulse == null) {
+            return false;
         }
-        for (PersistentServerItem persistentServerItem : persistentServerItemsById.values()) {
-            checksum ^= persistentServerItem.contentHash();
+        if (!lastPulse.allowsAnswersAt(clock.nanoTime(), interruptionCount)) {
+            return false;
         }
-        return checksum;
+        return connectionStatus.isConnected();
     }
 
-    NetworkContents buildContents() {
-        List<ModelsServerSummary> servers = buildServerSummaries();
-        List<ModelsServerGroupSummary> groups = buildGroupSummaries();
-        List<ModelsPersistentServerSummary> persistentServers = buildPersistentServerSummaries();
-        return new NetworkContents(historyId, revision, servers, groups, persistentServers);
-    }
-
-    private List<ModelsServerSummary> buildServerSummaries() {
-        List<ModelsServerSummary> servers = new ArrayList<>(serverItemsById.size());
-        for (Map.Entry<String, ServerItem> entry : serverItemsById.entrySet()) {
-            ServerItem item = entry.getValue();
-            StateServerMetrics metrics = metricsByServerId.get(entry.getKey());
-            servers.add(StateSummaryMapper.buildServerSummary(networkId, item.server(), item.properties(), metrics));
+    public void awaitEventRevision(@Nullable StateRevision revision) {
+        if (revision != null) {
+            awaitRevision(revision);
         }
-        servers.sort(Comparator.comparing(ModelsServerSummary::getServerGroupId, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparingInt(ModelsServerSummary::getNumericalId)
-                .thenComparing(ModelsServerSummary::getServerId));
-        return servers;
     }
 
-    private List<ModelsServerGroupSummary> buildGroupSummaries() {
-        List<GroupItem> groups = new ArrayList<>(groupItemsById.values());
-        groups.sort(Comparator.comparingLong(GroupItem::createdAtMicros).reversed()
-                .thenComparing(group -> group.summary().getServerGroupId()));
-        return groups.stream().map(GroupItem::summary).toList();
-    }
-
-    private List<ModelsPersistentServerSummary> buildPersistentServerSummaries() {
-        List<PersistentServerItem> items = new ArrayList<>(persistentServerItemsById.values());
-        items.sort(Comparator.comparingLong(PersistentServerItem::createdAtMicros).reversed()
-                .thenComparing(item -> item.summary().getPersistentServerId()));
-        return items.stream().map(PersistentServerItem::summary).toList();
-    }
-
-    private static Map<String, ServerItem> indexServers(List<StateServer> servers) {
-        Map<String, ServerItem> items = new HashMap<>();
-        for (StateServer server : servers) {
-            Map<String, Object> properties = StateSummaryMapper.readProperties(server.getPropertiesJson());
-            items.put(toUuidText(server.getId()), new ServerItem(server, properties));
+    public void awaitWriteRevision(ApiResponse<?> response) {
+        StateRevision revision = StateRevision.fromHttpHeaders(response.getHeaders());
+        if (revision == null) {
+            requireSnapshotAfterWrite();
+            return;
         }
-        return Map.copyOf(items);
+        awaitRevision(revision);
     }
 
-    private static Map<String, GroupItem> indexGroups(List<StateServerGroup> groups) {
-        Map<String, GroupItem> items = new HashMap<>();
-        for (StateServerGroup group : groups) {
-            ModelsServerGroupSummary summary = StateSummaryMapper.buildGroupSummary(group);
-            items.put(summary.getServerGroupId(), new GroupItem(summary, group.getCreatedAtMicros(), group.getContentHash()));
+    private synchronized void awaitRevision(StateRevision revision) {
+        // Keep serving unrelated reads while the batch still has time to arrive.
+        waitForBatch(revision);
+        if (previousHistoryId != null && revision.historyId() == previousHistoryId) {
+            return;
         }
-        return Map.copyOf(items);
+        if (contents != null && contents.includes(revision)) {
+            return;
+        }
+        recordMissingRevision(revision);
     }
 
-    private static Map<String, PersistentServerItem> indexPersistentServers(List<StatePersistentServer> servers) {
-        Map<String, PersistentServerItem> items = new HashMap<>();
-        for (StatePersistentServer server : servers) {
-            ModelsPersistentServerSummary summary = StateSummaryMapper.buildPersistentServerSummary(server);
-            PersistentServerItem item = new PersistentServerItem(summary, server.getCreatedAtMicros(), server.getContentHash());
-            items.put(summary.getPersistentServerId(), item);
+    private void recordMissingRevision(StateRevision revision) {
+        pendingChanges.requireRevision(revision);
+        if (changesDuringSnapshot != null) {
+            changesDuringSnapshot.requireRevision(revision);
         }
-        return Map.copyOf(items);
+        notifyAll();
     }
 
-    private static Map<String, StateServerMetrics> indexMetrics(List<StateServerMetrics> metrics) {
-        Map<String, StateServerMetrics> items = new HashMap<>();
-        for (StateServerMetrics serverMetrics : metrics) {
-            items.put(toUuidText(serverMetrics.getServerId()), serverMetrics);
+    private void waitForBatch(StateRevision revision) {
+        // The monitor waits in real time even when tests pause the clock for pulses.
+        long deadline = System.nanoTime() + waitLimit.toNanos();
+        while (canCatchUpWithBatch(revision)) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) {
+                return;
+            }
+            try {
+                TimeUnit.NANOSECONDS.timedWait(this, remaining);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
-        return Map.copyOf(items);
+    }
+
+    private boolean canCatchUpWithBatch(StateRevision revision) {
+        NetworkContents readable = findReadableContents();
+        if (readable == null) {
+            return false;
+        }
+        if (readable.historyId() != revision.historyId()) {
+            return false;
+        }
+        return !readable.includes(revision);
+    }
+
+    private synchronized void requireSnapshotAfterWrite() {
+        pendingChanges.requireSnapshotAfterWrite();
+        if (changesDuringSnapshot != null) {
+            changesDuringSnapshot.requireSnapshotAfterWrite();
+        }
+        notifyAll();
+    }
+
+    synchronized @Nullable LoadReason requiredSnapshotReason() {
+        return pendingChanges.findSnapshotReason(contents);
+    }
+
+    synchronized void beginSnapshot() {
+        // The primary guarantees that a snapshot covers every change known before its request.
+        changesDuringSnapshot = new PendingChanges();
+    }
+
+    synchronized void snapshotFailed() {
+        changesDuringSnapshot = null;
+    }
+
+    synchronized void publishSnapshot(NetworkContents snapshot, HandledPulse pulse) {
+        pendingChanges = Objects.requireNonNull(changesDuringSnapshot, "No snapshot in progress");
+        changesDuringSnapshot = null;
+        switchToHistory(snapshot.historyId());
+        lastPulse = pulse;
+        publishContents(snapshot);
+    }
+
+    synchronized void publishMetrics(NetworkContents updated, HandledPulse pulse) {
+        lastPulse = pulse;
+        publishContents(updated);
+    }
+
+    synchronized void publishBatch(NetworkContents updated) {
+        publishContents(updated);
+    }
+
+    private void switchToHistory(long historyId) {
+        if (currentHistoryId != null && currentHistoryId != historyId) {
+            previousHistoryId = currentHistoryId;
+            pendingChanges.discardRevisionFrom(previousHistoryId);
+        }
+        currentHistoryId = historyId;
+    }
+
+    private void publishContents(NetworkContents updated) {
+        contents = updated;
+        pendingChanges.clearRevisionIfIncludedIn(updated);
+        notifyAll();
+    }
+
+    synchronized void withdrawContents() {
+        contents = null;
+        changesDuringSnapshot = null;
+        notifyAll();
+    }
+
+    synchronized void recordInterruption() {
+        interruptionCount++;
+        notifyAll();
+    }
+
+    synchronized long getInterruptionCount() {
+        return interruptionCount;
+    }
+
+    synchronized boolean needsReloadAfterInterruption(long interruptionCountAtArrival) {
+        // A pulse queued before a disconnect may finish after the connection has recovered.
+        return lastPulse != null && lastPulse.wasInterrupted(interruptionCountAtArrival);
+    }
+
+    private static final class PendingChanges {
+        private @Nullable StateRevision missingRevision;
+        private @Nullable LoadReason snapshotReason;
+
+        boolean blocksReads() {
+            return missingRevision != null || snapshotReason != null;
+        }
+
+        void requireRevision(StateRevision revision) {
+            if (missingRevision == null) {
+                missingRevision = revision;
+            } else if (missingRevision.historyId() != revision.historyId()) {
+                snapshotReason = LoadReason.HISTORY;
+            } else if (Long.compareUnsigned(revision.revision(), missingRevision.revision()) > 0) {
+                missingRevision = revision;
+            }
+        }
+
+        void requireSnapshotAfterWrite() {
+            snapshotReason = LoadReason.NO_REVISION;
+        }
+
+        @Nullable LoadReason findSnapshotReason(@Nullable NetworkContents contents) {
+            if (missingRevision == null) {
+                return snapshotReason;
+            }
+            if (contents != null && missingRevision.historyId() != contents.historyId()) {
+                return LoadReason.HISTORY;
+            }
+            return snapshotReason;
+        }
+
+        void discardRevisionFrom(long historyId) {
+            if (missingRevision != null && missingRevision.historyId() == historyId) {
+                missingRevision = null;
+            }
+        }
+
+        void clearRevisionIfIncludedIn(NetworkContents contents) {
+            if (missingRevision != null && contents.includes(missingRevision)) {
+                missingRevision = null;
+            }
+        }
     }
 }

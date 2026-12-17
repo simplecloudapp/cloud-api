@@ -2,7 +2,7 @@ package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
-import app.simplecloud.api.internal.networkcopy.NetworkCopyReader;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
@@ -27,7 +27,7 @@ final class SharedResources {
     private final SharingKey sharingKey;
     private final NatsFailoverConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
-    private final NetworkCopyReader copyReader;
+    private final NetworkCopy networkCopy;
     private final NetworkStateSubscriber networkStateSubscriber;
     private int instanceCount;
 
@@ -52,7 +52,7 @@ final class SharedResources {
         NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(
                 snapshotLoader, natsConnectionManager.getConnectionStatus()
         );
-        this.copyReader = synchronizer.getReader();
+        this.networkCopy = synchronizer.getNetworkCopy();
         this.networkStateSubscriber = new NetworkStateSubscriber(sharingKey.networkId(), synchronizer);
         try {
             natsConnectionManager.startSubscriber(networkStateSubscriber);
@@ -79,8 +79,8 @@ final class SharedResources {
         return httpClient;
     }
 
-    NetworkCopyReader getNetworkCopyReader() {
-        return copyReader;
+    NetworkCopy getNetworkCopy() {
+        return networkCopy;
     }
 
     /**

@@ -30,7 +30,7 @@ public final class SnapshotLoader {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
     }
 
-    NetworkCopy loadCopy(LoadReason loadReason) throws IOException, SnapshotRefusedException {
+    IndexedNetworkState loadIndexedState(LoadReason loadReason) throws IOException, SnapshotRefusedException {
         Request request = snapshotRequest.newBuilder()
                 .header(LOAD_REASON_HEADER, loadReason.getHeaderValue())
                 .build();
@@ -42,7 +42,7 @@ public final class SnapshotLoader {
                 throw new IOException("GET /v0/network-state answered " + response.code());
             }
             NetworkState snapshot = NetworkState.parseFrom(response.body().byteStream());
-            return NetworkCopy.createFromSnapshot(snapshot, networkId);
+            return IndexedNetworkState.createFromSnapshot(snapshot, networkId);
         }
     }
 

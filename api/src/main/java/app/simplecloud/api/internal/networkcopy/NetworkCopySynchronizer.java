@@ -19,16 +19,16 @@ public final class NetworkCopySynchronizer {
     private final SnapshotLoader snapshotLoader;
     private final ConnectionStatus connectionStatus;
     private final Clock clock;
-    private final NetworkCopyReader reader;
+    private final NetworkCopy networkCopy;
     private final LoadSchedule loadSchedule;
 
     // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
-    private @Nullable NetworkCopy networkCopy;
+    private @Nullable IndexedNetworkState indexedState;
     private boolean snapshotRefused;
     private LoadReason nextLoadReason = LoadReason.START;
 
     public NetworkCopySynchronizer(SnapshotLoader snapshotLoader, ConnectionStatus connectionStatus) {
-        this(snapshotLoader, connectionStatus, new SystemClock(), new Random(), NetworkCopyReader.REVISION_WAIT_LIMIT);
+        this(snapshotLoader, connectionStatus, new SystemClock(), new Random(), NetworkCopy.REVISION_WAIT_LIMIT);
     }
 
     NetworkCopySynchronizer(SnapshotLoader snapshotLoader,
@@ -39,40 +39,40 @@ public final class NetworkCopySynchronizer {
         this.snapshotLoader = snapshotLoader;
         this.connectionStatus = connectionStatus;
         this.clock = clock;
-        this.reader = new NetworkCopyReader(clock, connectionStatus, revisionWaitLimit);
+        this.networkCopy = new NetworkCopy(clock, connectionStatus, revisionWaitLimit);
         this.loadSchedule = new LoadSchedule(clock, random);
     }
 
-    public NetworkCopyReader getReader() {
-        return reader;
+    public NetworkCopy getNetworkCopy() {
+        return networkCopy;
     }
 
     // Called at both ends of an interruption. A load during the outage can still miss batches.
     void onConnectionInterrupted() {
-        reader.recordInterruption();
+        networkCopy.recordInterruption();
     }
 
     synchronized void handleBatch(StateBatch batch) {
-        if (networkCopy == null) {
+        if (indexedState == null) {
             return;
         }
-        if (batch.getHistoryId() != networkCopy.historyId()) {
+        if (batch.getHistoryId() != indexedState.historyId()) {
             discardCopy("the batch belongs to another history");
             scheduleReload(LoadReason.HISTORY);
             return;
         }
-        if (!networkCopy.coversRevision(batch.getBaseRevision())) {
+        if (!indexedState.coversRevision(batch.getBaseRevision())) {
             discardCopy("the batch starts after the copy's revision");
             scheduleReload(LoadReason.GAP);
             return;
         }
-        if (networkCopy.coversRevision(batch.getRevision())) {
+        if (indexedState.coversRevision(batch.getRevision())) {
             return;
         }
         try {
-            networkCopy = networkCopy.withBatch(batch);
-            NetworkContents contents = networkCopy.buildContents();
-            reader.publishBatch(contents);
+            indexedState = indexedState.withBatch(batch);
+            NetworkContents contents = indexedState.buildContents();
+            networkCopy.publishBatch(contents);
         } catch (RuntimeException e) {
             discardCopy("the batch could not be read: " + e);
             scheduleReload(LoadReason.UNREADABLE);
@@ -80,7 +80,7 @@ public final class NetworkCopySynchronizer {
     }
 
     synchronized void discardCopyAfterUnparsableBatch() {
-        if (networkCopy != null) {
+        if (indexedState != null) {
             discardCopy("the batch could not be parsed");
             scheduleReload(LoadReason.UNREADABLE);
         }
@@ -88,7 +88,7 @@ public final class NetworkCopySynchronizer {
 
     void handlePulse(StatePulse pulse) {
         // A disconnect while waiting for the lock must still invalidate this pulse.
-        long interruptionCount = reader.getInterruptionCount();
+        long interruptionCount = networkCopy.getInterruptionCount();
         var arrival = new ConnectionAtArrival(interruptionCount, connectionStatus.isConnected());
         applyPulse(pulse, arrival);
     }
@@ -119,7 +119,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private void synchronizeCopy(StatePulse pulse, ConnectionAtArrival arrival) throws SnapshotRefusedException {
-        if (networkCopy == null) {
+        if (indexedState == null) {
             loadMissingCopy(pulse, arrival);
             return;
         }
@@ -139,24 +139,24 @@ public final class NetworkCopySynchronizer {
     }
 
     private boolean shouldRefreshCopy(StatePulse pulse) {
-        if (pulse.getRevision() != networkCopy.revision()) {
+        if (pulse.getRevision() != indexedState.revision()) {
             return false;
         }
         return loadSchedule.isRefreshDue();
     }
 
     private @Nullable LoadReason findReloadReason(StatePulse pulse, long interruptionCountAtStart) {
-        if (pulse.getHistoryId() != networkCopy.historyId()) {
+        if (pulse.getHistoryId() != indexedState.historyId()) {
             return LoadReason.HISTORY;
         }
-        LoadReason requiredSnapshot = reader.requiredSnapshotReason();
+        LoadReason requiredSnapshot = networkCopy.requiredSnapshotReason();
         if (requiredSnapshot != null) {
             return requiredSnapshot;
         }
-        if (!networkCopy.coversRevision(pulse.getRevision())) {
+        if (!indexedState.coversRevision(pulse.getRevision())) {
             return LoadReason.GAP;
         }
-        if (reader.needsReloadAfterInterruption(interruptionCountAtStart)) {
+        if (networkCopy.needsReloadAfterInterruption(interruptionCountAtStart)) {
             return LoadReason.INTERRUPTION;
         }
         if (hasChecksumMismatch(pulse)) {
@@ -170,10 +170,10 @@ public final class NetworkCopySynchronizer {
             return false;
         }
         // A snapshot can be ahead of the relay.
-        if (pulse.getRevision() != networkCopy.revision()) {
+        if (pulse.getRevision() != indexedState.revision()) {
             return false;
         }
-        long localChecksum = networkCopy.computeChecksum();
+        long localChecksum = indexedState.computeChecksum();
         return localChecksum != pulse.getChecksum();
     }
 
@@ -188,9 +188,9 @@ public final class NetworkCopySynchronizer {
     }
 
     private void warnOfChecksumMismatch(StatePulse pulse) {
-        LOGGER.warning("Network copy differs from the controller at revision " + Long.toUnsignedString(networkCopy.revision())
+        LOGGER.warning("Network copy differs from the controller at revision " + Long.toUnsignedString(indexedState.revision())
                 + ": the controller's checksum is " + Long.toHexString(pulse.getChecksum())
-                + ", the copy's " + Long.toHexString(networkCopy.computeChecksum()));
+                + ", the copy's " + Long.toHexString(indexedState.computeChecksum()));
     }
 
     private void loadMissingCopy(StatePulse pulse, ConnectionAtArrival arrival) throws SnapshotRefusedException {
@@ -200,7 +200,7 @@ public final class NetworkCopySynchronizer {
         try {
             loadAndPublishSnapshot(nextLoadReason, pulse, arrival);
         } catch (IOException | RuntimeException e) {
-            reader.snapshotFailed();
+            networkCopy.snapshotFailed();
             loadSchedule.recordFailedLoad();
             LOGGER.info("Network copy not loaded, reads go to the controller: " + e);
         }
@@ -208,12 +208,12 @@ public final class NetworkCopySynchronizer {
 
     private void refreshCopy(StatePulse pulse, ConnectionAtArrival arrival) throws SnapshotRefusedException {
         if (pulse.getCopyMode() == StateCopyMode.STATE_COPY_MODE_SYNC) {
-            reader.withdrawContents();
+            networkCopy.withdrawContents();
         }
         try {
             loadAndPublishSnapshot(LoadReason.REFRESH, pulse, arrival);
         } catch (IOException | RuntimeException e) {
-            reader.snapshotFailed();
+            networkCopy.snapshotFailed();
             LOGGER.info("Network copy kept, its refresh failed: " + e);
             loadSchedule.scheduleNextRefresh();
             publishMetrics(pulse, arrival);
@@ -223,20 +223,20 @@ public final class NetworkCopySynchronizer {
     private void loadAndPublishSnapshot(LoadReason reason, StatePulse pulse, ConnectionAtArrival arrival)
             throws IOException, SnapshotRefusedException {
         loadSchedule.pauseBeforeReload(reason);
-        reader.beginSnapshot();
-        NetworkCopy loadedCopy = snapshotLoader.loadCopy(reason);
-        NetworkContents contents = loadedCopy.buildContents();
+        networkCopy.beginSnapshot();
+        IndexedNetworkState loadedState = snapshotLoader.loadIndexedState(reason);
+        NetworkContents contents = loadedState.buildContents();
         loadSchedule.recordLoadedCopy(reason);
-        networkCopy = loadedCopy;
+        indexedState = loadedState;
         HandledPulse handled = finishPulse(pulse, arrival);
-        reader.publishSnapshot(contents, handled);
+        networkCopy.publishSnapshot(contents, handled);
     }
 
     private void publishMetrics(StatePulse pulse, ConnectionAtArrival arrival) {
-        networkCopy = networkCopy.withMetrics(pulse.getMetricsList());
-        NetworkContents contents = networkCopy.buildContents();
+        indexedState = indexedState.withMetrics(pulse.getMetricsList());
+        NetworkContents contents = indexedState.buildContents();
         HandledPulse handled = finishPulse(pulse, arrival);
-        reader.publishMetrics(contents, handled);
+        networkCopy.publishMetrics(contents, handled);
     }
 
     private HandledPulse finishPulse(StatePulse pulse, ConnectionAtArrival arrival) {
@@ -254,10 +254,10 @@ public final class NetworkCopySynchronizer {
     }
 
     private void discardCopy(String cause) {
-        if (networkCopy != null) {
+        if (indexedState != null) {
             LOGGER.info("Network copy dropped, reads go to the controller: " + cause);
         }
-        networkCopy = null;
-        reader.withdrawContents();
+        indexedState = null;
+        networkCopy.withdrawContents();
     }
 }

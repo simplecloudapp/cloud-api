@@ -202,7 +202,7 @@ class NetworkCopySynchronizerRandomTest {
         // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
         RandomGenerator loadRandom = new Random(0);
         return new NetworkCopySynchronizer(loader, connectionStatus, clock, loadRandom,
-                NetworkCopyReader.REVISION_WAIT_LIMIT);
+                NetworkCopy.REVISION_WAIT_LIMIT);
     }
 
     private Response serveSnapshot(Interceptor.Chain chain) {
@@ -219,8 +219,8 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
-        NetworkContents freshContents = NetworkCopy.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
-        NetworkContents copiedContents = synchronizer.getReader().findReadableContents();
+        NetworkContents freshContents = IndexedNetworkState.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
+        NetworkContents copiedContents = synchronizer.getNetworkCopy().findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(JSON.serialize(freshContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
         assertEquals(JSON.serialize(freshContents.listGroups(null)), JSON.serialize(copiedContents.listGroups(null)));
@@ -344,7 +344,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch() {
-            NetworkContents contents = synchronizer.getReader().findReadableContents();
+            NetworkContents contents = synchronizer.getNetworkCopy().findReadableContents();
             if (contents == null) {
                 return;
             }
@@ -388,7 +388,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyHoldingEveryToldChange() {
-            NetworkContents contents = synchronizer.getReader().findReadableContents();
+            NetworkContents contents = synchronizer.getNetworkCopy().findReadableContents();
             if (contents == null) {
                 return;
             }
@@ -404,14 +404,14 @@ class NetworkCopySynchronizerRandomTest {
         // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds a copy that lacks
         // the revision would wait.
         private void tell(StateRevision stateRevision) {
-            NetworkContents contentsBefore = synchronizer.getReader().findReadableContents();
+            NetworkContents contentsBefore = synchronizer.getNetworkCopy().findReadableContents();
             Thread.currentThread().interrupt();
-            synchronizer.getReader().awaitEventRevision(stateRevision);
+            synchronizer.getNetworkCopy().awaitEventRevision(stateRevision);
             Thread.interrupted();
             // The fake primary increments history IDs. An intermediate snapshot may never have answered.
             if (contentsBefore != null && previousAnsweringHistory + 1 == contentsBefore.historyId()
                     && stateRevision.historyId() == previousAnsweringHistory) {
-                assertNotNull(synchronizer.getReader().findReadableContents(), "a late revision of the ended history " + stateRevision.historyId()
+                assertNotNull(synchronizer.getNetworkCopy().findReadableContents(), "a late revision of the ended history " + stateRevision.historyId()
                         + " stopped the copy from answering, which costs a load");
             }
             long toldCommitNumber = controller.findCommitNumber(stateRevision.historyId(), stateRevision.revision());
