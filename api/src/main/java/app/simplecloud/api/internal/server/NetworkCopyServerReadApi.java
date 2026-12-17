@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import org.jetbrains.annotations.Nullable;
@@ -32,12 +33,12 @@ final class NetworkCopyServerReadApi implements InternalServerReadApi {
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         ServerQuery query = ServerQuery.create()
                 .filterByServerGroupName(groupName);
-        return getAllServers(query);
+        return getAllServers(ServerFilters.copyOf(query));
     }
 
     @Override
-    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
+    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerFilters filters) {
         return networkCopy.getReadableContents()
-                .thenApply(contents -> contents.listServers(query));
+                .thenApply(contents -> contents.listServers(filters));
     }
 }

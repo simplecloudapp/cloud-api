@@ -1,8 +1,8 @@
 package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.query.PersistentServerFilters;
 import app.simplecloud.api.persistentserver.PersistentServer;
-import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -29,8 +29,8 @@ final class NetworkCopyPersistentServerReadApi implements InternalPersistentServ
     }
 
     @Override
-    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
+    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerFilters filters) {
         return networkCopy.getReadableContents()
-                .thenApply(contents -> contents.listPersistentServers(query));
+                .thenApply(contents -> contents.listPersistentServers(filters));
     }
 }

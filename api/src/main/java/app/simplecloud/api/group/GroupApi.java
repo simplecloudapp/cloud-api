@@ -14,7 +14,8 @@ import java.util.concurrent.CompletableFuture;
  * <p>Server groups define templates for server instances, including memory limits,
  * scaling configuration, deployment strategy, and source configuration.
  *
- * <p>Reads can complete on the calling thread. A newly created ID may take time to appear.
+ * <p>During startup, read futures can wait up to 3 seconds for initialization before
+ * the read proceeds. Reads can complete on the calling thread. A newly created ID may take time to appear.
  * During recovery a read can fail with {@link CloudApiException.Reason#UNAVAILABLE}
  * or return data older than a previous read or a recent write.
  *

@@ -95,7 +95,7 @@ class ServerApiImplCopyTest {
     void losingTheCopyAfterSelectionFailsOnlyThatRead() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
         NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(networkCopy);
-        assertEquals(ReadMode.LOCAL, networkCopy.getReadMode());
+        assertEquals(ReadMode.LOCAL, networkCopy.awaitReadMode().join());
 
         localController.reportInterruption();
 
@@ -104,7 +104,7 @@ class ServerApiImplCopyTest {
         CloudApiException cause = assertInstanceOf(CloudApiException.class, failure.getCause());
         assertEquals(CloudApiException.Reason.UNAVAILABLE, cause.getReason());
 
-        assertEquals(ReadMode.HTTP, networkCopy.getReadMode());
+        assertEquals(ReadMode.HTTP, networkCopy.awaitReadMode().join());
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(api.getAllServers(null).join()));
         assertEquals(List.of(SNAPSHOT_LOAD, SERVER_LIST_READ), localController.getRequests());
     }

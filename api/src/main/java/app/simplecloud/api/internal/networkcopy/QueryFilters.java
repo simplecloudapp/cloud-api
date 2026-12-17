@@ -2,12 +2,12 @@ package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.model.ServerImpl;
+import app.simplecloud.api.internal.query.GroupFilters;
+import app.simplecloud.api.internal.query.PersistentServerFilters;
+import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.persistentserver.PersistentServer;
-import app.simplecloud.api.persistentserver.PersistentServerQuery;
-import app.simplecloud.api.server.ServerQuery;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -16,40 +16,40 @@ final class QueryFilters {
     private QueryFilters() {
     }
 
-    static boolean matches(ServerImpl server, ServerQuery query) {
-        return matchesGroupId(server.getServerGroupId(), query.getServerGroupIds())
-                && matchesId(server.getPersistentServerId(), query.getPersistentServerId())
-                && matchesId(server.getServerhostIdOrNull(), query.getServerhostId())
-                && matchesAny(server.getState(), query.getStates())
-                && matchesAny(server.getNumericalId(), query.getNumericalIds())
-                && matchesServerBase(server.getServerBaseOrNull(), query);
+    static boolean matches(ServerImpl server, ServerFilters filters) {
+        return matchesGroupId(server.getServerGroupId(), filters.serverGroupIds())
+                && matchesId(server.getPersistentServerId(), filters.persistentServerId())
+                && matchesId(server.getServerhostIdOrNull(), filters.serverhostId())
+                && matchesAny(server.getState(), filters.states())
+                && matchesAny(server.getNumericalId(), filters.numericalIds())
+                && matchesServerBase(server.getServerBaseOrNull(), filters);
     }
 
-    private static boolean matchesServerBase(@Nullable ServerBase base, ServerQuery query) {
+    private static boolean matchesServerBase(@Nullable ServerBase base, ServerFilters filters) {
         if (base == null) {
-            return isEmpty(query.getServerGroupTypes())
-                    && isEmpty(query.getServerGroupNames())
-                    && isEmpty(query.getServerGroupTags());
+            return isEmpty(filters.serverGroupTypes())
+                    && isEmpty(filters.serverGroupNames())
+                    && isEmpty(filters.serverGroupTags());
         }
-        List<GroupServerType> types = query.getServerGroupTypes();
+        List<GroupServerType> types = filters.serverGroupTypes();
         boolean typeMatches = types == null || types.isEmpty() || types.contains(base.getType());
         return typeMatches
-                && matchesAny(base.getName(), query.getServerGroupNames())
-                && matchesAnyTag(base.getTags(), query.getServerGroupTags());
+                && matchesAny(base.getName(), filters.serverGroupNames())
+                && matchesAnyTag(base.getTags(), filters.serverGroupTags());
     }
 
-    static boolean matches(Group group, GroupQuery query) {
-        boolean typeMatches = query.getType() == null || query.getType() == group.getType();
-        String tag = query.getTag();
+    static boolean matches(Group group, GroupFilters filters) {
+        boolean typeMatches = filters.type() == null || filters.type() == group.getType();
+        String tag = filters.tag();
         boolean tagMatches = tag == null || hasTag(group.getTags(), tag);
         return typeMatches && tagMatches;
     }
 
-    static boolean matches(PersistentServer server, PersistentServerQuery query) {
-        Boolean active = query.getActive();
+    static boolean matches(PersistentServer server, PersistentServerFilters filters) {
+        Boolean active = filters.active();
         return (active == null || active.equals(server.isActive()))
-                && matchesAnyTag(server.getTags(), query.getTags())
-                && matchesId(server.getServerhostId(), query.getServerhostId());
+                && matchesAnyTag(server.getTags(), filters.tags())
+                && matchesId(server.getServerhostId(), filters.serverhostId());
     }
 
     private static boolean matchesGroupId(@Nullable String id, @Nullable List<String> groupIds) {

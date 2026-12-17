@@ -3,10 +3,10 @@ package app.simplecloud.api.internal.persistentserver;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
+import app.simplecloud.api.internal.query.PersistentServerFilters;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpPersistentServerMapper;
 import app.simplecloud.api.persistentserver.PersistentServer;
-import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.PersistentServersApi;
 import app.simplecloud.api.web.models.ModelsListPersistentServersResponse;
@@ -66,9 +66,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
     }
 
     @Override
-    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery submittedQuery) {
-        // The caller may reuse its builder, so queued requests and refreshes read this copy.
-        PersistentServerFilters query = submittedQuery == null ? null : PersistentServerFilters.copyOf(submittedQuery);
+    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerFilters query) {
         QueryKey key = buildQueryKey(query);
 
         return cache.fetch(key, () -> fetchPersistentServersFromController(query));
@@ -152,18 +150,5 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
                 query.tags(),
                 query.limit()
         );
-    }
-
-    private record PersistentServerFilters(
-            @Nullable Boolean active,
-            @Nullable String serverhostId,
-            @Nullable List<String> tags,
-            @Nullable Integer limit
-    ) {
-
-        static PersistentServerFilters copyOf(PersistentServerQuery query) {
-            List<String> tags = query.getTags() == null ? null : List.copyOf(query.getTags());
-            return new PersistentServerFilters(query.getActive(), query.getServerhostId(), tags, query.getLimit());
-        }
     }
 }

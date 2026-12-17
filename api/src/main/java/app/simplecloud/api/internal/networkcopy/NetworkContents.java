@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.model.GroupImpl;
 import app.simplecloud.api.internal.model.PersistentServerImpl;
 import app.simplecloud.api.internal.model.ServerDetails;
@@ -9,8 +8,10 @@ import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.internal.model.ServerMetrics;
 import app.simplecloud.api.internal.networkcopy.IndexedNetworkState.GroupDetails;
 import app.simplecloud.api.internal.networkcopy.IndexedNetworkState.PersistentServerDetails;
+import app.simplecloud.api.internal.query.GroupFilters;
+import app.simplecloud.api.internal.query.PersistentServerFilters;
+import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.persistentserver.PersistentServer;
-import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
@@ -119,25 +120,26 @@ public final class NetworkContents {
         ServerQuery query = ServerQuery.create();
         query.filterByServerGroupName(groupName);
         query.filterByNumericalId(numericalId);
+        ServerFilters filters = ServerFilters.copyOf(query);
         for (ServerImpl server : serversById.values()) {
-            if (QueryFilters.matches(server, query)) {
+            if (QueryFilters.matches(server, filters)) {
                 return server;
             }
         }
         return null;
     }
 
-    public List<Server> listServers(@Nullable ServerQuery query) {
-        if (query == null) {
+    public List<Server> listServers(@Nullable ServerFilters filters) {
+        if (filters == null) {
             return servers;
         }
         List<Server> matching = new ArrayList<>();
         for (ServerImpl server : serversById.values()) {
-            if (QueryFilters.matches(server, query)) {
+            if (QueryFilters.matches(server, filters)) {
                 matching.add(server);
             }
         }
-        sortServers(matching, query);
+        sortServers(matching, filters);
         return List.copyOf(matching);
     }
 
@@ -154,17 +156,17 @@ public final class NetworkContents {
         return null;
     }
 
-    public List<Group> listGroups(@Nullable GroupQuery query) {
-        if (query == null) {
+    public List<Group> listGroups(@Nullable GroupFilters filters) {
+        if (filters == null) {
             return groups;
         }
         List<Group> matching = new ArrayList<>();
         for (Group group : groups) {
-            if (QueryFilters.matches(group, query)) {
+            if (QueryFilters.matches(group, filters)) {
                 matching.add(group);
             }
         }
-        return limitResults(matching, query.getLimit());
+        return limitResults(matching, filters.limit());
     }
 
     public @Nullable PersistentServer findPersistentServerById(String id) {
@@ -180,21 +182,21 @@ public final class NetworkContents {
         return null;
     }
 
-    public List<PersistentServer> listPersistentServers(@Nullable PersistentServerQuery query) {
-        if (query == null) {
+    public List<PersistentServer> listPersistentServers(@Nullable PersistentServerFilters filters) {
+        if (filters == null) {
             return persistentServers;
         }
         List<PersistentServer> matching = new ArrayList<>();
         for (PersistentServer persistentServer : persistentServers) {
-            if (QueryFilters.matches(persistentServer, query)) {
+            if (QueryFilters.matches(persistentServer, filters)) {
                 matching.add(persistentServer);
             }
         }
-        return limitResults(matching, query.getLimit());
+        return limitResults(matching, filters.limit());
     }
 
-    private static void sortServers(List<Server> servers, ServerQuery query) {
-        String field = query.getSortBy();
+    private static void sortServers(List<Server> servers, ServerFilters filters) {
+        String field = filters.sortBy();
         if (field == null || field.isEmpty()) {
             return;
         }
@@ -206,7 +208,7 @@ public final class NetworkContents {
             case "state" -> Comparator.comparing(server -> server.getState().name());
             default -> throw new IllegalStateException("unchecked sort field " + field);
         };
-        servers.sort("desc".equals(query.getSortOrder()) ? order.reversed() : order);
+        servers.sort("desc".equals(filters.sortOrder()) ? order.reversed() : order);
     }
 
     private static <T> List<T> limitResults(List<T> matches, @Nullable Integer limit) {

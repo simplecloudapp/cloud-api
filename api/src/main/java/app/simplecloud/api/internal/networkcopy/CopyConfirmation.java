@@ -4,8 +4,8 @@ import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 
 import java.time.Duration;
 
-record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean connectedAtStartAndEnd, StateCopyMode copyMode) {
-    private static final Duration PULSE_SILENCE_LIMIT = Duration.ofSeconds(15);
+record CopyConfirmation(long confirmedAtNanos, long interruptionCountAtStart, boolean connectedAtStartAndEnd, StateCopyMode copyMode) {
+    private static final Duration VALID_FOR = Duration.ofSeconds(15);
 
     boolean allowsAnswersAt(long nowNanos, long interruptionCount) {
         if (copyMode != StateCopyMode.STATE_COPY_MODE_ANSWER) {
@@ -14,7 +14,7 @@ record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean 
         if (wasInterrupted(interruptionCount)) {
             return false;
         }
-        return nowNanos - handledAtNanos <= PULSE_SILENCE_LIMIT.toNanos();
+        return nowNanos - confirmedAtNanos <= VALID_FOR.toNanos();
     }
 
     boolean wasInterrupted(long interruptionCount) {

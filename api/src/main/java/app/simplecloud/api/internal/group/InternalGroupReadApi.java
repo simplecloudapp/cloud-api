@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.internal.query.GroupFilters;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -14,5 +14,5 @@ interface InternalGroupReadApi {
 
     CompletableFuture<Optional<Group>> findGroupById(String id);
 
-    CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query);
+    CompletableFuture<List<Group>> getAllGroups(@Nullable GroupFilters filters);
 }

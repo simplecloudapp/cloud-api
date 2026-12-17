@@ -11,16 +11,18 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-// Snapshot requests and batch processing run outside this lock. Plugin reads never wait for HTTP.
+// Snapshot requests and batch processing run outside this lock.
 public final class NetworkCopy {
+    static final Duration STARTUP_WAIT_LIMIT = Duration.ofSeconds(3);
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
 
     private final Clock clock;
     private final ConnectionStatus connectionStatus;
     private final Duration waitLimit;
 
+    private CompletableFuture<Void> startup = CompletableFuture.completedFuture(null);
     private @Nullable NetworkContents contents;
-    private @Nullable HandledPulse lastPulse;
+    private @Nullable CopyConfirmation lastConfirmation;
     private long interruptionCount;
     private @Nullable Long currentHistoryId;
     private @Nullable Long previousHistoryId;
@@ -33,7 +35,19 @@ public final class NetworkCopy {
         this.waitLimit = waitLimit;
     }
 
-    public synchronized ReadMode getReadMode() {
+    void deferReadsUntil(CompletableFuture<Void> initialLoad) {
+        // Timing out the load itself would skip it if NATS connects after the deadline.
+        startup = initialLoad.copy().completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    public CompletableFuture<ReadMode> awaitReadMode() {
+        if (startup.isDone()) {
+            return CompletableFuture.completedFuture(getReadMode());
+        }
+        return startup.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
+    }
+
+    private synchronized ReadMode getReadMode() {
         return canAnswerReads() ? ReadMode.LOCAL : ReadMode.HTTP;
     }
 
@@ -57,10 +71,10 @@ public final class NetworkCopy {
         if (pendingChanges.blocksReads()) {
             return false;
         }
-        if (lastPulse == null) {
+        if (lastConfirmation == null) {
             return false;
         }
-        if (!lastPulse.allowsAnswersAt(clock.nanoTime(), interruptionCount)) {
+        if (!lastConfirmation.allowsAnswersAt(clock.nanoTime(), interruptionCount)) {
             return false;
         }
         return connectionStatus.isConnected();
@@ -150,16 +164,16 @@ public final class NetworkCopy {
         changesDuringSnapshot = null;
     }
 
-    synchronized void publishSnapshot(NetworkContents snapshot, HandledPulse pulse) {
+    synchronized void publishSnapshot(NetworkContents snapshot, CopyConfirmation confirmation) {
         pendingChanges = Objects.requireNonNull(changesDuringSnapshot, "No snapshot in progress");
         changesDuringSnapshot = null;
         switchToHistory(snapshot.historyId());
-        lastPulse = pulse;
+        lastConfirmation = confirmation;
         publishContents(snapshot);
     }
 
-    synchronized void publishMetrics(NetworkContents updated, HandledPulse pulse) {
-        lastPulse = pulse;
+    synchronized void publishMetrics(NetworkContents updated, CopyConfirmation confirmation) {
+        lastConfirmation = confirmation;
         publishContents(updated);
     }
 
@@ -198,7 +212,7 @@ public final class NetworkCopy {
 
     synchronized boolean needsReloadAfterInterruption(long interruptionCountAtArrival) {
         // A pulse queued before a disconnect may finish after the connection has recovered.
-        return lastPulse != null && lastPulse.wasInterrupted(interruptionCountAtArrival);
+        return lastConfirmation != null && lastConfirmation.wasInterrupted(interruptionCountAtArrival);
     }
 
     private static final class PendingChanges {

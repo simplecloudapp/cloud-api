@@ -13,7 +13,8 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Provides methods to query running servers and stop/update server instances.
  *
- * <p>Reads can complete on the calling thread. A newly created ID may take time to appear.
+ * <p>During startup, read futures can wait up to 3 seconds for initialization before
+ * the read proceeds. Reads can complete on the calling thread. A newly created ID may take time to appear.
  * Player counts, CPU usage and memory usage normally refresh every 5 seconds and can be stale.
  * During recovery a read can fail with {@link CloudApiException.Reason#UNAVAILABLE}
  * or return data older than a previous read or a recent write.

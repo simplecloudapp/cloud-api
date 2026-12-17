@@ -24,6 +24,7 @@ public final class NetworkCopySynchronizer {
 
     // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
     private @Nullable IndexedNetworkState indexedState;
+    private boolean receivedPulse;
     private boolean snapshotRefused;
     private LoadReason nextLoadReason = LoadReason.START;
 
@@ -86,17 +87,41 @@ public final class NetworkCopySynchronizer {
         }
     }
 
+    synchronized void loadInitialState() {
+        if (receivedPulse) {
+            return;
+        }
+        ConnectionAtArrival arrival = currentConnection();
+        networkCopy.beginSnapshot();
+        try {
+            SnapshotLoader.InitialState initial = snapshotLoader.loadInitialState();
+            if (initial == null) {
+                networkCopy.withdrawContents();
+                return;
+            }
+            publishSnapshot(initial.state(), LoadReason.START, initial.mode(), arrival);
+        } catch (SnapshotRefusedException e) {
+            disableCopy();
+        } catch (IOException | RuntimeException e) {
+            recordFailedLoad(e);
+        }
+    }
+
+    private ConnectionAtArrival currentConnection() {
+        long interruptionCount = networkCopy.getInterruptionCount();
+        return new ConnectionAtArrival(interruptionCount, connectionStatus.isConnected());
+    }
+
     void handlePulse(StatePulse pulse) {
         // A disconnect while waiting for the lock must still invalidate this pulse.
-        long interruptionCount = networkCopy.getInterruptionCount();
-        var arrival = new ConnectionAtArrival(interruptionCount, connectionStatus.isConnected());
-        applyPulse(pulse, arrival);
+        applyPulse(pulse, currentConnection());
     }
 
     private record ConnectionAtArrival(long interruptionCount, boolean connected) {
     }
 
     private synchronized void applyPulse(StatePulse pulse, ConnectionAtArrival arrival) {
+        receivedPulse = true;
         if (snapshotRefused) {
             return;
         }
@@ -108,9 +133,7 @@ public final class NetworkCopySynchronizer {
         try {
             synchronizeCopy(pulse, arrival);
         } catch (SnapshotRefusedException e) {
-            snapshotRefused = true;
-            discardCopy("the controller refuses the network state to this credential");
-            LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
+            disableCopy();
         } catch (RuntimeException e) {
             loadSchedule.recordFailedLoad();
             discardCopy("the network copy or the pulse could not be read: " + e);
@@ -200,10 +223,20 @@ public final class NetworkCopySynchronizer {
         try {
             loadAndPublishSnapshot(nextLoadReason, pulse, arrival);
         } catch (IOException | RuntimeException e) {
-            networkCopy.snapshotFailed();
-            loadSchedule.recordFailedLoad();
-            LOGGER.info("Network copy not loaded, reads go to the controller: " + e);
+            recordFailedLoad(e);
         }
+    }
+
+    private void disableCopy() {
+        snapshotRefused = true;
+        discardCopy("the controller refuses the network state to this credential");
+        LOGGER.warning("Network copy is off for this connection: the controller refuses the network state to this credential");
+    }
+
+    private void recordFailedLoad(Exception failure) {
+        networkCopy.snapshotFailed();
+        loadSchedule.recordFailedLoad();
+        LOGGER.info("Network copy not loaded, reads go to the controller: " + failure);
     }
 
     private void refreshCopy(StatePulse pulse, ConnectionAtArrival arrival) throws SnapshotRefusedException {
@@ -225,23 +258,26 @@ public final class NetworkCopySynchronizer {
         loadSchedule.pauseBeforeReload(reason);
         networkCopy.beginSnapshot();
         IndexedNetworkState loadedState = snapshotLoader.loadIndexedState(reason);
+        publishSnapshot(loadedState, reason, pulse.getCopyMode(), arrival);
+    }
+
+    private void publishSnapshot(IndexedNetworkState loadedState, LoadReason reason, StateCopyMode mode,
+                                 ConnectionAtArrival arrival) {
         NetworkContents contents = new NetworkContents(loadedState);
         loadSchedule.recordLoadedCopy(reason);
         indexedState = loadedState;
-        HandledPulse handled = finishPulse(pulse, arrival);
-        networkCopy.publishSnapshot(contents, handled);
+        networkCopy.publishSnapshot(contents, confirmCopy(mode, arrival));
     }
 
     private void publishMetrics(StatePulse pulse, ConnectionAtArrival arrival) {
         indexedState = indexedState.withMetrics(pulse.getMetricsList());
         NetworkContents contents = new NetworkContents(indexedState);
-        HandledPulse handled = finishPulse(pulse, arrival);
-        networkCopy.publishMetrics(contents, handled);
+        networkCopy.publishMetrics(contents, confirmCopy(pulse.getCopyMode(), arrival));
     }
 
-    private HandledPulse finishPulse(StatePulse pulse, ConnectionAtArrival arrival) {
+    private CopyConfirmation confirmCopy(StateCopyMode mode, ConnectionAtArrival arrival) {
         boolean connectedAtBothEnds = arrival.connected() && connectionStatus.isConnected();
-        return new HandledPulse(clock.nanoTime(), arrival.interruptionCount(), connectedAtBothEnds, pulse.getCopyMode());
+        return new CopyConfirmation(clock.nanoTime(), arrival.interruptionCount(), connectedAtBothEnds, mode);
     }
 
     private static boolean isCopyOn(StateCopyMode copyMode) {

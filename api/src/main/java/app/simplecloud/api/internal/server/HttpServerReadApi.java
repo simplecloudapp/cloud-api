@@ -3,12 +3,11 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpServerMapper;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
-import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServersApi;
 import app.simplecloud.api.web.models.ModelsListServersResponse;
@@ -80,9 +79,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
     }
 
     @Override
-    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery submittedQuery) {
-        // The caller may reuse its builder, so queued requests and refreshes read this copy.
-        ServerFilters query = submittedQuery == null ? null : ServerFilters.copyOf(submittedQuery);
+    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerFilters query) {
         QueryKey key = buildQueryKey(query);
 
         CompletableFuture<List<Server>> future;
@@ -281,38 +278,5 @@ final class HttpServerReadApi implements InternalServerReadApi {
                 + ", sortBy=" + query.sortBy()
                 + ", sortOrder=" + query.sortOrder()
                 + "}";
-    }
-
-    private record ServerFilters(@Nullable List<String> serverGroupIds,
-                                 @Nullable List<ServerState> states,
-                                 @Nullable String serverhostId,
-                                 @Nullable String persistentServerId,
-                                 @Nullable List<GroupServerType> serverGroupTypes,
-                                 @Nullable List<String> serverGroupNames,
-                                 @Nullable List<String> serverGroupTags,
-                                 @Nullable List<Integer> numericalIds,
-                                 @Nullable String sortBy,
-                                 @Nullable String sortOrder) {
-
-        // List.copyOf refuses null elements; callers check the query for them first.
-        static ServerFilters copyOf(ServerQuery query) {
-            return new ServerFilters(
-                    copyList(query.getServerGroupIds()),
-                    copyList(query.getStates()),
-                    query.getServerhostId(),
-                    query.getPersistentServerId(),
-                    copyList(query.getServerGroupTypes()),
-                    copyList(query.getServerGroupNames()),
-                    copyList(query.getServerGroupTags()),
-                    copyList(query.getNumericalIds()),
-                    query.getSortBy(),
-                    query.getSortOrder()
-            );
-        }
-
-        @Nullable
-        private static <T> List<T> copyList(@Nullable List<T> values) {
-            return values == null ? null : List.copyOf(values);
-        }
     }
 }

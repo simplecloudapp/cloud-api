@@ -4,8 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.group.GroupQuery;
-import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.query.GroupFilters;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpGroupMapper;
 import app.simplecloud.api.web.ApiException;
@@ -64,9 +63,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
     }
 
     @Override
-    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery submittedQuery) {
-        // The caller may reuse its builder, so queued requests and refreshes read this copy.
-        GroupFilters query = submittedQuery == null ? null : GroupFilters.copyOf(submittedQuery);
+    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupFilters query) {
         QueryKey key = buildQueryKey(query);
 
         return cache.fetch(key, () -> fetchGroupsFromController(query));
@@ -145,12 +142,5 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
                 query.tag(),
                 query.limit()
         );
-    }
-
-    private record GroupFilters(@Nullable GroupServerType type, @Nullable String tag, @Nullable Integer limit) {
-
-        static GroupFilters copyOf(GroupQuery query) {
-            return new GroupFilters(query.getType(), query.getTag(), query.getLimit());
-        }
     }
 }

@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.server;
 
+import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.server.Server;
-import app.simplecloud.api.server.ServerQuery;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -16,5 +16,5 @@ interface InternalServerReadApi {
 
     CompletableFuture<List<Server>> getServersByGroup(String groupName);
 
-    CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query);
+    CompletableFuture<List<Server>> getAllServers(@Nullable ServerFilters filters);
 }

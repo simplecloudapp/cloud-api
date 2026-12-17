@@ -9,6 +9,8 @@ import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.query.GroupFilters;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
@@ -153,8 +155,8 @@ public class GroupApiImpl implements GroupApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        var reader = selectGroupReadApi();
-        return reader.findGroupByName(name);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectGroupReadApi(mode).findGroupByName(name));
     }
 
     @Override
@@ -169,8 +171,8 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        var reader = selectGroupReadApi();
-        return reader.findGroupById(id);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectGroupReadApi(mode).findGroupById(id));
     }
 
     @Override
@@ -180,12 +182,13 @@ public class GroupApiImpl implements GroupApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        var reader = selectGroupReadApi();
-        return reader.getAllGroups(query);
+        GroupFilters filters = query == null ? null : GroupFilters.copyOf(query);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectGroupReadApi(mode).getAllGroups(filters));
     }
 
-    private InternalGroupReadApi selectGroupReadApi() {
-        return switch (networkCopy.getReadMode()) {
+    private InternalGroupReadApi selectGroupReadApi(ReadMode mode) {
+        return switch (mode) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };

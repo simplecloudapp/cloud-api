@@ -3,6 +3,9 @@ package app.simplecloud.api.internal.networkcopy;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.query.GroupFilters;
+import app.simplecloud.api.internal.query.PersistentServerFilters;
+import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.Server;
@@ -189,11 +192,11 @@ class NetworkContentsTest {
     @Test
     void listsCannotBeChangedWithOrWithoutAQuery() {
         assertThrows(UnsupportedOperationException.class, CONTENTS.listServers(null)::clear);
-        assertThrows(UnsupportedOperationException.class, CONTENTS.listServers(ServerQuery.create())::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listServers(ServerFilters.copyOf(ServerQuery.create()))::clear);
         assertThrows(UnsupportedOperationException.class, CONTENTS.listGroups(null)::clear);
-        assertThrows(UnsupportedOperationException.class, CONTENTS.listGroups(GroupQuery.create())::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listGroups(GroupFilters.copyOf(GroupQuery.create()))::clear);
         assertThrows(UnsupportedOperationException.class, CONTENTS.listPersistentServers(null)::clear);
-        assertThrows(UnsupportedOperationException.class, CONTENTS.listPersistentServers(PersistentServerQuery.create())::clear);
+        assertThrows(UnsupportedOperationException.class, CONTENTS.listPersistentServers(PersistentServerFilters.copyOf(PersistentServerQuery.create()))::clear);
     }
 
     @Test
@@ -237,14 +240,14 @@ class NetworkContentsTest {
     }
 
     private static List<String> listServerIds(ServerQuery query) {
-        return CONTENTS.listServers(query).stream().map(Server::getServerId).toList();
+        return CONTENTS.listServers(ServerFilters.copyOf(query)).stream().map(Server::getServerId).toList();
     }
 
     private static List<String> listGroupIds(GroupQuery query) {
-        return CONTENTS.listGroups(query).stream().map(Group::getServerGroupId).toList();
+        return CONTENTS.listGroups(GroupFilters.copyOf(query)).stream().map(Group::getServerGroupId).toList();
     }
 
     private static List<String> listPersistentServerIds(PersistentServerQuery query) {
-        return CONTENTS.listPersistentServers(query).stream().map(PersistentServer::getPersistentServerId).toList();
+        return CONTENTS.listPersistentServers(PersistentServerFilters.copyOf(query)).stream().map(PersistentServer::getPersistentServerId).toList();
     }
 }

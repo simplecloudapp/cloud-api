@@ -1,8 +1,8 @@
 package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.query.GroupFilters;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -29,8 +29,8 @@ final class NetworkCopyGroupReadApi implements InternalGroupReadApi {
     }
 
     @Override
-    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
+    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupFilters filters) {
         return networkCopy.getReadableContents()
-                .thenApply(contents -> contents.listGroups(query));
+                .thenApply(contents -> contents.listGroups(filters));
     }
 }

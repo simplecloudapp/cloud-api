@@ -11,6 +11,8 @@ import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.query.PersistentServerFilters;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
@@ -86,8 +88,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        var reader = selectPersistentServerReadApi();
-        return reader.findPersistentServerById(id);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectPersistentServerReadApi(mode).findPersistentServerById(id));
     }
 
     @Override
@@ -104,8 +106,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        var reader = selectPersistentServerReadApi();
-        return reader.findPersistentServerByName(name);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectPersistentServerReadApi(mode).findPersistentServerByName(name));
     }
 
     @Override
@@ -115,12 +117,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        var reader = selectPersistentServerReadApi();
-        return reader.getAllPersistentServers(query);
+        PersistentServerFilters filters = query == null ? null : PersistentServerFilters.copyOf(query);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectPersistentServerReadApi(mode).getAllPersistentServers(filters));
     }
 
-    private InternalPersistentServerReadApi selectPersistentServerReadApi() {
-        return switch (networkCopy.getReadMode()) {
+    private InternalPersistentServerReadApi selectPersistentServerReadApi(ReadMode mode) {
+        return switch (mode) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };

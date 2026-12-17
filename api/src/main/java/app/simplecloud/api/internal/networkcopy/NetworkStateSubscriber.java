@@ -12,6 +12,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
 public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseable {
@@ -24,6 +27,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
     private volatile @Nullable Long lastWarningAtNanos;
     private Connection connection;
     private Dispatcher dispatcher;
+    private CompletableFuture<Void> initialLoad;
 
     public NetworkStateSubscriber(String networkId, NetworkCopySynchronizer synchronizer) {
         this(networkId, synchronizer, new SystemClock());
@@ -48,6 +52,27 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
         dispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
     }
 
+    public void loadInitialStateAfter(CompletionStage<Void> firstConnection) {
+        if (dispatcher == null) {
+            return;
+        }
+        initialLoad = firstConnection.toCompletableFuture()
+                .thenRunAsync(this::loadInitialState, Thread::startVirtualThread);
+        synchronizer.getNetworkCopy().deferReadsUntil(initialLoad);
+    }
+
+    private void loadInitialState() {
+        try {
+            // The broker must know both subscriptions before the Controller reads the snapshot.
+            connection.flush(NetworkCopy.STARTUP_WAIT_LIMIT);
+            synchronizer.loadInitialState();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (TimeoutException | RuntimeException failure) {
+            LOGGER.info("Waiting for a pulse after network copy startup failed: " + failure);
+        }
+    }
+
     @Override
     public void onConnectionInterrupted() {
         synchronizer.onConnectionInterrupted();
@@ -59,6 +84,9 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
             return;
         }
         try {
+            if (initialLoad != null) {
+                initialLoad.complete(null);
+            }
             connection.closeDispatcher(dispatcher);
         } catch (IllegalStateException connectionAlreadyClosed) {
             // Closing the connection already removed its subscriptions.

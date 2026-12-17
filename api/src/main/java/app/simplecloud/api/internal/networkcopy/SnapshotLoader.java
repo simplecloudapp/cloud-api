@@ -1,9 +1,11 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -30,20 +32,46 @@ public final class SnapshotLoader {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
     }
 
+    record InitialState(StateCopyMode mode, IndexedNetworkState state) {}
+
+    @Nullable InitialState loadInitialState() throws IOException, SnapshotRefusedException {
+        Request request = snapshotRequest.newBuilder()
+                .header(LOAD_REASON_HEADER, LoadReason.START.getHeaderValue())
+                .header("X-SC-State-Startup", "1")
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            checkResponse(response);
+            // Older Controllers send no mode. Only a pulse can authorize local reads then.
+            return switch (response.header("X-SC-State-Copy-Mode", "")) {
+                case "answer" -> new InitialState(StateCopyMode.STATE_COPY_MODE_ANSWER, readSnapshot(response));
+                case "sync" -> new InitialState(StateCopyMode.STATE_COPY_MODE_SYNC, readSnapshot(response));
+                default -> null;
+            };
+        }
+    }
+
     IndexedNetworkState loadIndexedState(LoadReason loadReason) throws IOException, SnapshotRefusedException {
         Request request = snapshotRequest.newBuilder()
                 .header(LOAD_REASON_HEADER, loadReason.getHeaderValue())
                 .build();
         try (Response response = httpClient.newCall(request).execute()) {
-            if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
-                throw new SnapshotRefusedException();
-            }
-            if (!response.isSuccessful()) {
-                throw new IOException("GET /v0/network-state answered " + response.code());
-            }
-            NetworkState snapshot = NetworkState.parseFrom(response.body().byteStream());
-            return IndexedNetworkState.createFromSnapshot(snapshot, networkId);
+            checkResponse(response);
+            return readSnapshot(response);
         }
+    }
+
+    private static void checkResponse(Response response) throws IOException, SnapshotRefusedException {
+        if (response.code() == HttpURLConnection.HTTP_FORBIDDEN) {
+            throw new SnapshotRefusedException();
+        }
+        if (!response.isSuccessful()) {
+            throw new IOException("GET /v0/network-state answered " + response.code());
+        }
+    }
+
+    private IndexedNetworkState readSnapshot(Response response) throws IOException {
+        NetworkState snapshot = NetworkState.parseFrom(response.body().byteStream());
+        return IndexedNetworkState.createFromSnapshot(snapshot, networkId);
     }
 
     static final class SnapshotRefusedException extends Exception {

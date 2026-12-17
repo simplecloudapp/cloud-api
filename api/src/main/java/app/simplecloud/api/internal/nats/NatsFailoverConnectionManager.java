@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -40,6 +41,7 @@ public final class NatsFailoverConnectionManager {
     private final Duration failoverReconnectAfter;
     private final SimpleCloudNatsListener natsListener;
 
+    private final CompletableFuture<Void> firstConnection = new CompletableFuture<>();
     private final AtomicReference<Connection> connectionRef;
     private final ConnectionStatus connectionStatus;
     private final Connection connectionProxy;
@@ -114,6 +116,10 @@ public final class NatsFailoverConnectionManager {
             Connection connection = current.get();
             return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
         }
+    }
+
+    public CompletionStage<Void> whenFirstConnected() {
+        return firstConnection.minimalCompletionStage();
     }
 
     public void startSubscriber(NatsSubscriber subscriber) {
@@ -246,6 +252,7 @@ public final class NatsFailoverConnectionManager {
                     }
                     oldConnection = connectionRef.getAndSet(newConnection);
                 }
+                firstConnection.complete(null);
                 // Draining flushes the old connection, which blocks while it is down, so it must not hold bindLock.
                 drainQuietly(previousDispatchers);
                 if (oldConnection != null && oldConnection != newConnection) {

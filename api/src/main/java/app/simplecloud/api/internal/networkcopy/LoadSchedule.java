@@ -62,6 +62,7 @@ final class LoadSchedule {
     }
 
     void recordLoadedCopy(LoadReason reason) {
+        requestedSnapshot = true;
         scheduleNextRefresh();
         awaitingConfirmation = reason != LoadReason.START && reason != LoadReason.REFRESH;
         if (!awaitingConfirmation) {

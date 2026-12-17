@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.persistentserver;
 
+import app.simplecloud.api.internal.query.PersistentServerFilters;
 import app.simplecloud.api.persistentserver.PersistentServer;
-import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -14,5 +14,5 @@ interface InternalPersistentServerReadApi {
 
     CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name);
 
-    CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query);
+    CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerFilters filters);
 }

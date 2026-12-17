@@ -234,7 +234,7 @@ class NetworkCopySynchronizerTest {
     @Test
     void checkingTheReadModeDoesNotPinTheCopyToAnEarlierRevision() {
         synchronizer.handlePulse(buildPulse(1, 5));
-        assertEquals(ReadMode.LOCAL, networkCopy.getReadMode());
+        assertEquals(ReadMode.LOCAL, networkCopy.awaitReadMode().join());
 
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
 

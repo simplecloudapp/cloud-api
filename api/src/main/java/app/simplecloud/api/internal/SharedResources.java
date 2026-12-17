@@ -56,6 +56,7 @@ final class SharedResources {
         this.networkStateSubscriber = new NetworkStateSubscriber(sharingKey.networkId(), synchronizer);
         try {
             natsConnectionManager.startSubscriber(networkStateSubscriber);
+            networkStateSubscriber.loadInitialStateAfter(natsConnectionManager.whenFirstConnected());
         } catch (RuntimeException | Error e) {
             close();
             throw e;

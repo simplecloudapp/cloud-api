@@ -5,7 +5,9 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.ReadMode;
 import app.simplecloud.api.internal.query.QueryChecks;
+import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpServerMapper;
@@ -67,8 +69,8 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        var reader = selectServerReadApi();
-        return reader.findServerById(id);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectServerReadApi(mode).findServerById(id));
     }
 
     @Override
@@ -85,8 +87,8 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        var reader = selectServerReadApi();
-        return reader.findServerByNumericalId(groupName, numericalId);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectServerReadApi(mode).findServerByNumericalId(groupName, numericalId));
     }
 
     @Override
@@ -96,8 +98,8 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        var reader = selectServerReadApi();
-        return reader.getServersByGroup(groupName);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectServerReadApi(mode).getServersByGroup(groupName));
     }
 
     @Override
@@ -107,12 +109,13 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        var reader = selectServerReadApi();
-        return reader.getAllServers(query);
+        ServerFilters filters = query == null ? null : ServerFilters.copyOf(query);
+        return networkCopy.awaitReadMode()
+                .thenCompose(mode -> selectServerReadApi(mode).getAllServers(filters));
     }
 
-    private InternalServerReadApi selectServerReadApi() {
-        return switch (networkCopy.getReadMode()) {
+    private InternalServerReadApi selectServerReadApi(ReadMode mode) {
+        return switch (mode) {
             case HTTP -> httpReadApi;
             case LOCAL -> networkCopyReadApi;
         };
