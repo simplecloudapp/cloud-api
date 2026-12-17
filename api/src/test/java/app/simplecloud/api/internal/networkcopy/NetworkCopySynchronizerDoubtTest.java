@@ -50,7 +50,7 @@ class NetworkCopySynchronizerDoubtTest {
             public MockResponse dispatch(RecordedRequest request) {
                 loadReasons.add(request.getHeader("X-SC-State-Load-Reason"));
                 Buffer snapshotBody = new Buffer().write(controller.buildSnapshot().toByteArray());
-                return new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer").setBody(snapshotBody);
+                return new MockResponse().setBody(snapshotBody);
             }
         });
         controllerHttp.start();
@@ -263,6 +263,7 @@ class NetworkCopySynchronizerDoubtTest {
 
         NetworkState buildSnapshot() {
             return NetworkState.newBuilder()
+                    .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
                     .setHistoryId(historyId)
                     .setRevision(revision)
                     .addAllServers(stateServersByRevision.get(revision).values())

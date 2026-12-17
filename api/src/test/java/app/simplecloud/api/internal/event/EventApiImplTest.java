@@ -7,6 +7,7 @@ import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
 import app.simplecloud.api.player.PlayerApi;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import io.nats.client.Message;
 import io.nats.client.impl.Headers;
 import io.nats.client.impl.NatsMessage;
@@ -40,12 +41,12 @@ class EventApiImplTest {
     @BeforeEach
     void startCopyAtRevision5() throws IOException, InterruptedException {
         NetworkState snapshot = NetworkState.newBuilder()
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
                 .setHistoryId(1)
                 .setRevision(5)
                 .build();
         controllerHttp = new MockWebServer();
-        controllerHttp.enqueue(new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer")
-                .setBody(new Buffer().write(snapshot.toByteArray())));
+        controllerHttp.enqueue(new MockResponse().setBody(new Buffer().write(snapshot.toByteArray())));
         controllerHttp.start();
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");

@@ -6,6 +6,7 @@ import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import io.nats.client.Connection;
 import io.nats.client.Nats;
@@ -20,7 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ class NetworkStartupIntegrationTest {
     private final StateServerGroup lobby = buildStateServerGroup(UUID.randomUUID().toString(), "lobby", "2026-11-17T09:00:00Z");
     private final MockWebServer controller = new MockWebServer();
     private final CountDownLatch releaseSnapshot = new CountDownLatch(1);
-    private final MockResponse startup = snapshot();
+    private MockResponse startup = snapshot(StateCopyMode.STATE_COPY_MODE_ANSWER);
     private final AtomicInteger loads = new AtomicInteger();
     private CloudApiOptions options;
 
@@ -64,7 +65,7 @@ class NetworkStartupIntegrationTest {
                 }
                 int loadNumber = loads.incrementAndGet();
                 if (loadNumber > 1) {
-                    return snapshot();
+                    return snapshot(StateCopyMode.STATE_COPY_MODE_ANSWER);
                 }
                 releaseSnapshot.await(10, TimeUnit.SECONDS);
                 return startup;
@@ -126,12 +127,9 @@ class NetworkStartupIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"off", "sync"})
-    void onlyAnswerModeServesTheFirstReadLocally(String mode) throws Exception {
-        startup.setHeader("X-SC-State-Copy-Mode", mode);
-        if (mode.equals("off")) {
-            startup.setBody("").setResponseCode(204);
-        }
+    @EnumSource(value = StateCopyMode.class, names = {"STATE_COPY_MODE_OFF", "STATE_COPY_MODE_SYNC"})
+    void onlyAnswerModeServesTheFirstReadLocally(StateCopyMode mode) throws Exception {
+        startup = mode == StateCopyMode.STATE_COPY_MODE_OFF ? new MockResponse().setResponseCode(204) : snapshot(mode);
         releaseSnapshot.countDown();
         try (Connection publisher = Nats.connect(options.getNatsUrl()); CloudApi api = CloudApi.create(options)) {
             assertTrue(api.group().getAllGroups().join().isEmpty());
@@ -140,7 +138,7 @@ class NetworkStartupIntegrationTest {
 
             publisher.publish(networkId + ".state.v1.pulse", buildPulseAtRevision5().toByteArray());
             awaitGroup(api, "lobby");
-            assertEquals(mode.equals("sync") ? 1 : 2, loads.get());
+            assertEquals(mode == StateCopyMode.STATE_COPY_MODE_SYNC ? 1 : 2, loads.get());
         }
     }
 
@@ -170,7 +168,7 @@ class NetworkStartupIntegrationTest {
 
     @Test
     void aSnapshotWithoutAModeCannotAuthorizeLocalReads() throws Exception {
-        startup.removeHeader("X-SC-State-Copy-Mode");
+        startup = snapshot(StateCopyMode.STATE_COPY_MODE_UNSPECIFIED);
         releaseSnapshot.countDown();
         try (CloudApi api = CloudApi.create(options)) {
             assertTrue(api.group().getAllGroups().join().isEmpty());
@@ -199,10 +197,10 @@ class NetworkStartupIntegrationTest {
         assertEquals("start", request.getHeader("X-SC-State-Load-Reason"));
     }
 
-    private MockResponse snapshot() {
-        NetworkState state = NetworkState.newBuilder().setHistoryId(1).setRevision(5).addServerGroups(lobby).build();
-        return new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer")
-                .setBody(new Buffer().write(state.toByteArray()));
+    private MockResponse snapshot(StateCopyMode mode) {
+        NetworkState state = NetworkState.newBuilder().setCopyMode(mode)
+                .setHistoryId(1).setRevision(5).addServerGroups(lobby).build();
+        return new MockResponse().setBody(new Buffer().write(state.toByteArray()));
     }
 
     private static void awaitGroup(CloudApi api, String name) throws InterruptedException {

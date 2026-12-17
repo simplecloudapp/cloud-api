@@ -48,18 +48,17 @@ public final class SnapshotLoader {
             if (response.code() != HttpURLConnection.HTTP_OK) {
                 throw new IOException("GET /v0/network-state answered " + response.code());
             }
-            StateCopyMode mode = switch (response.header("X-SC-State-Copy-Mode", "")) {
-                case "answer" -> StateCopyMode.STATE_COPY_MODE_ANSWER;
-                case "sync" -> StateCopyMode.STATE_COPY_MODE_SYNC;
-                default -> throw new IOException("Network snapshot has no valid copy mode");
-            };
-            return new Snapshot(mode, readSnapshot(response));
+            return readSnapshot(response);
         }
     }
 
-    private IndexedNetworkState readSnapshot(Response response) throws IOException {
+    private Snapshot readSnapshot(Response response) throws IOException {
         NetworkState snapshot = NetworkState.parseFrom(response.body().byteStream());
-        return IndexedNetworkState.createFromSnapshot(snapshot, networkId);
+        StateCopyMode mode = snapshot.getCopyMode();
+        if (mode != StateCopyMode.STATE_COPY_MODE_SYNC && mode != StateCopyMode.STATE_COPY_MODE_ANSWER) {
+            throw new IOException("Network snapshot has no valid copy mode");
+        }
+        return new Snapshot(mode, IndexedNetworkState.createFromSnapshot(snapshot, networkId));
     }
 
     static final class SnapshotRefusedException extends Exception {

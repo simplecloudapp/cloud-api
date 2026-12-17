@@ -213,7 +213,6 @@ class NetworkCopySynchronizerRandomTest {
                 .request(request)
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
-                .header("X-SC-State-Copy-Mode", "answer")
                 .message("OK")
                 .body(ResponseBody.create(snapshot, null))
                 .build();
@@ -510,6 +509,7 @@ class NetworkCopySynchronizerRandomTest {
 
         NetworkState buildSnapshot() {
             NetworkState.Builder snapshot = NetworkState.newBuilder()
+                    .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
                     .setHistoryId(historyId)
                     .setRevision(revision)
                     .addAllServers(stateServersById.values())

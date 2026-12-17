@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import io.nats.client.impl.NatsMessage;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
@@ -147,9 +148,10 @@ class NetworkStateSubscriberTest {
     }
 
     private void deliverPulse() throws InterruptedException {
-        NetworkState snapshot = NetworkState.newBuilder().setHistoryId(1).setRevision(5).build();
-        controller.enqueue(new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer")
-                .setBody(new Buffer().write(snapshot.toByteArray())));
+        NetworkState snapshot = NetworkState.newBuilder()
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
+                .setHistoryId(1).setRevision(5).build();
+        controller.enqueue(new MockResponse().setBody(new Buffer().write(snapshot.toByteArray())));
         deliver("pulse", buildPulseAtRevision5().toByteArray());
     }
 

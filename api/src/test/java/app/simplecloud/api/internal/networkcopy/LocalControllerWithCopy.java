@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.networkcopy;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import com.google.protobuf.MessageLite;
 import io.nats.client.impl.NatsMessage;
 import okhttp3.HttpUrl;
@@ -48,7 +49,7 @@ public final class LocalControllerWithCopy implements Closeable {
 
     public LocalControllerWithCopy(String networkId, NetworkState snapshot) throws IOException {
         this.networkId = networkId;
-        this.snapshot = snapshot;
+        this.snapshot = snapshot.toBuilder().setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER).build();
         controllerHttp.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
@@ -166,7 +167,7 @@ public final class LocalControllerWithCopy implements Closeable {
         String route = routeOf(request);
         if (route.equals(SNAPSHOT_LOAD)) {
             Buffer snapshotBody = new Buffer().write(snapshot.toByteArray());
-            return new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer").setBody(snapshotBody);
+            return new MockResponse().setBody(snapshotBody);
         }
         String list = listResponses.get(route);
         if (list != null) {
