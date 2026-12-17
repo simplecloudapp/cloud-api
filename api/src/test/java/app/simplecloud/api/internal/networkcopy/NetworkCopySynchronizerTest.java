@@ -104,6 +104,7 @@ class NetworkCopySynchronizerTest {
     private final QueuedRandom random = new QueuedRandom();
     private MockWebServer controllerHttp;
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
+    private volatile String snapshotMode = "answer";
     private volatile int responseCode = 200;
     private volatile @Nullable SlowLoad slowLoad;
     private final TestConnectionStatus connectionStatus = new TestConnectionStatus();
@@ -123,9 +124,13 @@ class NetworkCopySynchronizerTest {
                     load.started().countDown();
                     load.released().await(5, TimeUnit.SECONDS);
                 }
+                if (snapshotMode.equals("off")) {
+                    return new MockResponse().setResponseCode(204).setHeader("X-SC-State-Copy-Mode", "off");
+                }
                 Buffer snapshotBody = new Buffer().write(servedSnapshot.toByteArray());
                 return new MockResponse()
                         .setResponseCode(responseCode)
+                        .setHeader("X-SC-State-Copy-Mode", snapshotMode)
                         .setBody(snapshotBody);
             }
         });
@@ -547,7 +552,37 @@ class NetworkCopySynchronizerTest {
     }
 
     @Test
+    void aReloadUsesTheModeFromTheSnapshotEvenWhenThePulseSaidAnswer() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        snapshotMode = "sync";
+        servedSnapshot = buildSnapshot(1, 6, SECOND_SERVER_ID);
+
+        synchronizer.handlePulse(buildPulse(1, 6));
+
+        assertNull(networkCopy.findReadableContents());
+        synchronizer.handlePulse(buildPulse(1, 6));
+        assertNotNull(networkCopy.findReadableContents().findServerById(SECOND_SERVER_ID));
+        assertEquals(2, controllerHttp.getRequestCount());
+    }
+
+    @Test
+    void aRefreshThatFindsCopiesOffStopsLocalReads() {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        snapshotMode = "off";
+        clock.advance(LoadSchedule.LONGEST_REFRESH_INTERVAL);
+
+        synchronizer.handlePulse(buildPulse(1, 5));
+
+        assertNull(networkCopy.findReadableContents());
+        snapshotMode = "answer";
+        synchronizer.handlePulse(buildPulse(1, 5));
+        assertNotNull(networkCopy.findReadableContents());
+        assertEquals(3, controllerHttp.getRequestCount());
+    }
+
+    @Test
     void pulseInSyncModeLoadsAndAppliesBatchesWithoutAnswering() {
+        snapshotMode = "sync";
         synchronizer.handlePulse(buildSyncPulse(1, 5));
         assertNull(networkCopy.findReadableContents());
 
@@ -571,6 +606,7 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void waitForARevisionReturnsAtOnceInSyncMode() {
+        snapshotMode = "sync";
         synchronizer.handlePulse(buildSyncPulse(1, 5));
 
         assertTimeout(Duration.ofSeconds(1), () -> networkCopy.awaitEventRevision(new StateRevision(1, 6)));

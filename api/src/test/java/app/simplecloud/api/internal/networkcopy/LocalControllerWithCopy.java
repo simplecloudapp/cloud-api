@@ -166,7 +166,7 @@ public final class LocalControllerWithCopy implements Closeable {
         String route = routeOf(request);
         if (route.equals(SNAPSHOT_LOAD)) {
             Buffer snapshotBody = new Buffer().write(snapshot.toByteArray());
-            return new MockResponse().setBody(snapshotBody);
+            return new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer").setBody(snapshotBody);
         }
         String list = listResponses.get(route);
         if (list != null) {

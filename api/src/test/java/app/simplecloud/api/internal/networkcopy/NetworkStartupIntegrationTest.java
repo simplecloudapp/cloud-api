@@ -48,8 +48,8 @@ class NetworkStartupIntegrationTest {
     private final StateServerGroup lobby = buildStateServerGroup(UUID.randomUUID().toString(), "lobby", "2026-11-17T09:00:00Z");
     private final MockWebServer controller = new MockWebServer();
     private final CountDownLatch releaseSnapshot = new CountDownLatch(1);
-    private final MockResponse startup = snapshot().setHeader("X-SC-State-Copy-Mode", "answer");
-    private final AtomicInteger reloads = new AtomicInteger();
+    private final MockResponse startup = snapshot();
+    private final AtomicInteger loads = new AtomicInteger();
     private CloudApiOptions options;
 
     @BeforeEach
@@ -62,8 +62,8 @@ class NetworkStartupIntegrationTest {
                 if (!"/v0/network-state".equals(request.getPath())) {
                     return new MockResponse().setHeader("Content-Type", "application/json").setBody("{\"server_groups\":[]}");
                 }
-                if (request.getHeader("X-SC-State-Startup") == null) {
-                    reloads.incrementAndGet();
+                int loadNumber = loads.incrementAndGet();
+                if (loadNumber > 1) {
                     return snapshot();
                 }
                 releaseSnapshot.await(10, TimeUnit.SECONDS);
@@ -126,14 +126,11 @@ class NetworkStartupIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"off", "sync", "older controller"})
+    @ValueSource(strings = {"off", "sync"})
     void onlyAnswerModeServesTheFirstReadLocally(String mode) throws Exception {
         startup.setHeader("X-SC-State-Copy-Mode", mode);
         if (mode.equals("off")) {
             startup.setBody("").setResponseCode(204);
-        }
-        if (mode.equals("older controller")) {
-            startup.removeHeader("X-SC-State-Copy-Mode");
         }
         releaseSnapshot.countDown();
         try (Connection publisher = Nats.connect(options.getNatsUrl()); CloudApi api = CloudApi.create(options)) {
@@ -143,7 +140,7 @@ class NetworkStartupIntegrationTest {
 
             publisher.publish(networkId + ".state.v1.pulse", buildPulseAtRevision5().toByteArray());
             awaitGroup(api, "lobby");
-            assertEquals(mode.equals("sync") ? 0 : 1, reloads.get());
+            assertEquals(mode.equals("sync") ? 1 : 2, loads.get());
         }
     }
 
@@ -172,6 +169,17 @@ class NetworkStartupIntegrationTest {
     }
 
     @Test
+    void aSnapshotWithoutAModeCannotAuthorizeLocalReads() throws Exception {
+        startup.removeHeader("X-SC-State-Copy-Mode");
+        releaseSnapshot.countDown();
+        try (CloudApi api = CloudApi.create(options)) {
+            assertTrue(api.group().getAllGroups().join().isEmpty());
+            awaitStartupRequest();
+            assertTrue(controller.takeRequest().getPath().startsWith("/v0/server-groups"));
+        }
+    }
+
+    @Test
     void slowStartupReleasesReadsToHttpAfterThreeSeconds() throws Exception {
         try (CloudApi api = CloudApi.create(options)) {
             var groups = api.group().getAllGroups();
@@ -188,13 +196,13 @@ class NetworkStartupIntegrationTest {
         RecordedRequest request = controller.takeRequest(3, TimeUnit.SECONDS);
         assertNotNull(request);
         assertEquals("/v0/network-state", request.getPath());
-        assertEquals("1", request.getHeader("X-SC-State-Startup"));
         assertEquals("start", request.getHeader("X-SC-State-Load-Reason"));
     }
 
     private MockResponse snapshot() {
         NetworkState state = NetworkState.newBuilder().setHistoryId(1).setRevision(5).addServerGroups(lobby).build();
-        return new MockResponse().setBody(new Buffer().write(state.toByteArray()));
+        return new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer")
+                .setBody(new Buffer().write(state.toByteArray()));
     }
 
     private static void awaitGroup(CloudApi api, String name) throws InterruptedException {

@@ -213,6 +213,7 @@ class NetworkCopySynchronizerRandomTest {
                 .request(request)
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
+                .header("X-SC-State-Copy-Mode", "answer")
                 .message("OK")
                 .body(ResponseBody.create(snapshot, null))
                 .build();

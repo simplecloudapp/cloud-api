@@ -91,19 +91,10 @@ public final class NetworkCopySynchronizer {
         if (receivedPulse) {
             return;
         }
-        ConnectionAtArrival arrival = currentConnection();
-        networkCopy.beginSnapshot();
         try {
-            SnapshotLoader.InitialState initial = snapshotLoader.loadInitialState();
-            if (initial == null) {
-                networkCopy.withdrawContents();
-                return;
-            }
-            publishSnapshot(initial.state(), LoadReason.START, initial.mode(), arrival);
+            loadMissingCopy(currentConnection());
         } catch (SnapshotRefusedException e) {
             disableCopy();
-        } catch (IOException | RuntimeException e) {
-            recordFailedLoad(e);
         }
     }
 
@@ -126,8 +117,7 @@ public final class NetworkCopySynchronizer {
             return;
         }
         if (!isCopyOn(pulse.getCopyMode())) {
-            discardCopy("the controller turned network copies off");
-            nextLoadReason = LoadReason.START;
+            turnCopyOff();
             return;
         }
         try {
@@ -143,7 +133,7 @@ public final class NetworkCopySynchronizer {
 
     private void synchronizeCopy(StatePulse pulse, ConnectionAtArrival arrival) throws SnapshotRefusedException {
         if (indexedState == null) {
-            loadMissingCopy(pulse, arrival);
+            loadMissingCopy(arrival);
             return;
         }
 
@@ -207,7 +197,7 @@ public final class NetworkCopySynchronizer {
         }
         discardCopy("the pulse requires a reload: " + reason.getHeaderValue());
         scheduleReload(reason);
-        loadMissingCopy(pulse, arrival);
+        loadMissingCopy(arrival);
     }
 
     private void warnOfChecksumMismatch(StatePulse pulse) {
@@ -216,12 +206,12 @@ public final class NetworkCopySynchronizer {
                 + ", the copy's " + Long.toHexString(indexedState.computeChecksum()));
     }
 
-    private void loadMissingCopy(StatePulse pulse, ConnectionAtArrival arrival) throws SnapshotRefusedException {
+    private void loadMissingCopy(ConnectionAtArrival arrival) throws SnapshotRefusedException {
         if (loadSchedule.isWaitingToRetry()) {
             return;
         }
         try {
-            loadAndPublishSnapshot(nextLoadReason, pulse, arrival);
+            loadAndPublishSnapshot(nextLoadReason, arrival);
         } catch (IOException | RuntimeException e) {
             recordFailedLoad(e);
         }
@@ -244,7 +234,7 @@ public final class NetworkCopySynchronizer {
             networkCopy.withdrawContents();
         }
         try {
-            loadAndPublishSnapshot(LoadReason.REFRESH, pulse, arrival);
+            loadAndPublishSnapshot(LoadReason.REFRESH, arrival);
         } catch (IOException | RuntimeException e) {
             networkCopy.snapshotFailed();
             LOGGER.info("Network copy kept, its refresh failed: " + e);
@@ -253,20 +243,24 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private void loadAndPublishSnapshot(LoadReason reason, StatePulse pulse, ConnectionAtArrival arrival)
+    private void loadAndPublishSnapshot(LoadReason reason, ConnectionAtArrival arrival)
             throws IOException, SnapshotRefusedException {
         loadSchedule.pauseBeforeReload(reason);
         networkCopy.beginSnapshot();
-        IndexedNetworkState loadedState = snapshotLoader.loadIndexedState(reason);
-        publishSnapshot(loadedState, reason, pulse.getCopyMode(), arrival);
+        SnapshotLoader.Snapshot snapshot = snapshotLoader.load(reason);
+        if (snapshot == null) {
+            turnCopyOff();
+            return;
+        }
+        NetworkContents contents = new NetworkContents(snapshot.state());
+        loadSchedule.recordLoadedCopy(reason);
+        indexedState = snapshot.state();
+        networkCopy.publishSnapshot(contents, confirmCopy(snapshot.mode(), arrival));
     }
 
-    private void publishSnapshot(IndexedNetworkState loadedState, LoadReason reason, StateCopyMode mode,
-                                 ConnectionAtArrival arrival) {
-        NetworkContents contents = new NetworkContents(loadedState);
-        loadSchedule.recordLoadedCopy(reason);
-        indexedState = loadedState;
-        networkCopy.publishSnapshot(contents, confirmCopy(mode, arrival));
+    private void turnCopyOff() {
+        discardCopy("the controller turned network copies off");
+        nextLoadReason = LoadReason.START;
     }
 
     private void publishMetrics(StatePulse pulse, ConnectionAtArrival arrival) {

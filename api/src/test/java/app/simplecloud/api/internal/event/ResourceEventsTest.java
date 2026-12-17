@@ -52,7 +52,8 @@ class ResourceEventsTest {
                 .setRevision(5)
                 .build();
         controllerHttp = new MockWebServer();
-        controllerHttp.enqueue(new MockResponse().setBody(new Buffer().write(snapshot.toByteArray())));
+        controllerHttp.enqueue(new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer")
+                .setBody(new Buffer().write(snapshot.toByteArray())));
         controllerHttp.start();
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");

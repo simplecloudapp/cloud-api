@@ -525,7 +525,10 @@ class SharedResourcesTest {
 
     private void serveNetworkStateAndCountListReads() {
         byte[] snapshotBytes = buildNetworkState().toByteArray();
-        controller.createContext("/v0/network-state", exchange -> respond(exchange, "application/x-protobuf", snapshotBytes));
+        controller.createContext("/v0/network-state", exchange -> {
+            exchange.getResponseHeaders().set("X-SC-State-Copy-Mode", "answer");
+            respond(exchange, "application/x-protobuf", snapshotBytes);
+        });
         String groupListJson = "{\"server_groups\":[" + COPY_GROUP_JSON + "]}";
         String persistentServerListJson = "{\"persistent_servers\":[" + COPY_PERSISTENT_SERVER_JSON + "]}";
         controller.createContext("/v0/servers", exchange -> respondToListRead(exchange, COPY_SERVER_LIST_JSON));

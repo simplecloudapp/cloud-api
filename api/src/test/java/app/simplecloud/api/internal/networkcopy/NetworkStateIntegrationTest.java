@@ -106,7 +106,8 @@ class NetworkStateIntegrationTest {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
                 if ("/v0/network-state".equals(request.getPath())) {
-                    return new MockResponse().setBody(new Buffer().write(snapshot.toByteArray()));
+                    return new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer")
+                            .setBody(new Buffer().write(snapshot.toByteArray()));
                 }
                 if ("DELETE".equals(request.getMethod())) {
                     stopReceived.countDown();

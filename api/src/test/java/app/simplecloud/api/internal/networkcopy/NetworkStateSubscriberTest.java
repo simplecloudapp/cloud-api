@@ -148,7 +148,8 @@ class NetworkStateSubscriberTest {
 
     private void deliverPulse() throws InterruptedException {
         NetworkState snapshot = NetworkState.newBuilder().setHistoryId(1).setRevision(5).build();
-        controller.enqueue(new MockResponse().setBody(new Buffer().write(snapshot.toByteArray())));
+        controller.enqueue(new MockResponse().setHeader("X-SC-State-Copy-Mode", "answer")
+                .setBody(new Buffer().write(snapshot.toByteArray())));
         deliver("pulse", buildPulseAtRevision5().toByteArray());
     }
 
