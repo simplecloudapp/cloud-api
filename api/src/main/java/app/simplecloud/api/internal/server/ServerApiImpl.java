@@ -4,10 +4,10 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpServerMapper;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
@@ -131,7 +131,7 @@ public class ServerApiImpl implements ServerApi {
                         this.options.getNetworkId(),
                         id
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 // Invalidate this server and list caches
                 cache.invalidate(QueryKey.of("server", id));
@@ -154,7 +154,7 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         patchRequest
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsPatchServerResponse response = httpResponse.getData();
 
@@ -165,7 +165,7 @@ public class ServerApiImpl implements ServerApi {
                     );
                 }
 
-                Server server = new ServerImpl(response.getServer());
+                Server server = HttpServerMapper.fromSummary(response.getServer());
 
                 // Update cache with new data and invalidate list caches
                 cache.set(QueryKey.of("server", id), server);
@@ -215,7 +215,7 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -244,7 +244,7 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

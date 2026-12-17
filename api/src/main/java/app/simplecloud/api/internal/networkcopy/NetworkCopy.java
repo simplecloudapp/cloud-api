@@ -2,10 +2,11 @@ package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.connection.ConnectionStatus;
-import app.simplecloud.api.web.ApiResponse;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -71,8 +72,8 @@ public final class NetworkCopy {
         }
     }
 
-    public void awaitWriteRevision(ApiResponse<?> response) {
-        StateRevision revision = StateRevision.fromHttpHeaders(response.getHeaders());
+    public void awaitWriteRevision(Map<String, List<String>> responseHeaders) {
+        StateRevision revision = StateRevision.fromHttpHeaders(responseHeaders);
         if (revision == null) {
             requireSnapshotAfterWrite();
             return;

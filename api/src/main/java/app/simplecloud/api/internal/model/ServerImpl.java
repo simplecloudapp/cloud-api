@@ -6,183 +6,134 @@ import app.simplecloud.api.group.Group;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
-import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.jetbrains.annotations.Nullable;
 
-import java.math.BigDecimal;
 import java.util.Map;
 
-public class ServerImpl implements Server {
-    private final ModelsServerSummary delegate;
-    private final Group group;
-    private final PersistentServer persistentServer;
+public final class ServerImpl implements Server {
+    private final ServerDetails details;
+    private final ServerMetrics metrics;
+    private final @Nullable Group group;
+    private final @Nullable PersistentServer persistentServer;
 
-    public ServerImpl(ModelsServerSummary delegate) {
-        this(
-                delegate,
-                delegate.getServerGroup() == null ? null : new GroupImpl(delegate.getServerGroup()),
-                delegate.getPersistentServer() == null ? null : new PersistentServerImpl(delegate.getPersistentServer())
-        );
-    }
-
-    public ServerImpl(ModelsServerSummary delegate, @Nullable Group group, @Nullable PersistentServer persistentServer) {
-        this.delegate = delegate;
+    public ServerImpl(
+            ServerDetails details,
+            ServerMetrics metrics,
+            @Nullable Group group,
+            @Nullable PersistentServer persistentServer
+    ) {
+        this.details = details;
+        this.metrics = metrics;
         this.group = group;
         this.persistentServer = persistentServer;
     }
 
     @Override
     public String getServerId() {
-        String serverId = delegate.getServerId();
-        if (serverId == null) {
-            throw new IllegalStateException("Server ID is null");
-        }
-        return serverId;
+        return required(details.serverId(), "Server ID");
     }
 
     @Override
     @Nullable
     public String getPersistentServerId() {
-        return delegate.getPersistentServerId();
+        return details.persistentServerId();
     }
 
     @Override
     public int getNumericalId() {
-        Integer numericalId = delegate.getNumericalId();
-        if (numericalId == null) {
-            throw new IllegalStateException("Numerical ID is null");
-        }
-        return numericalId;
+        return required(details.numericalId(), "Numerical ID");
     }
 
     @Override
     @Nullable
     public String getServerGroupId() {
-        return delegate.getServerGroupId();
+        return details.serverGroupId();
     }
 
     public @Nullable String getServerhostIdOrNull() {
-        return delegate.getServerhostId();
+        return details.serverhostId();
     }
 
     @Override
     public String getServerhostId() {
-        String serverhostId = getServerhostIdOrNull();
-        if (serverhostId == null) {
-            throw new IllegalStateException("Serverhost ID is null");
-        }
-        return serverhostId;
+        return required(details.serverhostId(), "Serverhost ID");
     }
 
     @Override
     public String getNetworkId() {
-        String networkId = delegate.getNetworkId();
-        if (networkId == null) {
-            throw new IllegalStateException("Network ID is null");
-        }
-        return networkId;
+        return required(details.networkId(), "Network ID");
     }
 
     @Override
     @Nullable
     public String getIp() {
-        return delegate.getIp();
+        return details.ip();
     }
 
     @Override
     @Nullable
     public Integer getPort() {
-        return delegate.getPort();
+        return details.port();
     }
 
     @Override
     public Integer getMinMemory() {
-        Integer minMemory = delegate.getMinMemory();
-        if (minMemory == null) {
-            throw new IllegalStateException("Min memory is null");
-        }
-        return minMemory;
+        return required(details.minMemory(), "Min memory");
     }
 
     @Override
     public Integer getMaxMemory() {
-        Integer maxMemory = delegate.getMaxMemory();
-        if (maxMemory == null) {
-            throw new IllegalStateException("Max memory is null");
-        }
-        return maxMemory;
+        return required(details.maxMemory(), "Max memory");
     }
 
     @Override
     @Nullable
     public Double getCpuUsage() {
-        BigDecimal cpuUsage = delegate.getCpuUsage();
-        return cpuUsage != null ? cpuUsage.doubleValue() : null;
+        return metrics.cpuUsage();
     }
 
     @Override
     @Nullable
     public Double getMemoryUsage() {
-        BigDecimal memoryUsage = delegate.getMemoryUsage();
-        return memoryUsage != null ? memoryUsage.doubleValue() : null;
+        return metrics.memoryUsage();
     }
 
     @Override
     @Nullable
     public Integer getPlayerCount() {
-        return delegate.getPlayerCount();
+        return metrics.playerCount();
     }
 
     @Override
     public Integer getMaxPlayers() {
-        Integer maxPlayers = delegate.getMaxPlayers();
-        if (maxPlayers == null) {
-            throw new IllegalStateException("Max players is null");
-        }
-        return maxPlayers;
+        return required(details.maxPlayers(), "Max players");
     }
 
     @Override
     public ServerState getState() {
-        ModelsServerSummary.StateEnum stateStr = delegate.getState();
-        if (stateStr == null) {
-            throw new IllegalStateException("Server state is null");
-        }
-        try {
-            return ServerState.parse(stateStr);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Invalid server state: " + stateStr, e);
-        }
+        return required(details.state(), "Server state");
     }
 
     @Override
     public String getCreatedAt() {
-        String createdAt = delegate.getCreatedAt();
-        if (createdAt == null) {
-            throw new IllegalStateException("Created at timestamp is null");
-        }
-        return createdAt;
+        return required(details.createdAt(), "Created at timestamp");
     }
 
     @Override
     public String getUpdatedAt() {
-        String updatedAt = delegate.getUpdatedAt();
-        if (updatedAt == null) {
-            throw new IllegalStateException("Updated at timestamp is null");
-        }
-        return updatedAt;
+        return required(details.updatedAt(), "Updated at timestamp");
     }
 
     @Override
     @Nullable
     public String getLastActivity() {
-        return delegate.getLastActivity();
+        return metrics.lastActivity();
     }
 
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        return delegate.getProperties();
+        return details.properties();
     }
 
     @Override
@@ -214,5 +165,12 @@ public class ServerImpl implements Server {
     @Nullable
     public PersistentServer getPersistentServer() {
         return persistentServer;
+    }
+
+    private static <T> T required(@Nullable T value, String name) {
+        if (value == null) {
+            throw new IllegalStateException(name + " is null");
+        }
+        return value;
     }
 }

@@ -6,8 +6,8 @@ import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
-import app.simplecloud.api.internal.model.GroupImpl;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpGroupMapper;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.ModelsListServerGroupsResponse;
@@ -76,7 +76,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 List<ModelsServerGroupSummary> groups = listServerGroupsOverHttp(query, null, null);
-                return groups.stream().<Group>map(GroupImpl::new).toList();
+                return groups.stream().map(HttpGroupMapper::fromSummary).toList();
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -87,7 +87,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 List<ModelsServerGroupSummary> matches = fetchGroupSummariesByName(name);
-                return matches.isEmpty() ? null : new GroupImpl(matches.getFirst());
+                return matches.isEmpty() ? null : HttpGroupMapper.fromSummary(matches.getFirst());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -98,7 +98,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 List<ModelsServerGroupSummary> matches = fetchGroupSummariesById(id);
-                return matches.isEmpty() ? null : new GroupImpl(matches.getFirst());
+                return matches.isEmpty() ? null : HttpGroupMapper.fromSummary(matches.getFirst());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }

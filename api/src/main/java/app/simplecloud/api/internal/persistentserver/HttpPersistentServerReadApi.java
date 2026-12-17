@@ -3,8 +3,8 @@ package app.simplecloud.api.internal.persistentserver;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.model.PersistentServerImpl;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpPersistentServerMapper;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.web.ApiException;
@@ -78,7 +78,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         return CompletableFuture.supplyAsync(() -> {
             try {
                 List<ModelsPersistentServerSummary> servers = listPersistentServersOverHttp(query, null, null);
-                return servers.stream().<PersistentServer>map(PersistentServerImpl::new).toList();
+                return servers.stream().map(HttpPersistentServerMapper::fromSummary).toList();
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -89,7 +89,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         return CompletableFuture.supplyAsync(() -> {
             try {
                 List<ModelsPersistentServerSummary> matches = fetchPersistentServerSummariesByName(name);
-                return matches.isEmpty() ? null : new PersistentServerImpl(matches.getFirst());
+                return matches.isEmpty() ? null : HttpPersistentServerMapper.fromSummary(matches.getFirst());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -100,7 +100,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
         return CompletableFuture.supplyAsync(() -> {
             try {
                 List<ModelsPersistentServerSummary> matches = fetchPersistentServerSummariesById(id);
-                return matches.isEmpty() ? null : new PersistentServerImpl(matches.getFirst());
+                return matches.isEmpty() ? null : HttpPersistentServerMapper.fromSummary(matches.getFirst());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }

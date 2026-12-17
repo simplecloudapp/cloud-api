@@ -4,8 +4,8 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
-import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpServerMapper;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
@@ -117,7 +117,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
                 return servers.stream()
                         .filter(summary -> id.equals(summary.getServerId()))
                         .findFirst()
-                        .<Server>map(ServerImpl::new)
+                        .<Server>map(HttpServerMapper::fromSummary)
                         .orElse(null);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -176,7 +176,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
                 }
 
                 return servers.stream()
-                        .<Server>map(ServerImpl::new)
+                        .<Server>map(HttpServerMapper::fromSummary)
                         .toList();
             } catch (ApiException e) {
                 throw ApiErrors.from(e);

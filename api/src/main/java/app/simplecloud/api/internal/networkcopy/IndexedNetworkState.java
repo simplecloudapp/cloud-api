@@ -1,8 +1,12 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupSummary;
-import app.simplecloud.api.web.models.ModelsServerSummary;
+import app.simplecloud.api.group.Group;
+import app.simplecloud.api.internal.model.PersistentServerImpl;
+import app.simplecloud.api.internal.model.ServerDetails;
+import app.simplecloud.api.internal.model.ServerMetrics;
+import app.simplecloud.api.internal.model.ServerSettings;
+import app.simplecloud.api.persistentserver.PersistentServer;
+import app.simplecloud.api.server.ServerState;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
@@ -18,7 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static app.simplecloud.api.internal.networkcopy.StateSummaryMapper.toUuidText;
+import static app.simplecloud.api.internal.networkcopy.NetworkStateMapper.toUuidText;
 
 final class IndexedNetworkState {
     private final String networkId;
@@ -27,21 +31,21 @@ final class IndexedNetworkState {
     private final Map<String, ServerItem> serverItemsById;
     private final Map<String, GroupItem> groupItemsById;
     private final Map<String, PersistentServerItem> persistentServerItemsById;
-    private final Map<String, StateServerMetrics> metricsByServerId;
+    private final Map<String, ServerMetrics> metricsByServerId;
 
-    // Player counts change between batches, so build server summaries with each pulse.
-    private record ServerItem(StateServer server, @Nullable Map<String, Object> properties) {
+    private record ServerItem(ServerDetails details, long contentHash) {
     }
 
-    private record GroupItem(ModelsServerGroupSummary summary, long createdAtMicros, long contentHash) {
+    private record GroupItem(Group group, long createdAtMicros, long contentHash) {
     }
 
-    private record PersistentServerItem(ModelsPersistentServerSummary summary, long createdAtMicros, long contentHash) {
+    private record PersistentServerItem(String id, ServerSettings settings, @Nullable String serverhostId,
+                                        long createdAtMicros, long contentHash) {
     }
 
     private IndexedNetworkState(String networkId, long historyId, long revision,
-                        Map<String, ServerItem> servers, Map<String, GroupItem> groups,
-                        Map<String, PersistentServerItem> persistentServers, Map<String, StateServerMetrics> metrics) {
+                                Map<String, ServerItem> servers, Map<String, GroupItem> groups,
+                                Map<String, PersistentServerItem> persistentServers, Map<String, ServerMetrics> metrics) {
         this.networkId = networkId;
         this.historyId = historyId;
         this.revision = revision;
@@ -52,7 +56,7 @@ final class IndexedNetworkState {
     }
 
     static IndexedNetworkState createFromSnapshot(NetworkState snapshot, String networkId) {
-        var servers = indexServers(snapshot.getServersList());
+        var servers = indexServers(networkId, snapshot.getServersList());
         var groups = indexGroups(snapshot.getServerGroupsList());
         var persistentServers = indexPersistentServers(snapshot.getPersistentServersList());
         var metrics = indexMetrics(snapshot.getMetricsList());
@@ -73,7 +77,7 @@ final class IndexedNetworkState {
     }
 
     IndexedNetworkState withBatch(StateBatch batch) {
-        var servers = updated(serverItemsById, indexServers(batch.getServersList()), batch.getDeletedServerIdsList());
+        var servers = updated(serverItemsById, indexServers(networkId, batch.getServersList()), batch.getDeletedServerIdsList());
         var groups = updated(groupItemsById, indexGroups(batch.getServerGroupsList()), batch.getDeletedServerGroupIdsList());
         var persistentServers = updated(persistentServerItemsById,
                 indexPersistentServers(batch.getPersistentServersList()), batch.getDeletedPersistentServerIdsList());
@@ -101,7 +105,7 @@ final class IndexedNetworkState {
     long computeChecksum() {
         long checksum = 0;
         for (ServerItem serverItem : serverItemsById.values()) {
-            checksum ^= serverItem.server().getContentHash();
+            checksum ^= serverItem.contentHash();
         }
         for (GroupItem groupItem : groupItemsById.values()) {
             checksum ^= groupItem.contentHash();
@@ -113,53 +117,74 @@ final class IndexedNetworkState {
     }
 
     NetworkContents buildContents() {
-        List<ModelsServerSummary> servers = buildServerSummaries();
-        List<ModelsServerGroupSummary> groups = buildGroupSummaries();
-        List<ModelsPersistentServerSummary> persistentServers = buildPersistentServerSummaries();
-        return new NetworkContents(historyId, revision, servers, groups, persistentServers);
+        List<ServerDetails> servers = sortedServers();
+        List<Group> groups = sortedGroups();
+        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(servers);
+        List<PersistentServer> persistentServers = buildPersistentServers(playerCounts);
+        return new NetworkContents(historyId, revision, servers, metricsByServerId, groups, persistentServers);
     }
 
-    private List<ModelsServerSummary> buildServerSummaries() {
-        List<ModelsServerSummary> servers = new ArrayList<>(serverItemsById.size());
-        for (Map.Entry<String, ServerItem> entry : serverItemsById.entrySet()) {
-            ServerItem item = entry.getValue();
-            StateServerMetrics metrics = metricsByServerId.get(entry.getKey());
-            servers.add(StateSummaryMapper.buildServerSummary(networkId, item.server(), item.properties(), metrics));
+    private List<ServerDetails> sortedServers() {
+        List<ServerDetails> servers = new ArrayList<>(serverItemsById.size());
+        for (ServerItem item : serverItemsById.values()) {
+            servers.add(item.details());
         }
-        servers.sort(Comparator.comparing(ModelsServerSummary::getServerGroupId, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparingInt(ModelsServerSummary::getNumericalId)
-                .thenComparing(ModelsServerSummary::getServerId));
+        servers.sort(Comparator.comparing(ServerDetails::serverGroupId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(ServerDetails::numericalId)
+                .thenComparing(ServerDetails::serverId));
         return servers;
     }
 
-    private List<ModelsServerGroupSummary> buildGroupSummaries() {
+    private List<Group> sortedGroups() {
         List<GroupItem> groups = new ArrayList<>(groupItemsById.values());
         groups.sort(Comparator.comparingLong(GroupItem::createdAtMicros).reversed()
-                .thenComparing(group -> group.summary().getServerGroupId()));
-        return groups.stream().map(GroupItem::summary).toList();
+                .thenComparing(item -> item.group().getServerGroupId()));
+        return groups.stream().map(GroupItem::group).toList();
     }
 
-    private List<ModelsPersistentServerSummary> buildPersistentServerSummaries() {
+    private Map<String, Integer> countPlayersByPersistentServerId(List<ServerDetails> servers) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (ServerDetails server : servers) {
+            if (server.persistentServerId() == null) {
+                continue;
+            }
+            if (server.state() != ServerState.AVAILABLE && server.state() != ServerState.INGAME) {
+                continue;
+            }
+            ServerMetrics metrics = metricsByServerId.get(server.serverId());
+            if (metrics != null) {
+                counts.merge(server.persistentServerId(), metrics.playerCount(), Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    private List<PersistentServer> buildPersistentServers(Map<String, Integer> playerCounts) {
         List<PersistentServerItem> items = new ArrayList<>(persistentServerItemsById.values());
         items.sort(Comparator.comparingLong(PersistentServerItem::createdAtMicros).reversed()
-                .thenComparing(item -> item.summary().getPersistentServerId()));
-        return items.stream().map(PersistentServerItem::summary).toList();
+                .thenComparing(PersistentServerItem::id));
+        List<PersistentServer> servers = new ArrayList<>(items.size());
+        for (PersistentServerItem item : items) {
+            int players = playerCounts.getOrDefault(item.id(), 0);
+            servers.add(new PersistentServerImpl(item.id(), item.settings(), item.serverhostId(), players));
+        }
+        return servers;
     }
 
-    private static Map<String, ServerItem> indexServers(List<StateServer> servers) {
+    private static Map<String, ServerItem> indexServers(String networkId, List<StateServer> servers) {
         Map<String, ServerItem> items = new HashMap<>();
         for (StateServer server : servers) {
-            Map<String, Object> properties = StateSummaryMapper.readProperties(server.getPropertiesJson());
-            items.put(toUuidText(server.getId()), new ServerItem(server, properties));
+            ServerDetails details = NetworkStateMapper.toServerDetails(networkId, server);
+            items.put(details.serverId(), new ServerItem(details, server.getContentHash()));
         }
         return Map.copyOf(items);
     }
 
     private static Map<String, GroupItem> indexGroups(List<StateServerGroup> groups) {
         Map<String, GroupItem> items = new HashMap<>();
-        for (StateServerGroup group : groups) {
-            ModelsServerGroupSummary summary = StateSummaryMapper.buildGroupSummary(group);
-            items.put(summary.getServerGroupId(), new GroupItem(summary, group.getCreatedAtMicros(), group.getContentHash()));
+        for (StateServerGroup row : groups) {
+            Group group = NetworkStateMapper.toGroup(row);
+            items.put(group.getServerGroupId(), new GroupItem(group, row.getCreatedAtMicros(), row.getContentHash()));
         }
         return Map.copyOf(items);
     }
@@ -167,17 +192,18 @@ final class IndexedNetworkState {
     private static Map<String, PersistentServerItem> indexPersistentServers(List<StatePersistentServer> servers) {
         Map<String, PersistentServerItem> items = new HashMap<>();
         for (StatePersistentServer server : servers) {
-            ModelsPersistentServerSummary summary = StateSummaryMapper.buildPersistentServerSummary(server);
-            PersistentServerItem item = new PersistentServerItem(summary, server.getCreatedAtMicros(), server.getContentHash());
-            items.put(summary.getPersistentServerId(), item);
+            String id = toUuidText(server.getId());
+            String hostId = server.hasServerhostId() ? toUuidText(server.getServerhostId()) : null;
+            ServerSettings settings = NetworkStateMapper.toSettings(server);
+            items.put(id, new PersistentServerItem(id, settings, hostId, server.getCreatedAtMicros(), server.getContentHash()));
         }
         return Map.copyOf(items);
     }
 
-    private static Map<String, StateServerMetrics> indexMetrics(List<StateServerMetrics> metrics) {
-        Map<String, StateServerMetrics> items = new HashMap<>();
-        for (StateServerMetrics serverMetrics : metrics) {
-            items.put(toUuidText(serverMetrics.getServerId()), serverMetrics);
+    private static Map<String, ServerMetrics> indexMetrics(List<StateServerMetrics> metrics) {
+        Map<String, ServerMetrics> items = new HashMap<>();
+        for (StateServerMetrics row : metrics) {
+            items.put(toUuidText(row.getServerId()), NetworkStateMapper.toMetrics(row));
         }
         return Map.copyOf(items);
     }

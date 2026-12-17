@@ -8,13 +8,17 @@ import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
-import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsServerGroupSummary;
-import app.simplecloud.api.web.models.ModelsServerSummary;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateServer;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -23,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkContentsTest {
 
+    private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final String HOST_1 = "0e000000-0000-4000-8000-000000000011";
     private static final String HOST_2 = "0e000000-0000-4000-8000-000000000012";
 
@@ -41,25 +46,38 @@ class NetworkContentsTest {
 
     private static final List<String> ALL_SERVERS = List.of(LOBBY_1, LOBBY_2, GAME_1, PROXY_1, SURVIVAL_1, LOBBY_PERSISTENT_1);
 
+    private static final NetworkContents CONTENTS = buildContents();
+
     // A group and a persistent server share the name "lobby" and the tag "hub".
-    private static final NetworkContents CONTENTS = new NetworkContents(1, 1,
-            List.of(
-                    buildServerSummary(LOBBY_1, LOBBY, null, 1, ServerState.INGAME, HOST_1, "2026-11-17T10:00:01Z", "2026-11-17T10:01:00Z"),
-                    buildServerSummary(LOBBY_2, LOBBY, null, 2, ServerState.AVAILABLE, HOST_1, "2026-11-17T10:00:00Z", "2026-11-17T10:05:00Z"),
-                    buildServerSummary(GAME_1, GAME, null, 1, ServerState.AVAILABLE, HOST_2, "2026-11-17T10:00:00.500001Z", "2026-11-17T10:04:00Z"),
-                    buildServerSummary(PROXY_1, PROXY, null, 1, ServerState.STARTING, null, "2026-11-17T10:00:00Z", "2026-11-17T10:03:00Z"),
-                    buildServerSummary(SURVIVAL_1, null, SURVIVAL, 1, ServerState.AVAILABLE, HOST_1, "2026-11-17T10:00:02Z", "2026-11-17T10:00:02Z"),
-                    buildServerSummary(LOBBY_PERSISTENT_1, null, LOBBY_PERSISTENT, 1, ServerState.INGAME, null, "2026-11-17T09:59:00Z", "2026-11-17T10:06:00Z")
-            ),
-            List.of(
-                    buildGroupSummary(PROXY, "proxy", "PROXY"),
-                    buildGroupSummary(LOBBY, "lobby", "SERVER", "main", "hub"),
-                    buildGroupSummary(GAME, "game", "SERVER", "minigame")
-            ),
-            List.of(
-                    buildPersistentServerSummary(LOBBY_PERSISTENT, "lobby", "PROXY", false, null, "hub"),
-                    buildPersistentServerSummary(SURVIVAL, "survival", "SERVER", true, HOST_1, "main")
-            ));
+    private static NetworkContents buildContents() {
+        NetworkState snapshot = NetworkState.newBuilder()
+                .setHistoryId(1)
+                .setRevision(1)
+                .addServers(buildServer(LOBBY_1, 1, ServerState.INGAME, "10:00:01", "10:01:00")
+                        .setServerGroupId(toUuidBytes(LOBBY)).setServerhostId(toUuidBytes(HOST_1)))
+                .addServers(buildServer(LOBBY_2, 2, ServerState.AVAILABLE, "10:00:00", "10:05:00")
+                        .setServerGroupId(toUuidBytes(LOBBY)).setServerhostId(toUuidBytes(HOST_1)))
+                .addServers(buildServer(GAME_1, 1, ServerState.AVAILABLE, "10:00:00.500001", "10:04:00")
+                        .setServerGroupId(toUuidBytes(GAME)).setServerhostId(toUuidBytes(HOST_2)))
+                .addServers(buildServer(PROXY_1, 1, ServerState.STARTING, "10:00:00", "10:03:00")
+                        .setServerGroupId(toUuidBytes(PROXY)))
+                .addServers(buildServer(SURVIVAL_1, 1, ServerState.AVAILABLE, "10:00:02", "10:00:02")
+                        .setPersistentServerId(toUuidBytes(SURVIVAL)).setServerhostId(toUuidBytes(HOST_1)))
+                .addServers(buildServer(LOBBY_PERSISTENT_1, 1, ServerState.INGAME, "09:59:00", "10:06:00")
+                        .setPersistentServerId(toUuidBytes(LOBBY_PERSISTENT)))
+                .addServerGroups(buildStateServerGroup(PROXY, "proxy", "2026-11-17T09:30:00Z").toBuilder()
+                        .setType("PROXY"))
+                .addServerGroups(buildStateServerGroup(LOBBY, "lobby", "2026-11-17T09:20:00Z").toBuilder()
+                        .addTags("main").addTags("hub"))
+                .addServerGroups(buildStateServerGroup(GAME, "game", "2026-11-17T09:10:00Z").toBuilder()
+                        .addTags("minigame"))
+                .addPersistentServers(buildStatePersistentServer(LOBBY_PERSISTENT, "lobby", "2026-11-17T09:20:00Z").toBuilder()
+                        .setType("PROXY").setActive(false).addTags("hub"))
+                .addPersistentServers(buildStatePersistentServer(SURVIVAL, "survival", "2026-11-17T09:10:00Z").toBuilder()
+                        .setActive(true).setServerhostId(toUuidBytes(HOST_1)).addTags("main"))
+                .build();
+        return IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+    }
 
     @Test
     void contentsIncludeOnlyChangesUpToTheirRevisionInTheSameHistory() {
@@ -71,7 +89,8 @@ class NetworkContentsTest {
 
     @Test
     void revisionsAreUnsigned() {
-        NetworkContents newer = new NetworkContents(1, Long.MIN_VALUE, List.of(), List.of(), List.of());
+        NetworkState snapshot = NetworkState.newBuilder().setHistoryId(1).setRevision(Long.MIN_VALUE).build();
+        NetworkContents newer = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
 
         assertTrue(newer.includes(new StateRevision(1, 1)));
         assertFalse(CONTENTS.includes(new StateRevision(1, Long.MIN_VALUE)));
@@ -202,37 +221,17 @@ class NetworkContentsTest {
         assertEquals(SURVIVAL, CONTENTS.findPersistentServerByName("survival").getPersistentServerId());
     }
 
-    private static ModelsServerSummary buildServerSummary(String id, String groupId, String persistentServerId, int numericalId,
-                                                          ServerState state, String serverhostId, String createdAt, String updatedAt) {
-        return new ModelsServerSummary()
-                .serverId(id)
-                .serverGroupId(groupId)
-                .persistentServerId(persistentServerId)
-                .numericalId(numericalId)
-                .state(ModelsServerSummary.StateEnum.fromValue(state.name()))
-                .playerCount(0)
-                .serverhostId(serverhostId)
-                .createdAt(createdAt)
-                .updatedAt(updatedAt);
+    private static StateServer.Builder buildServer(String id, int numericalId, ServerState state, String createdAt, String updatedAt) {
+        return StateServer.newBuilder()
+                .setId(toUuidBytes(id))
+                .setNumericalId(numericalId)
+                .setState(state.name())
+                .setCreatedAtMicros(toMicros(createdAt))
+                .setUpdatedAtMicros(toMicros(updatedAt));
     }
 
-    private static ModelsServerGroupSummary buildGroupSummary(String id, String name, String type, String... tags) {
-        return new ModelsServerGroupSummary()
-                .serverGroupId(id)
-                .name(name)
-                .type(type)
-                .tags(List.of(tags));
-    }
-
-    private static ModelsPersistentServerSummary buildPersistentServerSummary(String id, String name, String type, boolean active,
-                                                                              String serverhostId, String... tags) {
-        return new ModelsPersistentServerSummary()
-                .persistentServerId(id)
-                .name(name)
-                .type(type)
-                .active(active)
-                .serverhostId(serverhostId)
-                .tags(List.of(tags));
+    private static long toMicros(String time) {
+        return ChronoUnit.MICROS.between(Instant.EPOCH, Instant.parse("2026-11-17T" + time + "Z"));
     }
 
     private static List<String> listServerIds(ServerQuery query) {

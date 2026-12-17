@@ -10,10 +10,10 @@ import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.model.PersistentServerImpl;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpPersistentServerMapper;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.persistentserver.*;
 import app.simplecloud.api.web.ApiException;
@@ -193,7 +193,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             () -> persistentServerExistsWithBlueprint(request.getName(), blueprintId)
                     );
                 }
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsCreatePersistentServerResponse response = httpResponse.getData();
 
@@ -201,7 +201,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServers"));
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
-                return new PersistentServerImpl(toSummary(response));
+                return HttpPersistentServerMapper.fromCreateResponse(response);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -238,7 +238,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         apiRequest
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsUpdatePersistentServerResponse response = httpResponse.getData();
 
@@ -246,7 +246,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                 cache.invalidateAll(QueryKey.of("persistentServers"));
                 cache.invalidateAll(QueryKey.of("persistentServer", "name"));
 
-                return new PersistentServerImpl(toSummary(response));
+                return HttpPersistentServerMapper.fromUpdateResponse(response);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -263,7 +263,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         options.getNetworkId(),
                         id
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 // Invalidate this persistent server and list caches
                 cache.invalidate(QueryKey.of("persistentServer", id));
@@ -289,7 +289,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -318,7 +318,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 
@@ -343,48 +343,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         result.setBlueprint(config.getBlueprint());
         result.setImage(config.getImage());
         return result;
-    }
-
-    private ModelsPersistentServerSummary toSummary(ModelsCreatePersistentServerResponse response) {
-        ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
-        summary.setPersistentServerId(response.getPersistentServerId());
-        summary.setName(response.getName());
-        summary.setType(response.getType());
-        summary.setMinMemory(response.getMinMemory());
-        summary.setMaxMemory(response.getMaxMemory());
-        summary.setMaxPlayers(response.getMaxPlayers());
-        summary.setActive(response.getActive());
-        summary.setPriority(response.getPriority());
-        summary.setPlayerCount(response.getPlayerCount());
-        summary.setServerhostId(response.getServerhostId());
-        summary.setSource(response.getSource());
-        summary.setWorkflows(response.getWorkflows());
-        summary.setProperties(response.getProperties());
-        summary.setTags(response.getTags());
-        summary.setCreatedAt(response.getCreatedAt());
-        summary.setUpdatedAt(response.getUpdatedAt());
-        return summary;
-    }
-
-    private ModelsPersistentServerSummary toSummary(ModelsUpdatePersistentServerResponse response) {
-        ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
-        summary.setPersistentServerId(response.getPersistentServerId());
-        summary.setName(response.getName());
-        summary.setType(response.getType());
-        summary.setMinMemory(response.getMinMemory());
-        summary.setMaxMemory(response.getMaxMemory());
-        summary.setMaxPlayers(response.getMaxPlayers());
-        summary.setActive(response.getActive());
-        summary.setPriority(response.getPriority());
-        summary.setPlayerCount(response.getPlayerCount());
-        summary.setServerhostId(response.getServerhostId());
-        summary.setSource(response.getSource());
-        summary.setWorkflows(response.getWorkflows());
-        summary.setProperties(response.getProperties());
-        summary.setTags(response.getTags());
-        summary.setCreatedAt(response.getCreatedAt());
-        summary.setUpdatedAt(response.getUpdatedAt());
-        return summary;
     }
 
     private boolean sourceReferencesBlueprint(@Nullable ModelsSourceConfig source, String blueprintId) {

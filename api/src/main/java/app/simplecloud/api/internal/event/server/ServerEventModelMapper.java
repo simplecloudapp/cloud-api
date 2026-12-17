@@ -1,31 +1,39 @@
 package app.simplecloud.api.internal.event.server;
 
+import app.simplecloud.api.group.DeploymentConfig;
+import app.simplecloud.api.group.DeploymentHost;
+import app.simplecloud.api.group.DeploymentStrategy;
+import app.simplecloud.api.group.Group;
+import app.simplecloud.api.group.ScaleDownConfig;
+import app.simplecloud.api.group.ScalingConfig;
+import app.simplecloud.api.group.ScalingMode;
+import app.simplecloud.api.group.SourceConfig;
+import app.simplecloud.api.group.SourceType;
+import app.simplecloud.api.group.WorkflowWhen;
+import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ProtoConversionUtil;
+import app.simplecloud.api.internal.model.EditableServerConfigs;
+import app.simplecloud.api.internal.model.GroupImpl;
+import app.simplecloud.api.internal.model.PersistentServerImpl;
+import app.simplecloud.api.internal.model.ServerConfigs;
+import app.simplecloud.api.internal.model.ServerDetails;
 import app.simplecloud.api.internal.model.ServerImpl;
+import app.simplecloud.api.internal.model.ServerMetrics;
+import app.simplecloud.api.internal.model.ServerSettings;
+import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
-import app.simplecloud.api.web.models.ModelsBlueprintInfo;
-import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
-import app.simplecloud.api.web.models.ModelsServerGroupInfo;
-import app.simplecloud.api.web.models.ModelsServerSummary;
-import app.simplecloud.api.web.models.ModelsSourceConfig;
-import app.simplecloud.api.web.models.ModelsSourceInfo;
-import app.simplecloud.api.web.models.ModelsWorkflowWhen;
-import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
 import build.buf.gen.simplecloud.controller.v2.ServerState;
+import build.buf.gen.simplecloud.controller.v2.WorkflowConfig;
 import com.google.gson.Gson;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 final class ServerEventModelMapper {
@@ -40,184 +48,49 @@ final class ServerEventModelMapper {
             String serverGroupId,
             String persistentServerId,
             @Nullable BaseServerConfig config,
-            @Nullable ServerRuntimeInfo runtimeInfo,
+            @Nullable ServerRuntimeInfo runtime,
             @Nullable ServerState state,
             @Nullable ServerGroupConfig groupConfig,
             @Nullable PersistentServerConfig persistentServerConfig,
             long timestamp
     ) {
-        ModelsServerSummary summary = new ModelsServerSummary();
-        summary.setNetworkId(networkId);
-        summary.setServerId(serverId);
-        String eventTimestamp = toIsoTimestamp(timestamp);
-        summary.setCreatedAt(eventTimestamp);
-        summary.setUpdatedAt(eventTimestamp);
-        if (serverGroupId != null && !serverGroupId.isBlank()) {
-            summary.setServerGroupId(serverGroupId);
+        String time = Instant.ofEpochSecond(timestamp).toString();
+        String host = runtime == null ? null : nonBlank(runtime.getServerhostId());
+        Group group = toGroup(serverGroupId, groupConfig, time);
+        PersistentServer persistent = toPersistentServer(persistentServerId, persistentServerConfig, runtime, host, time);
+        if (state == null && runtime != null) {
+            state = runtime.getState();
         }
-        if (persistentServerId != null && !persistentServerId.isBlank()) {
-            summary.setPersistentServerId(persistentServerId);
-        }
-
-        applyBaseConfig(summary, config, runtimeInfo);
-        applyRuntime(summary, runtimeInfo, state, config);
-
-        if (groupConfig != null && groupConfig.hasBaseConfig()) {
-            summary.setServerGroup(toGroupInfo(serverGroupId, groupConfig, timestamp));
-        }
-        if (persistentServerConfig != null && persistentServerConfig.hasBaseConfig()) {
-            ModelsPersistentServerInfo persistentServer = toPersistentServerInfo(
-                    persistentServerId,
-                    persistentServerConfig,
-                    runtimeInfo,
-                    timestamp
-            );
-            summary.setPersistentServer(persistentServer);
-            summary.setPersistentServerId(persistentServerId);
-        }
-
-        return new ServerImpl(summary);
+        var details = new ServerDetails(
+                serverId, networkId, runtime == null ? null : runtime.getNumericalId(),
+                nonBlank(serverGroupId), persistent == null ? nonBlank(persistentServerId) : persistentServerId,
+                host, runtime == null ? null : runtime.getIp(), runtime == null ? null : runtime.getPort(),
+                config == null ? null : config.getMinMemory(),
+                config == null ? null : config.getMaxMemory(),
+                config == null ? null : maxPlayers(runtime, config),
+                ProtoConversionUtil.convertServerState(state), properties(config), time, time
+        );
+        var metrics = new ServerMetrics(runtime == null ? 0 : runtime.getPlayerCount(), null, null, null);
+        return new ServerImpl(details, metrics, group, persistent);
     }
 
-    private static void applyBaseConfig(
-            ModelsServerSummary summary,
-            @Nullable BaseServerConfig config,
-            @Nullable ServerRuntimeInfo runtimeInfo
-    ) {
-        if (config == null) {
-            return;
-        }
-        summary.setMinMemory(config.getMinMemory());
-        summary.setMaxMemory(config.getMaxMemory());
-        summary.setMaxPlayers(getRuntimeMaxPlayers(runtimeInfo, config));
-        if (config.getPropertiesCount() > 0) {
-            summary.setProperties(convertProperties(config.getPropertiesMap()));
-        }
+    private static @Nullable String nonBlank(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
-    private static void applyRuntime(
-            ModelsServerSummary summary,
-            @Nullable ServerRuntimeInfo runtimeInfo,
-            @Nullable ServerState state,
-            @Nullable BaseServerConfig config
-    ) {
-        if (runtimeInfo != null) {
-            summary.setNumericalId(runtimeInfo.getNumericalId());
-            summary.setIp(runtimeInfo.getIp());
-            summary.setPort(runtimeInfo.getPort());
-            if (!runtimeInfo.getServerhostId().isBlank()) {
-                summary.setServerhostId(runtimeInfo.getServerhostId());
-            }
-            summary.setPlayerCount(getRuntimePlayerCount(runtimeInfo));
-        } else {
-            summary.setPlayerCount(0);
-            if (config != null) {
-                summary.setMaxPlayers(config.getMaxPlayers());
-            }
+    private static int maxPlayers(@Nullable ServerRuntimeInfo runtime, BaseServerConfig config) {
+        if (runtime != null && runtime.getMaxPlayers() >= 0) {
+            return runtime.getMaxPlayers();
         }
-
-        ServerState effectiveState = state;
-        if (effectiveState == null && runtimeInfo != null) {
-            effectiveState = runtimeInfo.getState();
-        }
-        if (effectiveState != null) {
-            String stateString = ProtoConversionUtil.convertServerStateToString(effectiveState);
-            if (stateString != null) {
-                summary.setState(ModelsServerSummary.StateEnum.valueOf(stateString));
-            }
-        }
+        return config.getMaxPlayers();
     }
 
-    private static ModelsServerGroupInfo toGroupInfo(String serverGroupId, ServerGroupConfig config, long timestamp) {
-        ModelsServerGroupInfo group = new ModelsServerGroupInfo();
-        BaseServerConfig base = config.getBaseConfig();
-
-        group.setId(serverGroupId);
-        group.setName(base.getName());
-        group.setType(ProtoConversionUtil.convertServerTypeToString(base.getType()));
-        group.setProperties(convertProperties(base.getPropertiesMap()));
-        group.setTags(new ArrayList<>(base.getTagsList()));
-        group.setSource(toSourceInfo(base.getSourceConfig()));
-        group.setDeploymentStrategy(toDeploymentStrategy(config));
-        group.setDeploymentConfig(toDeploymentConfig(config));
-        group.setScalingConfig(toScalingConfig(config));
-        group.setWorkflowsConfig(toWorkflowsMap(base.getWorkflows()));
-        group.setCreatedAt(toIsoTimestamp(timestamp));
-        group.setUpdatedAt(toIsoTimestamp(timestamp));
-
-        return group;
-    }
-
-    private static ModelsPersistentServerInfo toPersistentServerInfo(
-            String persistentServerId,
-            PersistentServerConfig config,
-            @Nullable ServerRuntimeInfo runtimeInfo,
-            long timestamp
-    ) {
-        ModelsPersistentServerInfo persistent = new ModelsPersistentServerInfo();
-        BaseServerConfig base = config.getBaseConfig();
-
-        persistent.setId(persistentServerId);
-        persistent.setName(base.getName());
-        persistent.setType(ProtoConversionUtil.convertServerTypeToString(base.getType()));
-        persistent.setMinMemory(base.getMinMemory());
-        persistent.setMaxMemory(base.getMaxMemory());
-        persistent.setMaxPlayers(getRuntimeMaxPlayers(runtimeInfo, base));
-        persistent.setActive(base.getActive());
-        persistent.setProperties(convertProperties(base.getPropertiesMap()));
-        persistent.setTags(new ArrayList<>(base.getTagsList()));
-        persistent.setSource(toSourceConfig(base.getSourceConfig()));
-        persistent.setWorkflows(toWorkflowsConfig(base.getWorkflows()));
-
-        String serverhostId = config.getDeploymentHost();
-        if ((serverhostId == null || serverhostId.isBlank()) && runtimeInfo != null) {
-            serverhostId = runtimeInfo.getServerhostId();
+    private static Map<String, Object> properties(@Nullable BaseServerConfig config) {
+        Map<String, Object> result = new HashMap<>();
+        if (config != null) {
+            config.getPropertiesMap().forEach((key, value) -> result.put(key, decodePropertyValue(value)));
         }
-        if (serverhostId != null && !serverhostId.isBlank()) {
-            persistent.setServerhostId(serverhostId);
-        }
-
-        persistent.setCreatedAt(toIsoTimestamp(timestamp));
-        persistent.setUpdatedAt(toIsoTimestamp(timestamp));
-        return persistent;
-    }
-
-    private static int getRuntimePlayerCount(@Nullable ServerRuntimeInfo runtimeInfo) {
-        if (runtimeInfo == null) {
-            return 0;
-        }
-        return getRuntimeIntField(runtimeInfo, "getPlayerCount", 0);
-    }
-
-    private static int getRuntimeMaxPlayers(@Nullable ServerRuntimeInfo runtimeInfo, @Nullable BaseServerConfig config) {
-        if (runtimeInfo != null) {
-            int runtimeMaxPlayers = getRuntimeIntField(runtimeInfo, "getMaxPlayers", -1);
-            if (runtimeMaxPlayers >= 0) {
-                return runtimeMaxPlayers;
-            }
-        }
-        return config != null ? config.getMaxPlayers() : 0;
-    }
-
-    private static int getRuntimeIntField(ServerRuntimeInfo runtimeInfo, String getterName, int fallback) {
-        try {
-            Method getter = runtimeInfo.getClass().getMethod(getterName);
-            Object value = getter.invoke(runtimeInfo);
-            if (value instanceof Number number) {
-                return number.intValue();
-            }
-        } catch (ReflectiveOperationException ignored) {
-            // Older proto versions do not expose these runtime fields.
-        }
-        return fallback;
-    }
-
-    private static Map<String, Object> convertProperties(Map<String, String> properties) {
-        Map<String, Object> converted = new HashMap<>();
-        for (Map.Entry<String, String> entry : properties.entrySet()) {
-            converted.put(entry.getKey(), decodePropertyValue(entry.getValue()));
-        }
-        return converted;
+        return result;
     }
 
     private static Object decodePropertyValue(String value) {
@@ -228,175 +101,148 @@ final class ServerEventModelMapper {
         }
     }
 
-    private static String toDeploymentStrategy(ServerGroupConfig config) {
-        if (!config.hasDeployment()) {
+    private static @Nullable Group toGroup(String id, @Nullable ServerGroupConfig config, String time) {
+        if (config == null || !config.hasBaseConfig()) {
             return null;
         }
-        String name = config.getDeployment().getStrategy().name();
-        if (name.startsWith("DEPLOYMENT_STRATEGY_")) {
-            return name.substring("DEPLOYMENT_STRATEGY_".length());
-        }
-        return name;
+        BaseServerConfig base = config.getBaseConfig();
+        var settings = ServerSettings.embeddedGroup(
+                base.getName(), ProtoConversionUtil.convertServerTypeToString(base.getType()),
+                new ArrayList<>(base.getTagsList()), properties(base),
+                new EventGroupConfigs(config), time, time
+        );
+        return new GroupImpl(id, settings);
     }
 
-    private static Map<String, Object> toDeploymentConfig(ServerGroupConfig config) {
-        Map<String, Object> deployment = new LinkedHashMap<>();
-        if (!config.hasDeployment()) {
-            return deployment;
-        }
-
-        String strategy = toDeploymentStrategy(config);
-        if (strategy != null) {
-            deployment.put("strategy", strategy);
-        }
-
-        List<Map<String, Object>> hosts = new ArrayList<>();
-        for (var host : config.getDeployment().getHostsList()) {
-            Map<String, Object> hostMap = new LinkedHashMap<>();
-            hostMap.put("name", host.getName());
-            hostMap.put("priority", host.getPriority());
-            hosts.add(hostMap);
-        }
-        if (!hosts.isEmpty()) {
-            deployment.put("hosts", hosts);
-        }
-        return deployment;
-    }
-
-    private static Map<String, Object> toScalingConfig(ServerGroupConfig config) {
-        Map<String, Object> scaling = new LinkedHashMap<>();
-        if (!config.hasScaling()) {
-            return scaling;
-        }
-
-        var protoScaling = config.getScaling();
-        scaling.put("min_servers", protoScaling.getMinServers());
-        scaling.put("max_servers", protoScaling.getMaxServers());
-        scaling.put("available_slots", protoScaling.getAvailableSlots());
-        scaling.put("player_threshold", protoScaling.getPlayerThreshold());
-        scaling.put("scaling_mode", toScalingMode(protoScaling.getScalingMode()));
-
-        if (protoScaling.hasScaleDown()) {
-            Map<String, Object> scaleDown = new LinkedHashMap<>();
-            scaleDown.put("idle_time", protoScaling.getScaleDown().getIdleTime());
-            scaleDown.put("ignore_players", protoScaling.getScaleDown().getIgnorePlayers());
-            scaling.put("scale_down", scaleDown);
-        }
-
-        return scaling;
-    }
-
-    private static String toScalingMode(build.buf.gen.simplecloud.controller.v2.ScalingMode mode) {
-        String name = mode.name();
-        if (name.startsWith("SCALING_MODE_")) {
-            name = name.substring("SCALING_MODE_".length());
-        }
-        if ("SERVER".equals(name)) {
-            return "SERVERS";
-        }
-        return name;
-    }
-
-    private static ModelsSourceConfig toSourceConfig(build.buf.gen.simplecloud.controller.v2.SourceConfig sourceConfig) {
-        if (sourceConfig == null) {
+    private static @Nullable PersistentServer toPersistentServer(
+            String id, @Nullable PersistentServerConfig config, @Nullable ServerRuntimeInfo runtime,
+            @Nullable String runtimeHost, String time
+    ) {
+        if (config == null || !config.hasBaseConfig()) {
             return null;
         }
-        if (sourceConfig.getSourceType() == build.buf.gen.simplecloud.controller.v2.SourceType.SOURCE_TYPE_UNSPECIFIED
-                && !sourceConfig.hasBlueprint()
-                && !sourceConfig.hasImage()) {
+        BaseServerConfig base = config.getBaseConfig();
+        WorkflowConfig workflows = base.getWorkflows();
+        WorkflowsConfig workflowConfig = workflows.getManualCount() == 0 && !workflows.hasWhen()
+                ? null : toWorkflows(workflows);
+        var configs = new EditableServerConfigs(toSource(base), workflowConfig);
+        var settings = new ServerSettings(
+                base.getName(), ProtoConversionUtil.convertServerTypeToString(base.getType()),
+                base.getMinMemory(), base.getMaxMemory(), maxPlayers(runtime, base), base.getActive(), null,
+                new ArrayList<>(base.getTagsList()), properties(base), configs, time, time
+        );
+        String host = config.getDeploymentHost().isBlank() ? runtimeHost : config.getDeploymentHost();
+        return new PersistentServerImpl(id, settings, host, 0);
+    }
+
+    private static @Nullable SourceConfig toSource(BaseServerConfig base) {
+        var source = base.getSourceConfig();
+        if (!source.hasBlueprint() && !source.hasImage()
+                && source.getSourceType() == build.buf.gen.simplecloud.controller.v2.SourceType.SOURCE_TYPE_UNSPECIFIED) {
             return null;
         }
+        SourceType type = switch (source.getSourceType()) {
+            case SOURCE_TYPE_BLUEPRINT -> SourceType.BLUEPRINT;
+            case SOURCE_TYPE_IMAGE -> SourceType.IMAGE;
+            case SOURCE_TYPE_UNSPECIFIED -> throw new IllegalArgumentException("Unexpected value 'unspecified'");
+            case UNRECOGNIZED -> throw new IllegalArgumentException("Unexpected value 'unrecognized'");
+        };
+        return SourceConfig.builder()
+                .type(type)
+                .blueprint(source.hasBlueprint() ? source.getBlueprint().getBlueprintId() : null)
+                .image(source.hasImage() ? source.getImage().getImage() : null)
+                .build();
+    }
 
-        ModelsSourceConfig result = new ModelsSourceConfig();
-        result.setType(ModelsSourceConfig.TypeEnum.fromValue(toSourceType(sourceConfig.getSourceType())));
-        if (sourceConfig.hasBlueprint()) {
-            result.setBlueprint(sourceConfig.getBlueprint().getBlueprintId());
-        }
-        if (sourceConfig.hasImage()) {
-            result.setImage(sourceConfig.getImage().getImage());
+    private static WorkflowsConfig toWorkflows(WorkflowConfig workflows) {
+        var result = new WorkflowsConfig();
+        result.setManual(new ArrayList<>(workflows.getManualList()));
+        if (workflows.hasWhen()) {
+            var when = workflows.getWhen();
+            result.setWhen(WorkflowWhen.builder()
+                    .start(new ArrayList<>(when.getStartList()))
+                    .stop(new ArrayList<>(when.getStopList()))
+                    .build());
         }
         return result;
     }
 
-    private static ModelsSourceInfo toSourceInfo(build.buf.gen.simplecloud.controller.v2.SourceConfig sourceConfig) {
-        if (sourceConfig == null) {
-            return null;
-        }
-        if (sourceConfig.getSourceType() == build.buf.gen.simplecloud.controller.v2.SourceType.SOURCE_TYPE_UNSPECIFIED
-                && !sourceConfig.hasBlueprint()
-                && !sourceConfig.hasImage()) {
-            return null;
+    private static final class EventGroupConfigs implements ServerConfigs {
+        private final ServerGroupConfig config;
+        private final WorkflowsConfig workflows;
+        private @Nullable SourceConfig source;
+        private @Nullable DeploymentConfig deployment;
+        private @Nullable ScalingConfig scaling;
+
+        private EventGroupConfigs(ServerGroupConfig config) {
+            this.config = config;
+            this.workflows = toWorkflows(config.getBaseConfig().getWorkflows());
         }
 
-        ModelsSourceInfo result = new ModelsSourceInfo();
-        result.setType(toSourceType(sourceConfig.getSourceType()));
-        if (sourceConfig.hasBlueprint()) {
-            result.setBlueprint(toBlueprintInfo(sourceConfig.getBlueprint()));
-        }
-        if (sourceConfig.hasImage()) {
-            result.setImage(sourceConfig.getImage().getImage());
-        }
-        return result;
-    }
-
-    private static String toSourceType(build.buf.gen.simplecloud.controller.v2.SourceType sourceType) {
-        String name = sourceType.name();
-        if (name.startsWith("SOURCE_TYPE_")) {
-            name = name.substring("SOURCE_TYPE_".length());
-        }
-        return name.toLowerCase(Locale.ROOT);
-    }
-
-    private static ModelsBlueprintInfo toBlueprintInfo(build.buf.gen.simplecloud.controller.v2.BlueprintConfig blueprint) {
-        ModelsBlueprintInfo result = new ModelsBlueprintInfo();
-        result.setId(blueprint.getBlueprintId());
-        result.setName(blueprint.getName());
-        result.setConfigurator(blueprint.getConfigurator());
-        result.setMinecraftVersion(blueprint.getMinecraftVersion());
-        result.setServerSoftware(blueprint.getServerSoftware());
-        result.setServerUrl(blueprint.getServerUrl());
-        result.setSoftwareVersion(blueprint.getSoftwareVersion());
-        result.setWorkflowSteps(new ArrayList<>(blueprint.getWorkflowStepsList()));
-        return result;
-    }
-
-    private static ModelsWorkflowsConfig toWorkflowsConfig(build.buf.gen.simplecloud.controller.v2.WorkflowConfig workflowConfig) {
-        if (workflowConfig == null) {
-            return null;
-        }
-        if (workflowConfig.getManualCount() == 0 && !workflowConfig.hasWhen()) {
-            return null;
-        }
-
-        ModelsWorkflowsConfig workflows = new ModelsWorkflowsConfig();
-        workflows.setManual(new ArrayList<>(workflowConfig.getManualList()));
-        if (workflowConfig.hasWhen()) {
-            ModelsWorkflowWhen when = new ModelsWorkflowWhen();
-            when.setStart(new ArrayList<>(workflowConfig.getWhen().getStartList()));
-            when.setStop(new ArrayList<>(workflowConfig.getWhen().getStopList()));
-            workflows.setWhen(when);
-        }
-
-        return workflows;
-    }
-
-    private static Map<String, Object> toWorkflowsMap(build.buf.gen.simplecloud.controller.v2.WorkflowConfig workflowConfig) {
-        Map<String, Object> workflows = new LinkedHashMap<>();
-        if (workflowConfig == null) {
+        @Override
+        public WorkflowsConfig getWorkflows() {
             return workflows;
         }
 
-        workflows.put("manual", new ArrayList<>(workflowConfig.getManualList()));
-        if (workflowConfig.hasWhen()) {
-            Map<String, Object> when = new LinkedHashMap<>();
-            when.put("start", new ArrayList<>(workflowConfig.getWhen().getStartList()));
-            when.put("stop", new ArrayList<>(workflowConfig.getWhen().getStopList()));
-            workflows.put("when", when);
+        @Override
+        public @Nullable SourceConfig getSource() {
+            if (source == null) {
+                source = toSource(config.getBaseConfig());
+            }
+            return source;
         }
-        return workflows;
-    }
 
-    private static String toIsoTimestamp(long timestamp) {
-        return Instant.ofEpochSecond(timestamp).toString();
+        @Override
+        public @Nullable DeploymentConfig getDeployment() {
+            if (!config.hasDeployment()) {
+                return null;
+            }
+            if (deployment == null) {
+                var value = config.getDeployment();
+                DeploymentHost[] hosts = new DeploymentHost[value.getHostsCount()];
+                for (int i = 0; i < hosts.length; i++) {
+                    var host = value.getHosts(i);
+                    hosts[i] = DeploymentHost.builder().name(host.getName()).priority(host.getPriority()).build();
+                }
+                DeploymentStrategy strategy = switch (value.getStrategy()) {
+                    case DEPLOYMENT_STRATEGY_WHITELIST -> DeploymentStrategy.WHITELIST;
+                    case DEPLOYMENT_STRATEGY_BLACKLIST -> DeploymentStrategy.BLACKLIST;
+                    default -> null;
+                };
+                deployment = DeploymentConfig.builder().strategy(strategy).hosts(hosts).build();
+            }
+            return deployment;
+        }
+
+        @Override
+        public @Nullable ScalingConfig getScaling() {
+            if (!config.hasScaling()) {
+                return null;
+            }
+            if (scaling == null) {
+                var value = config.getScaling();
+                ScalingMode mode = switch (value.getScalingMode()) {
+                    case SCALING_MODE_SLOTS -> ScalingMode.SLOTS;
+                    case SCALING_MODE_SERVER -> ScalingMode.PLAYERS;
+                    case SCALING_MODE_UNSPECIFIED -> throw new IllegalArgumentException("Unexpected value 'UNSPECIFIED'");
+                    case UNRECOGNIZED -> throw new IllegalArgumentException("Unexpected value 'UNRECOGNIZED'");
+                };
+                var result = ScalingConfig.builder()
+                        .minServers(value.getMinServers())
+                        .maxServers(value.getMaxServers())
+                        .availableSlots(value.getAvailableSlots())
+                        .playerThreshold(value.getPlayerThreshold())
+                        .scalingMode(mode);
+                if (value.hasScaleDown()) {
+                    var down = value.getScaleDown();
+                    result.scaleDown(ScaleDownConfig.builder()
+                            .idleTime(down.getIdleTime())
+                            .ignorePlayers(down.getIgnorePlayers())
+                            .build());
+                }
+                scaling = result.build();
+            }
+            return scaling;
+        }
     }
 }

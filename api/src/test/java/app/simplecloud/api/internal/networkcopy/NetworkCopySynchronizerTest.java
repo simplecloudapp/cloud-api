@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.server.Server;
-import app.simplecloud.api.web.ApiResponse;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
@@ -907,7 +906,7 @@ class NetworkCopySynchronizerTest {
     void writeWithoutARevisionKeepsTheCopySilentUntilTheNextPulseLoads() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        assertTimeout(Duration.ofSeconds(1), () -> networkCopy.awaitWriteRevision(new ApiResponse<>(200, Map.of())));
+        assertTimeout(Duration.ofSeconds(1), () -> networkCopy.awaitWriteRevision(Map.of()));
         NetworkContents contentsAfterWrite = networkCopy.findReadableContents();
         synchronizer.handlePulse(buildPulse(1, 5));
 
@@ -920,11 +919,11 @@ class NetworkCopySynchronizerTest {
     @Timeout(10)
     void writeWithoutARevisionDuringASnapshotNeedsOneMoreSnapshot() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
-        networkCopy.awaitWriteRevision(new ApiResponse<>(200, Map.of()));
+        networkCopy.awaitWriteRevision(Map.of());
 
         try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 5))) {
             snapshot.awaitRequest();
-            networkCopy.awaitWriteRevision(new ApiResponse<>(200, Map.of()));
+            networkCopy.awaitWriteRevision(Map.of());
         }
 
         assertNull(networkCopy.findReadableContents());
@@ -1042,7 +1041,7 @@ class NetworkCopySynchronizerTest {
         var headers = Map.of(
                 "x-sc-state-history", List.of("1"),
                 "x-sc-state-revision", List.of(Long.toUnsignedString(higherUnsignedRevision)));
-        networkCopy.awaitWriteRevision(new ApiResponse<>(200, headers));
+        networkCopy.awaitWriteRevision(headers);
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
         assertNull(networkCopy.findReadableContents());
 

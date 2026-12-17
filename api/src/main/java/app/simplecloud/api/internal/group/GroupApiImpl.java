@@ -8,10 +8,10 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.model.GroupImpl;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpGroupMapper;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.ApiClient;
@@ -261,7 +261,7 @@ public class GroupApiImpl implements GroupApi {
                             () -> groupExistsWithBlueprint(request.getName(), blueprintId)
                     );
                 }
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsCreateServerGroupResponse response = httpResponse.getData();
 
@@ -269,25 +269,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
-                summary.setServerGroupId(response.getServerGroupId());
-                summary.setName(response.getName());
-                summary.setType(response.getType());
-                summary.setMinMemory(response.getMinMemory());
-                summary.setMaxMemory(response.getMaxMemory());
-                summary.setMaxPlayers(response.getMaxPlayers());
-                summary.setActive(response.getActive());
-                summary.setPriority(response.getPriority());
-                summary.setDeployment(response.getDeployment());
-                summary.setScaling(response.getScaling());
-                summary.setSource(response.getSource());
-                summary.setWorkflows(response.getWorkflows());
-                summary.setProperties(response.getProperties());
-                summary.setTags(response.getTags());
-                summary.setCreatedAt(response.getCreatedAt());
-                summary.setUpdatedAt(response.getUpdatedAt());
-
-                return new GroupImpl(summary);
+                return HttpGroupMapper.fromCreateResponse(response);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -329,29 +311,11 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         apiRequest
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsUpdateServerGroupResponse response = httpResponse.getData();
 
-                ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
-                summary.setServerGroupId(response.getServerGroupId());
-                summary.setName(response.getName());
-                summary.setType(response.getType());
-                summary.setMinMemory(response.getMinMemory());
-                summary.setMaxMemory(response.getMaxMemory());
-                summary.setMaxPlayers(response.getMaxPlayers());
-                summary.setActive(response.getActive());
-                summary.setPriority(response.getPriority());
-                summary.setDeployment(response.getDeployment());
-                summary.setScaling(response.getScaling());
-                summary.setSource(response.getSource());
-                summary.setWorkflows(response.getWorkflows());
-                summary.setProperties(response.getProperties());
-                summary.setTags(response.getTags());
-                summary.setCreatedAt(response.getCreatedAt());
-                summary.setUpdatedAt(response.getUpdatedAt());
-
-                Group group = new GroupImpl(summary);
+                Group group = HttpGroupMapper.fromUpdateResponse(response);
 
                 // Update cache with new data and invalidate list caches
                 cache.set(QueryKey.of("group", id), group);
@@ -473,7 +437,7 @@ public class GroupApiImpl implements GroupApi {
                         this.options.getNetworkId(),
                         id
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 // Invalidate this group and list caches
                 cache.invalidate(QueryKey.of("group", id));
@@ -499,7 +463,7 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -528,7 +492,7 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse);
+                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 
