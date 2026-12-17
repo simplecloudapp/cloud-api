@@ -22,6 +22,7 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateS
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class IndexedNetworkStateTest {
@@ -63,7 +64,8 @@ class IndexedNetworkStateTest {
                 .addMetrics(metrics)
                 .build();
 
-        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents contents = new NetworkContents(state);
         Server server = contents.findServerById(serverId);
 
         assertEquals(serverId, server.getServerId());
@@ -92,17 +94,18 @@ class IndexedNetworkStateTest {
         StateServer stateServer = buildStateServerOfPersistentServer(serverId);
         NetworkState snapshot = NetworkState.newBuilder().addServers(stateServer).build();
 
-        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
-        Server summary = contents.findServerById(serverId);
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents contents = new NetworkContents(state);
+        Server server = contents.findServerById(serverId);
 
-        assertNull(summary.getServerGroupId());
-        assertEquals(PERSISTENT_SERVER_ID, summary.getPersistentServerId());
-        assertThrows(IllegalStateException.class, summary::getServerhostId);
-        assertNull(summary.getIp());
-        assertNull(summary.getPort());
-        assertEquals(0, summary.getPlayerCount());
-        assertEquals(0.0, summary.getCpuUsage());
-        assertEquals("", summary.getLastActivity());
+        assertNull(server.getServerGroupId());
+        assertEquals(PERSISTENT_SERVER_ID, server.getPersistentServerId());
+        assertThrows(IllegalStateException.class, server::getServerhostId);
+        assertNull(server.getIp());
+        assertNull(server.getPort());
+        assertEquals(0, server.getPlayerCount());
+        assertEquals(0.0, server.getCpuUsage());
+        assertEquals("", server.getLastActivity());
     }
 
     @Test
@@ -115,7 +118,8 @@ class IndexedNetworkStateTest {
                 .addServers(buildStateServerOfGroup("00000000-0000-4000-8000-000000000203", GROUP_A_ID, 1))
                 .build();
 
-        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents contents = new NetworkContents(state);
 
         List<String> expected = List.of(
                 "00000000-0000-4000-8000-000000000203",
@@ -135,7 +139,8 @@ class IndexedNetworkStateTest {
                 .addServerGroups(buildStateServerGroup("0a000000-0000-4000-8000-000000000300", "newer too", "2026-11-17T09:00:00.5Z"))
                 .build();
 
-        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents contents = new NetworkContents(state);
 
         List<String> names = new ArrayList<>();
         for (Group group : contents.listGroups(null)) {
@@ -158,12 +163,37 @@ class IndexedNetworkStateTest {
                 .addMetrics(metrics)
                 .build();
 
-        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents contents = new NetworkContents(state);
 
-        Server summary = contents.listServers(null).getFirst();
-        assertEquals("2026-11-17T10:00:00Z", summary.getCreatedAt());
-        assertEquals("2026-11-17T10:00:00.000001Z", summary.getUpdatedAt());
-        assertEquals("2026-11-17T11:59:00.5Z", summary.getLastActivity());
+        Server server = contents.listServers(null).getFirst();
+        assertEquals("2026-11-17T10:00:00Z", server.getCreatedAt());
+        assertEquals("2026-11-17T10:00:00.000001Z", server.getUpdatedAt());
+        assertEquals("2026-11-17T11:59:00.5Z", server.getLastActivity());
+    }
+
+    @Test
+    void renamingOnlyTheGroupUpdatesItsServersInTheNextView() {
+        String serverId = "00000000-0000-4000-8000-000000000201";
+        StateServerGroup lobby = buildStateServerGroup(GROUP_A_ID, "lobby", "2026-11-17T09:00:00Z");
+        NetworkState snapshot = NetworkState.newBuilder()
+                .addServerGroups(lobby)
+                .addServers(buildStateServerOfGroup(serverId, GROUP_A_ID, 1))
+                .build();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents before = new NetworkContents(state);
+        Server original = before.findServerById(serverId);
+
+        StateBatch rename = StateBatch.newBuilder()
+                .setRevision(1)
+                .addServerGroups(lobby.toBuilder().setName("hub"))
+                .build();
+        IndexedNetworkState updated = state.withBatch(rename);
+        NetworkContents after = new NetworkContents(updated);
+
+        assertEquals("lobby", original.getGroup().getName());
+        assertEquals("hub", after.findServerById(serverId).getGroup().getName());
+        assertSame(after.findGroupById(GROUP_A_ID), after.findServerById(serverId).getGroup());
     }
 
     @Test
@@ -200,10 +230,11 @@ class IndexedNetworkStateTest {
         IndexedNetworkState indexedState = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
 
         IndexedNetworkState updated = indexedState.withBatch(batch);
-        NetworkContents contents = updated.buildContents();
+        NetworkContents original = new NetworkContents(indexedState);
+        NetworkContents contents = new NetworkContents(updated);
 
         assertEquals(10, indexedState.revision());
-        assertEquals("lobby", indexedState.buildContents().findGroupById(GROUP_A_ID).getName());
+        assertEquals("lobby", original.findGroupById(GROUP_A_ID).getName());
         assertEquals(12, updated.revision());
         assertEquals(List.of(newServerId, changedServerId), listServerIds(contents));
         Server changedServer = contents.findServerById(changedServerId);
@@ -269,9 +300,11 @@ class IndexedNetworkStateTest {
         IndexedNetworkState indexedState = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
 
         IndexedNetworkState updated = indexedState.withMetrics(List.of(buildMetrics(serverWithNewMetrics.getId(), 8)));
-        List<Server> servers = updated.buildContents().listServers(null);
+        NetworkContents original = new NetworkContents(indexedState);
+        NetworkContents after = new NetworkContents(updated);
 
-        assertEquals(5, indexedState.buildContents().listServers(null).getFirst().getPlayerCount());
+        List<Server> servers = after.listServers(null);
+        assertEquals(5, original.listServers(null).getFirst().getPlayerCount());
 
         assertEquals(0, servers.get(0).getPlayerCount());
         assertEquals("", servers.get(0).getLastActivity());
@@ -298,12 +331,14 @@ class IndexedNetworkStateTest {
                 .build();
 
         IndexedNetworkState indexedState = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
-        PersistentServer before = indexedState.buildContents().findPersistentServerById(PERSISTENT_SERVER_ID);
+        NetworkContents before = new NetworkContents(indexedState);
         IndexedNetworkState updated = indexedState.withMetrics(List.of(buildMetrics(available.getId(), 1)));
-        PersistentServer after = updated.buildContents().findPersistentServerById(PERSISTENT_SERVER_ID);
+        NetworkContents after = new NetworkContents(updated);
 
-        assertEquals(7, before.getPlayerCount());
-        assertEquals(1, after.getPlayerCount());
+        assertEquals(7, before.findPersistentServerById(PERSISTENT_SERVER_ID).getPlayerCount());
+        PersistentServer persistent = after.findPersistentServerById(PERSISTENT_SERVER_ID);
+        assertEquals(1, persistent.getPlayerCount());
+        assertSame(persistent, after.listServers(null).getFirst().getPersistentServer());
     }
 
     @Test

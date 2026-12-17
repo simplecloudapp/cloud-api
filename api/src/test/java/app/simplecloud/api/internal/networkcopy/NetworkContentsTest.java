@@ -76,7 +76,8 @@ class NetworkContentsTest {
                 .addPersistentServers(buildStatePersistentServer(SURVIVAL, "survival", "2026-11-17T09:10:00Z").toBuilder()
                         .setActive(true).setServerhostId(toUuidBytes(HOST_1)).addTags("main"))
                 .build();
-        return IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        return new NetworkContents(state);
     }
 
     @Test
@@ -90,7 +91,8 @@ class NetworkContentsTest {
     @Test
     void revisionsAreUnsigned() {
         NetworkState snapshot = NetworkState.newBuilder().setHistoryId(1).setRevision(Long.MIN_VALUE).build();
-        NetworkContents newer = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents newer = new NetworkContents(state);
 
         assertTrue(newer.includes(new StateRevision(1, 1)));
         assertFalse(CONTENTS.includes(new StateRevision(1, Long.MIN_VALUE)));

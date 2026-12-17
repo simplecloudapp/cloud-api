@@ -234,13 +234,15 @@ class NetworkStateMappingTest {
 
     private static Group readGroup(StateServerGroup group) {
         NetworkState snapshot = NetworkState.newBuilder().addServerGroups(group).build();
-        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents contents = new NetworkContents(state);
         return contents.findGroupById(GROUP_ID);
     }
 
     private static PersistentServer readPersistentServer(StatePersistentServer server) {
         NetworkState snapshot = NetworkState.newBuilder().addPersistentServers(server).build();
-        NetworkContents contents = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID);
+        NetworkContents contents = new NetworkContents(state);
         return contents.findPersistentServerById(PERSISTENT_SERVER_ID);
     }
 

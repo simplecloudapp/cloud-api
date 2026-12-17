@@ -219,7 +219,8 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
-        NetworkContents freshContents = IndexedNetworkState.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID);
+        NetworkContents freshContents = new NetworkContents(state);
         NetworkContents copiedContents = synchronizer.getNetworkCopy().findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(JSON.serialize(freshContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));

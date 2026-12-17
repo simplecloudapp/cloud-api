@@ -71,7 +71,7 @@ public final class NetworkCopySynchronizer {
         }
         try {
             indexedState = indexedState.withBatch(batch);
-            NetworkContents contents = indexedState.buildContents();
+            NetworkContents contents = new NetworkContents(indexedState);
             networkCopy.publishBatch(contents);
         } catch (RuntimeException e) {
             discardCopy("the batch could not be read: " + e);
@@ -225,7 +225,7 @@ public final class NetworkCopySynchronizer {
         loadSchedule.pauseBeforeReload(reason);
         networkCopy.beginSnapshot();
         IndexedNetworkState loadedState = snapshotLoader.loadIndexedState(reason);
-        NetworkContents contents = loadedState.buildContents();
+        NetworkContents contents = new NetworkContents(loadedState);
         loadSchedule.recordLoadedCopy(reason);
         indexedState = loadedState;
         HandledPulse handled = finishPulse(pulse, arrival);
@@ -234,7 +234,7 @@ public final class NetworkCopySynchronizer {
 
     private void publishMetrics(StatePulse pulse, ConnectionAtArrival arrival) {
         indexedState = indexedState.withMetrics(pulse.getMetricsList());
-        NetworkContents contents = indexedState.buildContents();
+        NetworkContents contents = new NetworkContents(indexedState);
         HandledPulse handled = finishPulse(pulse, arrival);
         networkCopy.publishMetrics(contents, handled);
     }

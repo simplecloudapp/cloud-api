@@ -2,13 +2,18 @@ package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
+import app.simplecloud.api.internal.model.GroupImpl;
+import app.simplecloud.api.internal.model.PersistentServerImpl;
 import app.simplecloud.api.internal.model.ServerDetails;
 import app.simplecloud.api.internal.model.ServerImpl;
 import app.simplecloud.api.internal.model.ServerMetrics;
+import app.simplecloud.api.internal.networkcopy.IndexedNetworkState.GroupDetails;
+import app.simplecloud.api.internal.networkcopy.IndexedNetworkState.PersistentServerDetails;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
@@ -20,8 +25,6 @@ import java.util.List;
 import java.util.Map;
 
 public final class NetworkContents {
-    private static final ServerMetrics NO_METRICS = new ServerMetrics(0, 0.0, 0.0, "");
-
     private final long historyId;
     private final long revision;
     private final Map<String, Group> groupsById;
@@ -31,32 +34,66 @@ public final class NetworkContents {
     private final List<PersistentServer> persistentServers;
     private final List<Server> servers;
 
-    // A stable sort uses the Controller's default order to break ties. Supply all lists in that order.
-    NetworkContents(long historyId, long revision, List<ServerDetails> details, Map<String, ServerMetrics> metrics,
-                    List<Group> groups, List<PersistentServer> persistentServers) {
-        this.historyId = historyId;
-        this.revision = revision;
-        this.groups = List.copyOf(groups);
-        this.persistentServers = List.copyOf(persistentServers);
-        groupsById = new HashMap<>();
-        for (Group group : groups) {
-            groupsById.put(group.getServerGroupId(), group);
-        }
-        persistentServersById = new HashMap<>();
-        for (PersistentServer server : persistentServers) {
-            persistentServersById.put(server.getPersistentServerId(), server);
-        }
-        serversById = buildServersById(details, metrics);
+    NetworkContents(IndexedNetworkState state) {
+        historyId = state.historyId();
+        revision = state.revision();
+
+        List<ServerDetails> serverDetails = state.sortedServers();
+        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(serverDetails, state);
+
+        groupsById = buildGroupsById(state.sortedGroups());
+        persistentServersById = buildPersistentServersById(state.sortedPersistentServers(), playerCounts);
+        serversById = buildServersById(serverDetails, state);
+
+        groups = List.copyOf(groupsById.values());
+        persistentServers = List.copyOf(persistentServersById.values());
         servers = List.copyOf(serversById.values());
     }
 
-    private Map<String, ServerImpl> buildServersById(List<ServerDetails> servers, Map<String, ServerMetrics> metrics) {
+    private static Map<String, Integer> countPlayersByPersistentServerId(
+            List<ServerDetails> servers, IndexedNetworkState state) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (ServerDetails server : servers) {
+            if (server.persistentServerId() == null) {
+                continue;
+            }
+            if (server.state() != ServerState.AVAILABLE && server.state() != ServerState.INGAME) {
+                continue;
+            }
+            ServerMetrics metrics = state.metricsFor(server.serverId());
+            counts.merge(server.persistentServerId(), metrics.playerCount(), Integer::sum);
+        }
+        return counts;
+    }
+
+    private static Map<String, Group> buildGroupsById(List<GroupDetails> groups) {
+        Map<String, Group> byId = new LinkedHashMap<>();
+        for (GroupDetails details : groups) {
+            Group group = new GroupImpl(details.id(), details.settings());
+            byId.put(details.id(), group);
+        }
+        return byId;
+    }
+
+    private static Map<String, PersistentServer> buildPersistentServersById(
+            List<PersistentServerDetails> servers, Map<String, Integer> playerCounts) {
+        Map<String, PersistentServer> byId = new LinkedHashMap<>();
+        for (PersistentServerDetails details : servers) {
+            int players = playerCounts.getOrDefault(details.id(), 0);
+            PersistentServer server = new PersistentServerImpl(
+                    details.id(), details.settings(), details.serverhostId(), players);
+            byId.put(details.id(), server);
+        }
+        return byId;
+    }
+
+    private Map<String, ServerImpl> buildServersById(List<ServerDetails> servers, IndexedNetworkState state) {
         Map<String, ServerImpl> byId = new LinkedHashMap<>();
         for (ServerDetails details : servers) {
             Group group = groupsById.get(details.serverGroupId());
             PersistentServer persistentServer = persistentServersById.get(details.persistentServerId());
-            ServerMetrics usage = metrics.getOrDefault(details.serverId(), NO_METRICS);
-            ServerImpl server = new ServerImpl(details, usage, group, persistentServer);
+            ServerMetrics metrics = state.metricsFor(details.serverId());
+            ServerImpl server = new ServerImpl(details, metrics, group, persistentServer);
             byId.put(details.serverId(), server);
         }
         return byId;

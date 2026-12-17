@@ -170,7 +170,8 @@ class NetworkCopySynchronizerDoubtTest {
     }
 
     private void assertCopyEqualsTheControllersState() {
-        NetworkContents controllerContents = IndexedNetworkState.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID).buildContents();
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID);
+        NetworkContents controllerContents = new NetworkContents(state);
         NetworkContents copiedContents = networkCopy.findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(JSON.serialize(controllerContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));

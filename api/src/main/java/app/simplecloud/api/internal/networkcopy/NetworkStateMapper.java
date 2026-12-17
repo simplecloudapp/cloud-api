@@ -1,7 +1,5 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.group.Group;
-import app.simplecloud.api.internal.model.GroupImpl;
 import app.simplecloud.api.internal.model.ServerDetails;
 import app.simplecloud.api.internal.model.ServerMetrics;
 import app.simplecloud.api.internal.model.ServerSettings;
@@ -42,19 +40,18 @@ final class NetworkStateMapper {
     private NetworkStateMapper() {
     }
 
-    static Group toGroup(StateServerGroup group) {
+    static ServerSettings toSettings(StateServerGroup group) {
         NetworkConfigs configs = new NetworkConfigs(group.getSourceType(),
                 group.hasBlueprintId() ? toUuidText(group.getBlueprintId()) : null,
                 group.hasImage() ? group.getImage() : null,
                 group.getWorkflowsJson().toStringUtf8(),
                 group.getDeploymentJson().toStringUtf8(),
                 group.getScalingJson().toStringUtf8());
-        ServerSettings settings = new ServerSettings(
+        return new ServerSettings(
                 group.getName(), group.getType(), group.getMinMemory(), group.getMaxMemory(), group.getMaxPlayers(),
                 group.getActive(), group.getPriority(), group.getTagsList(),
                 readProperties(group.getPropertiesJson()), configs,
                 formatTimestampMicros(group.getCreatedAtMicros()), formatTimestampMicros(group.getUpdatedAtMicros()));
-        return new GroupImpl(toUuidText(group.getId()), settings);
     }
 
     static ServerSettings toSettings(StatePersistentServer server) {
