@@ -77,12 +77,15 @@ final class LoadSchedule {
     }
 
     void recordDroppedCopy(LoadReason reason) {
+        if (!awaitingConfirmation) {
+            return;
+        }
         // If a replacement also disagrees with the relay, retrying on every pulse would overload the Controller.
         boolean copyContradictsRelay = switch (reason) {
             case HISTORY, GAP, CHECKSUM, UNREADABLE -> true;
             case START, INTERRUPTION, REFRESH, NO_REVISION -> false;
         };
-        if (awaitingConfirmation && copyContradictsRelay) {
+        if (copyContradictsRelay) {
             recordFailedLoad();
             awaitingConfirmation = false;
         }

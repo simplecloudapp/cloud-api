@@ -66,8 +66,11 @@ public final class NetworkContents {
         Map<String, Integer> counts = new HashMap<>();
         for (ModelsServerSummary server : servers) {
             String id = server.getPersistentServerId();
+            if (id == null) {
+                continue;
+            }
             ModelsServerSummary.StateEnum state = server.getState();
-            if (id != null && (state == ModelsServerSummary.StateEnum.AVAILABLE || state == ModelsServerSummary.StateEnum.INGAME)) {
+            if (state == ModelsServerSummary.StateEnum.AVAILABLE || state == ModelsServerSummary.StateEnum.INGAME) {
                 counts.merge(id, server.getPlayerCount(), Integer::sum);
             }
         }

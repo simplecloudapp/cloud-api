@@ -131,11 +131,18 @@ public final class NetworkCopySynchronizer {
         }
 
         loadSchedule.recordAcceptedCopy();
-        if (pulse.getRevision() == networkCopy.revision() && loadSchedule.isRefreshDue()) {
+        if (shouldRefreshCopy(pulse)) {
             refreshCopy(pulse, arrival);
             return;
         }
         publishMetrics(pulse, arrival);
+    }
+
+    private boolean shouldRefreshCopy(StatePulse pulse) {
+        if (pulse.getRevision() != networkCopy.revision()) {
+            return false;
+        }
+        return loadSchedule.isRefreshDue();
     }
 
     private @Nullable LoadReason findReloadReason(StatePulse pulse, long interruptionCountAtStart) {
@@ -159,8 +166,11 @@ public final class NetworkCopySynchronizer {
     }
 
     private boolean hasChecksumMismatch(StatePulse pulse) {
+        if (!pulse.hasChecksum()) {
+            return false;
+        }
         // A snapshot can be ahead of the relay.
-        if (!pulse.hasChecksum() || pulse.getRevision() != networkCopy.revision()) {
+        if (pulse.getRevision() != networkCopy.revision()) {
             return false;
         }
         long localChecksum = networkCopy.computeChecksum();

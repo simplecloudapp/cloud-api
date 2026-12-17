@@ -8,9 +8,13 @@ record HandledPulse(long handledAtNanos, long interruptionCountAtStart, boolean 
     private static final Duration PULSE_SILENCE_LIMIT = Duration.ofSeconds(15);
 
     boolean allowsAnswersAt(long nowNanos, long interruptionCount) {
-        return copyMode == StateCopyMode.STATE_COPY_MODE_ANSWER
-                && !wasInterrupted(interruptionCount)
-                && nowNanos - handledAtNanos <= PULSE_SILENCE_LIMIT.toNanos();
+        if (copyMode != StateCopyMode.STATE_COPY_MODE_ANSWER) {
+            return false;
+        }
+        if (wasInterrupted(interruptionCount)) {
+            return false;
+        }
+        return nowNanos - handledAtNanos <= PULSE_SILENCE_LIMIT.toNanos();
     }
 
     boolean wasInterrupted(long interruptionCount) {

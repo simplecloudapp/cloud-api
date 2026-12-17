@@ -204,7 +204,8 @@ public final class NatsFailoverConnectionManager {
     }
 
     private void scheduleReconnect(String reason, boolean initialConnection) {
-        if (!reconnecting.compareAndSet(false, true)) {
+        boolean claimedReconnect = reconnecting.compareAndSet(false, true);
+        if (!claimedReconnect) {
             return;
         }
 
@@ -558,7 +559,8 @@ public final class NatsFailoverConnectionManager {
         private void unsubscribe(Object[] args) {
             // Holds bindLock so a concurrent rebind cannot pair the old dispatcher with the new subscription.
             synchronized (bindLock) {
-                if (!dispatcherState.subscriptions.remove(this)) {
+                boolean removed = dispatcherState.subscriptions.remove(this);
+                if (!removed) {
                     return;
                 }
                 Dispatcher dispatcher = dispatcherState.delegateRef.get();

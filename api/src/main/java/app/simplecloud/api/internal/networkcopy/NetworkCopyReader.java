@@ -50,10 +50,16 @@ public final class NetworkCopyReader {
     }
 
     private boolean canAnswerReads() {
-        if (contents == null || pendingChanges.hasMissingChanges()) {
+        if (contents == null) {
             return false;
         }
-        if (lastPulse == null || !lastPulse.allowsAnswersAt(clock.nanoTime(), interruptionCount)) {
+        if (pendingChanges.blocksReads()) {
+            return false;
+        }
+        if (lastPulse == null) {
+            return false;
+        }
+        if (!lastPulse.allowsAnswersAt(clock.nanoTime(), interruptionCount)) {
             return false;
         }
         return connectionStatus.isConnected();
@@ -77,16 +83,19 @@ public final class NetworkCopyReader {
     private synchronized void awaitRevision(StateRevision revision) {
         // Keep serving unrelated reads while the batch still has time to arrive.
         waitForBatch(revision);
-        if (isChangeAccountedFor(revision)) {
+        if (previousHistoryId != null && revision.historyId() == previousHistoryId) {
             return;
         }
-        requireBeforeAnswering(revision);
+        if (contents != null && contents.includes(revision)) {
+            return;
+        }
+        recordMissingRevision(revision);
     }
 
-    private void requireBeforeAnswering(StateRevision revision) {
-        pendingChanges.require(revision);
+    private void recordMissingRevision(StateRevision revision) {
+        pendingChanges.requireRevision(revision);
         if (changesDuringSnapshot != null) {
-            changesDuringSnapshot.require(revision);
+            changesDuringSnapshot.requireRevision(revision);
         }
         notifyAll();
     }
@@ -110,30 +119,25 @@ public final class NetworkCopyReader {
 
     private boolean canCatchUpWithBatch(StateRevision revision) {
         NetworkContents readable = findReadableContents();
-        return readable != null && readable.historyId() == revision.historyId() && !readable.includes(revision);
-    }
-
-    private boolean isChangeAccountedFor(StateRevision revision) {
-        if (previousHistoryId != null && previousHistoryId == revision.historyId()) {
-            return true;
+        if (readable == null) {
+            return false;
         }
-        return contents != null && contents.includes(revision);
+        if (readable.historyId() != revision.historyId()) {
+            return false;
+        }
+        return !readable.includes(revision);
     }
 
     private synchronized void requireSnapshotAfterWrite() {
-        pendingChanges.snapshotReason = LoadReason.NO_REVISION;
+        pendingChanges.requireSnapshotAfterWrite();
         if (changesDuringSnapshot != null) {
-            changesDuringSnapshot.snapshotReason = LoadReason.NO_REVISION;
+            changesDuringSnapshot.requireSnapshotAfterWrite();
         }
         notifyAll();
     }
 
     synchronized @Nullable LoadReason requiredSnapshotReason() {
-        StateRevision missing = pendingChanges.missingRevision;
-        if (contents != null && missing != null && missing.historyId() != contents.historyId()) {
-            return LoadReason.HISTORY;
-        }
-        return pendingChanges.snapshotReason;
+        return pendingChanges.findSnapshotReason(contents);
     }
 
     synchronized void beginSnapshot() {
@@ -148,7 +152,7 @@ public final class NetworkCopyReader {
     synchronized void publishSnapshot(NetworkContents snapshot, HandledPulse pulse) {
         pendingChanges = Objects.requireNonNull(changesDuringSnapshot, "No snapshot in progress");
         changesDuringSnapshot = null;
-        rememberHistory(snapshot.historyId());
+        switchToHistory(snapshot.historyId());
         lastPulse = pulse;
         publishContents(snapshot);
     }
@@ -162,18 +166,17 @@ public final class NetworkCopyReader {
         publishContents(updated);
     }
 
-    private void rememberHistory(long historyId) {
+    private void switchToHistory(long historyId) {
         if (currentHistoryId != null && currentHistoryId != historyId) {
             previousHistoryId = currentHistoryId;
+            pendingChanges.discardRevisionFrom(previousHistoryId);
         }
         currentHistoryId = historyId;
     }
 
     private void publishContents(NetworkContents updated) {
         contents = updated;
-        if (pendingChanges.missingRevision != null && isChangeAccountedFor(pendingChanges.missingRevision)) {
-            pendingChanges.missingRevision = null;
-        }
+        pendingChanges.clearRevisionIfIncludedIn(updated);
         notifyAll();
     }
 
@@ -201,17 +204,43 @@ public final class NetworkCopyReader {
         private @Nullable StateRevision missingRevision;
         private @Nullable LoadReason snapshotReason;
 
-        boolean hasMissingChanges() {
+        boolean blocksReads() {
             return missingRevision != null || snapshotReason != null;
         }
 
-        void require(StateRevision revision) {
+        void requireRevision(StateRevision revision) {
             if (missingRevision == null) {
                 missingRevision = revision;
             } else if (missingRevision.historyId() != revision.historyId()) {
                 snapshotReason = LoadReason.HISTORY;
             } else if (Long.compareUnsigned(revision.revision(), missingRevision.revision()) > 0) {
                 missingRevision = revision;
+            }
+        }
+
+        void requireSnapshotAfterWrite() {
+            snapshotReason = LoadReason.NO_REVISION;
+        }
+
+        @Nullable LoadReason findSnapshotReason(@Nullable NetworkContents contents) {
+            if (missingRevision == null) {
+                return snapshotReason;
+            }
+            if (contents != null && missingRevision.historyId() != contents.historyId()) {
+                return LoadReason.HISTORY;
+            }
+            return snapshotReason;
+        }
+
+        void discardRevisionFrom(long historyId) {
+            if (missingRevision != null && missingRevision.historyId() == historyId) {
+                missingRevision = null;
+            }
+        }
+
+        void clearRevisionIfIncludedIn(NetworkContents contents) {
+            if (missingRevision != null && contents.includes(missingRevision)) {
+                missingRevision = null;
             }
         }
     }

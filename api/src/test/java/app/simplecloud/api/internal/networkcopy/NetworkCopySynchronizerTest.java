@@ -951,6 +951,23 @@ class NetworkCopySynchronizerTest {
 
     @Test
     @Timeout(10)
+    void anEventFromTheOldHistoryDuringSwitchoverDoesNotBlockTheNewSnapshot() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(2, 1, FIRST_SERVER_ID);
+
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(2, 1))) {
+            snapshot.awaitRequest();
+            reader.awaitEventRevision(new StateRevision(1, 6));
+        }
+
+        NetworkContents newContents = reader.findReadableContents();
+        assertNotNull(newContents, "An event from the previous history blocked the new snapshot");
+        assertEquals(2, newContents.historyId());
+        assertEquals(List.of("start", "history"), takeLoadReasons());
+    }
+
+    @Test
+    @Timeout(10)
     void conflictingHistoriesDuringOneRequestNeedAFreshSnapshot() throws InterruptedException {
         synchronizer.handlePulse(buildPulse(1, 5));
         servedSnapshot = buildSnapshot(2, 6, FIRST_SERVER_ID);
