@@ -8,7 +8,7 @@ import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class LoadScheduleTest {
+class SnapshotLoadPolicyTest {
 
     // Draws the shortest refresh interval, 25 minutes.
     private static final RandomGenerator LOWEST_RANDOM = new RandomGenerator() {
@@ -25,7 +25,7 @@ class LoadScheduleTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', textBlock = """
-            new schedule                                  |                                  | false | true
+            new policy                                    |                                  | false | true
             loaded copy, just before its interval         | load +25m -1ns                   | false | false
             loaded copy, at its interval                  | load +25m                        | false | true
             failed load, just before 5 seconds            | fail +5s -1ns                    | true  | true
@@ -46,19 +46,19 @@ class LoadScheduleTest {
             failed refresh starts a normal interval        | load +25m reschedule +25m -1ns    | false | false
             next refresh after a failure                   | load +25m reschedule +25m         | false | true
             """)
-    void answersAfterSteps(String caseName, String steps, boolean waitingToRetry, boolean refreshDue) {
+    void determinesWhenToRetryAndRefresh(String caseName, String steps, boolean waitingToRetry, boolean refreshDue) {
         TestClock clock = new TestClock();
         clock.advance(Duration.ofHours(1));
-        LoadSchedule loadSchedule = new LoadSchedule(clock, LOWEST_RANDOM);
+        SnapshotLoadPolicy loadPolicy = new SnapshotLoadPolicy(clock, LOWEST_RANDOM);
 
         for (String step : steps == null ? new String[0] : steps.trim().split("\\s+")) {
             switch (step) {
-                case "load" -> loadSchedule.recordLoadedCopy(LoadReason.START);
-                case "reload" -> loadSchedule.recordLoadedCopy(LoadReason.GAP);
-                case "fail" -> loadSchedule.recordFailedLoad();
-                case "reschedule" -> loadSchedule.scheduleNextRefresh();
-                case "accept" -> loadSchedule.recordAcceptedCopy();
-                case "drop" -> loadSchedule.recordDroppedCopy(LoadReason.GAP);
+                case "load" -> loadPolicy.recordSnapshotLoaded(LoadReason.START);
+                case "reload" -> loadPolicy.recordSnapshotLoaded(LoadReason.GAP);
+                case "fail" -> loadPolicy.increaseRetryDelay();
+                case "reschedule" -> loadPolicy.scheduleNextRefresh();
+                case "accept" -> loadPolicy.recordCopyAcceptedByPulse();
+                case "drop" -> loadPolicy.recordCopyDiscarded(LoadReason.GAP);
                 case "+5s" -> clock.advance(Duration.ofSeconds(5));
                 case "+10s" -> clock.advance(Duration.ofSeconds(10));
                 case "+30s" -> clock.advance(Duration.ofSeconds(30));
@@ -68,7 +68,7 @@ class LoadScheduleTest {
             }
         }
 
-        assertEquals(waitingToRetry, loadSchedule.isWaitingToRetry(), "waiting to retry");
-        assertEquals(refreshDue, loadSchedule.isRefreshDue(), "refresh due");
+        assertEquals(waitingToRetry, loadPolicy.isWaitingToRetry(), "waiting to retry");
+        assertEquals(refreshDue, loadPolicy.isRefreshDue(), "refresh due");
     }
 }

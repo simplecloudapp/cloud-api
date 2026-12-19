@@ -35,9 +35,9 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
         }
     }
 
-    void reportInterruption() {
+    void reportConnectionChange() {
         for (NatsSubscriber subscriber : subscribers) {
-            subscriber.onConnectionInterrupted();
+            subscriber.onConnectionChanged();
         }
     }
 
@@ -66,7 +66,7 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
                 return;
             }
         }
-        reportInterruption();
+        reportConnectionChange();
     }
 
     static boolean isRoutineChannelClosure(Exception exception) {

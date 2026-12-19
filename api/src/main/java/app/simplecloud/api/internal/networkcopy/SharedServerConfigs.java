@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 
 // Parse once when a row changes. Plugins can edit each returned config without changing the shared copy.
-final class NetworkConfigs implements ServerConfigs {
+final class SharedServerConfigs implements ServerConfigs {
     private static final Gson GSON = new GsonBuilder()
             .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
             .create();
@@ -34,8 +34,8 @@ final class NetworkConfigs implements ServerConfigs {
     private final @Nullable Scaling scaling;
     private final @Nullable ScalingMode scalingMode;
 
-    NetworkConfigs(String sourceType, @Nullable String blueprintId, @Nullable String image,
-                   String workflowsJson, @Nullable String deploymentJson, @Nullable String scalingJson) {
+    SharedServerConfigs(String sourceType, @Nullable String blueprintId, @Nullable String image,
+                        String workflowsJson, @Nullable String deploymentJson, @Nullable String scalingJson) {
         this.sourceType = switch (sourceType) {
             case "blueprint" -> SourceType.BLUEPRINT;
             case "image" -> SourceType.IMAGE;

@@ -4,7 +4,7 @@ import java.io.InterruptedIOException;
 import java.time.Duration;
 import java.util.random.RandomGenerator;
 
-final class LoadSchedule {
+final class SnapshotLoadPolicy {
     static final Duration SHORTEST_REFRESH_INTERVAL = Duration.ofMinutes(25);
     static final Duration LONGEST_REFRESH_INTERVAL = Duration.ofMinutes(35);
     static final Duration SHORTEST_LOAD_RETRY_DELAY = Duration.ofSeconds(5);
@@ -17,17 +17,17 @@ final class LoadSchedule {
     private long nextRefreshAtNanos;
     private Duration loadRetryDelay = Duration.ZERO;
     private long lastFailureAtNanos;
-    private boolean awaitingConfirmation;
-    private boolean requestedSnapshot;
+    private boolean awaitingPulseAfterReload;
+    private boolean hasRequestedSnapshot;
 
-    LoadSchedule(Clock clock, RandomGenerator random) {
+    SnapshotLoadPolicy(Clock clock, RandomGenerator random) {
         this.clock = clock;
         this.random = random;
     }
 
-    void pauseBeforeReload(LoadReason reason) throws InterruptedIOException {
-        if (!requestedSnapshot) {
-            requestedSnapshot = true;
+    void pauseBeforeLoad(LoadReason reason) throws InterruptedIOException {
+        if (!hasRequestedSnapshot) {
+            hasRequestedSnapshot = true;
             return;
         }
         // Clients can lose their copies together. Periodic refreshes are already spread out.
@@ -56,44 +56,46 @@ final class LoadSchedule {
         nextRefreshAtNanos = clock.nanoTime() + interval;
     }
 
-    void recordFailedLoad() {
-        loadRetryDelay = lengthenRetryDelay(loadRetryDelay);
+    void increaseRetryDelay() {
+        loadRetryDelay = nextRetryDelay(loadRetryDelay);
         lastFailureAtNanos = clock.nanoTime();
     }
 
-    void recordLoadedCopy(LoadReason reason) {
+    void recordSnapshotLoaded(LoadReason reason) {
         scheduleNextRefresh();
-        awaitingConfirmation = reason != LoadReason.START && reason != LoadReason.REFRESH;
-        if (!awaitingConfirmation) {
+        awaitingPulseAfterReload = reason != LoadReason.START && reason != LoadReason.REFRESH;
+        if (!awaitingPulseAfterReload) {
             loadRetryDelay = Duration.ZERO;
         }
     }
 
-    void recordAcceptedCopy() {
-        if (awaitingConfirmation) {
+    void recordCopyAcceptedByPulse() {
+        if (awaitingPulseAfterReload) {
             loadRetryDelay = Duration.ZERO;
-            awaitingConfirmation = false;
+            awaitingPulseAfterReload = false;
         }
     }
 
-    void recordDroppedCopy(LoadReason reason) {
-        if (!awaitingConfirmation) {
+    void recordCopyDiscarded(LoadReason reason) {
+        if (!awaitingPulseAfterReload) {
             return;
         }
         // If a replacement also disagrees with the relay, retrying on every pulse would overload the Controller.
         boolean copyContradictsRelay = switch (reason) {
             case HISTORY, GAP, CHECKSUM, UNREADABLE -> true;
-            case START, INTERRUPTION, REFRESH, NO_REVISION -> false;
+            case START, INTERRUPTION, REFRESH, WRITE_WITHOUT_REVISION -> false;
         };
         if (copyContradictsRelay) {
-            recordFailedLoad();
-            awaitingConfirmation = false;
+            increaseRetryDelay();
+            awaitingPulseAfterReload = false;
         }
     }
 
-    private static Duration lengthenRetryDelay(Duration retryDelay) {
+    private static Duration nextRetryDelay(Duration retryDelay) {
         Duration nextDelay = retryDelay.isZero() ? SHORTEST_LOAD_RETRY_DELAY : retryDelay.multipliedBy(2);
-        boolean nextDelayIsTooLong = nextDelay.compareTo(LONGEST_LOAD_RETRY_DELAY) > 0;
-        return nextDelayIsTooLong ? LONGEST_LOAD_RETRY_DELAY : nextDelay;
+        if (nextDelay.compareTo(LONGEST_LOAD_RETRY_DELAY) > 0) {
+            return LONGEST_LOAD_RETRY_DELAY;
+        }
+        return nextDelay;
     }
 }

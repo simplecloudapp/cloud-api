@@ -252,7 +252,7 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     private void handlePulseAfterAnyRetryDelay(NetworkCopySynchronizer synchronizer, StatePulse pulse) {
-        clock.advance(LoadSchedule.LONGEST_LOAD_RETRY_DELAY);
+        clock.advance(SnapshotLoadPolicy.LONGEST_LOAD_RETRY_DELAY);
         synchronizer.handlePulse(pulse);
     }
 
@@ -331,7 +331,7 @@ class NetworkCopySynchronizerRandomTest {
 
         void reportStatusChange() {
             if (statusChangeUnreported) {
-                synchronizer.onConnectionInterrupted();
+                synchronizer.onConnectionChanged();
                 statusChangeUnreported = false;
             }
         }

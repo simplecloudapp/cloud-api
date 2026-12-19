@@ -237,7 +237,7 @@ class GroupApiImplCopyTest {
         assertEquals(List.of(GAME_GROUP_ID, LOBBY_GROUP_ID), listGroupIds(local));
 
         localController.serveList(GROUP_LIST_READ, EVENT_GROUP_LIST_JSON);
-        localController.reportInterruption();
+        localController.reportConnectionChange();
 
         List<Group> groups = cachingApi.getAllGroups(null).join();
 

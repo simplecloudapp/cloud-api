@@ -12,6 +12,7 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.PersistentServerFilters;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
@@ -196,7 +197,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             () -> persistentServerExistsWithBlueprint(request.getName(), blueprintId)
                     );
                 }
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsCreatePersistentServerResponse response = httpResponse.getData();
 
@@ -241,7 +243,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         apiRequest
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsUpdatePersistentServerResponse response = httpResponse.getData();
 
@@ -266,7 +269,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         options.getNetworkId(),
                         id
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 // Invalidate this persistent server and list caches
                 cache.invalidate(QueryKey.of("persistentServer", id));
@@ -292,7 +296,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -320,7 +325,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

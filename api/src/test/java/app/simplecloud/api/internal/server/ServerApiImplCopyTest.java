@@ -97,7 +97,7 @@ class ServerApiImplCopyTest {
         NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(networkCopy);
         assertEquals(ReadMode.LOCAL, networkCopy.awaitReadMode().join());
 
-        localController.reportInterruption();
+        localController.reportConnectionChange();
 
         CompletableFuture<List<Server>> read = localReader.getAllServers(null);
         CompletionException failure = assertThrows(CompletionException.class, read::join);
@@ -306,7 +306,7 @@ class ServerApiImplCopyTest {
         assertEquals(List.of(FIRST_SERVER_ID, SECOND_SERVER_ID), listServerIds(local));
 
         localController.serveList(SERVER_LIST_READ, THIRD_SERVER_LIST_JSON);
-        localController.reportInterruption();
+        localController.reportConnectionChange();
 
         List<Server> servers = cachingApi.getAllServers(null).join();
 

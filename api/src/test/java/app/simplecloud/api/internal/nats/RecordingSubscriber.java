@@ -6,12 +6,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 final class RecordingSubscriber implements NatsSubscriber {
-    final AtomicInteger interruptionCount = new AtomicInteger();
-    final CountDownLatch expectedInterruptions;
+    final AtomicInteger connectionChangeCount = new AtomicInteger();
+    final CountDownLatch expectedChanges;
     Connection connection;
 
     RecordingSubscriber(int expectedCount) {
-        expectedInterruptions = new CountDownLatch(expectedCount);
+        expectedChanges = new CountDownLatch(expectedCount);
     }
 
     @Override
@@ -20,8 +20,8 @@ final class RecordingSubscriber implements NatsSubscriber {
     }
 
     @Override
-    public void onConnectionInterrupted() {
-        interruptionCount.incrementAndGet();
-        expectedInterruptions.countDown();
+    public void onConnectionChanged() {
+        connectionChangeCount.incrementAndGet();
+        expectedChanges.countDown();
     }
 }

@@ -6,6 +6,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
@@ -135,7 +136,8 @@ public class ServerApiImpl implements ServerApi {
                         this.options.getNetworkId(),
                         id
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 // Invalidate this server and list caches
                 cache.invalidate(QueryKey.of("server", id));
@@ -158,7 +160,8 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         patchRequest
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsPatchServerResponse response = httpResponse.getData();
 
@@ -219,7 +222,8 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -247,7 +251,8 @@ public class ServerApiImpl implements ServerApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

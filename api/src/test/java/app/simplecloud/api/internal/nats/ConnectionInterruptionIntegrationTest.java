@@ -43,13 +43,13 @@ class ConnectionInterruptionIntegrationTest {
             connection.forceReconnect();
 
             assertTrue(resubscribed.await(10, TimeUnit.SECONDS), "connection was not resubscribed");
-            assertTrue(subscriber.expectedInterruptions.await(10, TimeUnit.SECONDS));
-            List<ConnectionListener.Events> interruptionEvents = List.of(
+            assertTrue(subscriber.expectedChanges.await(10, TimeUnit.SECONDS));
+            List<ConnectionListener.Events> expectedEvents = List.of(
                     ConnectionListener.Events.DISCONNECTED,
                     ConnectionListener.Events.RECONNECTED,
                     ConnectionListener.Events.RESUBSCRIBED);
-            assertEquals(interruptionEvents, connectionEvents);
-            assertEquals(3, subscriber.interruptionCount.get());
+            assertEquals(expectedEvents, connectionEvents);
+            assertEquals(3, subscriber.connectionChangeCount.get());
         } finally {
             manager.shutdown();
         }

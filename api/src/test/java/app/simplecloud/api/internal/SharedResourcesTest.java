@@ -481,7 +481,7 @@ class SharedResourcesTest {
     }
 
     @Test
-    void aForcedFailoverReportsAnInterruptionOnceTheNewConnectionIsCurrent() throws Exception {
+    void forcedFailoverNotifiesSubscribersAfterSwitchingConnections() throws Exception {
         assumeBrokerTestsEnabled();
         assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-failover test");
 
@@ -490,7 +490,7 @@ class SharedResourcesTest {
                     natsServer.url(), networkId, "secret", Duration.ofSeconds(1)
             );
             ConnectionStatus status = manager.getConnectionStatus();
-            List<Connection> currentConnectionsAtInterruptions = new CopyOnWriteArrayList<>();
+            List<Connection> connectionsAtNotification = new CopyOnWriteArrayList<>();
             try {
                 manager.startSubscriber(new NatsSubscriber() {
                     @Override
@@ -499,8 +499,8 @@ class SharedResourcesTest {
                     }
 
                     @Override
-                    public void onConnectionInterrupted() {
-                        currentConnectionsAtInterruptions.add(currentBrokerConnectionOrFail(manager));
+                    public void onConnectionChanged() {
+                        connectionsAtNotification.add(currentBrokerConnectionOrFail(manager));
                     }
                 });
                 awaitCondition(() -> manager.getConnection().getStatus() == Connection.Status.CONNECTED);
@@ -514,8 +514,8 @@ class SharedResourcesTest {
                 awaitCondition(() -> currentBrokerConnection(manager) != firstBrokerConnection);
                 Connection newBrokerConnection = currentBrokerConnection(manager);
 
-                // The new connection's own connect reports nothing, so this interruption comes from the failover.
-                awaitCondition(() -> currentConnectionsAtInterruptions.contains(newBrokerConnection));
+                // Initial connections do not notify subscribers. Only the failover can send this notification.
+                awaitCondition(() -> connectionsAtNotification.contains(newBrokerConnection));
                 assertTrue(status.isConnected());
             } finally {
                 manager.shutdown();

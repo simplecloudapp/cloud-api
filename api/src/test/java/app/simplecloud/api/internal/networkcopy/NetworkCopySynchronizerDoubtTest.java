@@ -143,7 +143,7 @@ class NetworkCopySynchronizerDoubtTest {
     @Test
     void snapshotIsAheadOfTheRelay() {
         StateBatch unrelayedBatch = controller.commit();
-        synchronizer.onConnectionInterrupted();
+        synchronizer.onConnectionChanged();
         synchronizer.handlePulse(controller.buildPulseAt(5));
         synchronizer.handleBatch(unrelayedBatch);
         synchronizer.handlePulse(controller.buildPulseAt(5));

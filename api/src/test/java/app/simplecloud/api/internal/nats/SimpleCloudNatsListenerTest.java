@@ -116,10 +116,10 @@ class SimpleCloudNatsListenerTest {
 
         currentConnection.set(replacement);
         listener.connectionEvent(oldConnection, event);
-        assertEquals(0, subscriber.interruptionCount.get());
+        assertEquals(0, subscriber.connectionChangeCount.get());
 
         listener.connectionEvent(replacement, event);
-        assertEquals(1, subscriber.interruptionCount.get());
+        assertEquals(1, subscriber.connectionChangeCount.get());
     }
 
     private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {

@@ -5,8 +5,6 @@ import app.simplecloud.api.internal.connection.ConnectionStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -23,7 +21,7 @@ public final class NetworkCopy {
     private CompletableFuture<Void> startup = CompletableFuture.completedFuture(null);
     private @Nullable NetworkContents contents;
     private @Nullable CopyConfirmation lastConfirmation;
-    private long interruptionCount;
+    private long connectionChangeCount;
     private @Nullable Long currentHistoryId;
     private @Nullable Long previousHistoryId;
     private PendingChanges pendingChanges = new PendingChanges();
@@ -74,7 +72,7 @@ public final class NetworkCopy {
         if (lastConfirmation == null) {
             return false;
         }
-        if (!lastConfirmation.allowsAnswersAt(clock.nanoTime(), interruptionCount)) {
+        if (!lastConfirmation.allowsAnswersAt(clock.nanoTime(), connectionChangeCount)) {
             return false;
         }
         return connectionStatus.isConnected();
@@ -82,20 +80,19 @@ public final class NetworkCopy {
 
     public void awaitEventRevision(@Nullable StateRevision revision) {
         if (revision != null) {
-            awaitRevision(revision);
+            awaitRevisionOrBlockLocalReads(revision);
         }
     }
 
-    public void awaitWriteRevision(Map<String, List<String>> responseHeaders) {
-        StateRevision revision = StateRevision.fromHttpHeaders(responseHeaders);
+    public void awaitWriteRevision(@Nullable StateRevision revision) {
         if (revision == null) {
             requireSnapshotAfterWrite();
             return;
         }
-        awaitRevision(revision);
+        awaitRevisionOrBlockLocalReads(revision);
     }
 
-    private synchronized void awaitRevision(StateRevision revision) {
+    private synchronized void awaitRevisionOrBlockLocalReads(StateRevision revision) {
         // Keep serving unrelated reads while the batch still has time to arrive.
         waitForBatch(revision);
         if (previousHistoryId != null && revision.historyId() == previousHistoryId) {
@@ -172,7 +169,7 @@ public final class NetworkCopy {
         publishContents(snapshot);
     }
 
-    synchronized void publishMetrics(NetworkContents updated, CopyConfirmation confirmation) {
+    synchronized void publishConfirmedContents(NetworkContents updated, CopyConfirmation confirmation) {
         lastConfirmation = confirmation;
         publishContents(updated);
     }
@@ -201,18 +198,18 @@ public final class NetworkCopy {
         notifyAll();
     }
 
-    synchronized void recordInterruption() {
-        interruptionCount++;
+    synchronized void recordConnectionChange() {
+        connectionChangeCount++;
         notifyAll();
     }
 
-    synchronized long getInterruptionCount() {
-        return interruptionCount;
+    synchronized long getConnectionChangeCount() {
+        return connectionChangeCount;
     }
 
-    synchronized boolean needsReloadAfterInterruption(long interruptionCountAtArrival) {
+    synchronized boolean needsReloadAfterInterruption(long connectionChangeCountAtStart) {
         // A pulse queued before a disconnect may finish after the connection has recovered.
-        return lastConfirmation != null && lastConfirmation.wasInterrupted(interruptionCountAtArrival);
+        return lastConfirmation != null && lastConfirmation.wasInterrupted(connectionChangeCountAtStart);
     }
 
     private static final class PendingChanges {
@@ -234,7 +231,7 @@ public final class NetworkCopy {
         }
 
         void requireSnapshotAfterWrite() {
-            snapshotReason = LoadReason.NO_REVISION;
+            snapshotReason = LoadReason.WRITE_WITHOUT_REVISION;
         }
 
         @Nullable LoadReason findSnapshotReason(@Nullable NetworkContents contents) {

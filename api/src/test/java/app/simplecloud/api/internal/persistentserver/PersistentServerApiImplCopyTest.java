@@ -238,7 +238,7 @@ class PersistentServerApiImplCopyTest {
         assertEquals(List.of(CREATIVE_ID, SURVIVAL_ID), listPersistentServerIds(local));
 
         localController.serveList(PERSISTENT_SERVER_LIST_READ, SKYBLOCK_LIST_JSON);
-        localController.reportInterruption();
+        localController.reportConnectionChange();
 
         List<PersistentServer> persistentServers = cachingApi.getAllPersistentServers(null).join();
 

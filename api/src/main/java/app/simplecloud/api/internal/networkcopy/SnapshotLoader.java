@@ -34,7 +34,7 @@ public final class SnapshotLoader {
 
     record Snapshot(StateCopyMode mode, IndexedNetworkState state) {}
 
-    @Nullable Snapshot load(LoadReason reason) throws IOException, SnapshotRefusedException {
+    @Nullable Snapshot loadIfEnabled(LoadReason reason) throws IOException, SnapshotRefusedException {
         Request request = snapshotRequest.newBuilder()
                 .header(LOAD_REASON_HEADER, reason.getHeaderValue())
                 .build();

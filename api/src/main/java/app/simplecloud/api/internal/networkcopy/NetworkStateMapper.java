@@ -41,7 +41,7 @@ final class NetworkStateMapper {
     }
 
     static ServerSettings toSettings(StateServerGroup group) {
-        NetworkConfigs configs = new NetworkConfigs(group.getSourceType(),
+        var configs = new SharedServerConfigs(group.getSourceType(),
                 group.hasBlueprintId() ? toUuidText(group.getBlueprintId()) : null,
                 group.hasImage() ? group.getImage() : null,
                 group.getWorkflowsJson().toStringUtf8(),
@@ -55,7 +55,7 @@ final class NetworkStateMapper {
     }
 
     static ServerSettings toSettings(StatePersistentServer server) {
-        NetworkConfigs configs = new NetworkConfigs(server.getSourceType(),
+        var configs = new SharedServerConfigs(server.getSourceType(),
                 server.hasBlueprintId() ? toUuidText(server.getBlueprintId()) : null,
                 server.hasImage() ? server.getImage() : null,
                 server.getWorkflowsJson().toStringUtf8(), null, null);

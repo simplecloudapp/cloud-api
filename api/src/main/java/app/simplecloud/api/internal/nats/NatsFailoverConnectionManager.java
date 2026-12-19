@@ -264,7 +264,7 @@ public final class NatsFailoverConnectionManager {
                 } else {
                     LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
                     // After the old connection closed, so what it delivered counts as before the interruption.
-                    natsListener.reportInterruption();
+                    natsListener.reportConnectionChange();
                 }
                 return;
             } catch (InterruptedException e) {

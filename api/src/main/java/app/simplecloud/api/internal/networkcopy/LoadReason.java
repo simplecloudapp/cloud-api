@@ -11,7 +11,7 @@ enum LoadReason {
     CHECKSUM("checksum"),
     REFRESH("refresh"),
     UNREADABLE("unreadable"),
-    NO_REVISION("no-revision");
+    WRITE_WITHOUT_REVISION("no-revision");
 
     private final String headerValue;
 

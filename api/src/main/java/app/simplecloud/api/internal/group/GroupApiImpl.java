@@ -10,6 +10,7 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.GroupFilters;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
@@ -264,7 +265,8 @@ public class GroupApiImpl implements GroupApi {
                             () -> groupExistsWithBlueprint(request.getName(), blueprintId)
                     );
                 }
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsCreateServerGroupResponse response = httpResponse.getData();
 
@@ -314,7 +316,8 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         apiRequest
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsUpdateServerGroupResponse response = httpResponse.getData();
 
@@ -440,7 +443,8 @@ public class GroupApiImpl implements GroupApi {
                         this.options.getNetworkId(),
                         id
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 // Invalidate this group and list caches
                 cache.invalidate(QueryKey.of("group", id));
@@ -466,7 +470,8 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsPatchPropertiesResponse response = httpResponse.getData();
 
@@ -494,7 +499,8 @@ public class GroupApiImpl implements GroupApi {
                         id,
                         request
                 );
-                networkCopy.awaitWriteRevision(httpResponse.getHeaders());
+                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
+                networkCopy.awaitWriteRevision(writtenRevision);
 
                 ModelsDeletePropertiesResponse response = httpResponse.getData();
 

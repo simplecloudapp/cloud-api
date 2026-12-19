@@ -74,8 +74,8 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
     }
 
     @Override
-    public void onConnectionInterrupted() {
-        synchronizer.onConnectionInterrupted();
+    public void onConnectionChanged() {
+        synchronizer.onConnectionChanged();
     }
 
     @Override

@@ -88,7 +88,7 @@ class NetworkStateSubscriberTest {
         deliverPulse();
         assertNotNull(networkCopy.findReadableContents());
 
-        subscriber.onConnectionInterrupted();
+        subscriber.onConnectionChanged();
 
         assertNull(networkCopy.findReadableContents());
     }

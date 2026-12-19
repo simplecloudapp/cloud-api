@@ -71,8 +71,8 @@ public final class LocalControllerWithCopy implements Closeable {
         return new NetworkCopy(new TestClock(), connection, NetworkCopy.REVISION_WAIT_LIMIT);
     }
 
-    public void reportInterruption() {
-        subscriber.onConnectionInterrupted();
+    public void reportConnectionChange() {
+        subscriber.onConnectionChanged();
     }
 
     public void serveList(String route, String json) {
