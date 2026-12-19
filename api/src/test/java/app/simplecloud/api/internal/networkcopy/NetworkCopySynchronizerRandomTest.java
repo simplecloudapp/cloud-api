@@ -1,0 +1,593 @@
+package app.simplecloud.api.internal.networkcopy;
+
+import app.simplecloud.api.web.JSON;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateBatch;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
+import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
+import build.buf.gen.simplecloud.controller.v2.StatePulse;
+import build.buf.gen.simplecloud.controller.v2.StateServer;
+import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
+import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
+import com.google.protobuf.ByteString;
+import com.google.protobuf.MessageLite;
+import okhttp3.Interceptor;
+import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.random.RandomGenerator;
+import java.util.stream.LongStream;
+
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class NetworkCopySynchronizerRandomTest {
+
+    private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
+    private static final int STEPS = 300;
+    private static final int OUTAGE_STEPS = 400;
+
+    private NetworkState servedSnapshot = NetworkState.getDefaultInstance();
+    private final List<String> loadReasons = new ArrayList<>();
+    private final TestClock clock = new TestClock();
+    private final TestConnectionStatus connectionStatus = new TestConnectionStatus();
+    private final NetworkCopy networkCopy = new NetworkCopy(clock, connectionStatus, NetworkCopy.REVISION_WAIT_LIMIT);
+
+    /**
+     * Batches reach the synchronizer dropped, doubled or swapped.
+     */
+    @ParameterizedTest(name = "seed {0}")
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20})
+    void copyEqualsAFreshSnapshotAfterBatchesWereDroppedDoubledAndSwapped(long seed) {
+        Random random = new Random(seed);
+        FakeController controller = new FakeController(random);
+        NetworkCopySynchronizer synchronizer = createSynchronizer();
+        List<StateBatch> heldBatches = new ArrayList<>();
+
+        for (int step = 0; step < STEPS; step++) {
+            int roll = random.nextInt(100);
+            if (roll < 5) {
+                sendPulse(synchronizer, controller);
+            } else if (roll < 6) {
+                controller.startNewHistory();
+            } else {
+                StateBatch batch = controller.changeAtRandom();
+                deliverUnreliably(synchronizer, batch, heldBatches, random);
+            }
+        }
+        for (StateBatch held : heldBatches) {
+            synchronizer.handleBatch(held);
+        }
+        // A copy that the first pulse drops loads at the second.
+        sendPulse(synchronizer, controller);
+        sendPulse(synchronizer, controller);
+
+        assertCopyEqualsAFreshSnapshot(controller);
+        assertNoCopyDifferedFromAPulsesChecksum();
+    }
+
+    /**
+     * The NATS connection drops and comes back, and the batches published meanwhile are lost. Batches and pulses
+     * wait in the dispatcher's queue, also across an outage, as jnats keeps them. jnats reports each drop and each
+     * return on another thread, so the synchronizer may handle messages between a status change and its report.
+     * A report always comes before the next status change, because an outage lasts longer than a report takes.
+     * Whenever the copy answers, the connection must be up and the copy must hold every batch an outage lost.
+     */
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("listOutageSeeds")
+    void copyAnswersOnlyWhileConnectedAndHoldingEveryBatchAnOutageLost(long seed) {
+        Random random = new Random(seed);
+        FakeController controller = new FakeController(random);
+        NetworkCopySynchronizer synchronizer = createSynchronizer();
+        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, controller);
+
+        for (int step = 0; step < OUTAGE_STEPS; step++) {
+            int roll = random.nextInt(100);
+            if (roll < 30) {
+                StateBatch batch = controller.changeAtRandom();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishBatch(batch);
+            } else if (roll < 40) {
+                StatePulse pulse = controller.buildPulse();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishPulse(pulse);
+            } else if (roll < 85) {
+                natsDelivery.handleNextQueuedMessage();
+            } else if (roll < 89) {
+                natsDelivery.dropOrRestoreConnection();
+            } else if (roll < 99) {
+                natsDelivery.reportStatusChange();
+            } else {
+                controller.startNewHistory();
+            }
+            natsDelivery.assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch();
+        }
+        natsDelivery.reconnectAndHandleEveryQueuedMessage();
+        publishAndHandleLastPulses(natsDelivery, controller);
+
+        assertCopyEqualsAFreshSnapshot(controller);
+        assertNoCopyDifferedFromAPulsesChecksum();
+    }
+
+    /**
+     * Writes interleave with batches, pulses, outages and history changes. A write's response names the revision of
+     * its change before its batch is handled, and an event names the revision of an earlier change late, also one of an
+     * ended history. Whenever the copy answers, it must hold every change it was told of.
+     */
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("listOutageSeeds")
+    void copyAnswersOnlyWithEveryChangeAWriteOrAnEventToldOf(long seed) {
+        Random random = new Random(seed);
+        FakeController controller = new FakeController(random);
+        NetworkCopySynchronizer synchronizer = createSynchronizer();
+        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, controller);
+        RevisionTeller revisionTeller = new RevisionTeller(networkCopy, controller);
+
+        for (int step = 0; step < OUTAGE_STEPS; step++) {
+            int roll = random.nextInt(100);
+            if (roll < 15) {
+                StateBatch batch = controller.changeAtRandom();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishBatch(batch);
+                revisionTeller.rememberChange(batch);
+            } else if (roll < 30) {
+                StateBatch batch = controller.changeAtRandom();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishBatch(batch);
+                revisionTeller.rememberChange(batch);
+                revisionTeller.tellRevisionOf(batch);
+            } else if (roll < 35) {
+                revisionTeller.tellRevisionOfAnEarlierChange(random);
+            } else if (roll < 45) {
+                StatePulse pulse = controller.buildPulse();
+                servedSnapshot = controller.buildSnapshot();
+                natsDelivery.publishPulse(pulse);
+            } else if (roll < 85) {
+                natsDelivery.handleNextQueuedMessage();
+            } else if (roll < 89) {
+                natsDelivery.dropOrRestoreConnection();
+            } else if (roll < 98) {
+                natsDelivery.reportStatusChange();
+            } else {
+                controller.startNewHistory();
+            }
+            natsDelivery.assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch();
+            revisionTeller.assertAnswersOnlyHoldingEveryToldChange();
+        }
+        natsDelivery.reconnectAndHandleEveryQueuedMessage();
+        StateBatch lastBatch = controller.changeAtRandom();
+        servedSnapshot = controller.buildSnapshot();
+        natsDelivery.publishBatch(lastBatch);
+        natsDelivery.handleEveryQueuedMessage();
+        revisionTeller.rememberChange(lastBatch);
+        revisionTeller.tellRevisionOf(lastBatch);
+        revisionTeller.tellRevisionOfAnEarlierChange(random);
+        publishAndHandleLastPulses(natsDelivery, controller);
+
+        revisionTeller.assertAnswersOnlyHoldingEveryToldChange();
+        assertCopyEqualsAFreshSnapshot(controller);
+        assertNoCopyDifferedFromAPulsesChecksum();
+    }
+
+    // Many seeds, because some faults show only when several queued pulses meet one outage.
+    static LongStream listOutageSeeds() {
+        return LongStream.rangeClosed(1, 200);
+    }
+
+    private NetworkCopySynchronizer createSynchronizer() {
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(this::serveSnapshot).build();
+        SnapshotLoader loader = new SnapshotLoader(client, "http://controller.test", NETWORK_ID, "");
+        // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
+        RandomGenerator loadRandom = new Random(0);
+        return new NetworkCopySynchronizer(networkCopy, loader, clock, loadRandom);
+    }
+
+    private Response serveSnapshot(Interceptor.Chain chain) {
+        Request request = chain.request();
+        loadReasons.add(request.header("X-SC-State-Load-Reason"));
+        byte[] snapshot = servedSnapshot.toByteArray();
+        return new Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(ResponseBody.create(snapshot, null))
+                .build();
+    }
+
+    private void assertCopyEqualsAFreshSnapshot(FakeController controller) {
+        IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID);
+        NetworkContents freshContents = new NetworkContents(state);
+        NetworkContents copiedContents = networkCopy.findReadableContents();
+        assertNotNull(copiedContents);
+        assertEquals(JSON.serialize(freshContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
+        assertEquals(JSON.serialize(freshContents.listGroups(null)), JSON.serialize(copiedContents.listGroups(null)));
+        assertEquals(JSON.serialize(freshContents.listPersistentServers(null)), JSON.serialize(copiedContents.listPersistentServers(null)));
+    }
+
+    // Every pulse states the checksum of the controller's state at its revision. A copy built from a snapshot and
+    // batches that had another checksum at that revision would have been dropped and loaded for the checksum.
+    private void assertNoCopyDifferedFromAPulsesChecksum() {
+        assertFalse(loadReasons.contains("checksum"), "a copy differed from a pulse's checksum, loads: " + loadReasons);
+    }
+
+    // A copy that the first pulse drops loads at the second.
+    private void publishAndHandleLastPulses(NatsDelivery natsDelivery, FakeController controller) {
+        for (int pulseCount = 0; pulseCount < 2; pulseCount++) {
+            StatePulse pulse = controller.buildPulse();
+            servedSnapshot = controller.buildSnapshot();
+            natsDelivery.publishPulse(pulse);
+            natsDelivery.handleEveryQueuedMessage();
+        }
+    }
+
+    // The pulse first, so a load on this pulse gets the pulse's metrics.
+    private void sendPulse(NetworkCopySynchronizer synchronizer, FakeController controller) {
+        StatePulse pulse = controller.buildPulse();
+        servedSnapshot = controller.buildSnapshot();
+        handlePulseAfterAnyRetryDelay(synchronizer, pulse);
+    }
+
+    private void handlePulseAfterAnyRetryDelay(NetworkCopySynchronizer synchronizer, StatePulse pulse) {
+        clock.advance(SnapshotLoadPolicy.LONGEST_LOAD_RETRY_DELAY);
+        synchronizer.handlePulse(pulse);
+    }
+
+    // A held batch arrives after the next one, so the two are swapped.
+    private static void deliverUnreliably(NetworkCopySynchronizer synchronizer, StateBatch batch, List<StateBatch> heldBatches, Random random) {
+        int roll = random.nextInt(10);
+        if (roll == 0) {
+            return;
+        }
+        if (roll == 1) {
+            heldBatches.add(batch);
+            return;
+        }
+        synchronizer.handleBatch(batch);
+        if (roll == 2) {
+            synchronizer.handleBatch(batch);
+        }
+        for (StateBatch held : heldBatches) {
+            synchronizer.handleBatch(held);
+        }
+        heldBatches.clear();
+    }
+
+    /**
+     * Delivers the controller's messages as jnats does: through the dispatcher's queue while the connection is up,
+     * not at all while it is down, and with each status change reported a little later.
+     */
+    private final class NatsDelivery {
+        private final NetworkCopySynchronizer synchronizer;
+        private final FakeController controller;
+        private final Deque<MessageLite> queuedMessages = new ArrayDeque<>();
+        private long lastLostCommitNumber;
+        private boolean statusChangeUnreported;
+
+        NatsDelivery(NetworkCopySynchronizer synchronizer, FakeController controller) {
+            this.synchronizer = synchronizer;
+            this.controller = controller;
+        }
+
+        void publishBatch(StateBatch batch) {
+            if (connectionStatus.isConnected()) {
+                queuedMessages.add(batch);
+                return;
+            }
+            lastLostCommitNumber = controller.findCommitNumber(batch.getHistoryId(), batch.getRevision());
+        }
+
+        void publishPulse(StatePulse pulse) {
+            if (connectionStatus.isConnected()) {
+                queuedMessages.add(pulse);
+            }
+        }
+
+        void handleNextQueuedMessage() {
+            MessageLite message = queuedMessages.poll();
+            if (message instanceof StateBatch batch) {
+                synchronizer.handleBatch(batch);
+            } else if (message instanceof StatePulse pulse) {
+                handlePulseAfterAnyRetryDelay(synchronizer, pulse);
+            }
+        }
+
+        void handleEveryQueuedMessage() {
+            while (!queuedMessages.isEmpty()) {
+                handleNextQueuedMessage();
+            }
+        }
+
+        void dropOrRestoreConnection() {
+            reportStatusChange();
+            connectionStatus.connected = !connectionStatus.connected;
+            statusChangeUnreported = true;
+        }
+
+        void reportStatusChange() {
+            if (statusChangeUnreported) {
+                networkCopy.recordConnectionChange();
+                statusChangeUnreported = false;
+            }
+        }
+
+        void reconnectAndHandleEveryQueuedMessage() {
+            if (!connectionStatus.isConnected()) {
+                dropOrRestoreConnection();
+            }
+            reportStatusChange();
+            handleEveryQueuedMessage();
+        }
+
+        void assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch() {
+            NetworkContents contents = networkCopy.findReadableContents();
+            if (contents == null) {
+                return;
+            }
+            assertTrue(connectionStatus.isConnected(), "the copy answered while disconnected");
+            long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
+            boolean holdsLostBatches = copyCommitNumber >= lastLostCommitNumber;
+            assertTrue(holdsLostBatches, "the copy at commit " + copyCommitNumber + " answered without the lost commit " + lastLostCommitNumber);
+        }
+    }
+
+    /**
+     * Tells the copy revisions as the write paths and the event dispatcher do, and checks that the copy
+     * answers only while it holds every change told of.
+     */
+    private static final class RevisionTeller {
+        private final NetworkCopy networkCopy;
+        private final FakeController controller;
+        private final List<StateRevision> changeRevisions = new ArrayList<>();
+        private long lastAnsweringHistory;
+        private long previousAnsweringHistory;
+        private long lastToldCommitNumber;
+
+        RevisionTeller(NetworkCopy networkCopy, FakeController controller) {
+            this.networkCopy = networkCopy;
+            this.controller = controller;
+        }
+
+        void rememberChange(StateBatch batch) {
+            changeRevisions.add(new StateRevision(batch.getHistoryId(), batch.getRevision()));
+        }
+
+        void tellRevisionOf(StateBatch batch) {
+            tell(new StateRevision(batch.getHistoryId(), batch.getRevision()));
+        }
+
+        void tellRevisionOfAnEarlierChange(Random random) {
+            if (changeRevisions.isEmpty()) {
+                return;
+            }
+            tell(changeRevisions.get(random.nextInt(changeRevisions.size())));
+        }
+
+        void assertAnswersOnlyHoldingEveryToldChange() {
+            NetworkContents contents = networkCopy.findReadableContents();
+            if (contents == null) {
+                return;
+            }
+            if (contents.historyId() != lastAnsweringHistory) {
+                previousAnsweringHistory = lastAnsweringHistory;
+                lastAnsweringHistory = contents.historyId();
+            }
+            long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
+            boolean holdsToldChanges = copyCommitNumber >= lastToldCommitNumber;
+            assertTrue(holdsToldChanges, "the copy at commit " + copyCommitNumber + " answered without the told commit " + lastToldCommitNumber);
+        }
+
+        // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds a copy that lacks
+        // the revision would wait.
+        private void tell(StateRevision stateRevision) {
+            NetworkContents contentsBefore = networkCopy.findReadableContents();
+            Thread.currentThread().interrupt();
+            networkCopy.awaitEventRevision(stateRevision);
+            Thread.interrupted();
+            // The fake primary increments history IDs. An intermediate snapshot may never have answered.
+            if (contentsBefore != null && previousAnsweringHistory + 1 == contentsBefore.historyId()
+                    && stateRevision.historyId() == previousAnsweringHistory) {
+                assertNotNull(networkCopy.findReadableContents(), "a late revision of the ended history " + stateRevision.historyId()
+                        + " stopped the copy from answering, which costs a load");
+            }
+            long toldCommitNumber = controller.findCommitNumber(stateRevision.historyId(), stateRevision.revision());
+            lastToldCommitNumber = Math.max(lastToldCommitNumber, toldCommitNumber);
+        }
+    }
+
+    /**
+     * The controller's side: items by id, a revision that counts changes, and one batch per change. A new history
+     * keeps every commit, as a switchover does. Commits are numbered across histories, so a test can tell whether a
+     * copy at a revision of one history holds a commit of another.
+     */
+    private static final class FakeController {
+        private final Random random;
+        private final Map<String, StateServer> stateServersById = new LinkedHashMap<>();
+        private final Map<String, StateServerGroup> stateServerGroupsById = new LinkedHashMap<>();
+        private final Map<String, StatePersistentServer> statePersistentServersById = new LinkedHashMap<>();
+        private final Map<String, Integer> playerCountsByServerId = new LinkedHashMap<>();
+        private final Map<StateRevision, Long> commitNumbersByRevision = new HashMap<>();
+        private long historyId = 1;
+        private long revision = 1;
+        private long commitNumber;
+
+        FakeController(Random random) {
+            this.random = random;
+            commitNumbersByRevision.put(new StateRevision(historyId, revision), commitNumber);
+        }
+
+        StateBatch changeAtRandom() {
+            revision++;
+            commitNumber++;
+            commitNumbersByRevision.put(new StateRevision(historyId, revision), commitNumber);
+            StateBatch.Builder batch = StateBatch.newBuilder()
+                    .setHistoryId(historyId)
+                    .setBaseRevision(revision - 1)
+                    .setRevision(revision);
+            int kind = random.nextInt(6);
+            switch (kind) {
+                case 0 -> batch.addServerGroups(putRandomGroup());
+                case 1 -> batch.addPersistentServers(putRandomPersistentServer());
+                case 2 -> batch.addDeletedServerGroupIds(toUuidBytes(removeOneOf(stateServerGroupsById, "0a")));
+                case 3 -> batch.addDeletedPersistentServerIds(toUuidBytes(removeOneOf(statePersistentServersById, "0c")));
+                case 4 -> batch.addDeletedServerIds(toUuidBytes(removeOneOf(stateServersById, "00")));
+                default -> batch.addServers(putRandomServer());
+            }
+            return batch.build();
+        }
+
+        // Revisions may be handed out again in the new history.
+        void startNewHistory() {
+            historyId++;
+            revision = random.nextInt(5);
+            commitNumbersByRevision.put(new StateRevision(historyId, revision), commitNumber);
+        }
+
+        // The number of the last commit the state at this revision holds.
+        long findCommitNumber(long stateHistoryId, long stateRevision) {
+            return commitNumbersByRevision.get(new StateRevision(stateHistoryId, stateRevision));
+        }
+
+        StatePulse buildPulse() {
+            List<StateServerMetrics> metrics = new ArrayList<>();
+            for (String serverId : stateServersById.keySet()) {
+                int playerCount = random.nextInt(20);
+                playerCountsByServerId.put(serverId, playerCount);
+                StateServerMetrics serverMetrics = StateServerMetrics.newBuilder()
+                        .setServerId(toUuidBytes(serverId))
+                        .setPlayerCount(playerCount)
+                        .build();
+                metrics.add(serverMetrics);
+            }
+            return StatePulse.newBuilder()
+                    .setHistoryId(historyId)
+                    .setRevision(revision)
+                    .addAllMetrics(metrics)
+                    .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
+                    .setChecksum(computeChecksum())
+                    .build();
+        }
+
+        private long computeChecksum() {
+            long checksum = 0;
+            for (StateServer stateServer : stateServersById.values()) {
+                checksum ^= stateServer.getContentHash();
+            }
+            for (StateServerGroup stateServerGroup : stateServerGroupsById.values()) {
+                checksum ^= stateServerGroup.getContentHash();
+            }
+            for (StatePersistentServer statePersistentServer : statePersistentServersById.values()) {
+                checksum ^= statePersistentServer.getContentHash();
+            }
+            return checksum;
+        }
+
+        NetworkState buildSnapshot() {
+            NetworkState.Builder snapshot = NetworkState.newBuilder()
+                    .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
+                    .setHistoryId(historyId)
+                    .setRevision(revision)
+                    .addAllServers(stateServersById.values())
+                    .addAllServerGroups(stateServerGroupsById.values())
+                    .addAllPersistentServers(statePersistentServersById.values());
+            for (Map.Entry<String, Integer> playerCountEntry : playerCountsByServerId.entrySet()) {
+                StateServerMetrics metrics = StateServerMetrics.newBuilder()
+                        .setServerId(toUuidBytes(playerCountEntry.getKey()))
+                        .setPlayerCount(playerCountEntry.getValue())
+                        .build();
+                snapshot.addMetrics(metrics);
+            }
+            return snapshot.build();
+        }
+
+        private StateServerGroup putRandomGroup() {
+            String id = pickId("0a");
+            String name = "group-" + random.nextInt(100);
+            StateServerGroup unhashedStateServerGroup = buildStateServerGroup(id, name, "2026-11-17T09:00:00Z");
+            StateServerGroup stateServerGroup = unhashedStateServerGroup.toBuilder()
+                    .setContentHash(hashContent(unhashedStateServerGroup))
+                    .build();
+            stateServerGroupsById.put(id, stateServerGroup);
+            return stateServerGroup;
+        }
+
+        private StatePersistentServer putRandomPersistentServer() {
+            String id = pickId("0c");
+            String name = "persistent-" + random.nextInt(100);
+            StatePersistentServer unhashedStatePersistentServer = buildStatePersistentServer(id, name, "2026-11-17T09:00:00Z");
+            StatePersistentServer statePersistentServer = unhashedStatePersistentServer.toBuilder()
+                    .setContentHash(hashContent(unhashedStatePersistentServer))
+                    .build();
+            statePersistentServersById.put(id, statePersistentServer);
+            return statePersistentServer;
+        }
+
+        private StateServer putRandomServer() {
+            String id = pickId("00");
+            boolean inGroup = random.nextBoolean();
+            String groupOrPersistentServerId = pickId(inGroup ? "0a" : "0c");
+            List<String> states = List.of("STARTING", "AVAILABLE", "INGAME", "STOPPING");
+            StateServer.Builder stateServerBuilder = StateServer.newBuilder()
+                    .setId(toUuidBytes(id))
+                    .setNumericalId(1 + random.nextInt(5))
+                    .setState(states.get(random.nextInt(states.size())))
+                    .setPropertiesJson(ByteString.copyFromUtf8("{\"n\":" + random.nextInt(100) + "}"));
+            if (inGroup) {
+                stateServerBuilder.setServerGroupId(toUuidBytes(groupOrPersistentServerId));
+            } else {
+                stateServerBuilder.setPersistentServerId(toUuidBytes(groupOrPersistentServerId));
+            }
+            StateServer unhashedStateServer = stateServerBuilder.build();
+            StateServer stateServer = unhashedStateServer.toBuilder()
+                    .setContentHash(hashContent(unhashedStateServer))
+                    .build();
+            stateServersById.put(id, stateServer);
+            return stateServer;
+        }
+
+        // As the controller hashes: the first 8 bytes of the SHA-256 of the item without its hash.
+        private static long hashContent(MessageLite unhashedItem) {
+            try {
+                byte[] digest = MessageDigest.getInstance("SHA-256").digest(unhashedItem.toByteArray());
+                return ByteBuffer.wrap(digest).getLong();
+            } catch (NoSuchAlgorithmException e) {
+                throw new AssertionError(e);
+            }
+        }
+
+        // Few ids, so changes often hit an item that exists.
+        private String pickId(String prefix) {
+            int number = random.nextInt(8);
+            return prefix + "000000-0000-4000-8000-00000000000" + number;
+        }
+
+        private String removeOneOf(Map<String, ?> itemsById, String prefix) {
+            String id = pickId(prefix);
+            itemsById.remove(id);
+            playerCountsByServerId.remove(id);
+            return id;
+        }
+    }
+}

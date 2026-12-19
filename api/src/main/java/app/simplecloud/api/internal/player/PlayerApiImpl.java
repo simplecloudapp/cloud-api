@@ -56,7 +56,8 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -710,8 +711,8 @@ public class PlayerApiImpl implements PlayerApi {
         return toPropertiesMap(response.getProperties());
     }
 
-    private Map<String, String> toPropertiesMap(Map<String, String> properties) {
-        return properties != null ? properties : new HashMap<>();
+    private Map<String, String> toPropertiesMap(@Nullable Map<String, String> properties) {
+        return properties == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(properties));
     }
 
     private <T> CompletableFuture<T> call(ApiCall<T> call) {

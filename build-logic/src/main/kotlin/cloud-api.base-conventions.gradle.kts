@@ -14,7 +14,6 @@ repositories {
     mavenCentral()
     mavenLocal()
     maven("https://repo.papermc.io/repository/maven-public")
-    maven("https://repo.simplecloud.app/snapshots")
     maven("https://buf.build/gen/maven")
 }
 

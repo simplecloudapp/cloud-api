@@ -6,19 +6,48 @@ import io.nats.client.impl.ErrorListenerLoggerImpl;
 
 import java.io.IOException;
 import java.net.SocketException;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * Presents recoverable NATS connection changes without making them look like
- * application failures. All other asynchronous client errors retain jnats'
- * default logging behavior.
- */
 final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements ConnectionListener {
 
     private static final Logger LOGGER = Logger.getLogger(SimpleCloudNatsListener.class.getName());
     private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
     private static final String CONNECTION_RESET = "Connection reset";
+
+    private final AtomicReference<Connection> currentConnection;
+    private final List<NatsSubscriber> subscribers = new CopyOnWriteArrayList<>();
+
+    SimpleCloudNatsListener(AtomicReference<Connection> currentConnection) {
+        this.currentConnection = currentConnection;
+    }
+
+    void startSubscriber(NatsSubscriber subscriber, Connection connection) {
+        subscribers.add(subscriber);
+        try {
+            subscriber.start(connection);
+        } catch (RuntimeException | Error failure) {
+            subscribers.remove(subscriber);
+            subscriber.close();
+            throw failure;
+        }
+    }
+
+    void closeSubscribers() {
+        for (NatsSubscriber subscriber : subscribers) {
+            subscriber.close();
+        }
+        subscribers.clear();
+    }
+
+    void reportConnectionChange() {
+        for (NatsSubscriber subscriber : subscribers) {
+            subscriber.onConnectionChanged();
+        }
+    }
 
     @Override
     public void exceptionOccurred(Connection connection, Exception exception) {
@@ -32,14 +61,20 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
 
     @Override
     public void connectionEvent(Connection connection, Events event) {
+        // A forced failover closes the old connection after installing its replacement.
+        if (connection != currentConnection.get()) {
+            return;
+        }
         switch (event) {
             case DISCONNECTED -> LOGGER.fine("NATS connection interrupted; reconnecting automatically");
             case RECONNECTED -> LOGGER.fine("NATS connection restored");
+            // jnats can still lose messages between RECONNECTED and RESUBSCRIBED.
+            case RESUBSCRIBED -> LOGGER.fine("NATS subscriptions restored");
             default -> {
-                // The connection manager already reports initial connections,
-                // permanent closures, and subscription rebinding.
+                return;
             }
         }
+        reportConnectionChange();
     }
 
     static boolean isRoutineChannelClosure(Exception exception) {

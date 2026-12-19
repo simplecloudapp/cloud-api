@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
@@ -120,9 +121,9 @@ class ComponentHeaderIsolationTest {
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
-                options -> new ServerApiImpl(options, new NoOpQueryCache()),
-                options -> new GroupApiImpl(options, new NoOpQueryCache()),
-                options -> new PersistentServerApiImpl(options, new NoOpQueryCache()),
+                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedNetworkCopy()),
+                options -> new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedNetworkCopy()),
+                options -> new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), Runnable::run, LocalControllerWithCopy.disconnectedNetworkCopy()),
                 options -> new PlayerApiImpl(options, null)
         );
 

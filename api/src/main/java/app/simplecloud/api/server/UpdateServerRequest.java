@@ -1,5 +1,6 @@
 package app.simplecloud.api.server;
 
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -56,13 +57,17 @@ public class UpdateServerRequest {
         this.state = state;
     }
 
+    /**
+     * Returns a read-only snapshot of the properties, or {@code null} if unset.
+     * Nested maps and lists are also read-only.
+     */
     @Nullable
     public Map<String, Object> getProperties() {
         return properties;
     }
 
     public void setProperties(@Nullable Map<String, Object> properties) {
-        this.properties = properties;
+        this.properties = ReadOnlyValues.copyMap(properties);
     }
 
     @Nullable

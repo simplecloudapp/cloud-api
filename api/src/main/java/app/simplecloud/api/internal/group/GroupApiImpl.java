@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.group;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
@@ -7,87 +8,70 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.web.ApiClients;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.RevisionHeaders;
+import app.simplecloud.api.internal.networkcopy.StateRevision;
+import app.simplecloud.api.internal.query.GroupFilters;
+import app.simplecloud.api.internal.query.GroupReadApi;
+import app.simplecloud.api.internal.query.QueryChecks;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpGroupMapper;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.ApiClient;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class GroupApiImpl implements GroupApi {
-    private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
-
     private final CloudApiOptions options;
     private final ServerGroupsApi serverGroupsApi;
     private final InlineBlueprintSupport inlineBlueprintSupport;
     private final CreateRequestDefaults createRequestDefaults;
     private final QueryCache cache;
     private final Executor executor;
+    private final NetworkCopy networkCopy;
+    private final HttpGroupReadApi httpReadApi;
 
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public GroupApiImpl(CloudApiOptions options,
+                        QueryCache cache,
+                        ApiClient httpClient,
+                        Executor executor,
+                        NetworkCopy networkCopy) {
         this(
                 options,
                 cache,
                 createServerGroupsApi(options, httpClient),
                 new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
-                executor
+                executor,
+                networkCopy
         );
     }
 
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
-                 BlueprintsApi blueprintsApi) {
-        this(options, cache, serverGroupsApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
-    }
-
-    GroupApiImpl(CloudApiOptions options,
-                 QueryCache cache,
-                 ServerGroupsApi serverGroupsApi,
-                 BlueprintsApi blueprintsApi,
-                 InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
-        this(
-                options,
-                cache,
-                serverGroupsApi,
-                new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
-                ForkJoinPool.commonPool()
-        );
-    }
-
-    private GroupApiImpl(CloudApiOptions options,
-                         QueryCache cache,
-                         ServerGroupsApi serverGroupsApi,
-                         InlineBlueprintSupport inlineBlueprintSupport,
-                         Executor executor) {
+                 InlineBlueprintSupport inlineBlueprintSupport,
+                 Executor executor,
+                 NetworkCopy networkCopy) {
         this.options = options;
         this.cache = cache;
         this.serverGroupsApi = serverGroupsApi;
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
+        this.networkCopy = networkCopy;
+        this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
     }
 
     @Override
@@ -167,15 +151,12 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        QueryKey key = QueryKey.of("group", "name", name);
-
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchGroupByNameFromController(name),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        try {
+            QueryChecks.checkGroupName(name);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
+        return awaitGroupReader().thenCompose(reader -> reader.findGroupByName(name));
     }
 
     @Override
@@ -190,68 +171,29 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        QueryKey key = QueryKey.of("group", id);
-
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchGroupByIdFromController(id),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return awaitGroupReader().thenCompose(reader -> reader.findGroupById(id));
     }
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@org.jetbrains.annotations.Nullable GroupQuery query) {
-        QueryKey key = buildQueryKey(query);
-
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = executeQuery(query);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return List.of();
-                }
-
-                return groups.stream()
-                        .<Group>map(GroupImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor));
-    }
-
-    private QueryKey buildQueryKey(@org.jetbrains.annotations.Nullable GroupQuery query) {
-        if (query == null) {
-            return QueryKey.of("groups");
+        try {
+            QueryChecks.checkGroupQuery(query);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
         }
-        return QueryKey.of("groups", "query",
-                query.getType(),
-                query.getTag(),
-                query.getLimit()
-        );
+        GroupFilters filters = query == null ? null : GroupFilters.copyOf(query);
+        return awaitGroupReader().thenCompose(reader -> reader.listGroups(filters));
     }
 
-    private ModelsListServerGroupsResponse executeQuery(@org.jetbrains.annotations.Nullable GroupQuery query) throws ApiException {
-        return executeQuery(query, null, null);
+    private CompletableFuture<GroupReadApi> awaitGroupReader() {
+        return networkCopy.awaitReadMode().thenApply(this::selectGroupReadApi);
     }
 
-    private ModelsListServerGroupsResponse executeQuery(@Nullable GroupQuery query,
-                                                         @Nullable String serverGroupId,
-                                                         @Nullable String name) throws ApiException {
-        return serverGroupsApi.listServerGroups(
-                this.options.getNetworkId(),
-                serverGroupId,
-                name,
-                query != null && query.getType() != null ? query.getType().name() : null,
-                query != null ? query.getTag() : null,
-                null,
-                null,
-                null,
-                query != null ? query.getLimit() : null,
-                null
-        );
+    private GroupReadApi selectGroupReadApi(ReadMode mode) {
+        return switch (mode) {
+            case HTTP -> httpReadApi;
+            case LOCAL -> networkCopy;
+        };
     }
 
     private boolean groupExistsWithBlueprint(String name, @Nullable String blueprintId) {
@@ -260,212 +202,138 @@ public class GroupApiImpl implements GroupApi {
         }
 
         try {
-            ModelsListServerGroupsResponse response = executeQuery(null, null, name);
-            List<ModelsServerGroupSummary> groups = response.getServerGroups();
-            if (groups == null) {
-                return false;
-            }
-
-            return groups.stream()
-                    .anyMatch(summary -> name.equals(summary.getName()) && sourceReferencesBlueprint(summary.getSource(), blueprintId));
+            List<ModelsServerGroupSummary> groups = httpReadApi.fetchGroupSummariesByName(name);
+            return groups.stream().anyMatch(summary -> sourceReferencesBlueprint(summary.getSource(), blueprintId));
         } catch (ApiException e) {
             throw ApiErrors.from(e);
         }
     }
 
-    private CompletableFuture<Group> fetchGroupByNameFromController(String name) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = executeQuery(null, null, name);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return null;
-                }
-
-                return groups.stream()
-                        .filter(summary -> name.equals(summary.getName()))
-                        .findFirst()
-                        .<Group>map(GroupImpl::new)
-                        .orElse(null);
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
-    }
-
-    private CompletableFuture<Group> fetchGroupByIdFromController(String id) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = executeQuery(null, id, null);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return null;
-                }
-
-                return groups.stream()
-                        .filter(summary -> id.equals(summary.getServerGroupId()))
-                        .findFirst()
-                        .<Group>map(GroupImpl::new)
-                        .orElse(null);
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
-    }
-
     @Override
     public CompletableFuture<Group> createGroup(CreateGroupRequest request) {
         return CompletableFuture.supplyAsync(() -> {
-            WorkflowsConfig effectiveWorkflows = createRequestDefaults.defaultWorkflows(request.getWorkflows());
-            CreateBlueprintRequest effectiveCreateBlueprint = createRequestDefaults.defaultInlineBlueprint(
-                    request.getCreateBlueprint(),
-                    effectiveWorkflows
-            );
-            GroupServerType effectiveType = createRequestDefaults.defaultType(request.getType());
-            int effectiveMaxPlayers = createRequestDefaults.defaultMaxPlayers(request.getMaxPlayers());
-            boolean effectiveActive = createRequestDefaults.defaultActive(request.getActive());
-            Map<String, Object> effectiveProperties = createRequestDefaults.defaultProperties(request.getProperties());
-            List<String> effectiveTags = createRequestDefaults.defaultTags(request.getName(), request.getTags());
-            DeploymentConfig effectiveDeployment = createRequestDefaults.defaultDeployment(request.getDeployment());
-            ScalingConfig effectiveScaling = createRequestDefaults.defaultGroupScaling(request.getScaling());
-
-            inlineBlueprintSupport.validateInlineBlueprintSource(effectiveCreateBlueprint, request.getSource());
-
-            ModelsCreateServerGroupRequest apiRequest = new ModelsCreateServerGroupRequest();
-            apiRequest.setName(request.getName());
-            apiRequest.setType(ModelsCreateServerGroupRequest.TypeEnum.valueOf(effectiveType.name()));
-            apiRequest.setMinMemory(request.getMinMemory());
-            apiRequest.setMaxMemory(request.getMaxMemory());
-            apiRequest.setMaxPlayers(effectiveMaxPlayers);
-            apiRequest.setActive(effectiveActive);
-            apiRequest.setPriority(request.getPriority());
-            apiRequest.setProperties(effectiveProperties);
-            apiRequest.setTags(effectiveTags);
-            apiRequest.setDeployment(convertDeploymentConfig(effectiveDeployment));
-            apiRequest.setScaling(convertScalingConfig(effectiveScaling));
-            apiRequest.setWorkflows(convertWorkflowsConfig(effectiveWorkflows));
-
-            String createdBlueprintId;
             try {
-                createdBlueprintId = inlineBlueprintSupport.createBlueprint(request.getName(), effectiveCreateBlueprint);
-                SourceConfig effectiveSource = createdBlueprintId != null
-                        ? inlineBlueprintSupport.buildInlineBlueprintSource(request.getSource(), createdBlueprintId)
-                        : request.getSource();
-                if (effectiveSource != null) {
-                    apiRequest.setSource(convertSourceConfig(effectiveSource));
-                }
+                var response = requestGroupCreation(request);
+                StateRevision revision = RevisionHeaders.read(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ModelsCreateServerGroupResponse response;
-                try {
-                    response = serverGroupsApi.createServerGroup(
-                            this.options.getNetworkId(),
-                            apiRequest
-                    );
-                } catch (ApiException e) {
-                    String blueprintId = createdBlueprintId;
-                    throw inlineBlueprintSupport.rollBackAfterCreateFailure(
-                            "group",
-                            blueprintId,
-                            e,
-                            () -> groupExistsWithBlueprint(request.getName(), blueprintId)
-                    );
-                }
-
-                // Invalidate group list caches (new group created)
-                cache.invalidateAll(QueryKey.of("groups"));
-                cache.invalidateAll(QueryKey.of("group", "name"));
-
-                ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
-                summary.setServerGroupId(response.getServerGroupId());
-                summary.setName(response.getName());
-                summary.setType(response.getType());
-                summary.setMinMemory(response.getMinMemory());
-                summary.setMaxMemory(response.getMaxMemory());
-                summary.setMaxPlayers(response.getMaxPlayers());
-                summary.setActive(response.getActive());
-                summary.setPriority(response.getPriority());
-                summary.setDeployment(response.getDeployment());
-                summary.setScaling(response.getScaling());
-                summary.setSource(response.getSource());
-                summary.setWorkflows(response.getWorkflows());
-                summary.setProperties(response.getProperties());
-                summary.setTags(response.getTags());
-                summary.setCreatedAt(response.getCreatedAt());
-                summary.setUpdatedAt(response.getUpdatedAt());
-
-                return new GroupImpl(summary);
+                var data = response.getData();
+                invalidateGroupLists();
+                return HttpGroupMapper.fromCreateResponse(data);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
+    }
+
+    private ApiResponse<ModelsCreateServerGroupResponse> requestGroupCreation(
+            CreateGroupRequest request
+    ) throws ApiException {
+        WorkflowsConfig workflows = createRequestDefaults.defaultWorkflows(request.getWorkflows());
+        CreateBlueprintRequest blueprint = createRequestDefaults.defaultInlineBlueprint(
+                request.getCreateBlueprint(),
+                workflows
+        );
+        ModelsCreateServerGroupRequest apiRequest = buildCreateGroupRequest(request, workflows, blueprint);
+
+        String blueprintId = inlineBlueprintSupport.createBlueprint(request.getName(), blueprint);
+        SourceConfig source = blueprintId != null
+                ? inlineBlueprintSupport.buildInlineBlueprintSource(request.getSource(), blueprintId)
+                : request.getSource();
+        if (source != null) {
+            apiRequest.setSource(convertSourceConfig(source));
+        }
+
+        try {
+            return serverGroupsApi.createServerGroupWithHttpInfo(options.getNetworkId(), apiRequest);
+        } catch (ApiException e) {
+            throw inlineBlueprintSupport.rollBackAfterCreateFailure(
+                    "group",
+                    blueprintId,
+                    e,
+                    () -> groupExistsWithBlueprint(request.getName(), blueprintId)
+            );
+        }
+    }
+
+    private ModelsCreateServerGroupRequest buildCreateGroupRequest(
+            CreateGroupRequest request,
+            WorkflowsConfig workflows,
+            @Nullable CreateBlueprintRequest blueprint
+    ) {
+        GroupServerType effectiveType = createRequestDefaults.defaultType(request.getType());
+        int effectiveMaxPlayers = createRequestDefaults.defaultMaxPlayers(request.getMaxPlayers());
+        boolean effectiveActive = createRequestDefaults.defaultActive(request.getActive());
+        Map<String, Object> effectiveProperties = createRequestDefaults.defaultProperties(request.getProperties());
+        List<String> effectiveTags = createRequestDefaults.defaultTags(request.getName(), request.getTags());
+        DeploymentConfig effectiveDeployment = createRequestDefaults.defaultDeployment(request.getDeployment());
+        ScalingConfig effectiveScaling = createRequestDefaults.defaultGroupScaling(request.getScaling());
+
+        inlineBlueprintSupport.validateInlineBlueprintSource(blueprint, request.getSource());
+
+        ModelsCreateServerGroupRequest apiRequest = new ModelsCreateServerGroupRequest();
+        apiRequest.setName(request.getName());
+        apiRequest.setType(ModelsCreateServerGroupRequest.TypeEnum.valueOf(effectiveType.name()));
+        apiRequest.setMinMemory(request.getMinMemory());
+        apiRequest.setMaxMemory(request.getMaxMemory());
+        apiRequest.setMaxPlayers(effectiveMaxPlayers);
+        apiRequest.setActive(effectiveActive);
+        apiRequest.setPriority(request.getPriority());
+        apiRequest.setProperties(effectiveProperties);
+        apiRequest.setTags(effectiveTags);
+        apiRequest.setDeployment(convertDeploymentConfig(effectiveDeployment));
+        apiRequest.setScaling(convertScalingConfig(effectiveScaling));
+        apiRequest.setWorkflows(convertWorkflowsConfig(workflows));
+        return apiRequest;
     }
 
     @Override
     public CompletableFuture<Group> updateGroup(String id, UpdateGroupRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchServerGroupRequest apiRequest = new ModelsPatchServerGroupRequest();
-                apiRequest.setName(request.getName());
-                if (request.getType() != null) {
-                    apiRequest.setType(ModelsPatchServerGroupRequest.TypeEnum.valueOf(request.getType().name()));
-                }
-                apiRequest.setMinMemory(request.getMinMemory());
-                apiRequest.setMaxMemory(request.getMaxMemory());
-                apiRequest.setMaxPlayers(request.getMaxPlayers());
-                apiRequest.setActive(request.getActive());
-                apiRequest.setPriority(request.getPriority());
-                apiRequest.setProperties(request.getProperties());
-                apiRequest.setTags(request.getTags());
+                var response = requestGroupUpdate(id, request);
+                StateRevision revision = RevisionHeaders.read(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                if (request.getDeployment() != null) {
-                    apiRequest.setDeployment(convertDeploymentConfig(request.getDeployment()));
-                }
-                if (request.getScaling() != null) {
-                    apiRequest.setScaling(convertScalingConfig(createRequestDefaults.defaultGroupScaling(request.getScaling())));
-                }
-                if (request.getSource() != null) {
-                    apiRequest.setSource(convertSourceConfig(request.getSource()));
-                }
-                if (request.getWorkflows() != null) {
-                    apiRequest.setWorkflows(convertWorkflowsConfig(request.getWorkflows()));
-                }
-
-                ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(
-                        this.options.getNetworkId(),
-                        id,
-                        apiRequest
-                );
-
-                ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
-                summary.setServerGroupId(response.getServerGroupId());
-                summary.setName(response.getName());
-                summary.setType(response.getType());
-                summary.setMinMemory(response.getMinMemory());
-                summary.setMaxMemory(response.getMaxMemory());
-                summary.setMaxPlayers(response.getMaxPlayers());
-                summary.setActive(response.getActive());
-                summary.setPriority(response.getPriority());
-                summary.setDeployment(response.getDeployment());
-                summary.setScaling(response.getScaling());
-                summary.setSource(response.getSource());
-                summary.setWorkflows(response.getWorkflows());
-                summary.setProperties(response.getProperties());
-                summary.setTags(response.getTags());
-                summary.setCreatedAt(response.getCreatedAt());
-                summary.setUpdatedAt(response.getUpdatedAt());
-
-                Group group = new GroupImpl(summary);
-
-                // Update cache with new data and invalidate list caches
-                cache.set(QueryKey.of("group", id), group);
-                cache.invalidateAll(QueryKey.of("groups"));
-                cache.invalidateAll(QueryKey.of("group", "name"));
-
+                Group group = HttpGroupMapper.fromUpdateResponse(response.getData());
+                updateGroupCache(id, group);
                 return group;
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
+    }
+
+    private ApiResponse<ModelsUpdateServerGroupResponse> requestGroupUpdate(
+            String id, UpdateGroupRequest request
+    ) throws ApiException {
+        ModelsPatchServerGroupRequest apiRequest = new ModelsPatchServerGroupRequest();
+        apiRequest.setName(request.getName());
+        if (request.getType() != null) {
+            apiRequest.setType(ModelsPatchServerGroupRequest.TypeEnum.valueOf(request.getType().name()));
+        }
+        apiRequest.setMinMemory(request.getMinMemory());
+        apiRequest.setMaxMemory(request.getMaxMemory());
+        apiRequest.setMaxPlayers(request.getMaxPlayers());
+        apiRequest.setActive(request.getActive());
+        apiRequest.setPriority(request.getPriority());
+        apiRequest.setProperties(request.getProperties());
+        apiRequest.setTags(request.getTags());
+
+        if (request.getDeployment() != null) {
+            apiRequest.setDeployment(convertDeploymentConfig(request.getDeployment()));
+        }
+        if (request.getScaling() != null) {
+            apiRequest.setScaling(convertScalingConfig(createRequestDefaults.defaultGroupScaling(request.getScaling())));
+        }
+        if (request.getSource() != null) {
+            apiRequest.setSource(convertSourceConfig(request.getSource()));
+        }
+        if (request.getWorkflows() != null) {
+            apiRequest.setWorkflows(convertWorkflowsConfig(request.getWorkflows()));
+        }
+
+        return serverGroupsApi.patchServerGroupWithHttpInfo(options.getNetworkId(), id, apiRequest);
     }
 
     private ModelsDeploymentConfig convertDeploymentConfig(DeploymentConfig config) {
@@ -556,19 +424,14 @@ public class GroupApiImpl implements GroupApi {
 
     @Nullable
     private String findAttachedBlueprintId(String groupId) throws ApiException {
-        ModelsListServerGroupsResponse response = executeQuery(null, groupId, null);
-        List<ModelsServerGroupSummary> groups = response.getServerGroups();
-        if (groups == null) {
-            return null;
+        List<ModelsServerGroupSummary> groups = httpReadApi.fetchGroupSummariesById(groupId);
+        for (ModelsServerGroupSummary summary : groups) {
+            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(summary.getSource());
+            if (blueprintId != null) {
+                return blueprintId;
+            }
         }
-
-        return groups.stream()
-                .filter(group -> groupId.equals(group.getServerGroupId()))
-                .map(ModelsServerGroupSummary::getSource)
-                .map(inlineBlueprintSupport::getReferencedBlueprintId)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
+        return null;
     }
 
     @Override
@@ -576,17 +439,9 @@ public class GroupApiImpl implements GroupApi {
         return CompletableFuture.runAsync(() -> {
             try {
                 String blueprintId = findAttachedBlueprintId(id);
-
-                serverGroupsApi.deleteServerGroup(
-                        this.options.getNetworkId(),
-                        id
-                );
-
-                // Invalidate this group and list caches
-                cache.invalidate(QueryKey.of("group", id));
-                cache.invalidateAll(QueryKey.of("groups"));
-                cache.invalidateAll(QueryKey.of("group", "name"));
-
+                StateRevision revision = requestGroupDeletion(id);
+                networkCopy.awaitWriteRevision(revision);
+                invalidateGroupCache(id);
                 inlineBlueprintSupport.deleteBlueprint(blueprintId);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -594,56 +449,74 @@ public class GroupApiImpl implements GroupApi {
         }, executor);
     }
 
+    private @Nullable StateRevision requestGroupDeletion(String id) throws ApiException {
+        var response = serverGroupsApi.deleteServerGroupWithHttpInfo(options.getNetworkId(), id);
+        return RevisionHeaders.read(response);
+    }
+
     @Override
     public CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
-                request.setProperties(properties);
+                var response = requestGroupPropertyUpdate(id, properties);
+                StateRevision revision = RevisionHeaders.read(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(
-                        this.options.getNetworkId(),
-                        id,
-                        request
-                );
-
-                // Invalidate group cache (properties changed)
-                cache.invalidate(QueryKey.of("group", id));
-                cache.invalidateAll(QueryKey.of("groups"));
-                cache.invalidateAll(QueryKey.of("group", "name"));
-
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                var data = response.getData();
+                invalidateGroupCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
+    private ApiResponse<ModelsPatchPropertiesResponse> requestGroupPropertyUpdate(
+            String id, Map<String, Object> properties
+    ) throws ApiException {
+        ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
+        request.setProperties(properties);
+        return serverGroupsApi.patchServerGroupPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
     @Override
     public CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
-                request.setKeys(keys);
+                var response = requestGroupPropertyDeletion(id, keys);
+                StateRevision revision = RevisionHeaders.read(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(
-                        this.options.getNetworkId(),
-                        id,
-                        request
-                );
-
-                // Invalidate group cache (properties changed)
-                cache.invalidate(QueryKey.of("group", id));
-                cache.invalidateAll(QueryKey.of("groups"));
-                cache.invalidateAll(QueryKey.of("group", "name"));
-
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                var data = response.getData();
+                invalidateGroupCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
+    }
+
+    private ApiResponse<ModelsDeletePropertiesResponse> requestGroupPropertyDeletion(
+            String id, List<String> keys
+    ) throws ApiException {
+        ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
+        request.setKeys(keys);
+        return serverGroupsApi.deleteServerGroupPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
+    private void updateGroupCache(String id, Group group) {
+        cache.set(QueryKey.of("group", id), group);
+        invalidateGroupLists();
+    }
+
+    private void invalidateGroupCache(String id) {
+        cache.invalidate(QueryKey.of("group", id));
+        invalidateGroupLists();
+    }
+
+    private void invalidateGroupLists() {
+        cache.invalidateAll(QueryKey.of("groups"));
+        cache.invalidateAll(QueryKey.of("group", "name"));
     }
 
     private GroupStartQueueEntry convertStartQueueEntry(ModelsServerGroupStartQueueEntry entry) {

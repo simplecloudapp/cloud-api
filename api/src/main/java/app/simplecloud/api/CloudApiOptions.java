@@ -71,7 +71,7 @@ public class CloudApiOptions {
     }
 
     /**
-     * Returns the cache configuration.
+     * Returns the configuration for this instance's HTTP query cache.
      *
      * @return the cache configuration
      */
@@ -192,10 +192,9 @@ public class CloudApiOptions {
         }
 
         /**
-         * Sets the cache configuration.
+         * Configures this instance's HTTP query cache, which is enabled by default.
          *
-         * <p>By default, caching is enabled with sensible defaults.
-         * Use {@link CacheConfig#DISABLED} to disable caching entirely.
+         * <p>The Controller sets the network copy mode separately. See {@link #disableCache()}.
          *
          * @param cacheConfig the cache configuration
          * @return this builder
@@ -206,8 +205,11 @@ public class CloudApiOptions {
         }
 
         /**
-         * Disables caching entirely.
-         * Shorthand for {@code cache(CacheConfig.DISABLED)}.
+         * Disables this instance's HTTP query cache. Equivalent to calling
+         * {@code cache(CacheConfig.DISABLED)}.
+         *
+         * <p>In {@code answer} mode, the synchronized network copy can still serve reads.
+         * See {@link CacheConfig#DISABLED} for how each mode handles reads.
          *
          * @return this builder
          */

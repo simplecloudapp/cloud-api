@@ -6,7 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Configuration for the query cache, inspired by TanStack Query.
+ * Configuration for one Cloud API instance's HTTP query cache.
+ * The Controller sets the network copy mode separately.
  *
  * <p>Key concepts:
  * <ul>
@@ -44,7 +45,16 @@ import java.util.Map;
 public class CacheConfig {
 
     /**
-     * A disabled cache configuration. All operations pass through to the network.
+     * Disables reuse of HTTP query results. The Controller's network copy mode still applies
+     * to server, group and persistent server lookups and list queries.
+     *
+     * <ul>
+     *   <li>{@code off} — Cloud API keeps no network copy. Each read goes to the Controller over HTTP.</li>
+     *   <li>{@code sync} — Cloud API updates and checks the copy in the background so operators can
+     *       verify synchronization while each read still goes over HTTP.</li>
+     *   <li>{@code answer} — Cloud API reads from the copy when it can answer. During recovery,
+     *       reads that fall back to HTTP also bypass the query cache.</li>
+     * </ul>
      */
     public static final CacheConfig DISABLED = builder().enabled(false).build();
 
@@ -72,7 +82,7 @@ public class CacheConfig {
     }
 
     /**
-     * Returns whether caching is enabled.
+     * Returns whether the HTTP query cache is enabled.
      */
     public boolean isEnabled() {
         return enabled;
@@ -93,7 +103,7 @@ public class CacheConfig {
     }
 
     /**
-     * Returns the entity-specific cache configurations.
+     * Returns a read-only map of the entity-specific cache configurations.
      */
     public Map<EntityType, EntityCacheConfig> getEntityConfigs() {
         return entityConfigs;
@@ -166,7 +176,8 @@ public class CacheConfig {
         }
 
         /**
-         * Sets whether caching is enabled globally.
+         * Enables or disables the HTTP query cache for this instance.
+         * See {@link CacheConfig#DISABLED} for how this interacts with the network copy.
          *
          * @param enabled true to enable caching, false to disable
          * @return this builder

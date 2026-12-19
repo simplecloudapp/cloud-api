@@ -13,6 +13,14 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Server groups define templates for server instances, including memory limits,
  * scaling configuration, deployment strategy, and source configuration.
+ *
+ * <p>During startup, read futures can wait up to 3 seconds for initialization before
+ * the read proceeds. Reads can complete on the calling thread. A newly created ID may take time to appear.
+ * During recovery a read can fail with {@link CloudApiException.Reason#UNAVAILABLE}
+ * or return data older than a previous read or a recent write.
+ *
+ * <p>After a successful write, the API can wait up to 3 seconds for reads to reflect the change.
+ * Waiting for the future in an event handler delays later events on the same thread.
  */
 public interface GroupApi {
 
@@ -61,6 +69,8 @@ public interface GroupApi {
 
     /**
      * Retrieves a server group by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or fails with a
@@ -70,6 +80,8 @@ public interface GroupApi {
 
     /**
      * Finds a server group by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or an empty Optional if it does not exist
@@ -145,7 +157,7 @@ public interface GroupApi {
      *
      * @param id the unique ID of the server group
      * @param properties the properties to merge
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties);
 
@@ -155,7 +167,7 @@ public interface GroupApi {
      * @param id the unique ID of the server group
      * @param key the property key to update
      * @param value the property value to set
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     default CompletableFuture<Map<String, Object>> updateGroupProperty(String id, String key, Object value) {
         return updateGroupProperties(id, Map.of(key, value));
@@ -166,7 +178,7 @@ public interface GroupApi {
      *
      * @param id the unique ID of the server group
      * @param keys the property keys to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys);
 
@@ -175,7 +187,7 @@ public interface GroupApi {
      *
      * @param id the unique ID of the server group
      * @param key the property key to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     default CompletableFuture<Map<String, Object>> deleteGroupProperty(String id, String key) {
         return deleteGroupProperties(id, List.of(key));

@@ -4,6 +4,7 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -39,8 +40,8 @@ public class CreatePersistentServerRequest {
         this.source = builder.source;
         this.createBlueprint = builder.createBlueprint;
         this.workflows = builder.workflows;
-        this.properties = builder.properties;
-        this.tags = builder.tags;
+        this.properties = ReadOnlyValues.copyMap(builder.properties);
+        this.tags = ReadOnlyValues.copyTags(builder.tags);
     }
 
     public String getName() {
@@ -97,11 +98,16 @@ public class CreatePersistentServerRequest {
         return workflows;
     }
 
+    /**
+     * Returns a read-only snapshot of the properties, or {@code null} if unset.
+     * Nested maps and lists are also read-only.
+     */
     @Nullable
     public Map<String, Object> getProperties() {
         return properties;
     }
 
+    /** Returns the read-only tags, or {@code null} if unset. */
     @Nullable
     public List<String> getTags() {
         return tags;
