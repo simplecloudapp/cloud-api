@@ -6,6 +6,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.RevisionHeaders;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.query.ServerFilters;
@@ -140,7 +141,7 @@ public class ServerApiImpl implements ServerApi {
 
     private @Nullable StateRevision requestServerStop(String id) throws ApiException {
         var response = serversApi.stopServerWithHttpInfo(options.getNetworkId(), id);
-        return StateRevision.fromHttpResponse(response);
+        return RevisionHeaders.read(response);
     }
 
     @Override
@@ -148,7 +149,7 @@ public class ServerApiImpl implements ServerApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestServerUpdate(id, request);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 Server server = readUpdatedServer(response.getData());
@@ -200,7 +201,7 @@ public class ServerApiImpl implements ServerApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestServerPropertyUpdate(id, properties);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();
@@ -225,7 +226,7 @@ public class ServerApiImpl implements ServerApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestServerPropertyDeletion(id, keys);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();

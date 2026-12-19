@@ -10,6 +10,7 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.RevisionHeaders;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.GroupFilters;
 import app.simplecloud.api.internal.query.GroupReadApi;
@@ -213,7 +214,7 @@ public class GroupApiImpl implements GroupApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestGroupCreation(request);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();
@@ -291,7 +292,7 @@ public class GroupApiImpl implements GroupApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestGroupUpdate(id, request);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 Group group = HttpGroupMapper.fromUpdateResponse(response.getData());
@@ -450,7 +451,7 @@ public class GroupApiImpl implements GroupApi {
 
     private @Nullable StateRevision requestGroupDeletion(String id) throws ApiException {
         var response = serverGroupsApi.deleteServerGroupWithHttpInfo(options.getNetworkId(), id);
-        return StateRevision.fromHttpResponse(response);
+        return RevisionHeaders.read(response);
     }
 
     @Override
@@ -458,7 +459,7 @@ public class GroupApiImpl implements GroupApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestGroupPropertyUpdate(id, properties);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();
@@ -483,7 +484,7 @@ public class GroupApiImpl implements GroupApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestGroupPropertyDeletion(id, keys);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();

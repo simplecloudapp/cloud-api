@@ -12,6 +12,7 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.RevisionHeaders;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.PersistentServerFilters;
 import app.simplecloud.api.internal.query.PersistentServerReadApi;
@@ -148,7 +149,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestPersistentServerCreation(request);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();
@@ -223,7 +224,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestPersistentServerUpdate(id, request);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();
@@ -279,7 +280,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     private @Nullable StateRevision requestPersistentServerDeletion(String id) throws ApiException {
         var response = persistentServersApi.deletePersistentServerWithHttpInfo(options.getNetworkId(), id);
-        return StateRevision.fromHttpResponse(response);
+        return RevisionHeaders.read(response);
     }
 
     @Override
@@ -287,7 +288,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestPersistentServerPropertyUpdate(id, properties);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();
@@ -312,7 +313,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 var response = requestPersistentServerPropertyDeletion(id, keys);
-                StateRevision revision = StateRevision.fromHttpResponse(response);
+                StateRevision revision = RevisionHeaders.read(response);
                 networkCopy.awaitWriteRevision(revision);
 
                 var data = response.getData();

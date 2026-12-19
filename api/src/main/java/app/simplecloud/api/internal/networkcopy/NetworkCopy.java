@@ -230,23 +230,6 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         revisions.cancelSnapshot();
     }
 
-    synchronized void publishSnapshot(NetworkContents snapshot, StateCopyMode mode, ConnectionAtStart connectionAtStart) {
-        lastConfirmation = createConfirmation(mode, connectionAtStart);
-        revisions.acceptSnapshot(snapshot.historyId());
-        publishContents(snapshot);
-    }
-
-    synchronized void publishConfirmedContents(NetworkContents updated, StateCopyMode mode,
-                                               ConnectionAtStart connectionAtStart) {
-        lastConfirmation = createConfirmation(mode, connectionAtStart);
-        publishContents(updated);
-    }
-
-    private CopyConfirmation createConfirmation(StateCopyMode mode, ConnectionAtStart connectionAtStart) {
-        boolean connectedAtStartAndEnd = connectionAtStart.connected() && connectionStatus.isConnected();
-        return new CopyConfirmation(clock.nanoTime(), connectionAtStart.changeCount(), connectedAtStartAndEnd, mode);
-    }
-
     synchronized void publishContents(NetworkContents updated) {
         contents = updated;
         revisions.clearChangesIncludedIn(updated);
@@ -277,15 +260,43 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         notifyAll();
     }
 
-    record ConnectionAtStart(long changeCount, boolean connected) {
+    synchronized Update beginUpdate() {
+        return new Update(connectionChangeCount, connectionStatus.isConnected());
     }
 
-    synchronized ConnectionAtStart captureConnectionState() {
-        return new ConnectionAtStart(connectionChangeCount, connectionStatus.isConnected());
-    }
+    final class Update {
+        private final long connectionChangeCountAtStart;
+        private final boolean connectedAtStart;
 
-    synchronized boolean needsReloadAfterInterruption(long connectionChangeCountAtStart) {
-        // A pulse queued before a disconnect may finish after the connection has recovered.
-        return lastConfirmation != null && lastConfirmation.wasInterrupted(connectionChangeCountAtStart);
+        private Update(long connectionChangeCountAtStart, boolean connectedAtStart) {
+            this.connectionChangeCountAtStart = connectionChangeCountAtStart;
+            this.connectedAtStart = connectedAtStart;
+        }
+
+        boolean needsReloadAfterInterruption() {
+            synchronized (NetworkCopy.this) {
+                return lastConfirmation != null && lastConfirmation.wasInterrupted(connectionChangeCountAtStart);
+            }
+        }
+
+        void publishSnapshot(NetworkContents snapshot, StateCopyMode mode) {
+            synchronized (NetworkCopy.this) {
+                lastConfirmation = createConfirmation(mode);
+                revisions.acceptSnapshot(snapshot.historyId());
+                publishContents(snapshot);
+            }
+        }
+
+        void publishConfirmedContents(NetworkContents updated, StateCopyMode mode) {
+            synchronized (NetworkCopy.this) {
+                lastConfirmation = createConfirmation(mode);
+                publishContents(updated);
+            }
+        }
+
+        private CopyConfirmation createConfirmation(StateCopyMode mode) {
+            boolean connectedAtBothEnds = connectedAtStart && connectionStatus.isConnected();
+            return new CopyConfirmation(clock.nanoTime(), connectionChangeCountAtStart, connectedAtBothEnds, mode);
+        }
     }
 }

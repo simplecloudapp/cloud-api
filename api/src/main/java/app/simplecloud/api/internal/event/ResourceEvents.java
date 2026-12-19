@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.RevisionHeaders;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
@@ -37,7 +38,7 @@ public final class ResourceEvents {
             AtomicReference<Subscription> subscriptionHolder,
             MessageHandler handler
     ) throws InterruptedException {
-        StateRevision publishedRevision = StateRevision.fromNatsHeaders(message.getHeaders());
+        StateRevision publishedRevision = RevisionHeaders.read(message);
         networkCopy.awaitEventRevision(publishedRevision);
         // jnats checks the subscription only before it calls this handler, so it misses an end during the wait.
         Subscription subscription = subscriptionHolder.get();

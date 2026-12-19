@@ -29,7 +29,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -1091,10 +1090,7 @@ class NetworkCopySynchronizerTest {
         waitUntilTheInterruptEndsTheWait(new StateRevision(1, 6));
         long higherUnsignedRevision = Long.MIN_VALUE;
 
-        var headers = Map.of(
-                "x-sc-state-history", List.of("1"),
-                "x-sc-state-revision", List.of(Long.toUnsignedString(higherUnsignedRevision)));
-        StateRevision writtenRevision = StateRevision.fromHttpHeaders(headers);
+        StateRevision writtenRevision = new StateRevision(1, higherUnsignedRevision);
         networkCopy.awaitWriteRevision(writtenRevision);
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
         assertNull(networkCopy.findReadableContents());
@@ -1231,6 +1227,25 @@ class NetworkCopySynchronizerTest {
         waitingPulseThread.join();
 
         assertNull(networkCopy.findReadableContents());
+    }
+
+    @Test
+    @Timeout(10)
+    void aPulseAfterReconnectReloadsEvenWhenThePreviousLoadIsStillRunning() throws InterruptedException {
+        synchronizer.handlePulse(buildPulse(1, 5));
+        servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID);
+        Thread reconnectedPulse;
+
+        try (HeldSnapshot snapshot = new HeldSnapshot(buildPulse(1, 6))) {
+            snapshot.awaitRequest();
+            networkCopy.recordConnectionChange();
+            reconnectedPulse = Thread.ofPlatform().start(() -> synchronizer.handlePulse(buildPulse(1, 6)));
+            awaitThreadState(reconnectedPulse, Thread.State.BLOCKED);
+        }
+        reconnectedPulse.join();
+
+        assertEquals(List.of("start", "gap", "interruption"), takeLoadReasons());
+        assertEquals(6, networkCopy.findReadableContents().revision());
     }
 
     @Test
