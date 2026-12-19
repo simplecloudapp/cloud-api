@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.connection.ConnectionStatus;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
@@ -13,6 +14,7 @@ import okhttp3.OkHttpClient;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The NATS connection, the HTTP client and the network copy that the {@code CloudApi} instances of one class
@@ -29,6 +31,7 @@ final class SharedResources {
     private final OkHttpClient httpClient;
     private final NetworkCopy networkCopy;
     private final NetworkStateSubscriber networkStateSubscriber;
+    private CompletableFuture<Void> initialLoad = CompletableFuture.completedFuture(null);
     private int instanceCount;
 
     private SharedResources(SharingKey sharingKey) {
@@ -49,18 +52,28 @@ final class SharedResources {
                 sharingKey.networkSecret(),
                 sharingKey.natsFailoverReconnectAfter()
         );
-        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(
-                snapshotLoader, natsConnectionManager.getConnectionStatus()
-        );
-        this.networkCopy = synchronizer.getNetworkCopy();
+        ConnectionStatus connectionStatus = natsConnectionManager.getConnectionStatus();
+        this.networkCopy = new NetworkCopy(connectionStatus);
+        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(networkCopy, snapshotLoader, connectionStatus);
         this.networkStateSubscriber = new NetworkStateSubscriber(sharingKey.networkId(), synchronizer);
         try {
-            natsConnectionManager.startSubscriber(networkStateSubscriber);
-            networkStateSubscriber.loadInitialStateAfter(natsConnectionManager.whenFirstConnected());
+            startNetworkSynchronization();
         } catch (RuntimeException | Error e) {
             close();
             throw e;
         }
+    }
+
+    private void startNetworkSynchronization() {
+        natsConnectionManager.startSubscriber(networkStateSubscriber);
+        if (!networkStateSubscriber.isSubscribed()) {
+            return;
+        }
+
+        var firstConnection = natsConnectionManager.whenFirstConnected();
+        initialLoad = firstConnection.toCompletableFuture()
+                .thenRunAsync(networkStateSubscriber::loadInitialState, Thread::startVirtualThread);
+        networkCopy.deferReadsUntil(initialLoad);
     }
 
     static SharedResources acquire(CloudApiOptions options) {
@@ -101,6 +114,7 @@ final class SharedResources {
 
     private void close() {
         try {
+            initialLoad.complete(null);
             networkStateSubscriber.close();
             natsConnectionManager.shutdown();
         } finally {

@@ -26,6 +26,7 @@ import java.util.logging.Logger;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,9 +46,8 @@ class NetworkStateSubscriberTest {
         controller.start();
         String url = "http://" + controller.getHostName() + ":" + controller.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
-        synchronizer = new NetworkCopySynchronizer(loader, nats, clock, new Random(1),
-                NetworkCopy.REVISION_WAIT_LIMIT);
-        networkCopy = synchronizer.getNetworkCopy();
+        networkCopy = new NetworkCopy(clock, nats, NetworkCopy.REVISION_WAIT_LIMIT);
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, nats, clock, new Random(1));
         subscriber = new NetworkStateSubscriber(NETWORK_ID, synchronizer, clock);
     }
 
@@ -71,6 +71,7 @@ class NetworkStateSubscriberTest {
         assertEquals(Set.of(SUBJECT + "pulse", SUBJECT + "batch"), nats.subscribedSubjects());
 
         upperCaseSubscriber.close();
+        assertFalse(upperCaseSubscriber.isSubscribed());
         assertTrue(nats.subscribedSubjects().isEmpty());
     }
 

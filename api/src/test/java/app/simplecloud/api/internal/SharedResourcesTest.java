@@ -303,8 +303,13 @@ class SharedResourcesTest {
         try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(sharedOptions);
              CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions);
              CloudApiImpl otherController = (CloudApiImpl) CloudApi.create(otherControllerOptions)) {
-            assertSame(sharedResources(first), sharedResources(second));
-            assertNotSame(sharedResources(first), sharedResources(otherController));
+            SharedResources firstResources = sharedResources(first);
+            SharedResources secondResources = sharedResources(second);
+            SharedResources otherResources = sharedResources(otherController);
+            assertSame(firstResources, secondResources);
+            assertNotSame(firstResources, otherResources);
+            assertSame(firstResources.getNetworkCopy(), secondResources.getNetworkCopy());
+            assertNotSame(firstResources.getNetworkCopy(), otherResources.getNetworkCopy());
         }
     }
 
@@ -439,6 +444,31 @@ class SharedResourcesTest {
 
             remaining.close();
             assertEquals(Connection.Status.CLOSED, newBrokerConnection.getStatus());
+        }
+    }
+
+    @Test
+    void aLateFirstConnectionStillStartsTheLoadAfterReadsHaveFallenBackToHttp() throws Exception {
+        assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the late connection test");
+        serveNetworkStateAndCountListReads();
+
+        try (NatsServerProcess broker = NatsServerProcess.onFreePort()) {
+            CloudApiOptions brokerOptions = options(builder -> builder
+                    .natsUrl(broker.url())
+                    .networkId(UUID.randomUUID().toString())
+                    .disableCache());
+            try (CloudApiImpl api = (CloudApiImpl) CloudApi.create(brokerOptions)) {
+                var firstRead = api.server().findServerById(COPY_SERVER_ID);
+                assertTrue(firstRead.get(6, TimeUnit.SECONDS).isPresent());
+                assertEquals(1, listReadCount.get());
+
+                broker.start();
+                NetworkCopy copy = sharedResources(api).getNetworkCopy();
+                awaitCondition(copy::canAnswerReads);
+                readEachKindById(api);
+                assertEquals(1, listReadCount.get());
+            }
         }
     }
 
@@ -736,8 +766,12 @@ class SharedResourcesTest {
             this.port = port;
         }
 
+        static NatsServerProcess onFreePort() throws IOException {
+            return new NatsServerProcess(findFreePort());
+        }
+
         static NatsServerProcess startOnFreePort() throws Exception {
-            NatsServerProcess natsServer = new NatsServerProcess(findFreePort());
+            NatsServerProcess natsServer = onFreePort();
             natsServer.start();
             return natsServer;
         }
@@ -761,7 +795,9 @@ class SharedResourcesTest {
 
         @Override
         public void close() throws InterruptedException {
-            kill();
+            if (process != null) {
+                kill();
+            }
         }
 
         private boolean acceptsConnections() {

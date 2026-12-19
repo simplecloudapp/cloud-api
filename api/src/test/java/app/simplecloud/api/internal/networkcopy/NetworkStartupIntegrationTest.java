@@ -10,7 +10,6 @@ import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import io.nats.client.Connection;
 import io.nats.client.Nats;
-import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -139,30 +138,6 @@ class NetworkStartupIntegrationTest {
             publisher.publish(networkId + ".state.v1.pulse", buildPulseAtRevision5().toByteArray());
             awaitGroup(api, "lobby");
             assertEquals(mode == StateCopyMode.STATE_COPY_MODE_SYNC ? 1 : 2, loads.get());
-        }
-    }
-
-    @Test
-    void aLateFirstConnectionStillStartsTheLoadAfterReadsHaveFallenBackToHttp() throws Exception {
-        var loader = new SnapshotLoader(new OkHttpClient(), options.getControllerUrl(), networkId, "secret");
-        var synchronizer = new NetworkCopySynchronizer(loader, new TestConnectionStatus());
-        var firstConnection = new CompletableFuture<Void>();
-        releaseSnapshot.countDown();
-        try (Connection connection = Nats.connect(options.getNatsUrl());
-             var subscriber = new NetworkStateSubscriber(networkId, synchronizer)) {
-            subscriber.start(connection);
-            subscriber.loadInitialStateAfter(firstConnection);
-
-            var mode = synchronizer.getNetworkCopy().awaitReadMode();
-            assertEquals(ReadMode.HTTP, mode.get(5, TimeUnit.SECONDS));
-            assertEquals(0, controller.getRequestCount());
-
-            firstConnection.complete(null);
-            awaitStartupRequest();
-            while (synchronizer.getNetworkCopy().findReadableContents() == null) {
-                Thread.sleep(10);
-            }
-            assertEquals(ReadMode.LOCAL, synchronizer.getNetworkCopy().awaitReadMode().join());
         }
     }
 

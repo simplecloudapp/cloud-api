@@ -26,8 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 final class NetworkContents {
-    private final long historyId;
-    private final long revision;
+    private final IndexedNetworkState state;
     private final Map<String, Group> groupsById;
     private final Map<String, PersistentServer> persistentServersById;
     private final Map<String, ServerImpl> serversById;
@@ -36,23 +35,21 @@ final class NetworkContents {
     private final List<Server> servers;
 
     NetworkContents(IndexedNetworkState state) {
-        historyId = state.historyId();
-        revision = state.revision();
+        this.state = state;
 
         List<ServerDetails> serverDetails = state.sortedServers();
-        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(serverDetails, state);
+        Map<String, Integer> playerCounts = countPlayersByPersistentServerId(serverDetails);
 
         groupsById = buildGroupsById(state.sortedGroups());
         persistentServersById = buildPersistentServersById(state.sortedPersistentServers(), playerCounts);
-        serversById = buildServersById(serverDetails, state);
+        serversById = buildServersById(serverDetails);
 
         groups = List.copyOf(groupsById.values());
         persistentServers = List.copyOf(persistentServersById.values());
         servers = List.copyOf(serversById.values());
     }
 
-    private static Map<String, Integer> countPlayersByPersistentServerId(
-            List<ServerDetails> servers, IndexedNetworkState state) {
+    private Map<String, Integer> countPlayersByPersistentServerId(List<ServerDetails> servers) {
         Map<String, Integer> counts = new HashMap<>();
         for (ServerDetails server : servers) {
             if (server.persistentServerId() == null) {
@@ -88,7 +85,7 @@ final class NetworkContents {
         return byId;
     }
 
-    private Map<String, ServerImpl> buildServersById(List<ServerDetails> servers, IndexedNetworkState state) {
+    private Map<String, ServerImpl> buildServersById(List<ServerDetails> servers) {
         Map<String, ServerImpl> byId = new LinkedHashMap<>();
         for (ServerDetails details : servers) {
             Group group = groupsById.get(details.serverGroupId());
@@ -100,16 +97,20 @@ final class NetworkContents {
         return byId;
     }
 
+    IndexedNetworkState state() {
+        return state;
+    }
+
     long historyId() {
-        return historyId;
+        return state.historyId();
     }
 
     long revision() {
-        return revision;
+        return state.revision();
     }
 
     boolean includes(StateRevision change) {
-        return historyId == change.historyId() && Long.compareUnsigned(revision, change.revision()) >= 0;
+        return state.historyId() == change.historyId() && state.coversRevision(change.revision());
     }
 
     @Nullable Server findServerById(String id) {

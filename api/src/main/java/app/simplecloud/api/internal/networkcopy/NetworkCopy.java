@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 // Snapshot requests and batch processing run outside this lock.
 public final class NetworkCopy implements ServerReadApi, GroupReadApi, PersistentServerReadApi {
-    static final Duration STARTUP_WAIT_LIMIT = Duration.ofSeconds(3);
+    private static final Duration STARTUP_WAIT_LIMIT = Duration.ofSeconds(3);
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
 
     private final Clock clock;
@@ -39,13 +39,17 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     private PendingChanges pendingChanges = new PendingChanges();
     private @Nullable PendingChanges changesDuringSnapshot;
 
+    public NetworkCopy(ConnectionStatus connectionStatus) {
+        this(new SystemClock(), connectionStatus, REVISION_WAIT_LIMIT);
+    }
+
     NetworkCopy(Clock clock, ConnectionStatus connectionStatus, Duration waitLimit) {
         this.clock = clock;
         this.connectionStatus = connectionStatus;
         this.waitLimit = waitLimit;
     }
 
-    void deferReadsUntil(CompletableFuture<Void> initialLoad) {
+    public void deferReadsUntil(CompletableFuture<Void> initialLoad) {
         // Timing out the load itself would skip it if NATS connects after the deadline.
         startup = initialLoad.copy().completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
     }
@@ -262,6 +266,19 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     private void publishContents(NetworkContents updated) {
         contents = updated;
         pendingChanges.clearRevisionIfIncludedIn(updated);
+        notifyAll();
+    }
+
+    synchronized boolean hasContents() {
+        return contents != null;
+    }
+
+    synchronized @Nullable IndexedNetworkState stateForUpdate() {
+        return contents == null ? null : contents.state();
+    }
+
+    synchronized void suspendLocalReads() {
+        lastConfirmation = null;
         notifyAll();
     }
 

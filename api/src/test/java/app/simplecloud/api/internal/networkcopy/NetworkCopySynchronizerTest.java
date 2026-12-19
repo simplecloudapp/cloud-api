@@ -133,10 +133,9 @@ class NetworkCopySynchronizerTest {
             }
         });
         controllerHttp.start();
-        synchronizer = new NetworkCopySynchronizer(
-                new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password"),
-                connectionStatus, clock, random, NetworkCopy.REVISION_WAIT_LIMIT);
-        networkCopy = synchronizer.getNetworkCopy();
+        networkCopy = new NetworkCopy(clock, connectionStatus, NetworkCopy.REVISION_WAIT_LIMIT);
+        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password");
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, connectionStatus, clock, random);
     }
 
     @AfterEach
@@ -754,13 +753,13 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void serversOfACopyOfAnUpperCaseNetworkIdShowTheLowerCaseId() {
+        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "");
         NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(
-                new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), ""),
-                connectionStatus, clock, random, NetworkCopy.REVISION_WAIT_LIMIT);
+                networkCopy, loader, connectionStatus, clock, random);
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
 
-        NetworkContents contents = upperCaseSynchronizer.getNetworkCopy().findReadableContents();
+        NetworkContents contents = networkCopy.findReadableContents();
         Server summary = contents.findServerById(FIRST_SERVER_ID);
         assertEquals(NETWORK_ID, summary.getNetworkId());
     }
@@ -815,10 +814,9 @@ class NetworkCopySynchronizerTest {
     @Timeout(10)
     void waitThatGivesUpAtItsLimitStopsAnswersUntilTheCopyHoldsTheRevision() {
         Duration revisionWaitLimit = Duration.ofMillis(200);
-        synchronizer = new NetworkCopySynchronizer(
-                new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, ""),
-                connectionStatus, clock, random, revisionWaitLimit);
-        networkCopy = synchronizer.getNetworkCopy();
+        networkCopy = new NetworkCopy(clock, connectionStatus, revisionWaitLimit);
+        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "");
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, connectionStatus, clock, random);
         synchronizer.handlePulse(buildPulse(1, 5));
         StateRevision missingRevision = new StateRevision(1, 6);
         Duration longestWait = revisionWaitLimit.plusSeconds(2);

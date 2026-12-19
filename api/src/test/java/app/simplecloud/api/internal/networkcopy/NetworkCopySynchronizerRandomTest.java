@@ -52,6 +52,8 @@ class NetworkCopySynchronizerRandomTest {
     private NetworkState servedSnapshot = NetworkState.getDefaultInstance();
     private final List<String> loadReasons = new ArrayList<>();
     private final TestClock clock = new TestClock();
+    private final TestConnectionStatus connectionStatus = new TestConnectionStatus();
+    private final NetworkCopy networkCopy = new NetworkCopy(clock, connectionStatus, NetworkCopy.REVISION_WAIT_LIMIT);
 
     /**
      * Batches reach the synchronizer dropped, doubled or swapped.
@@ -61,7 +63,7 @@ class NetworkCopySynchronizerRandomTest {
     void copyEqualsAFreshSnapshotAfterBatchesWereDroppedDoubledAndSwapped(long seed) {
         Random random = new Random(seed);
         FakeController controller = new FakeController(random);
-        NetworkCopySynchronizer synchronizer = createSynchronizer(new TestConnectionStatus());
+        NetworkCopySynchronizer synchronizer = createSynchronizer();
         List<StateBatch> heldBatches = new ArrayList<>();
 
         for (int step = 0; step < STEPS; step++) {
@@ -82,7 +84,7 @@ class NetworkCopySynchronizerRandomTest {
         sendPulse(synchronizer, controller);
         sendPulse(synchronizer, controller);
 
-        assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+        assertCopyEqualsAFreshSnapshot(controller);
         assertNoCopyDifferedFromAPulsesChecksum();
     }
 
@@ -98,9 +100,8 @@ class NetworkCopySynchronizerRandomTest {
     void copyAnswersOnlyWhileConnectedAndHoldingEveryBatchAnOutageLost(long seed) {
         Random random = new Random(seed);
         FakeController controller = new FakeController(random);
-        TestConnectionStatus connectionStatus = new TestConnectionStatus();
-        NetworkCopySynchronizer synchronizer = createSynchronizer(connectionStatus);
-        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, connectionStatus, controller);
+        NetworkCopySynchronizer synchronizer = createSynchronizer();
+        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, controller);
 
         for (int step = 0; step < OUTAGE_STEPS; step++) {
             int roll = random.nextInt(100);
@@ -126,7 +127,7 @@ class NetworkCopySynchronizerRandomTest {
         natsDelivery.reconnectAndHandleEveryQueuedMessage();
         publishAndHandleLastPulses(natsDelivery, controller);
 
-        assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+        assertCopyEqualsAFreshSnapshot(controller);
         assertNoCopyDifferedFromAPulsesChecksum();
     }
 
@@ -140,10 +141,9 @@ class NetworkCopySynchronizerRandomTest {
     void copyAnswersOnlyWithEveryChangeAWriteOrAnEventToldOf(long seed) {
         Random random = new Random(seed);
         FakeController controller = new FakeController(random);
-        TestConnectionStatus connectionStatus = new TestConnectionStatus();
-        NetworkCopySynchronizer synchronizer = createSynchronizer(connectionStatus);
-        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, connectionStatus, controller);
-        RevisionTeller revisionTeller = new RevisionTeller(synchronizer, controller);
+        NetworkCopySynchronizer synchronizer = createSynchronizer();
+        NatsDelivery natsDelivery = new NatsDelivery(synchronizer, controller);
+        RevisionTeller revisionTeller = new RevisionTeller(networkCopy, controller);
 
         for (int step = 0; step < OUTAGE_STEPS; step++) {
             int roll = random.nextInt(100);
@@ -187,7 +187,7 @@ class NetworkCopySynchronizerRandomTest {
         publishAndHandleLastPulses(natsDelivery, controller);
 
         revisionTeller.assertAnswersOnlyHoldingEveryToldChange();
-        assertCopyEqualsAFreshSnapshot(synchronizer, controller);
+        assertCopyEqualsAFreshSnapshot(controller);
         assertNoCopyDifferedFromAPulsesChecksum();
     }
 
@@ -196,13 +196,12 @@ class NetworkCopySynchronizerRandomTest {
         return LongStream.rangeClosed(1, 200);
     }
 
-    private NetworkCopySynchronizer createSynchronizer(TestConnectionStatus connectionStatus) {
+    private NetworkCopySynchronizer createSynchronizer() {
         OkHttpClient client = new OkHttpClient.Builder().addInterceptor(this::serveSnapshot).build();
         SnapshotLoader loader = new SnapshotLoader(client, "http://controller.test", NETWORK_ID, "");
         // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
         RandomGenerator loadRandom = new Random(0);
-        return new NetworkCopySynchronizer(loader, connectionStatus, clock, loadRandom,
-                NetworkCopy.REVISION_WAIT_LIMIT);
+        return new NetworkCopySynchronizer(networkCopy, loader, connectionStatus, clock, loadRandom);
     }
 
     private Response serveSnapshot(Interceptor.Chain chain) {
@@ -218,10 +217,10 @@ class NetworkCopySynchronizerRandomTest {
                 .build();
     }
 
-    private static void assertCopyEqualsAFreshSnapshot(NetworkCopySynchronizer synchronizer, FakeController controller) {
+    private void assertCopyEqualsAFreshSnapshot(FakeController controller) {
         IndexedNetworkState state = IndexedNetworkState.createFromSnapshot(controller.buildSnapshot(), NETWORK_ID);
         NetworkContents freshContents = new NetworkContents(state);
-        NetworkContents copiedContents = synchronizer.getNetworkCopy().findReadableContents();
+        NetworkContents copiedContents = networkCopy.findReadableContents();
         assertNotNull(copiedContents);
         assertEquals(JSON.serialize(freshContents.listServers(null)), JSON.serialize(copiedContents.listServers(null)));
         assertEquals(JSON.serialize(freshContents.listGroups(null)), JSON.serialize(copiedContents.listGroups(null)));
@@ -282,15 +281,13 @@ class NetworkCopySynchronizerRandomTest {
      */
     private final class NatsDelivery {
         private final NetworkCopySynchronizer synchronizer;
-        private final TestConnectionStatus connectionStatus;
         private final FakeController controller;
         private final Deque<MessageLite> queuedMessages = new ArrayDeque<>();
         private long lastLostCommitNumber;
         private boolean statusChangeUnreported;
 
-        NatsDelivery(NetworkCopySynchronizer synchronizer, TestConnectionStatus connectionStatus, FakeController controller) {
+        NatsDelivery(NetworkCopySynchronizer synchronizer, FakeController controller) {
             this.synchronizer = synchronizer;
-            this.connectionStatus = connectionStatus;
             this.controller = controller;
         }
 
@@ -345,7 +342,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyWhileConnectedAndHoldingEveryLostBatch() {
-            NetworkContents contents = synchronizer.getNetworkCopy().findReadableContents();
+            NetworkContents contents = networkCopy.findReadableContents();
             if (contents == null) {
                 return;
             }
@@ -357,19 +354,19 @@ class NetworkCopySynchronizerRandomTest {
     }
 
     /**
-     * Tells the synchronizer revisions as the write paths and the event dispatcher do, and checks that the copy
+     * Tells the copy revisions as the write paths and the event dispatcher do, and checks that the copy
      * answers only while it holds every change told of.
      */
     private static final class RevisionTeller {
-        private final NetworkCopySynchronizer synchronizer;
+        private final NetworkCopy networkCopy;
         private final FakeController controller;
         private final List<StateRevision> changeRevisions = new ArrayList<>();
         private long lastAnsweringHistory;
         private long previousAnsweringHistory;
         private long lastToldCommitNumber;
 
-        RevisionTeller(NetworkCopySynchronizer synchronizer, FakeController controller) {
-            this.synchronizer = synchronizer;
+        RevisionTeller(NetworkCopy networkCopy, FakeController controller) {
+            this.networkCopy = networkCopy;
             this.controller = controller;
         }
 
@@ -389,7 +386,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void assertAnswersOnlyHoldingEveryToldChange() {
-            NetworkContents contents = synchronizer.getNetworkCopy().findReadableContents();
+            NetworkContents contents = networkCopy.findReadableContents();
             if (contents == null) {
                 return;
             }
@@ -405,14 +402,14 @@ class NetworkCopySynchronizerRandomTest {
         // The interrupt ends the wait at its first sleep, so the test does not wait the 3 seconds a copy that lacks
         // the revision would wait.
         private void tell(StateRevision stateRevision) {
-            NetworkContents contentsBefore = synchronizer.getNetworkCopy().findReadableContents();
+            NetworkContents contentsBefore = networkCopy.findReadableContents();
             Thread.currentThread().interrupt();
-            synchronizer.getNetworkCopy().awaitEventRevision(stateRevision);
+            networkCopy.awaitEventRevision(stateRevision);
             Thread.interrupted();
             // The fake primary increments history IDs. An intermediate snapshot may never have answered.
             if (contentsBefore != null && previousAnsweringHistory + 1 == contentsBefore.historyId()
                     && stateRevision.historyId() == previousAnsweringHistory) {
-                assertNotNull(synchronizer.getNetworkCopy().findReadableContents(), "a late revision of the ended history " + stateRevision.historyId()
+                assertNotNull(networkCopy.findReadableContents(), "a late revision of the ended history " + stateRevision.historyId()
                         + " stopped the copy from answering, which costs a load");
             }
             long toldCommitNumber = controller.findCommitNumber(stateRevision.historyId(), stateRevision.revision());

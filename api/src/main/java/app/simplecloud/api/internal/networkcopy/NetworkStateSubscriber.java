@@ -12,13 +12,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
 public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(NetworkStateSubscriber.class.getName());
+    private static final Duration SUBSCRIPTION_FLUSH_TIMEOUT = Duration.ofSeconds(3);
     private static final Duration WARNING_INTERVAL = Duration.ofMinutes(1);
 
     private final String networkId;
@@ -27,7 +26,6 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
     private volatile @Nullable Long lastWarningAtNanos;
     private Connection connection;
     private Dispatcher dispatcher;
-    private CompletableFuture<Void> initialLoad;
 
     public NetworkStateSubscriber(String networkId, NetworkCopySynchronizer synchronizer) {
         this(networkId, synchronizer, new SystemClock());
@@ -52,19 +50,14 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
         dispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
     }
 
-    public void loadInitialStateAfter(CompletionStage<Void> firstConnection) {
-        if (dispatcher == null) {
-            return;
-        }
-        initialLoad = firstConnection.toCompletableFuture()
-                .thenRunAsync(this::loadInitialState, Thread::startVirtualThread);
-        synchronizer.getNetworkCopy().deferReadsUntil(initialLoad);
+    public boolean isSubscribed() {
+        return dispatcher != null;
     }
 
-    private void loadInitialState() {
+    public void loadInitialState() {
         try {
             // The broker must know both subscriptions before the Controller reads the snapshot.
-            connection.flush(NetworkCopy.STARTUP_WAIT_LIMIT);
+            connection.flush(SUBSCRIPTION_FLUSH_TIMEOUT);
             synchronizer.loadInitialState();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -84,12 +77,11 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
             return;
         }
         try {
-            if (initialLoad != null) {
-                initialLoad.complete(null);
-            }
             connection.closeDispatcher(dispatcher);
         } catch (IllegalStateException connectionAlreadyClosed) {
             // Closing the connection already removed its subscriptions.
+        } finally {
+            dispatcher = null;
         }
     }
 

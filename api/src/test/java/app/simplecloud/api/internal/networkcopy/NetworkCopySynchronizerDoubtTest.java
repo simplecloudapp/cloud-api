@@ -56,9 +56,9 @@ class NetworkCopySynchronizerDoubtTest {
         controllerHttp.start();
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
-        synchronizer = new NetworkCopySynchronizer(loader, new TestConnectionStatus(), clock, new Random(1),
-                NetworkCopy.REVISION_WAIT_LIMIT);
-        networkCopy = synchronizer.getNetworkCopy();
+        TestConnectionStatus connection = new TestConnectionStatus();
+        networkCopy = new NetworkCopy(clock, connection, NetworkCopy.REVISION_WAIT_LIMIT);
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, connection, clock, new Random(1));
         synchronizer.handlePulse(controller.buildPulse());
         assertEquals(List.of("start"), loadReasons);
         loadReasons.clear();
