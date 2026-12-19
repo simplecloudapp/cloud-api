@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.event.server;
 
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.server.ServerEventApi;
+import app.simplecloud.api.internal.event.ChangeEventDelivery;
 import app.simplecloud.api.internal.event.SubscriptionImpl;
 import build.buf.gen.simplecloud.controller.v2.ServerDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerStartedEvent;
@@ -22,10 +23,12 @@ public class ServerEventApiImpl implements ServerEventApi {
 
     private final String networkId;
     private final Dispatcher dispatcher;
+    private final ChangeEventDelivery changeEventDelivery;
 
-    public ServerEventApiImpl(Connection natsConnection, String networkId) {
+    public ServerEventApiImpl(Connection natsConnection, String networkId, ChangeEventDelivery changeEventDelivery) {
         this.networkId = networkId;
         this.dispatcher = natsConnection.createDispatcher(null);
+        this.changeEventDelivery = changeEventDelivery;
     }
 
     @Override
@@ -35,7 +38,7 @@ public class ServerEventApiImpl implements ServerEventApi {
             try {
                 ServerStartedEvent protoEvent = ServerStartedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.server.ServerStartedEvent event = new ServerStartedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerStartedEvent", e);
             }
@@ -50,7 +53,7 @@ public class ServerEventApiImpl implements ServerEventApi {
             try {
                 ServerStoppedEvent protoEvent = ServerStoppedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.server.ServerStoppedEvent event = new ServerStoppedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerStoppedEvent", e);
             }
@@ -65,7 +68,7 @@ public class ServerEventApiImpl implements ServerEventApi {
             try {
                 ServerStateChangedEvent protoEvent = ServerStateChangedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.server.ServerStateChangedEvent event = new ServerStateChangedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerStateChangedEvent", e);
             }
@@ -80,7 +83,7 @@ public class ServerEventApiImpl implements ServerEventApi {
             try {
                 ServerDeletedEvent protoEvent = ServerDeletedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.server.ServerDeletedEvent event = new ServerDeletedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerDeletedEvent", e);
             }
@@ -95,7 +98,7 @@ public class ServerEventApiImpl implements ServerEventApi {
             try {
                 ServerUpdatedEvent protoEvent = ServerUpdatedEvent.parseFrom(msg.getData());
                 app.simplecloud.api.event.server.ServerUpdatedEvent event = new ServerUpdatedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerUpdatedEvent", e);
             }

@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.CopiesOffSynchronizer;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
@@ -21,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -120,9 +122,12 @@ class ComponentHeaderIsolationTest {
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
-                options -> new ServerApiImpl(options, new NoOpQueryCache()),
-                options -> new GroupApiImpl(options, new NoOpQueryCache()),
-                options -> new PersistentServerApiImpl(options, new NoOpQueryCache()),
+                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options),
+                        ForkJoinPool.commonPool(), new CopiesOffSynchronizer()),
+                options -> new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options),
+                        ForkJoinPool.commonPool(), new CopiesOffSynchronizer()),
+                options -> new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options),
+                        ForkJoinPool.commonPool(), new CopiesOffSynchronizer()),
                 options -> new PlayerApiImpl(options, null)
         );
 

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 
@@ -67,6 +68,16 @@ class PlayerApiImplControllerAnswerTest {
         CloudApiException failure = connectFailure();
 
         assertEquals(CloudApiException.Reason.UNKNOWN, failure.getReason());
+    }
+
+    @Test
+    void playerPropertiesAreReadOnly() {
+        controller.enqueue(jsonAnswer("{\"properties\":{\"rank\":\"admin\"}}"));
+
+        Map<String, String> properties = playerApi().getPlayerProperties(PLAYER_ID).join();
+
+        assertEquals(Map.of("rank", "admin"), properties);
+        assertThrows(UnsupportedOperationException.class, () -> properties.put("rank", "guest"));
     }
 
     private CloudApiException connectFailure() {

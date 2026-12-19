@@ -25,7 +25,8 @@ public interface Group extends ServerBase {
     /**
      * Returns the deployment configuration for this group.
      *
-     * <p>Defines which hosts can run servers and the deployment strategy.
+     * <p>Defines which hosts can run servers and the deployment strategy. Each call returns a new object, which
+     * the caller may change without effect on this group.
      *
      * @return the deployment config, or null if not set
      */
@@ -48,7 +49,8 @@ public interface Group extends ServerBase {
     /**
      * Returns the scaling configuration for this group.
      *
-     * <p>Defines auto-scaling behavior including min/max servers and thresholds.
+     * <p>Defines auto-scaling behavior including min/max servers and thresholds. Each call returns a new object,
+     * which the caller may change without effect on this group.
      *
      * @return the scaling config, or null if not set
      */

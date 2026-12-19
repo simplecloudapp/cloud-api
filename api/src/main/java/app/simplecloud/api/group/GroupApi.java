@@ -145,7 +145,7 @@ public interface GroupApi {
      *
      * @param id the unique ID of the server group
      * @param properties the properties to merge
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with the updated properties, read-only
      */
     CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties);
 
@@ -155,7 +155,7 @@ public interface GroupApi {
      * @param id the unique ID of the server group
      * @param key the property key to update
      * @param value the property value to set
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with the updated properties, read-only
      */
     default CompletableFuture<Map<String, Object>> updateGroupProperty(String id, String key, Object value) {
         return updateGroupProperties(id, Map.of(key, value));
@@ -166,7 +166,7 @@ public interface GroupApi {
      *
      * @param id the unique ID of the server group
      * @param keys the property keys to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with the remaining properties, read-only
      */
     CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys);
 
@@ -175,7 +175,7 @@ public interface GroupApi {
      *
      * @param id the unique ID of the server group
      * @param key the property key to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with the remaining properties, read-only
      */
     default CompletableFuture<Map<String, Object>> deleteGroupProperty(String id, String key) {
         return deleteGroupProperties(id, List.of(key));

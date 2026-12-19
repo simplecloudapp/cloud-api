@@ -1,13 +1,20 @@
 package app.simplecloud.api.internal.persistentserver;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.networkcopy.CopiesOffSynchronizer;
+import app.simplecloud.api.internal.networkcopy.FakeStateController;
+import app.simplecloud.api.internal.networkcopy.NatsNetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
+import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.PersistentServersApi;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintRequest;
@@ -25,9 +32,16 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static app.simplecloud.api.internal.networkcopy.TestStates.CREATED_AT_MICROS;
+import static app.simplecloud.api.internal.networkcopy.TestStates.id;
+import static app.simplecloud.api.internal.networkcopy.TestStates.persistentServer;
+import static app.simplecloud.api.internal.networkcopy.TestStates.snapshot;
+import static app.simplecloud.api.internal.networkcopy.TestStates.uuid;
+import static build.buf.gen.simplecloud.controller.v2.StateCopyMode.STATE_COPY_MODE_ANSWER;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -45,7 +59,7 @@ class PersistentServerApiImplTest {
     void getPersistentServerById_usesControllerIdFilter() {
         AtomicInteger order = new AtomicInteger();
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order));
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order), new CopiesOffSynchronizer());
 
         api.getPersistentServerById(PERSISTENT_SERVER_ID).join();
 
@@ -57,7 +71,7 @@ class PersistentServerApiImplTest {
     void getPersistentServerByName_usesControllerNameFilter() {
         AtomicInteger order = new AtomicInteger();
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order));
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order), new CopiesOffSynchronizer());
 
         api.getPersistentServerByName("Lobby-1").join();
 
@@ -70,7 +84,7 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi, new CopiesOffSynchronizer());
 
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
@@ -97,7 +111,7 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi, new CopiesOffSynchronizer());
 
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Proxy-1")
@@ -138,7 +152,7 @@ class PersistentServerApiImplTest {
                         return "https://example.com/velocity-3.4.0-SNAPSHOT.jar";
                     }
                     return null;
-                }
+                }, new CopiesOffSynchronizer()
         );
 
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
@@ -161,7 +175,7 @@ class PersistentServerApiImplTest {
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
         persistentServersApi.postFailure = new ApiException(400, "bad request");
 
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi, new CopiesOffSynchronizer());
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -182,7 +196,7 @@ class PersistentServerApiImplTest {
         persistentServersApi.postFailure = new ApiException(400, "bad request");
         blueprintsApi.deleteFailure = new ApiException(403, "delete forbidden");
 
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi, new CopiesOffSynchronizer());
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -203,7 +217,7 @@ class PersistentServerApiImplTest {
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
         persistentServersApi.postFailure = new ApiException(500, "controller unavailable");
 
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi, new CopiesOffSynchronizer());
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -220,7 +234,7 @@ class PersistentServerApiImplTest {
     void updatePersistentServer_partialRequest_usesPatch() {
         AtomicInteger order = new AtomicInteger();
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order));
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order), new CopiesOffSynchronizer());
 
         PersistentServer persistentServer = api.updatePersistentServer(
                 PERSISTENT_SERVER_ID,
@@ -243,7 +257,7 @@ class PersistentServerApiImplTest {
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
         persistentServersApi.listResponse = listResponseWithPersistentServer("bp-1");
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi, new CopiesOffSynchronizer());
 
         api.deletePersistentServer(PERSISTENT_SERVER_ID).join();
 
@@ -257,12 +271,83 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi, new CopiesOffSynchronizer());
 
         api.deletePersistentServer(PERSISTENT_SERVER_ID).join();
 
         assertEquals(1, persistentServersApi.deleteCalls);
         assertEquals(List.of(), blueprintsApi.deletedBlueprintIds);
+    }
+
+    @Test
+    void readsPersistentServersFromTheCopyWithTheControllersFiltersOrderAndLimit() {
+        AtomicInteger order = new AtomicInteger();
+        FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
+        String serverhostId = id(10);
+        FakeStateController controller = new FakeStateController();
+        controller.answerLoad(snapshot(STATE_COPY_MODE_ANSWER, 1)
+                .addPersistentServers(persistentServer(id(1), "survival").addTags("pvp")
+                        .setServerhostId(uuid(serverhostId)).setCreatedAtMicros(CREATED_AT_MICROS + 2))
+                .addPersistentServers(persistentServer(id(2), "creative").addTags("build")
+                        .setCreatedAtMicros(CREATED_AT_MICROS + 1))
+                .addPersistentServers(persistentServer(id(3), "skyblock").addTags("pvp").setActive(false)
+                        .setCreatedAtMicros(CREATED_AT_MICROS))
+                .build());
+        NatsNetworkCopySynchronizer synchronizer = controller.startSynchronizer();
+        try {
+            synchronizer.awaitStartup().join();
+            PersistentServerApiImpl api = new PersistentServerApiImpl(
+                    options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order), synchronizer);
+
+            assertEquals(List.of("survival", "creative"), persistentServerNames(api.getAllPersistentServers(
+                    PersistentServerQuery.create().filterByTags("pvp", "build").filterByActive(true)).join()));
+            assertEquals(List.of("survival"), persistentServerNames(api.getAllPersistentServers(
+                    PersistentServerQuery.create().filterByServerhostId(serverhostId.toUpperCase())).join()));
+            assertEquals(List.of("survival", "creative"), persistentServerNames(
+                    api.getAllPersistentServers(PersistentServerQuery.create().limit(2)).join()));
+            assertEquals(id(3), api.getPersistentServerByName("skyblock").join().getPersistentServerId());
+            assertTrue(api.findPersistentServerById(id(9)).join().isEmpty());
+            assertEquals(0, persistentServersApi.getCalls);
+        } finally {
+            synchronizer.close();
+        }
+    }
+
+    @Test
+    void rejectsInvalidPersistentServerFiltersWhetherTheCopyAnswersOrNot() {
+        AtomicInteger order = new AtomicInteger();
+        FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
+        FakeStateController controller = new FakeStateController();
+        controller.answerLoad(snapshot(STATE_COPY_MODE_ANSWER, 1).build());
+        NatsNetworkCopySynchronizer answering = controller.startSynchronizer();
+        try {
+            answering.awaitStartup().join();
+            for (NetworkCopySynchronizer synchronizer : List.of(new CopiesOffSynchronizer(), answering)) {
+                PersistentServerApiImpl api = new PersistentServerApiImpl(
+                        options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order), synchronizer);
+
+                assertInvalidRequest(api.getAllPersistentServers(PersistentServerQuery.create().limit(0)));
+                assertInvalidRequest(api.getAllPersistentServers(PersistentServerQuery.create().limit(501)));
+                assertInvalidRequest(api.getAllPersistentServers(PersistentServerQuery.create().filterByTags("pvp,build")));
+                assertInvalidRequest(api.getAllPersistentServers(PersistentServerQuery.create().filterByTags(" ")));
+                assertInvalidRequest(api.getAllPersistentServers(
+                        PersistentServerQuery.create().filterByServerhostId("serverhost-1")));
+                assertInvalidRequest(api.findPersistentServerByName("survival\n"));
+            }
+        } finally {
+            answering.close();
+        }
+        assertEquals(0, persistentServersApi.getCalls);
+    }
+
+    private static void assertInvalidRequest(CompletableFuture<?> read) {
+        CompletionException failure = assertThrows(CompletionException.class, read::join);
+        CloudApiException cause = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, cause.getReason());
+    }
+
+    private static List<String> persistentServerNames(List<PersistentServer> persistentServers) {
+        return persistentServers.stream().map(PersistentServer::getName).toList();
     }
 
     private static CloudApiOptions options() {
@@ -350,16 +435,20 @@ class PersistentServerApiImplTest {
         }
 
         @Override
-        public app.simplecloud.api.web.models.ModelsDeletePersistentServerResponse deletePersistentServer(String xNetworkID,
-                                                                                                               String persistentServerId) {
+        public ApiResponse<app.simplecloud.api.web.models.ModelsDeletePersistentServerResponse> deletePersistentServerWithHttpInfo(
+                String xNetworkID,
+                String persistentServerId
+        ) {
             deleteCalls++;
             deleteOrder = order.incrementAndGet();
-            return new app.simplecloud.api.web.models.ModelsDeletePersistentServerResponse();
+            return new ApiResponse<>(200, Map.of(), new app.simplecloud.api.web.models.ModelsDeletePersistentServerResponse());
         }
 
         @Override
-        public ModelsCreatePersistentServerResponse createPersistentServer(String xNetworkID,
-                                                                            ModelsCreatePersistentServerRequest request) throws ApiException {
+        public ApiResponse<ModelsCreatePersistentServerResponse> createPersistentServerWithHttpInfo(
+                String xNetworkID,
+                ModelsCreatePersistentServerRequest request
+        ) throws ApiException {
             postCalls++;
             postOrder = order.incrementAndGet();
             lastCreateRequest = request;
@@ -384,16 +473,18 @@ class PersistentServerApiImplTest {
             response.setTags(lastCreateRequest.getTags());
             response.setCreatedAt("2026-04-22T00:00:00Z");
             response.setUpdatedAt("2026-04-22T00:00:00Z");
-            return response;
+            return new ApiResponse<>(201, Map.of(), response);
         }
 
         @Override
-        public ModelsUpdatePersistentServerResponse patchPersistentServer(String xNetworkID,
-                                                                              String persistentServerId,
-                                                                              ModelsPatchPersistentServerRequest request) {
+        public ApiResponse<ModelsUpdatePersistentServerResponse> patchPersistentServerWithHttpInfo(
+                String xNetworkID,
+                String persistentServerId,
+                ModelsPatchPersistentServerRequest request
+        ) {
             patchCalls++;
             lastPatchRequest = request;
-            return new ModelsUpdatePersistentServerResponse();
+            return new ApiResponse<>(200, Map.of(), new ModelsUpdatePersistentServerResponse());
         }
 
         @Override

@@ -1,11 +1,13 @@
 package app.simplecloud.api.internal.group;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.RuntimeConfig;
 import app.simplecloud.api.blueprint.RuntimeType;
 import app.simplecloud.api.group.CreateGroupRequest;
 import app.simplecloud.api.group.Group;
+import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.ScaleDownConfig;
 import app.simplecloud.api.group.ScalingConfig;
@@ -13,7 +15,12 @@ import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.networkcopy.CopiesOffSynchronizer;
+import app.simplecloud.api.internal.networkcopy.FakeStateController;
+import app.simplecloud.api.internal.networkcopy.NatsNetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintRequest;
@@ -34,9 +41,15 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static app.simplecloud.api.internal.networkcopy.TestStates.CREATED_AT_MICROS;
+import static app.simplecloud.api.internal.networkcopy.TestStates.group;
+import static app.simplecloud.api.internal.networkcopy.TestStates.id;
+import static app.simplecloud.api.internal.networkcopy.TestStates.snapshot;
+import static build.buf.gen.simplecloud.controller.v2.StateCopyMode.STATE_COPY_MODE_ANSWER;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,7 +69,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
         serverGroupsApi.listResponse = listResponseWithGroup("Lobby", null);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order));
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order), new CopiesOffSynchronizer());
 
         api.getGroupById(GROUP_ID).join();
 
@@ -69,7 +82,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
         serverGroupsApi.listResponse = listResponseWithGroup("Lobby", null);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order));
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order), new CopiesOffSynchronizer());
 
         api.getGroupByName("Lobby").join();
 
@@ -82,7 +95,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         RuntimeConfig runtimeConfig = RuntimeConfig.builder()
                 .type(RuntimeType.JAVA)
@@ -121,7 +134,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         ScalingConfig scaling = ScalingConfig.builder()
                 .minServers(1)
@@ -151,7 +164,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         CreateGroupRequest request = CreateGroupRequest.builder()
                 .name("Lobby")
@@ -200,7 +213,7 @@ class GroupApiImplTest {
                         return "https://example.com/paper-1.21.11.jar";
                     }
                     return null;
-                }
+                }, new CopiesOffSynchronizer()
         );
 
         CreateGroupRequest request = CreateGroupRequest.builder()
@@ -221,7 +234,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         ScaleDownConfig scaleDown = ScaleDownConfig.builder()
                 .idleTime("5m")
@@ -249,7 +262,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         RuntimeConfig runtimeConfig = RuntimeConfig.builder()
                 .type(RuntimeType.NODE)
@@ -277,7 +290,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         ScalingConfig scaling = ScalingConfig.builder()
                 .playerThreshold(75)
@@ -304,7 +317,7 @@ class GroupApiImplTest {
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
         serverGroupsApi.postFailure = new ApiException(400, "bad request");
 
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
         CreateGroupRequest request = CreateGroupRequest.builder()
                 .name("Lobby")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -325,7 +338,7 @@ class GroupApiImplTest {
         serverGroupsApi.postFailure = new ApiException(400, "bad request");
         blueprintsApi.deleteFailure = new ApiException(500, "delete failed");
 
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
         CreateGroupRequest request = CreateGroupRequest.builder()
                 .name("Lobby")
                 .createBlueprint(CreateBlueprintRequest.builder().configurator("paper").build())
@@ -349,7 +362,7 @@ class GroupApiImplTest {
         serverGroupsApi.postFailure = new ApiException("timeout", new IOException("timeout"), 0, null, null);
         serverGroupsApi.listResponse = listResponseWithGroup("Lobby", "bp-1");
 
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
         CreateGroupRequest request = CreateGroupRequest.builder()
                 .name("Lobby")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -368,7 +381,7 @@ class GroupApiImplTest {
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
         serverGroupsApi.postFailure = new ApiException(500, "controller unavailable");
 
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
         CreateGroupRequest request = CreateGroupRequest.builder()
                 .name("Lobby")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -389,7 +402,7 @@ class GroupApiImplTest {
         serverGroupsApi.postFailure = new ApiException(500, "controller unavailable");
         serverGroupsApi.listFailure = new ApiException(503, "still unavailable");
 
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
         CreateGroupRequest request = CreateGroupRequest.builder()
                 .name("Lobby")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -411,7 +424,7 @@ class GroupApiImplTest {
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
 
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         SourceConfig source = SourceConfig.builder()
                 .image("ghcr.io/example/server:latest")
@@ -436,7 +449,7 @@ class GroupApiImplTest {
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
         serverGroupsApi.listResponse = listResponseWithGroup("Lobby", "bp-1");
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         api.deleteGroup(GROUP_ID).join();
 
@@ -451,7 +464,7 @@ class GroupApiImplTest {
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
         serverGroupsApi.listResponse = listResponseWithGroup("Lobby", null);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, blueprintsApi, new CopiesOffSynchronizer());
 
         api.deleteGroup(GROUP_ID).join();
 
@@ -463,7 +476,7 @@ class GroupApiImplTest {
     void updateGroup_partialRequest_usesPatch() {
         AtomicInteger order = new AtomicInteger();
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order));
+        GroupApiImpl api = new GroupApiImpl(options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order), new CopiesOffSynchronizer());
 
         Group group = api.updateGroup(
                 GROUP_ID,
@@ -478,6 +491,72 @@ class GroupApiImplTest {
         assertNull(serverGroupsApi.lastPatchRequest.getType());
         assertNull(serverGroupsApi.lastPatchRequest.getName());
         assertEquals(GROUP_ID, group.getServerGroupId());
+    }
+
+    @Test
+    void readsGroupsFromTheCopyWithTheControllersFiltersOrderAndLimit() {
+        AtomicInteger order = new AtomicInteger();
+        FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
+        FakeStateController controller = new FakeStateController();
+        controller.answerLoad(snapshot(STATE_COPY_MODE_ANSWER, 1)
+                .addServerGroups(group(id(1), "lobby").addTags("main").setCreatedAtMicros(CREATED_AT_MICROS + 2))
+                .addServerGroups(group(id(2), "proxy").setType("PROXY").addTags("main")
+                        .setCreatedAtMicros(CREATED_AT_MICROS + 1))
+                .addServerGroups(group(id(3), "bedwars").addTags("main").setCreatedAtMicros(CREATED_AT_MICROS))
+                .addServerGroups(group(id(4), "event").setCreatedAtMicros(CREATED_AT_MICROS + 3))
+                .build());
+        NatsNetworkCopySynchronizer synchronizer = controller.startSynchronizer();
+        try {
+            synchronizer.awaitStartup().join();
+            GroupApiImpl api = new GroupApiImpl(
+                    options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order), synchronizer);
+
+            GroupQuery mainServers = GroupQuery.create().filterByType(GroupServerType.SERVER).filterByTag("main");
+            assertEquals(List.of("lobby", "bedwars"), groupNames(api.getAllGroups(mainServers).join()));
+            assertEquals(List.of("event", "lobby"), groupNames(api.getAllGroups(GroupQuery.create().limit(2)).join()));
+            assertEquals(id(2), api.getGroupByName("proxy").join().getServerGroupId());
+            assertEquals("bedwars", api.getGroupById(id(3)).join().getName());
+            assertTrue(api.findGroupById(id(9)).join().isEmpty());
+            assertEquals(0, serverGroupsApi.getCalls);
+        } finally {
+            synchronizer.close();
+        }
+    }
+
+    @Test
+    void rejectsInvalidGroupFiltersWhetherTheCopyAnswersOrNot() {
+        AtomicInteger order = new AtomicInteger();
+        FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
+        FakeStateController controller = new FakeStateController();
+        controller.answerLoad(snapshot(STATE_COPY_MODE_ANSWER, 1).build());
+        NatsNetworkCopySynchronizer answering = controller.startSynchronizer();
+        try {
+            answering.awaitStartup().join();
+            for (NetworkCopySynchronizer synchronizer : List.of(new CopiesOffSynchronizer(), answering)) {
+                GroupApiImpl api = new GroupApiImpl(
+                        options(), new NoOpQueryCache(), serverGroupsApi, new FakeBlueprintsApi(order), synchronizer);
+
+                assertInvalidRequest(api.getAllGroups(GroupQuery.create().limit(0)));
+                assertInvalidRequest(api.getAllGroups(GroupQuery.create().limit(501)));
+                assertInvalidRequest(api.getAllGroups(GroupQuery.create().filterByTag("main ")));
+                assertInvalidRequest(api.getAllGroups(GroupQuery.create().filterByTag("main,event")));
+                assertInvalidRequest(api.getAllGroups(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER)));
+                assertInvalidRequest(api.findGroupByName("\tlobby"));
+            }
+        } finally {
+            answering.close();
+        }
+        assertEquals(0, serverGroupsApi.getCalls);
+    }
+
+    private static void assertInvalidRequest(CompletableFuture<?> read) {
+        CompletionException failure = assertThrows(CompletionException.class, read::join);
+        CloudApiException cause = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, cause.getReason());
+    }
+
+    private static List<String> groupNames(List<Group> groups) {
+        return groups.stream().map(Group::getName).toList();
     }
 
     private static CloudApiOptions options() {
@@ -574,16 +653,20 @@ class GroupApiImplTest {
         }
 
         @Override
-        public app.simplecloud.api.web.models.ModelsDeleteServerGroupResponse deleteServerGroup(String xNetworkID,
-                                                                                                    String serverGroupId) {
+        public ApiResponse<app.simplecloud.api.web.models.ModelsDeleteServerGroupResponse> deleteServerGroupWithHttpInfo(
+                String xNetworkID,
+                String serverGroupId
+        ) {
             deleteCalls++;
             deleteOrder = order.incrementAndGet();
-            return new app.simplecloud.api.web.models.ModelsDeleteServerGroupResponse();
+            return new ApiResponse<>(200, Map.of(), new app.simplecloud.api.web.models.ModelsDeleteServerGroupResponse());
         }
 
         @Override
-        public ModelsCreateServerGroupResponse createServerGroup(String xNetworkID,
-                                                                  ModelsCreateServerGroupRequest request) throws ApiException {
+        public ApiResponse<ModelsCreateServerGroupResponse> createServerGroupWithHttpInfo(
+                String xNetworkID,
+                ModelsCreateServerGroupRequest request
+        ) throws ApiException {
             postCalls++;
             postOrder = order.incrementAndGet();
             lastCreateRequest = request;
@@ -608,16 +691,18 @@ class GroupApiImplTest {
             response.setTags(lastCreateRequest.getTags());
             response.setCreatedAt("2026-04-22T00:00:00Z");
             response.setUpdatedAt("2026-04-22T00:00:00Z");
-            return response;
+            return new ApiResponse<>(201, Map.of(), response);
         }
 
         @Override
-        public ModelsUpdateServerGroupResponse patchServerGroup(String xNetworkID,
-                                                                    String serverGroupId,
-                                                                    ModelsPatchServerGroupRequest request) {
+        public ApiResponse<ModelsUpdateServerGroupResponse> patchServerGroupWithHttpInfo(
+                String xNetworkID,
+                String serverGroupId,
+                ModelsPatchServerGroupRequest request
+        ) {
             patchCalls++;
             lastPatchRequest = request;
-            return updateResponse(serverGroupId, request.getActive());
+            return new ApiResponse<>(200, Map.of(), updateResponse(serverGroupId, request.getActive()));
         }
 
         @Override

@@ -150,7 +150,7 @@ public interface Server {
     /**
      * Returns custom properties attached to this server.
      *
-     * @return the properties map, or null if none set
+     * @return the read-only properties map, nested maps and lists included, or null if none set
      */
     @Nullable Map<String, Object> getProperties();
 

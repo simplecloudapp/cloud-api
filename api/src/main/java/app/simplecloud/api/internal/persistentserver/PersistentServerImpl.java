@@ -5,28 +5,38 @@ import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.group.WorkflowWhen;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.ReadOnlyCopies;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * A persistent server read over HTTP or received in an event. Persistent servers are shared through the query cache,
+ * so the properties and tags are read-only, and each configuration getter returns a new object the caller may change.
+ */
 public class PersistentServerImpl implements PersistentServer {
     private final ModelsPersistentServerSummary summaryDelegate;
     private final ModelsPersistentServerInfo infoDelegate;
-    private SourceConfig source;
-    private WorkflowsConfig workflows;
+    private final @Nullable Map<String, Object> properties;
+    private final @Nullable List<String> tags;
 
     public PersistentServerImpl(ModelsPersistentServerSummary delegate) {
         this.summaryDelegate = delegate;
         this.infoDelegate = null;
+        this.properties = delegate.getProperties() == null ? null : ReadOnlyCopies.ofJsonObject(delegate.getProperties());
+        this.tags = delegate.getTags() == null ? null : ReadOnlyCopies.ofList(delegate.getTags());
     }
 
     public PersistentServerImpl(ModelsPersistentServerInfo delegate) {
         this.summaryDelegate = null;
         this.infoDelegate = delegate;
+        this.properties = delegate.getProperties() == null ? null : ReadOnlyCopies.ofJsonObject(delegate.getProperties());
+        this.tags = delegate.getTags() == null ? null : ReadOnlyCopies.ofList(delegate.getTags());
     }
 
     @Override
@@ -129,53 +139,37 @@ public class PersistentServerImpl implements PersistentServer {
     @Override
     @Nullable
     public SourceConfig getSource() {
-        if (source == null) {
-            app.simplecloud.api.web.models.ModelsSourceConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getSource();
-            } else if (infoDelegate != null) {
-                config = infoDelegate.getSource();
-            }
-            if (config != null) {
-                source = convertSourceConfig(config);
-            }
+        app.simplecloud.api.web.models.ModelsSourceConfig config = null;
+        if (summaryDelegate != null) {
+            config = summaryDelegate.getSource();
+        } else if (infoDelegate != null) {
+            config = infoDelegate.getSource();
         }
-        return source;
+        return config == null ? null : convertSourceConfig(config);
     }
 
     @Override
     @Nullable
     public WorkflowsConfig getWorkflows() {
-        if (workflows == null) {
-            app.simplecloud.api.web.models.ModelsWorkflowsConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getWorkflows();
-            } else if (infoDelegate != null) {
-                config = infoDelegate.getWorkflows();
-            }
-            if (config != null) {
-                workflows = convertWorkflowsConfig(config);
-            }
+        app.simplecloud.api.web.models.ModelsWorkflowsConfig config = null;
+        if (summaryDelegate != null) {
+            config = summaryDelegate.getWorkflows();
+        } else if (infoDelegate != null) {
+            config = infoDelegate.getWorkflows();
         }
-        return workflows;
+        return config == null ? null : convertWorkflowsConfig(config);
     }
 
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getProperties();
-        }
-        return infoDelegate != null ? infoDelegate.getProperties() : null;
+        return properties;
     }
 
     @Override
     @Nullable
     public List<String> getTags() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getTags();
-        }
-        return infoDelegate != null ? infoDelegate.getTags() : null;
+        return tags;
     }
 
     @Override
@@ -240,13 +234,17 @@ public class PersistentServerImpl implements PersistentServer {
 
     private WorkflowsConfig convertWorkflowsConfig(app.simplecloud.api.web.models.ModelsWorkflowsConfig config) {
         WorkflowsConfig result = new WorkflowsConfig();
-        result.setManual(config.getManual());
+        result.setManual(copyOf(config.getManual()));
         if (config.getWhen() != null) {
             WorkflowWhen when = new WorkflowWhen();
-            when.setStart(config.getWhen().getStart());
-            when.setStop(config.getWhen().getStop());
+            when.setStart(copyOf(config.getWhen().getStart()));
+            when.setStop(copyOf(config.getWhen().getStop()));
             result.setWhen(when);
         }
         return result;
+    }
+
+    private static @Nullable List<String> copyOf(@Nullable List<String> values) {
+        return values == null ? null : new ArrayList<>(values);
     }
 }
