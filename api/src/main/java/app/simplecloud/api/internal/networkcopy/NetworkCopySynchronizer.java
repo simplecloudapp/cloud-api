@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy.ConnectionAtStart;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader.SnapshotRefusedException;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
@@ -8,17 +8,14 @@ import build.buf.gen.simplecloud.controller.v2.StatePulse;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.util.Random;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 
 // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
-public final class NetworkCopySynchronizer {
+final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
 
     private final SnapshotLoader snapshotLoader;
-    private final ConnectionStatus connectionStatus;
-    private final Clock clock;
     private final NetworkCopy networkCopy;
     private final SnapshotLoadPolicy loadPolicy;
 
@@ -26,34 +23,10 @@ public final class NetworkCopySynchronizer {
     private boolean snapshotRefused;
     private LoadReason nextLoadReason = LoadReason.START;
 
-    public NetworkCopySynchronizer(NetworkCopy networkCopy,
-                                   SnapshotLoader snapshotLoader,
-                                   ConnectionStatus connectionStatus) {
-        this(networkCopy, snapshotLoader, connectionStatus, new SystemClock(), new Random());
-    }
-
-    NetworkCopySynchronizer(NetworkCopy networkCopy,
-                            SnapshotLoader snapshotLoader,
-                            ConnectionStatus connectionStatus,
-                            Clock clock,
-                            RandomGenerator random) {
+    NetworkCopySynchronizer(NetworkCopy networkCopy, SnapshotLoader snapshotLoader, Clock clock, RandomGenerator random) {
         this.networkCopy = networkCopy;
         this.snapshotLoader = snapshotLoader;
-        this.connectionStatus = connectionStatus;
-        this.clock = clock;
         this.loadPolicy = new SnapshotLoadPolicy(clock, random);
-    }
-
-    void onSubscribed() {
-        networkCopy.deferFirstReads();
-    }
-
-    void finishStartup() {
-        networkCopy.releaseFirstReads();
-    }
-
-    void onConnectionChanged() {
-        networkCopy.recordConnectionChange();
     }
 
     synchronized void handleBatch(StateBatch batch) {
@@ -75,7 +48,7 @@ public final class NetworkCopySynchronizer {
         try {
             IndexedNetworkState updated = current.withBatch(batch);
             NetworkContents contents = new NetworkContents(updated);
-            networkCopy.publishBatch(contents);
+            networkCopy.publishContents(contents);
         } catch (RuntimeException e) {
             discardCopyForReload(LoadReason.UNREADABLE, "the batch could not be read: " + e);
         }
@@ -92,25 +65,17 @@ public final class NetworkCopySynchronizer {
             return;
         }
         try {
-            ConnectionAtStart connectionAtStart = captureConnectionState();
+            ConnectionAtStart connectionAtStart = networkCopy.captureConnectionState();
             tryLoadMissingCopy(connectionAtStart);
         } catch (SnapshotRefusedException e) {
             stopLoadingAfterRefusal();
         }
     }
 
-    private ConnectionAtStart captureConnectionState() {
-        long connectionChangeCount = networkCopy.getConnectionChangeCount();
-        return new ConnectionAtStart(connectionChangeCount, connectionStatus.isConnected());
-    }
-
     void handlePulse(StatePulse pulse) {
         // A disconnect while waiting for the lock must still invalidate this pulse.
-        ConnectionAtStart connectionAtStart = captureConnectionState();
+        ConnectionAtStart connectionAtStart = networkCopy.captureConnectionState();
         applyPulse(pulse, connectionAtStart);
-    }
-
-    private record ConnectionAtStart(long changeCount, boolean connected) {
     }
 
     private synchronized void applyPulse(StatePulse pulse, ConnectionAtStart connectionAtStart) {
@@ -258,8 +223,7 @@ public final class NetworkCopySynchronizer {
         }
         NetworkContents contents = new NetworkContents(snapshot.state());
         loadPolicy.recordSnapshotLoaded(reason);
-        CopyConfirmation confirmation = createConfirmation(snapshot.mode(), connectionAtStart);
-        networkCopy.publishSnapshot(contents, confirmation);
+        networkCopy.publishSnapshot(contents, snapshot.mode(), connectionAtStart);
     }
 
     private void discardCopyWhileOff() {
@@ -272,13 +236,7 @@ public final class NetworkCopySynchronizer {
                                              ConnectionAtStart connectionAtStart) {
         IndexedNetworkState updated = current.withMetrics(pulse.getMetricsList());
         NetworkContents contents = new NetworkContents(updated);
-        CopyConfirmation confirmation = createConfirmation(pulse.getCopyMode(), connectionAtStart);
-        networkCopy.publishConfirmedContents(contents, confirmation);
-    }
-
-    private CopyConfirmation createConfirmation(StateCopyMode mode, ConnectionAtStart connectionAtStart) {
-        boolean connectedAtStartAndEnd = connectionAtStart.connected() && connectionStatus.isConnected();
-        return new CopyConfirmation(clock.nanoTime(), connectionAtStart.changeCount(), connectedAtStartAndEnd, mode);
+        networkCopy.publishConfirmedContents(contents, pulse.getCopyMode(), connectionAtStart);
     }
 
     private static boolean isCopyOn(StateCopyMode copyMode) {

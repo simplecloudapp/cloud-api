@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Random;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
@@ -21,19 +22,21 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
     private static final Duration WARNING_INTERVAL = Duration.ofMinutes(1);
 
     private final String networkId;
+    private final NetworkCopy networkCopy;
     private final NetworkCopySynchronizer synchronizer;
     private final Clock clock;
     private volatile @Nullable Long lastWarningAtNanos;
     private Connection connection;
     private volatile Dispatcher dispatcher;
 
-    public NetworkStateSubscriber(String networkId, NetworkCopySynchronizer synchronizer) {
-        this(networkId, synchronizer, new SystemClock());
+    public NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, SnapshotLoader loader) {
+        this(networkId, networkCopy, loader, new SystemClock());
     }
 
-    NetworkStateSubscriber(String networkId, NetworkCopySynchronizer synchronizer, Clock clock) {
+    NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, SnapshotLoader loader, Clock clock) {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
-        this.synchronizer = synchronizer;
+        this.networkCopy = networkCopy;
+        this.synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, new Random());
         this.clock = clock;
     }
 
@@ -48,7 +51,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
         dispatcher = connection.createDispatcher();
         dispatcher.subscribe(subjectRoot + "batch", this::handleBatchMessage);
         dispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
-        synchronizer.onSubscribed();
+        networkCopy.deferReadsDuringStartup();
     }
 
     @Override
@@ -57,21 +60,25 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
             return;
         }
         try {
-            // The broker must know both subscriptions before the Controller reads the snapshot.
-            connection.flush(SUBSCRIPTION_FLUSH_TIMEOUT);
+            confirmSubscriptions();
             synchronizer.loadInitialState();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (TimeoutException | RuntimeException failure) {
             LOGGER.info("Waiting for a pulse after network copy startup failed: " + failure);
         } finally {
-            synchronizer.finishStartup();
+            networkCopy.releaseWaitingReads();
         }
+    }
+
+    private void confirmSubscriptions() throws InterruptedException, TimeoutException {
+        // The broker must know both subscriptions before the Controller reads the snapshot.
+        connection.flush(SUBSCRIPTION_FLUSH_TIMEOUT);
     }
 
     @Override
     public void onConnectionChanged() {
-        synchronizer.onConnectionChanged();
+        networkCopy.recordConnectionChange();
     }
 
     @Override
@@ -85,7 +92,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
             // Closing the connection already removed its subscriptions.
         } finally {
             dispatcher = null;
-            synchronizer.finishStartup();
+            networkCopy.releaseWaitingReads();
         }
     }
 

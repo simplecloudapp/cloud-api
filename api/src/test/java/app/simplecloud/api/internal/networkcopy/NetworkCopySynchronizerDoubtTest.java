@@ -58,7 +58,7 @@ class NetworkCopySynchronizerDoubtTest {
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         TestConnectionStatus connection = new TestConnectionStatus();
         networkCopy = new NetworkCopy(clock, connection, NetworkCopy.REVISION_WAIT_LIMIT);
-        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, connection, clock, new Random(1));
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, new Random(1));
         synchronizer.handlePulse(controller.buildPulse());
         assertEquals(List.of("start"), loadReasons);
         loadReasons.clear();
@@ -143,7 +143,7 @@ class NetworkCopySynchronizerDoubtTest {
     @Test
     void snapshotIsAheadOfTheRelay() {
         StateBatch unrelayedBatch = controller.commit();
-        synchronizer.onConnectionChanged();
+        networkCopy.recordConnectionChange();
         synchronizer.handlePulse(controller.buildPulseAt(5));
         synchronizer.handleBatch(unrelayedBatch);
         synchronizer.handlePulse(controller.buildPulseAt(5));

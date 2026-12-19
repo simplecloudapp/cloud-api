@@ -12,11 +12,11 @@ import app.simplecloud.api.internal.query.ServerReadApi;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerQuery;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -28,41 +28,38 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
 
     private final Clock clock;
     private final ConnectionStatus connectionStatus;
-    private final Duration waitLimit;
+    private final Duration revisionWaitLimit;
+    private final NetworkRevisions revisions = new NetworkRevisions();
 
-    private @Nullable CompletableFuture<Void> firstReadWait;
+    private @Nullable CompletableFuture<Void> startupWait;
     private @Nullable NetworkContents contents;
     private @Nullable CopyConfirmation lastConfirmation;
     private long connectionChangeCount;
-    private @Nullable Long currentHistoryId;
-    private @Nullable Long previousHistoryId;
-    private PendingChanges pendingChanges = new PendingChanges();
-    private @Nullable PendingChanges changesDuringSnapshot;
 
     public NetworkCopy(ConnectionStatus connectionStatus) {
         this(new SystemClock(), connectionStatus, REVISION_WAIT_LIMIT);
     }
 
-    NetworkCopy(Clock clock, ConnectionStatus connectionStatus, Duration waitLimit) {
+    NetworkCopy(Clock clock, ConnectionStatus connectionStatus, Duration revisionWaitLimit) {
         this.clock = clock;
         this.connectionStatus = connectionStatus;
-        this.waitLimit = waitLimit;
+        this.revisionWaitLimit = revisionWaitLimit;
     }
 
-    void deferFirstReads() {
-        firstReadWait = new CompletableFuture<Void>()
+    void deferReadsDuringStartup() {
+        startupWait = new CompletableFuture<Void>()
                 .completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    void releaseFirstReads() {
-        if (firstReadWait != null) {
-            firstReadWait.complete(null);
+    void releaseWaitingReads() {
+        if (startupWait != null) {
+            startupWait.complete(null);
         }
     }
 
     public CompletableFuture<ReadMode> awaitReadMode() {
-        if (firstReadWait != null && !firstReadWait.isDone()) {
-            return firstReadWait.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
+        if (startupWait != null && !startupWait.isDone()) {
+            return startupWait.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
         }
         return CompletableFuture.completedFuture(getReadMode());
     }
@@ -149,7 +146,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         if (contents == null) {
             return false;
         }
-        if (pendingChanges.blocksReads()) {
+        if (revisions.hasMissingChanges()) {
             return false;
         }
         if (lastConfirmation == null) {
@@ -178,26 +175,19 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     private synchronized void awaitRevisionOrBlockLocalReads(StateRevision revision) {
         // Keep serving unrelated reads while the batch still has time to arrive.
         waitForBatch(revision);
-        if (previousHistoryId != null && revision.historyId() == previousHistoryId) {
+        if (revisions.belongsToPreviousHistory(revision)) {
             return;
         }
         if (contents != null && contents.includes(revision)) {
             return;
         }
-        recordMissingRevision(revision);
-    }
-
-    private void recordMissingRevision(StateRevision revision) {
-        pendingChanges.requireRevision(revision);
-        if (changesDuringSnapshot != null) {
-            changesDuringSnapshot.requireRevision(revision);
-        }
+        revisions.recordMissingRevision(revision);
         notifyAll();
     }
 
     private void waitForBatch(StateRevision revision) {
         // The monitor waits in real time even when tests pause the clock for pulses.
-        long deadline = System.nanoTime() + waitLimit.toNanos();
+        long deadline = System.nanoTime() + revisionWaitLimit.toNanos();
         while (canCatchUpWithBatch(revision)) {
             long remaining = deadline - System.nanoTime();
             if (remaining <= 0) {
@@ -224,54 +214,42 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     }
 
     private synchronized void requireSnapshotAfterWrite() {
-        pendingChanges.requireSnapshotAfterWrite();
-        if (changesDuringSnapshot != null) {
-            changesDuringSnapshot.requireSnapshotAfterWrite();
-        }
+        revisions.recordWriteWithoutRevision();
         notifyAll();
     }
 
     synchronized @Nullable LoadReason requiredSnapshotReason() {
-        return pendingChanges.findSnapshotReason(contents);
+        return revisions.requiredSnapshotReason(contents);
     }
 
     synchronized void beginSnapshot() {
-        // The primary guarantees that a snapshot covers every change known before its request.
-        changesDuringSnapshot = new PendingChanges();
+        revisions.beginSnapshot();
     }
 
     synchronized void snapshotFailed() {
-        changesDuringSnapshot = null;
+        revisions.cancelSnapshot();
     }
 
-    synchronized void publishSnapshot(NetworkContents snapshot, CopyConfirmation confirmation) {
-        pendingChanges = Objects.requireNonNull(changesDuringSnapshot, "No snapshot in progress");
-        changesDuringSnapshot = null;
-        switchToHistory(snapshot.historyId());
-        lastConfirmation = confirmation;
+    synchronized void publishSnapshot(NetworkContents snapshot, StateCopyMode mode, ConnectionAtStart connectionAtStart) {
+        lastConfirmation = createConfirmation(mode, connectionAtStart);
+        revisions.acceptSnapshot(snapshot.historyId());
         publishContents(snapshot);
     }
 
-    synchronized void publishConfirmedContents(NetworkContents updated, CopyConfirmation confirmation) {
-        lastConfirmation = confirmation;
+    synchronized void publishConfirmedContents(NetworkContents updated, StateCopyMode mode,
+                                               ConnectionAtStart connectionAtStart) {
+        lastConfirmation = createConfirmation(mode, connectionAtStart);
         publishContents(updated);
     }
 
-    synchronized void publishBatch(NetworkContents updated) {
-        publishContents(updated);
+    private CopyConfirmation createConfirmation(StateCopyMode mode, ConnectionAtStart connectionAtStart) {
+        boolean connectedAtStartAndEnd = connectionAtStart.connected() && connectionStatus.isConnected();
+        return new CopyConfirmation(clock.nanoTime(), connectionAtStart.changeCount(), connectedAtStartAndEnd, mode);
     }
 
-    private void switchToHistory(long historyId) {
-        if (currentHistoryId != null && currentHistoryId != historyId) {
-            previousHistoryId = currentHistoryId;
-            pendingChanges.discardRevisionFrom(previousHistoryId);
-        }
-        currentHistoryId = historyId;
-    }
-
-    private void publishContents(NetworkContents updated) {
+    synchronized void publishContents(NetworkContents updated) {
         contents = updated;
-        pendingChanges.clearRevisionIfIncludedIn(updated);
+        revisions.clearChangesIncludedIn(updated);
         notifyAll();
     }
 
@@ -290,7 +268,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
 
     synchronized void withdrawContents() {
         contents = null;
-        changesDuringSnapshot = null;
+        revisions.cancelSnapshot();
         notifyAll();
     }
 
@@ -299,57 +277,15 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         notifyAll();
     }
 
-    synchronized long getConnectionChangeCount() {
-        return connectionChangeCount;
+    record ConnectionAtStart(long changeCount, boolean connected) {
+    }
+
+    synchronized ConnectionAtStart captureConnectionState() {
+        return new ConnectionAtStart(connectionChangeCount, connectionStatus.isConnected());
     }
 
     synchronized boolean needsReloadAfterInterruption(long connectionChangeCountAtStart) {
         // A pulse queued before a disconnect may finish after the connection has recovered.
         return lastConfirmation != null && lastConfirmation.wasInterrupted(connectionChangeCountAtStart);
-    }
-
-    private static final class PendingChanges {
-        private @Nullable StateRevision missingRevision;
-        private @Nullable LoadReason snapshotReason;
-
-        boolean blocksReads() {
-            return missingRevision != null || snapshotReason != null;
-        }
-
-        void requireRevision(StateRevision revision) {
-            if (missingRevision == null) {
-                missingRevision = revision;
-            } else if (missingRevision.historyId() != revision.historyId()) {
-                snapshotReason = LoadReason.HISTORY;
-            } else if (Long.compareUnsigned(revision.revision(), missingRevision.revision()) > 0) {
-                missingRevision = revision;
-            }
-        }
-
-        void requireSnapshotAfterWrite() {
-            snapshotReason = LoadReason.WRITE_WITHOUT_REVISION;
-        }
-
-        @Nullable LoadReason findSnapshotReason(@Nullable NetworkContents contents) {
-            if (missingRevision == null) {
-                return snapshotReason;
-            }
-            if (contents != null && missingRevision.historyId() != contents.historyId()) {
-                return LoadReason.HISTORY;
-            }
-            return snapshotReason;
-        }
-
-        void discardRevisionFrom(long historyId) {
-            if (missingRevision != null && missingRevision.historyId() == historyId) {
-                missingRevision = null;
-            }
-        }
-
-        void clearRevisionIfIncludedIn(NetworkContents contents) {
-            if (missingRevision != null && contents.includes(missingRevision)) {
-                missingRevision = null;
-            }
-        }
     }
 }

@@ -201,7 +201,7 @@ class NetworkCopySynchronizerRandomTest {
         SnapshotLoader loader = new SnapshotLoader(client, "http://controller.test", NETWORK_ID, "");
         // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
         RandomGenerator loadRandom = new Random(0);
-        return new NetworkCopySynchronizer(networkCopy, loader, connectionStatus, clock, loadRandom);
+        return new NetworkCopySynchronizer(networkCopy, loader, clock, loadRandom);
     }
 
     private Response serveSnapshot(Interceptor.Chain chain) {
@@ -328,7 +328,7 @@ class NetworkCopySynchronizerRandomTest {
 
         void reportStatusChange() {
             if (statusChangeUnreported) {
-                synchronizer.onConnectionChanged();
+                networkCopy.recordConnectionChange();
                 statusChangeUnreported = false;
             }
         }

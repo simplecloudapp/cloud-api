@@ -4,7 +4,6 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.connection.ConnectionStatus;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
-import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
 import app.simplecloud.api.web.ApiClient;
@@ -51,8 +50,7 @@ final class SharedResources {
         );
         ConnectionStatus connectionStatus = natsConnectionManager.getConnectionStatus();
         this.networkCopy = new NetworkCopy(connectionStatus);
-        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(networkCopy, snapshotLoader, connectionStatus);
-        NetworkStateSubscriber subscriber = new NetworkStateSubscriber(sharingKey.networkId(), synchronizer);
+        NetworkStateSubscriber subscriber = new NetworkStateSubscriber(sharingKey.networkId(), networkCopy, snapshotLoader);
         try {
             natsConnectionManager.startSubscriber(subscriber);
         } catch (RuntimeException | Error e) {

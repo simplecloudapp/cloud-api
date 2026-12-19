@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -38,7 +37,7 @@ class NetworkStateSubscriberTest {
     private final FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
     private final TestClock clock = new TestClock();
     private final MockWebServer controller = new MockWebServer();
-    private NetworkCopySynchronizer synchronizer;
+    private SnapshotLoader loader;
     private NetworkCopy networkCopy;
     private NetworkStateSubscriber subscriber;
 
@@ -46,10 +45,9 @@ class NetworkStateSubscriberTest {
     void setUp() throws IOException {
         controller.start();
         String url = "http://" + controller.getHostName() + ":" + controller.getPort();
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
+        loader = new SnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
         networkCopy = new NetworkCopy(clock, nats, NetworkCopy.REVISION_WAIT_LIMIT);
-        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, nats, clock, new Random(1));
-        subscriber = new NetworkStateSubscriber(NETWORK_ID, synchronizer, clock);
+        subscriber = new NetworkStateSubscriber(NETWORK_ID, networkCopy, loader, clock);
     }
 
     @AfterEach
@@ -60,7 +58,7 @@ class NetworkStateSubscriberTest {
 
     @Test
     void networkIdThatIsNoUuidNeverSubscribes() {
-        new NetworkStateSubscriber("lobby-network", synchronizer).start(nats.connection());
+        new NetworkStateSubscriber("lobby-network", networkCopy, loader).start(nats.connection());
 
         assertTrue(nats.subscribedSubjects().isEmpty());
         assertEquals(ReadMode.HTTP, networkCopy.awaitReadMode().getNow(null));
@@ -82,7 +80,7 @@ class NetworkStateSubscriberTest {
 
     @Test
     void upperCaseNetworkIdUsesLowerCaseSubjectsUntilClose() {
-        NetworkStateSubscriber upperCaseSubscriber = new NetworkStateSubscriber(NETWORK_ID.toUpperCase(), synchronizer);
+        NetworkStateSubscriber upperCaseSubscriber = new NetworkStateSubscriber(NETWORK_ID.toUpperCase(), networkCopy, loader);
         upperCaseSubscriber.start(nats.connection());
         assertEquals(Set.of(SUBJECT + "pulse", SUBJECT + "batch"), nats.subscribedSubjects());
 

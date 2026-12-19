@@ -2,7 +2,6 @@ package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
-import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
 import app.simplecloud.api.player.PlayerApi;
@@ -51,8 +50,7 @@ class EventApiImplTest {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         networkCopy = new NetworkCopy(natsConnection);
-        NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(networkCopy, loader, natsConnection);
-        new NetworkStateSubscriber(NETWORK_ID, synchronizer).start(natsConnection.connection());
+        new NetworkStateSubscriber(NETWORK_ID, networkCopy, loader).start(natsConnection.connection());
         deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);
     }
 
