@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.nats;
 
 import app.simplecloud.api.CloudApiException;
 import io.nats.client.Connection;
+import io.nats.client.ConnectionListener;
 import io.nats.client.Dispatcher;
 import io.nats.client.MessageHandler;
 import io.nats.client.Nats;
@@ -100,6 +101,14 @@ public final class NatsFailoverConnectionManager {
 
     public Connection getConnection() {
         return connectionProxy;
+    }
+
+    /**
+     * Adds a listener for the events of every connection this manager opens, also of those it opens for a failover.
+     * The listener receives the connection that changed, not the proxy.
+     */
+    public void addConnectionListener(ConnectionListener listener) {
+        natsListener.addConnectionListener(listener);
     }
 
     public void shutdown() {

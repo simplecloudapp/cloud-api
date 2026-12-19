@@ -196,6 +196,7 @@ public class CloudApiOptions {
          *
          * <p>By default, caching is enabled with sensible defaults.
          * Use {@link CacheConfig#DISABLED} to disable caching entirely.
+         * The cache holds the results of HTTP reads only; it does not affect the network copy.
          *
          * @param cacheConfig the cache configuration
          * @return this builder
@@ -208,6 +209,7 @@ public class CloudApiOptions {
         /**
          * Disables caching entirely.
          * Shorthand for {@code cache(CacheConfig.DISABLED)}.
+         * Reads that the network copy answers stay local.
          *
          * @return this builder
          */

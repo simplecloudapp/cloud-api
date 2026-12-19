@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.web.ApiClient;
 import com.sun.net.httpserver.HttpServer;
 import io.nats.client.Connection;
@@ -95,6 +96,16 @@ class SharedResourcesTest {
     }
 
     @Test
+    void instancesWithEqualSettingsShareOneNetworkCopy() throws Exception {
+        CloudApiOptions sharedOptions = options(UnaryOperator.identity());
+
+        try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(sharedOptions);
+             CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions)) {
+            assertSame(networkCopySynchronizer(first), networkCopySynchronizer(second));
+        }
+    }
+
+    @Test
     void anInstanceOnAnotherNetworkGetsItsOwnConnection() throws Exception {
         assertGetsItsOwnConnection(options(builder -> builder.networkId(networkId + "-other")));
     }
@@ -107,6 +118,11 @@ class SharedResourcesTest {
     @Test
     void anInstanceWithAnotherNatsUrlGetsItsOwnConnection() throws Exception {
         assertGetsItsOwnConnection(options(builder -> builder.natsUrl("nats://127.0.0.1:2")));
+    }
+
+    @Test
+    void anInstanceWithAnotherControllerUrlGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.controllerUrl("http://127.0.0.1:2")));
     }
 
     @Test
@@ -379,6 +395,7 @@ class SharedResourcesTest {
              CloudApiImpl other = (CloudApiImpl) CloudApi.create(otherOptions)) {
             assertNotSame(natsConnectionManager(base), natsConnectionManager(other));
             assertNotSame(httpClient(base).connectionPool(), httpClient(other).connectionPool());
+            assertNotSame(networkCopySynchronizer(base), networkCopySynchronizer(other));
         }
     }
 
@@ -435,12 +452,19 @@ class SharedResourcesTest {
     }
 
     private static NatsFailoverConnectionManager natsConnectionManager(CloudApiImpl api) throws ReflectiveOperationException {
-        Field sharedResourcesField = CloudApiImpl.class.getDeclaredField("sharedResources");
-        sharedResourcesField.setAccessible(true);
-        SharedResources sharedResources = (SharedResources) sharedResourcesField.get(api);
         Field managerField = SharedResources.class.getDeclaredField("natsConnectionManager");
         managerField.setAccessible(true);
-        return (NatsFailoverConnectionManager) managerField.get(sharedResources);
+        return (NatsFailoverConnectionManager) managerField.get(sharedResources(api));
+    }
+
+    private static NetworkCopySynchronizer networkCopySynchronizer(CloudApiImpl api) throws ReflectiveOperationException {
+        return sharedResources(api).getNetworkCopySynchronizer();
+    }
+
+    private static SharedResources sharedResources(CloudApiImpl api) throws ReflectiveOperationException {
+        Field sharedResourcesField = CloudApiImpl.class.getDeclaredField("sharedResources");
+        sharedResourcesField.setAccessible(true);
+        return (SharedResources) sharedResourcesField.get(api);
     }
 
     private static boolean isShutDown(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {

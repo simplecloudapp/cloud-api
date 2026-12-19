@@ -1,24 +1,27 @@
 package app.simplecloud.api.internal.group;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.*;
+import app.simplecloud.api.internal.ReadOnlyCopies;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.web.ApiClients;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.RevisionHeaders;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.FilterValues;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.ApiClient;
+import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,8 +31,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 
 public class GroupApiImpl implements GroupApi {
-    private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
     private final CloudApiOptions options;
     private final ServerGroupsApi serverGroupsApi;
@@ -37,43 +38,55 @@ public class GroupApiImpl implements GroupApi {
     private final CreateRequestDefaults createRequestDefaults;
     private final QueryCache cache;
     private final Executor executor;
+    private final NetworkCopySynchronizer networkCopySynchronizer;
+    private final InternalGroupReadApi httpGroupReadApi;
+    private final InternalGroupReadApi localGroupReadApi;
 
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public GroupApiImpl(
+            CloudApiOptions options,
+            QueryCache cache,
+            ApiClient httpClient,
+            Executor executor,
+            NetworkCopySynchronizer networkCopySynchronizer
+    ) {
         this(
                 options,
                 cache,
                 createServerGroupsApi(options, httpClient),
                 new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
-                executor
+                executor,
+                networkCopySynchronizer
         );
     }
 
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
-                 BlueprintsApi blueprintsApi) {
-        this(options, cache, serverGroupsApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
+                 BlueprintsApi blueprintsApi,
+                 NetworkCopySynchronizer networkCopySynchronizer) {
+        this(
+                options,
+                cache,
+                serverGroupsApi,
+                new InlineBlueprintSupport(options, blueprintsApi),
+                ForkJoinPool.commonPool(),
+                networkCopySynchronizer
+        );
     }
 
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
                  BlueprintsApi blueprintsApi,
-                 InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
+                 InlineBlueprintSupport.ServerUrlResolver serverUrlResolver,
+                 NetworkCopySynchronizer networkCopySynchronizer) {
         this(
                 options,
                 cache,
                 serverGroupsApi,
                 new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
-                ForkJoinPool.commonPool()
+                ForkJoinPool.commonPool(),
+                networkCopySynchronizer
         );
     }
 
@@ -81,13 +94,17 @@ public class GroupApiImpl implements GroupApi {
                          QueryCache cache,
                          ServerGroupsApi serverGroupsApi,
                          InlineBlueprintSupport inlineBlueprintSupport,
-                         Executor executor) {
+                         Executor executor,
+                         NetworkCopySynchronizer networkCopySynchronizer) {
         this.options = options;
         this.cache = cache;
         this.serverGroupsApi = serverGroupsApi;
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.createRequestDefaults = new CreateRequestDefaults();
         this.executor = executor;
+        this.networkCopySynchronizer = networkCopySynchronizer;
+        this.httpGroupReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
+        this.localGroupReadApi = new LocalGroupReadApi(networkCopySynchronizer);
     }
 
     @Override
@@ -167,15 +184,13 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        QueryKey key = QueryKey.of("group", "name", name);
-
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchGroupByNameFromController(name),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        try {
+            FilterValues.requireName(name, "group name");
+        } catch (CloudApiException invalidName) {
+            return CompletableFuture.failedFuture(invalidName);
+        }
+        return networkCopySynchronizer.awaitStartup()
+                .thenCompose(ready -> selectGroupReadApi().findGroupByName(name));
     }
 
     @Override
@@ -190,66 +205,41 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        QueryKey key = QueryKey.of("group", id);
-
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchGroupByIdFromController(id),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return networkCopySynchronizer.awaitStartup()
+                .thenCompose(ready -> selectGroupReadApi().findGroupById(id));
     }
 
     @Override
-    public CompletableFuture<List<Group>> getAllGroups(@org.jetbrains.annotations.Nullable GroupQuery query) {
-        QueryKey key = buildQueryKey(query);
-
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = executeQuery(query);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return List.of();
-                }
-
-                return groups.stream()
-                        .<Group>map(GroupImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor));
-    }
-
-    private QueryKey buildQueryKey(@org.jetbrains.annotations.Nullable GroupQuery query) {
-        if (query == null) {
-            return QueryKey.of("groups");
+    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
+        GroupFilter filter;
+        try {
+            filter = GroupFilter.of(query);
+        } catch (CloudApiException invalidQuery) {
+            return CompletableFuture.failedFuture(invalidQuery);
         }
-        return QueryKey.of("groups", "query",
-                query.getType(),
-                query.getTag(),
-                query.getLimit()
-        );
+        return networkCopySynchronizer.awaitStartup()
+                .thenCompose(ready -> selectGroupReadApi().findGroups(filter));
     }
 
-    private ModelsListServerGroupsResponse executeQuery(@org.jetbrains.annotations.Nullable GroupQuery query) throws ApiException {
-        return executeQuery(query, null, null);
+    private InternalGroupReadApi selectGroupReadApi() {
+        if (networkCopySynchronizer.isCopyAnswering()) {
+            return localGroupReadApi;
+        }
+        return httpGroupReadApi;
     }
 
-    private ModelsListServerGroupsResponse executeQuery(@Nullable GroupQuery query,
-                                                         @Nullable String serverGroupId,
-                                                         @Nullable String name) throws ApiException {
+    private ModelsListServerGroupsResponse listGroups(@Nullable String serverGroupId, @Nullable String name)
+            throws ApiException {
         return serverGroupsApi.listServerGroups(
                 this.options.getNetworkId(),
                 serverGroupId,
                 name,
-                query != null && query.getType() != null ? query.getType().name() : null,
-                query != null ? query.getTag() : null,
                 null,
                 null,
                 null,
-                query != null ? query.getLimit() : null,
+                null,
+                null,
+                null,
                 null
         );
     }
@@ -260,7 +250,7 @@ public class GroupApiImpl implements GroupApi {
         }
 
         try {
-            ModelsListServerGroupsResponse response = executeQuery(null, null, name);
+            ModelsListServerGroupsResponse response = listGroups(null, name);
             List<ModelsServerGroupSummary> groups = response.getServerGroups();
             if (groups == null) {
                 return false;
@@ -271,46 +261,6 @@ public class GroupApiImpl implements GroupApi {
         } catch (ApiException e) {
             throw ApiErrors.from(e);
         }
-    }
-
-    private CompletableFuture<Group> fetchGroupByNameFromController(String name) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = executeQuery(null, null, name);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return null;
-                }
-
-                return groups.stream()
-                        .filter(summary -> name.equals(summary.getName()))
-                        .findFirst()
-                        .<Group>map(GroupImpl::new)
-                        .orElse(null);
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
-    }
-
-    private CompletableFuture<Group> fetchGroupByIdFromController(String id) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServerGroupsResponse response = executeQuery(null, id, null);
-                List<ModelsServerGroupSummary> groups = response.getServerGroups();
-                if (groups == null) {
-                    return null;
-                }
-
-                return groups.stream()
-                        .filter(summary -> id.equals(summary.getServerGroupId()))
-                        .findFirst()
-                        .<Group>map(GroupImpl::new)
-                        .orElse(null);
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
     }
 
     @Override
@@ -355,9 +305,9 @@ public class GroupApiImpl implements GroupApi {
                     apiRequest.setSource(convertSourceConfig(effectiveSource));
                 }
 
-                ModelsCreateServerGroupResponse response;
+                ApiResponse<ModelsCreateServerGroupResponse> created;
                 try {
-                    response = serverGroupsApi.createServerGroup(
+                    created = serverGroupsApi.createServerGroupWithHttpInfo(
                             this.options.getNetworkId(),
                             apiRequest
                     );
@@ -375,6 +325,8 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
+                networkCopySynchronizer.awaitWrite(RevisionHeaders.read(created.getHeaders()));
+                ModelsCreateServerGroupResponse response = created.getData();
                 ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
                 summary.setServerGroupId(response.getServerGroupId());
                 summary.setName(response.getName());
@@ -430,12 +382,13 @@ public class GroupApiImpl implements GroupApi {
                     apiRequest.setWorkflows(convertWorkflowsConfig(request.getWorkflows()));
                 }
 
-                ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(
+                ApiResponse<ModelsUpdateServerGroupResponse> updated = serverGroupsApi.patchServerGroupWithHttpInfo(
                         this.options.getNetworkId(),
                         id,
                         apiRequest
                 );
 
+                ModelsUpdateServerGroupResponse response = updated.getData();
                 ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
                 summary.setServerGroupId(response.getServerGroupId());
                 summary.setName(response.getName());
@@ -461,6 +414,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
+                networkCopySynchronizer.awaitWrite(RevisionHeaders.read(updated.getHeaders()));
                 return group;
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -556,7 +510,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Nullable
     private String findAttachedBlueprintId(String groupId) throws ApiException {
-        ModelsListServerGroupsResponse response = executeQuery(null, groupId, null);
+        ModelsListServerGroupsResponse response = listGroups(groupId, null);
         List<ModelsServerGroupSummary> groups = response.getServerGroups();
         if (groups == null) {
             return null;
@@ -577,7 +531,7 @@ public class GroupApiImpl implements GroupApi {
             try {
                 String blueprintId = findAttachedBlueprintId(id);
 
-                serverGroupsApi.deleteServerGroup(
+                ApiResponse<ModelsDeleteServerGroupResponse> response = serverGroupsApi.deleteServerGroupWithHttpInfo(
                         this.options.getNetworkId(),
                         id
                 );
@@ -587,6 +541,7 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
+                networkCopySynchronizer.awaitWrite(RevisionHeaders.read(response.getHeaders()));
                 inlineBlueprintSupport.deleteBlueprint(blueprintId);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -601,7 +556,7 @@ public class GroupApiImpl implements GroupApi {
                 ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
                 request.setProperties(properties);
 
-                ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(
+                ApiResponse<ModelsPatchPropertiesResponse> response = serverGroupsApi.patchServerGroupPropertiesWithHttpInfo(
                         this.options.getNetworkId(),
                         id,
                         request
@@ -612,8 +567,9 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                networkCopySynchronizer.awaitWrite(RevisionHeaders.read(response.getHeaders()));
+                Map<String, Object> result = response.getData().getProperties();
+                return result == null ? Map.of() : ReadOnlyCopies.ofJsonObject(result);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
@@ -627,7 +583,7 @@ public class GroupApiImpl implements GroupApi {
                 ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
                 request.setKeys(keys);
 
-                ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(
+                ApiResponse<ModelsDeletePropertiesResponse> response = serverGroupsApi.deleteServerGroupPropertiesWithHttpInfo(
                         this.options.getNetworkId(),
                         id,
                         request
@@ -638,8 +594,9 @@ public class GroupApiImpl implements GroupApi {
                 cache.invalidateAll(QueryKey.of("groups"));
                 cache.invalidateAll(QueryKey.of("group", "name"));
 
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                networkCopySynchronizer.awaitWrite(RevisionHeaders.read(response.getHeaders()));
+                Map<String, Object> result = response.getData().getProperties();
+                return result == null ? Map.of() : ReadOnlyCopies.ofJsonObject(result);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }

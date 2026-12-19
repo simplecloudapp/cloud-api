@@ -14,10 +14,17 @@ import app.simplecloud.api.server.ServerApi;
  * <p>This interface provides access to manage server groups, individual servers,
  * and subscribe to system events. Use the static factory methods to create an instance.
  *
- * <p>Instances whose API classes come from one class loader, and that have the same NATS URL, network,
- * secret and failover reconnect delay, share one NATS connection and one HTTP connection pool. So plugins
- * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
- * of the API does not. The shared connections stay open until the last instance that uses them is closed.
+ * <p>Instances whose API classes come from one class loader, and that have the same Controller URL, NATS URL,
+ * network, secret and failover reconnect delay, share one NATS connection, one HTTP connection pool and one
+ * network copy. So plugins that load the API from the SimpleCloud platform plugin share them, and a plugin that
+ * bundles its own copy of the API does not. The shared connections stay open until the last instance that uses
+ * them is closed.
+ *
+ * <p>The network copy is a local copy of the network's servers, groups and persistent servers, which the
+ * Controller keeps current over NATS. The Controller decides per network whether clients keep it and whether
+ * reads may use it. While reads may use it, server, group and persistent server reads answer from it without an
+ * HTTP request. Writes and events about servers, groups and persistent servers complete once the copy shows their
+ * change, after three seconds at most, so that a read after them sees the change.
  *
  * <p>Example usage:
  * <pre>{@code

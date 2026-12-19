@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
+import app.simplecloud.api.internal.ReadOnlyCopies;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -14,18 +15,23 @@ import org.jetbrains.annotations.Nullable;
 import java.math.BigDecimal;
 import java.util.Map;
 
+/**
+ * A server read over HTTP or received in an event. Servers are shared through the query cache, so the properties are
+ * read-only.
+ */
 public class ServerImpl implements Server {
     private final ModelsServerSummary delegate;
-    private Blueprint blueprint;
-    private Group group;
-    private PersistentServer persistentServer;
+    private final @Nullable Map<String, Object> properties;
+    private final @Nullable Group group;
+    private final @Nullable PersistentServer persistentServer;
 
     public ServerImpl(ModelsServerSummary delegate) {
         this.delegate = delegate;
-    }
-
-    public void setPersistentServer(PersistentServer persistentServer) {
-        this.persistentServer = persistentServer;
+        this.properties = delegate.getProperties() == null ? null : ReadOnlyCopies.ofJsonObject(delegate.getProperties());
+        this.group = delegate.getServerGroup() == null ? null : new GroupImpl(delegate.getServerGroup());
+        this.persistentServer = delegate.getPersistentServer() == null
+                ? null
+                : new PersistentServerImpl(delegate.getPersistentServer());
     }
 
     @Override
@@ -175,7 +181,7 @@ public class ServerImpl implements Server {
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        return delegate.getProperties();
+        return properties;
     }
 
     @Override
@@ -192,33 +198,18 @@ public class ServerImpl implements Server {
         if (persistentServer != null) {
             return persistentServer;
         }
-        Group g = getGroup();
-        if (g != null) {
-            return g;
-        }
-        PersistentServer ps = getPersistentServer();
-        if (ps != null) {
-            return ps;
-        }
         throw new IllegalStateException("Server has no base configuration (neither group nor persistent server)");
     }
 
     @Override
     @Nullable
     public Group getGroup() {
-        if (group == null && delegate.getServerGroup() != null) {
-            group = new GroupImpl(delegate.getServerGroup());
-        }
         return group;
     }
 
     @Override
     @Nullable
     public PersistentServer getPersistentServer() {
-        if  (persistentServer == null && delegate.getPersistentServer() != null) {
-            persistentServer = new PersistentServerImpl(delegate.getPersistentServer());
-        }
-
         return persistentServer;
     }
 }

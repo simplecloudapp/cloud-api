@@ -5,6 +5,7 @@ import app.simplecloud.api.event.group.GroupCreatedEvent;
 import app.simplecloud.api.event.group.GroupDeletedEvent;
 import app.simplecloud.api.event.group.GroupEventApi;
 import app.simplecloud.api.event.group.GroupUpdatedEvent;
+import app.simplecloud.api.internal.event.ChangeEventDelivery;
 import app.simplecloud.api.internal.event.SubscriptionImpl;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
@@ -23,10 +24,12 @@ public class GroupEventApiImpl implements GroupEventApi {
 
     private final String networkId;
     private final Dispatcher dispatcher;
+    private final ChangeEventDelivery changeEventDelivery;
 
-    public GroupEventApiImpl(Connection natsConnection, String networkId) {
+    public GroupEventApiImpl(Connection natsConnection, String networkId, ChangeEventDelivery changeEventDelivery) {
         this.networkId = networkId;
         this.dispatcher = natsConnection.createDispatcher(null);
+        this.changeEventDelivery = changeEventDelivery;
     }
 
     @Override
@@ -36,7 +39,7 @@ public class GroupEventApiImpl implements GroupEventApi {
             try {
                 ServerGroupCreatedEvent protoEvent = ServerGroupCreatedEvent.parseFrom(msg.getData());
                 GroupCreatedEvent event = new GroupCreatedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerGroupCreatedEvent", e);
             }
@@ -51,7 +54,7 @@ public class GroupEventApiImpl implements GroupEventApi {
             try {
                 ServerGroupUpdatedEvent protoEvent = ServerGroupUpdatedEvent.parseFrom(msg.getData());
                 GroupUpdatedEvent event = new GroupUpdatedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerGroupUpdatedEvent", e);
             }
@@ -66,7 +69,7 @@ public class GroupEventApiImpl implements GroupEventApi {
             try {
                 ServerGroupDeletedEvent protoEvent = ServerGroupDeletedEvent.parseFrom(msg.getData());
                 GroupDeletedEvent event = new GroupDeletedEventImpl(protoEvent);
-                handler.accept(event);
+                changeEventDelivery.deliver(msg, event, handler);
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling ServerGroupDeletedEvent", e);
             }

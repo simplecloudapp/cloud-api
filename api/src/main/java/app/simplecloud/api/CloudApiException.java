@@ -22,7 +22,8 @@ public class CloudApiException extends RuntimeException {
         CONFLICT,
 
         /**
-         * The controller rejected the request as invalid.
+         * The controller rejected the request as invalid, or the Cloud API rejected a read's id, name or filter
+         * before sending it, for example a blank name or a sort field the controller does not know.
          */
         INVALID_REQUEST,
 

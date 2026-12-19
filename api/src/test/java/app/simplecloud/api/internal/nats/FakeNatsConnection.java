@@ -8,13 +8,17 @@ import io.nats.client.impl.NatsMessage;
 
 import java.lang.reflect.Proxy;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeoutException;
 
 /**
- * A NATS connection for tests. Requests are answered by a handler, subscriptions and publishes are recorded.
+ * A NATS connection for tests. Requests are answered by a handler, subscriptions and publishes are recorded. The
+ * broker answers flushes at once unless told otherwise, and the status is whatever the test sets.
  */
 public final class FakeNatsConnection {
 
@@ -25,8 +29,12 @@ public final class FakeNatsConnection {
 
     private final RequestHandler requestHandler;
     private final Map<String, MessageHandler> subscriptions = new ConcurrentHashMap<>();
+    // By identity, because the proxy dispatchers answer no hashCode calls.
+    private final Map<Object, List<String>> subjectsByDispatcher = Collections.synchronizedMap(new IdentityHashMap<>());
     private final List<Message> published = new CopyOnWriteArrayList<>();
     private final Connection connection;
+    private volatile Connection.Status status = Connection.Status.CONNECTED;
+    private volatile boolean answeringFlushes = true;
 
     private FakeNatsConnection(RequestHandler requestHandler) {
         this.requestHandler = requestHandler;
@@ -70,6 +78,25 @@ public final class FakeNatsConnection {
         return published;
     }
 
+    public boolean isSubscribed(String subject) {
+        return subscriptions.containsKey(subject);
+    }
+
+    public void setStatus(Connection.Status status) {
+        this.status = status;
+    }
+
+    /**
+     * Lets every flush time out from now on, as if the broker did not answer.
+     */
+    public void stopAnsweringFlushes() {
+        answeringFlushes = false;
+    }
+
+    public void answerFlushes() {
+        answeringFlushes = true;
+    }
+
     private Object handleConnectionCall(String methodName, Object[] args) throws Exception {
         if (methodName.equals("request") && args.length == 3 && args[2] instanceof Duration timeout) {
             return requestHandler.request((String) args[0], (byte[]) args[1], timeout);
@@ -82,8 +109,18 @@ public final class FakeNatsConnection {
         if (methodName.equals("createDispatcher")) {
             return createDispatcher();
         }
+        if (methodName.equals("closeDispatcher")) {
+            subjectsByDispatcher.getOrDefault(args[0], List.of()).forEach(subscriptions::remove);
+            return null;
+        }
+        if (methodName.equals("flush")) {
+            if (!answeringFlushes) {
+                throw new TimeoutException("The fake broker does not answer flushes");
+            }
+            return null;
+        }
         if (methodName.equals("getStatus")) {
-            return Connection.Status.CONNECTED;
+            return status;
         }
         throw new AssertionError("Unexpected connection call: " + methodName);
     }
@@ -99,6 +136,7 @@ public final class FakeNatsConnection {
     private Object handleDispatcherCall(Object dispatcher, String methodName, Object[] args) {
         if (methodName.equals("subscribe") && args.length == 2 && args[1] instanceof MessageHandler handler) {
             subscriptions.put((String) args[0], handler);
+            subjectsByDispatcher.computeIfAbsent(dispatcher, key -> new CopyOnWriteArrayList<>()).add((String) args[0]);
             return null;
         }
         if (methodName.equals("unsubscribe") && args.length == 1 && args[0] instanceof String subject) {

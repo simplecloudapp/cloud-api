@@ -51,7 +51,8 @@ public interface ServerBase {
     /**
      * Returns the source configuration.
      *
-     * <p>Defines whether servers use a blueprint or container image.
+     * <p>Defines whether servers use a blueprint or container image. Each call returns a new object, which the
+     * caller may change without effect on this object.
      *
      * @return the source config, or null if not set
      */
@@ -60,7 +61,8 @@ public interface ServerBase {
     /**
      * Returns the workflows configuration.
      *
-     * <p>Defines automated workflows to run on server lifecycle events.
+     * <p>Defines automated workflows to run on server lifecycle events. Each call returns a new object, which the
+     * caller may change without effect on this object.
      *
      * @return the workflows config, or null if not set
      */
@@ -69,14 +71,14 @@ public interface ServerBase {
     /**
      * Returns custom properties.
      *
-     * @return the properties map, or null if none set
+     * @return the read-only properties map, nested maps and lists included, or null if none set
      */
     @Nullable Map<String, Object> getProperties();
 
     /**
      * Returns tags for organization and filtering.
      *
-     * @return the list of tags, or null if none set
+     * @return the read-only list of tags, or null if none set
      */
     @Nullable List<String> getTags();
 
