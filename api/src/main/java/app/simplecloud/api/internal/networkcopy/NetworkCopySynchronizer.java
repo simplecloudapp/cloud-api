@@ -63,7 +63,8 @@ final class NetworkCopySynchronizer {
         if (receivedPulse) {
             return;
         }
-        SyncAttempt attempt = new SyncAttempt();
+        NetworkCopy.Update update = networkCopy.beginUpdate();
+        SyncAttempt attempt = new SyncAttempt(update);
         try {
             attempt.tryLoadMissingCopy();
         } catch (SnapshotRefusedException e) {
@@ -73,14 +74,19 @@ final class NetworkCopySynchronizer {
 
     void handlePulse(StatePulse pulse) {
         // A disconnect while waiting for the lock must still invalidate this pulse.
-        SyncAttempt attempt = new SyncAttempt();
+        NetworkCopy.Update update = networkCopy.beginUpdate();
         synchronized (this) {
+            SyncAttempt attempt = new SyncAttempt(update);
             attempt.applyPulse(pulse);
         }
     }
 
     private final class SyncAttempt {
-        private final NetworkCopy.Update update = networkCopy.beginUpdate();
+        private final NetworkCopy.Update update;
+
+        private SyncAttempt(NetworkCopy.Update update) {
+            this.update = update;
+        }
 
         void applyPulse(StatePulse pulse) {
             receivedPulse = true;
