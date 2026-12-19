@@ -100,16 +100,12 @@ final class NetworkContents {
         return state;
     }
 
-    long historyId() {
-        return state.historyId();
-    }
-
-    long revision() {
+    StateRevision revision() {
         return state.revision();
     }
 
     boolean includes(StateRevision change) {
-        return state.historyId() == change.historyId() && state.coversRevision(change.revision());
+        return revision().includes(change);
     }
 
     @Nullable Server findServerById(String id) {

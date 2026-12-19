@@ -204,10 +204,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         if (readable == null) {
             return false;
         }
-        if (readable.historyId() != revision.historyId()) {
-            return false;
-        }
-        return !readable.includes(revision);
+        return revision.isAfter(readable.revision());
     }
 
     private synchronized void requireSnapshotAfterWrite() {
@@ -279,7 +276,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         void publishSnapshot(NetworkContents snapshot, StateCopyMode mode) {
             synchronized (NetworkCopy.this) {
                 lastConfirmation = createConfirmation(mode);
-                revisions.acceptSnapshot(snapshot.historyId());
+                revisions.acceptSnapshot(snapshot.revision().historyId());
                 publishContents(snapshot);
             }
         }

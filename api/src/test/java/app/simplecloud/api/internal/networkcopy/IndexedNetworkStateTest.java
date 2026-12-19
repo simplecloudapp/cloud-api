@@ -233,9 +233,9 @@ class IndexedNetworkStateTest {
         NetworkContents original = new NetworkContents(indexedState);
         NetworkContents contents = new NetworkContents(updated);
 
-        assertEquals(10, indexedState.revision());
+        assertEquals(new StateRevision(4, 10), indexedState.revision());
         assertEquals("lobby", original.findGroupById(GROUP_A_ID).getName());
-        assertEquals(12, updated.revision());
+        assertEquals(new StateRevision(4, 12), updated.revision());
         assertEquals(List.of(newServerId, changedServerId), listServerIds(contents));
         Server changedServer = contents.findServerById(changedServerId);
         assertEquals(7, changedServer.getNumericalId());

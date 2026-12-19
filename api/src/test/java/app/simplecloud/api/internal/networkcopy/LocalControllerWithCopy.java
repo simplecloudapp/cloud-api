@@ -75,7 +75,7 @@ public final class LocalControllerWithCopy implements Closeable {
     public void assertReadableRevision(long expectedRevision) {
         NetworkContents contents = networkCopy.findReadableContents();
         assertNotNull(contents, "the copy should answer reads");
-        assertEquals(expectedRevision, contents.revision());
+        assertEquals(expectedRevision, contents.revision().number());
     }
 
     public void reportConnectionChange() {
@@ -137,7 +137,8 @@ public final class LocalControllerWithCopy implements Closeable {
         assertTrue(getRequests().contains(writeRoute), "the writer ended without sending " + writeRoute + ", the controller got " + requests);
         assertEquals(Thread.State.TIMED_WAITING, writerState, "the write did not wait for its revision");
         NetworkContents contents = networkCopy.findReadableContents();
-        boolean copyHeldTheRevision = contents != null && contents.revision() >= batch.getRevision();
+        StateRevision batchRevision = new StateRevision(batch.getHistoryId(), batch.getRevision());
+        boolean copyHeldTheRevision = contents != null && contents.includes(batchRevision);
         assertFalse(copyHeldTheRevision, "the copy held the revision before its batch came");
         receive("batch", batch);
     }

@@ -296,7 +296,8 @@ class NetworkCopySynchronizerRandomTest {
                 queuedMessages.add(batch);
                 return;
             }
-            lastLostCommitNumber = controller.findCommitNumber(batch.getHistoryId(), batch.getRevision());
+            StateRevision lostRevision = new StateRevision(batch.getHistoryId(), batch.getRevision());
+            lastLostCommitNumber = controller.findCommitNumber(lostRevision);
         }
 
         void publishPulse(StatePulse pulse) {
@@ -347,7 +348,7 @@ class NetworkCopySynchronizerRandomTest {
                 return;
             }
             assertTrue(connectionStatus.isConnected(), "the copy answered while disconnected");
-            long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
+            long copyCommitNumber = controller.findCommitNumber(contents.revision());
             boolean holdsLostBatches = copyCommitNumber >= lastLostCommitNumber;
             assertTrue(holdsLostBatches, "the copy at commit " + copyCommitNumber + " answered without the lost commit " + lastLostCommitNumber);
         }
@@ -390,11 +391,12 @@ class NetworkCopySynchronizerRandomTest {
             if (contents == null) {
                 return;
             }
-            if (contents.historyId() != lastAnsweringHistory) {
+            StateRevision revision = contents.revision();
+            if (revision.historyId() != lastAnsweringHistory) {
                 previousAnsweringHistory = lastAnsweringHistory;
-                lastAnsweringHistory = contents.historyId();
+                lastAnsweringHistory = revision.historyId();
             }
-            long copyCommitNumber = controller.findCommitNumber(contents.historyId(), contents.revision());
+            long copyCommitNumber = controller.findCommitNumber(revision);
             boolean holdsToldChanges = copyCommitNumber >= lastToldCommitNumber;
             assertTrue(holdsToldChanges, "the copy at commit " + copyCommitNumber + " answered without the told commit " + lastToldCommitNumber);
         }
@@ -407,12 +409,12 @@ class NetworkCopySynchronizerRandomTest {
             networkCopy.awaitEventRevision(stateRevision);
             Thread.interrupted();
             // The fake primary increments history IDs. An intermediate snapshot may never have answered.
-            if (contentsBefore != null && previousAnsweringHistory + 1 == contentsBefore.historyId()
+            if (contentsBefore != null && previousAnsweringHistory + 1 == contentsBefore.revision().historyId()
                     && stateRevision.historyId() == previousAnsweringHistory) {
                 assertNotNull(networkCopy.findReadableContents(), "a late revision of the ended history " + stateRevision.historyId()
                         + " stopped the copy from answering, which costs a load");
             }
-            long toldCommitNumber = controller.findCommitNumber(stateRevision.historyId(), stateRevision.revision());
+            long toldCommitNumber = controller.findCommitNumber(stateRevision);
             lastToldCommitNumber = Math.max(lastToldCommitNumber, toldCommitNumber);
         }
     }
@@ -466,8 +468,8 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         // The number of the last commit the state at this revision holds.
-        long findCommitNumber(long stateHistoryId, long stateRevision) {
-            return commitNumbersByRevision.get(new StateRevision(stateHistoryId, stateRevision));
+        long findCommitNumber(StateRevision revision) {
+            return commitNumbersByRevision.get(revision);
         }
 
         StatePulse buildPulse() {

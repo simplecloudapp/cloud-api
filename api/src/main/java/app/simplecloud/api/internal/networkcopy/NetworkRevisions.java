@@ -81,11 +81,11 @@ final class NetworkRevisions {
                 missingRevision = revision;
                 return;
             }
-            if (missingRevision.historyId() != revision.historyId()) {
+            if (!missingRevision.isSameHistory(revision)) {
                 snapshotReason = LoadReason.HISTORY;
                 return;
             }
-            if (Long.compareUnsigned(revision.revision(), missingRevision.revision()) > 0) {
+            if (revision.isAfter(missingRevision)) {
                 missingRevision = revision;
             }
         }
@@ -98,7 +98,7 @@ final class NetworkRevisions {
             if (missingRevision == null) {
                 return snapshotReason;
             }
-            if (contents != null && missingRevision.historyId() != contents.historyId()) {
+            if (contents != null && !missingRevision.isSameHistory(contents.revision())) {
                 return LoadReason.HISTORY;
             }
             return snapshotReason;

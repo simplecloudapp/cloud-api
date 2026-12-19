@@ -33,15 +33,18 @@ final class NetworkCopySynchronizer {
         if (current == null) {
             return;
         }
-        if (batch.getHistoryId() != current.historyId()) {
+        StateRevision copyRevision = current.revision();
+        StateRevision batchRevision = new StateRevision(batch.getHistoryId(), batch.getRevision());
+        if (!copyRevision.isSameHistory(batchRevision)) {
             discardCopyForReload(LoadReason.HISTORY, "the batch belongs to another history");
             return;
         }
-        if (!current.coversRevision(batch.getBaseRevision())) {
+        StateRevision baseRevision = new StateRevision(batch.getHistoryId(), batch.getBaseRevision());
+        if (baseRevision.isAfter(copyRevision)) {
             discardCopyForReload(LoadReason.GAP, "the batch starts after the copy's revision");
             return;
         }
-        if (current.coversRevision(batch.getRevision())) {
+        if (copyRevision.includes(batchRevision)) {
             return;
         }
         try {
@@ -131,18 +134,23 @@ final class NetworkCopySynchronizer {
         }
 
         private @Nullable LoadReason findReloadReason(IndexedNetworkState current, StatePulse pulse) {
-            if (pulse.getHistoryId() != current.historyId()) {
+            StateRevision copyRevision = current.revision();
+            StateRevision pulseRevision = revisionOf(pulse);
+            if (!copyRevision.isSameHistory(pulseRevision)) {
                 return LoadReason.HISTORY;
             }
             LoadReason requiredSnapshot = networkCopy.requiredSnapshotReason();
             if (requiredSnapshot != null) {
                 return requiredSnapshot;
             }
-            if (!current.coversRevision(pulse.getRevision())) {
+            if (pulseRevision.isAfter(copyRevision)) {
                 return LoadReason.GAP;
             }
             if (update.needsReloadAfterInterruption()) {
                 return LoadReason.INTERRUPTION;
+            }
+            if (copyRevision.isAfter(pulseRevision)) {
+                return null;
             }
             if (hasChecksumMismatch(current, pulse)) {
                 return LoadReason.CHECKSUM;
@@ -195,8 +203,13 @@ final class NetworkCopySynchronizer {
         }
     }
 
+    private static StateRevision revisionOf(StatePulse pulse) {
+        return new StateRevision(pulse.getHistoryId(), pulse.getRevision());
+    }
+
     private boolean shouldRefreshCopy(IndexedNetworkState current, StatePulse pulse) {
-        if (pulse.getRevision() != current.revision()) {
+        StateRevision pulseRevision = revisionOf(pulse);
+        if (!current.revision().equals(pulseRevision)) {
             return false;
         }
         return loadPolicy.isRefreshDue();
@@ -204,10 +217,6 @@ final class NetworkCopySynchronizer {
 
     private boolean hasChecksumMismatch(IndexedNetworkState current, StatePulse pulse) {
         if (!pulse.hasChecksum()) {
-            return false;
-        }
-        // A snapshot can be ahead of the relay.
-        if (pulse.getRevision() != current.revision()) {
             return false;
         }
         long localChecksum = current.computeChecksum();
@@ -222,7 +231,8 @@ final class NetworkCopySynchronizer {
     }
 
     private void warnOfChecksumMismatch(IndexedNetworkState current, StatePulse pulse) {
-        LOGGER.warning("Network copy differs from the controller at revision " + Long.toUnsignedString(current.revision())
+        String revision = Long.toUnsignedString(current.revision().number());
+        LOGGER.warning("Network copy differs from the controller at revision " + revision
                 + ": the controller's checksum is " + Long.toHexString(pulse.getChecksum())
                 + ", the copy's " + Long.toHexString(current.computeChecksum()));
     }

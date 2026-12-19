@@ -361,18 +361,25 @@ class ServerApiImplCopyTest {
     }
 
     @Test
-    void updateServerPropertiesReturnsOnceABatchBringsItsRevision() throws InterruptedException {
+    void afterUpdatingPropertiesTheNextLocalReadShowsTheChange() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
+        Server before = api.getServerById(FIRST_SERVER_ID).join();
+        var changedServer = buildLobbyStateServer(FIRST_SERVER_ID, 1).toBuilder()
+                .setPropertiesJson(ByteString.copyFromUtf8("{\"motd\":\"hello\"}"));
+        var batch = buildBatchToRevision6().toBuilder().addServers(changedServer).build();
         FutureTask<Map<String, Object>> update = new FutureTask<>(() ->
                 api.updateServerProperties(FIRST_SERVER_ID, Map.of("motd", "hello")).join());
         Thread writer = Thread.ofPlatform().start(update);
 
-        localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_UPDATE, buildBatchToRevision6());
+        localController.receiveOnceWaitingForARevision(writer, SERVER_PROPERTIES_UPDATE, batch);
 
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
         assertThrows(UnsupportedOperationException.class, properties::clear);
-        localController.assertReadableRevision(6);
+        Server after = api.getServerById(FIRST_SERVER_ID).join();
+        assertEquals("hello", after.getProperties().get("motd"));
+        assertEquals(Map.of(), before.getProperties());
+        assertEquals(List.of(SNAPSHOT_LOAD, SERVER_PROPERTIES_UPDATE), localController.getRequests());
     }
 
     @Test

@@ -214,6 +214,26 @@ class NetworkStateMappingTest {
     }
 
     @Test
+    void aGroupWithAnUnknownTypeCannotEnterTheCopy() {
+        StateServerGroup group = buildImageGroup().setType("FUTURE").build();
+        NetworkState snapshot = NetworkState.newBuilder().addServerGroups(group).build();
+
+        assertThrows(IllegalArgumentException.class, () -> IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID));
+    }
+
+    @Test
+    void aPersistentServerWithAPlaceholderTypeCannotEnterTheCopy() {
+        StatePersistentServer server = StatePersistentServer.newBuilder()
+                .setId(toUuidBytes(PERSISTENT_SERVER_ID))
+                .setSourceType("image")
+                .setType("UNKNOWN_SERVER")
+                .build();
+        NetworkState snapshot = NetworkState.newBuilder().addPersistentServers(server).build();
+
+        assertThrows(IllegalArgumentException.class, () -> IndexedNetworkState.createFromSnapshot(snapshot, NETWORK_ID));
+    }
+
+    @Test
     void anEmptyScalingColumnCannotBeRead() {
         String emptyScalingJson = "{\"min_servers\":0,\"max_servers\":0,\"scaling_mode\":\"\",\"available_slots\":0,"
                 + "\"player_threshold\":0,\"scale_down\":{\"idle_time\":\"\",\"ignore_players\":false}}";

@@ -24,8 +24,7 @@ final class IndexedNetworkState {
     private static final ServerMetrics NO_METRICS = new ServerMetrics(0, 0.0, 0.0, "");
 
     private final String networkId;
-    private final long historyId;
-    private final long revision;
+    private final StateRevision revision;
     private final Map<String, Entry<ServerDetails>> serversById;
     private final Map<String, Entry<GroupDetails>> groupsById;
     private final Map<String, Entry<PersistentServerDetails>> persistentServersById;
@@ -41,13 +40,12 @@ final class IndexedNetworkState {
                                    long createdAtMicros) {
     }
 
-    private IndexedNetworkState(String networkId, long historyId, long revision,
+    private IndexedNetworkState(String networkId, StateRevision revision,
                                 Map<String, Entry<ServerDetails>> servers,
                                 Map<String, Entry<GroupDetails>> groups,
                                 Map<String, Entry<PersistentServerDetails>> persistentServers,
                                 Map<String, ServerMetrics> metrics) {
         this.networkId = networkId;
-        this.historyId = historyId;
         this.revision = revision;
         this.serversById = servers;
         this.groupsById = groups;
@@ -60,20 +58,12 @@ final class IndexedNetworkState {
         var groups = indexGroups(snapshot.getServerGroupsList());
         var persistentServers = indexPersistentServers(snapshot.getPersistentServersList());
         var metrics = indexMetrics(snapshot.getMetricsList());
-        return new IndexedNetworkState(networkId, snapshot.getHistoryId(), snapshot.getRevision(),
-                servers, groups, persistentServers, metrics);
+        StateRevision revision = new StateRevision(snapshot.getHistoryId(), snapshot.getRevision());
+        return new IndexedNetworkState(networkId, revision, servers, groups, persistentServers, metrics);
     }
 
-    long historyId() {
-        return historyId;
-    }
-
-    long revision() {
+    StateRevision revision() {
         return revision;
-    }
-
-    boolean coversRevision(long requestedRevision) {
-        return Long.compareUnsigned(revision, requestedRevision) >= 0;
     }
 
     IndexedNetworkState withBatch(StateBatch batch) {
@@ -81,7 +71,8 @@ final class IndexedNetworkState {
         var groups = updated(groupsById, indexGroups(batch.getServerGroupsList()), batch.getDeletedServerGroupIdsList());
         var persistentServers = updated(persistentServersById,
                 indexPersistentServers(batch.getPersistentServersList()), batch.getDeletedPersistentServerIdsList());
-        return new IndexedNetworkState(networkId, historyId, batch.getRevision(),
+        StateRevision updatedRevision = new StateRevision(revision.historyId(), batch.getRevision());
+        return new IndexedNetworkState(networkId, updatedRevision,
                 servers, groups, persistentServers, metricsByServerId);
     }
 
@@ -98,7 +89,7 @@ final class IndexedNetworkState {
     }
 
     IndexedNetworkState withMetrics(List<StateServerMetrics> metrics) {
-        return new IndexedNetworkState(networkId, historyId, revision,
+        return new IndexedNetworkState(networkId, revision,
                 serversById, groupsById, persistentServersById, indexMetrics(metrics));
     }
 

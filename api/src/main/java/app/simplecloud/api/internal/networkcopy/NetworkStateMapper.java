@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.model.ServerDetails;
 import app.simplecloud.api.internal.model.ServerMetrics;
 import app.simplecloud.api.internal.model.ServerSettings;
@@ -41,6 +42,7 @@ final class NetworkStateMapper {
     }
 
     static ServerSettings toSettings(StateServerGroup group) {
+        checkServerType(group.getType());
         var configs = new SharedServerConfigs(group.getSourceType(),
                 group.hasBlueprintId() ? toUuidText(group.getBlueprintId()) : null,
                 group.hasImage() ? group.getImage() : null,
@@ -55,6 +57,7 @@ final class NetworkStateMapper {
     }
 
     static ServerSettings toSettings(StatePersistentServer server) {
+        checkServerType(server.getType());
         var configs = new SharedServerConfigs(server.getSourceType(),
                 server.hasBlueprintId() ? toUuidText(server.getBlueprintId()) : null,
                 server.hasImage() ? server.getImage() : null,
@@ -64,6 +67,12 @@ final class NetworkStateMapper {
                 server.getActive(), server.getPriority(), server.getTagsList(),
                 readProperties(server.getPropertiesJson()), configs,
                 formatTimestampMicros(server.getCreatedAtMicros()), formatTimestampMicros(server.getUpdatedAtMicros()));
+    }
+
+    private static void checkServerType(String type) {
+        if (GroupServerType.valueOf(type) == GroupServerType.UNKNOWN_SERVER) {
+            throw new IllegalArgumentException("Unknown server type");
+        }
     }
 
     static ServerDetails toServerDetails(String networkId, StateServer server) {
@@ -98,6 +107,9 @@ final class NetworkStateMapper {
 
     // Lower-case text, so the order of the texts is the order of the id bytes.
     static String toUuidText(ByteString id) {
+        if (id.size() != 16) {
+            throw new IllegalArgumentException("Expected a 16-byte UUID, got " + id.size() + " bytes");
+        }
         ByteBuffer bytes = id.asReadOnlyByteBuffer();
         UUID uuid = new UUID(bytes.getLong(), bytes.getLong());
         return uuid.toString();
