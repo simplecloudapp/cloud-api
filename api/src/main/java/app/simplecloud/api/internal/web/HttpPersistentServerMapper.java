@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.web;
 
-import app.simplecloud.api.internal.model.EditableServerConfigs;
 import app.simplecloud.api.internal.model.PersistentServerImpl;
 import app.simplecloud.api.internal.model.ServerSettings;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -14,8 +13,7 @@ public final class HttpPersistentServerMapper {
     }
 
     public static PersistentServer fromSummary(ModelsPersistentServerSummary summary) {
-        var configs = new EditableServerConfigs(
-                HttpServerConfigs.toSource(summary.getSource()), HttpServerConfigs.toWorkflows(summary.getWorkflows()));
+        var configs = new HttpServerConfigs(summary.getSource(), summary.getWorkflows());
         ServerSettings settings = new ServerSettings(
                 summary.getName(), summary.getType(),
                 summary.getMinMemory(), summary.getMaxMemory(), summary.getMaxPlayers(),
@@ -27,8 +25,7 @@ public final class HttpPersistentServerMapper {
     }
 
     public static PersistentServer fromCreateResponse(ModelsCreatePersistentServerResponse response) {
-        var configs = new EditableServerConfigs(
-                HttpServerConfigs.toSource(response.getSource()), HttpServerConfigs.toWorkflows(response.getWorkflows()));
+        var configs = new HttpServerConfigs(response.getSource(), response.getWorkflows());
         ServerSettings settings = new ServerSettings(
                 response.getName(), response.getType(),
                 response.getMinMemory(), response.getMaxMemory(), response.getMaxPlayers(),
@@ -40,8 +37,7 @@ public final class HttpPersistentServerMapper {
     }
 
     public static PersistentServer fromUpdateResponse(ModelsUpdatePersistentServerResponse response) {
-        var configs = new EditableServerConfigs(
-                HttpServerConfigs.toSource(response.getSource()), HttpServerConfigs.toWorkflows(response.getWorkflows()));
+        var configs = new HttpServerConfigs(response.getSource(), response.getWorkflows());
         ServerSettings settings = new ServerSettings(
                 response.getName(), response.getType(),
                 response.getMinMemory(), response.getMaxMemory(), response.getMaxPlayers(),
@@ -53,8 +49,7 @@ public final class HttpPersistentServerMapper {
     }
 
     public static PersistentServer fromInfo(ModelsPersistentServerInfo info) {
-        var configs = new EditableServerConfigs(
-                HttpServerConfigs.toSource(info.getSource()), HttpServerConfigs.toWorkflows(info.getWorkflows()));
+        var configs = new HttpServerConfigs(info.getSource(), info.getWorkflows());
         ServerSettings settings = new ServerSettings(
                 info.getName(), info.getType(),
                 info.getMinMemory(), info.getMaxMemory(), info.getMaxPlayers(),

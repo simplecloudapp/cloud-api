@@ -10,6 +10,7 @@ import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.group.WorkflowWhen;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.model.ServerConfigs;
 import app.simplecloud.api.web.models.ModelsDeploymentConfig;
 import app.simplecloud.api.web.models.ModelsDeploymentHost;
 import app.simplecloud.api.web.models.ModelsScalingConfig;
@@ -22,21 +23,51 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-final class HttpServerConfigs {
-    private HttpServerConfigs() {
+final class HttpServerConfigs implements ServerConfigs {
+    private final @Nullable ModelsSourceConfig source;
+    private final @Nullable ModelsWorkflowsConfig workflows;
+    private final @Nullable ModelsDeploymentConfig deployment;
+    private final @Nullable ModelsScalingConfig scaling;
+
+    HttpServerConfigs(@Nullable ModelsSourceConfig source, @Nullable ModelsWorkflowsConfig workflows) {
+        this(source, workflows, null, null);
     }
 
-    static @Nullable SourceConfig toSource(@Nullable ModelsSourceConfig config) {
-        if (config == null) {
+    HttpServerConfigs(@Nullable ModelsSourceConfig source, @Nullable ModelsWorkflowsConfig workflows,
+                      @Nullable ModelsDeploymentConfig deployment, @Nullable ModelsScalingConfig scaling) {
+        this.source = source;
+        this.workflows = workflows;
+        this.deployment = deployment;
+        this.scaling = scaling;
+    }
+
+    @Override
+    public @Nullable SourceConfig getSource() {
+        if (source == null) {
             return null;
         }
         SourceConfig result = new SourceConfig();
-        if (config.getType() != null) {
-            result.setType(SourceType.valueOf(config.getType().name()));
+        if (source.getType() != null) {
+            result.setType(SourceType.valueOf(source.getType().name()));
         }
-        result.setBlueprint(config.getBlueprint());
-        result.setImage(config.getImage());
+        result.setBlueprint(source.getBlueprint());
+        result.setImage(source.getImage());
         return result;
+    }
+
+    @Override
+    public @Nullable WorkflowsConfig getWorkflows() {
+        return toWorkflows(workflows);
+    }
+
+    @Override
+    public @Nullable DeploymentConfig getDeployment() {
+        return toDeployment(deployment);
+    }
+
+    @Override
+    public @Nullable ScalingConfig getScaling() {
+        return toScaling(scaling);
     }
 
     static @Nullable SourceConfig toSource(@Nullable ModelsSourceInfo info) {

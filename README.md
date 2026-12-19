@@ -73,7 +73,7 @@ compileOnly 'app.simplecloud.api:api:VERSION'
 </dependencies>
 ```
 
-#### Updating properties in 0.1.0-platform.64
+#### Updating properties and configurations in 0.1.0-platform.64
 
 Maps and tag lists returned by the Java API are read-only, including nested maps and lists.
 Editing them throws `UnsupportedOperationException`, even with synchronization off.
@@ -86,6 +86,21 @@ api.server().updateServerProperty(server.getServerId(), "gameState", "INGAME");
 For request objects, set the properties or tags on the builder or use the request's setter.
 Requests copy the maps and tag lists you supply, including nested maps and lists.
 You can still edit your original collections.
+
+On a `Group` or `PersistentServer`, each call to `getSource()` or `getWorkflows()` returns
+an independent, editable copy when the configuration exists. The same applies to
+`getScaling()` and `getDeployment()` on a `Group`, including nested settings. Keep the copy
+you edit and send it in an update. Calling the getter again gives you the original
+settings, even with synchronization off.
+
+```java
+ScalingConfig scaling = group.getScaling();
+if (scaling != null) {
+    scaling.setMinServers(2);
+    UpdateGroupRequest update = UpdateGroupRequest.builder().scaling(scaling).build();
+    api.group().updateGroup(group.getServerGroupId(), update);
+}
+```
 
 #### Sharing connections
 

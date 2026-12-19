@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.web;
 
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.internal.model.EditableServerConfigs;
 import app.simplecloud.api.internal.model.GroupImpl;
 import app.simplecloud.api.internal.model.ServerSettings;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupResponse;
@@ -14,9 +13,8 @@ public final class HttpGroupMapper {
     }
 
     public static Group fromSummary(ModelsServerGroupSummary summary) {
-        var configs = new EditableServerConfigs(
-                HttpServerConfigs.toSource(summary.getSource()), HttpServerConfigs.toWorkflows(summary.getWorkflows()),
-                HttpServerConfigs.toDeployment(summary.getDeployment()), HttpServerConfigs.toScaling(summary.getScaling()));
+        var configs = new HttpServerConfigs(summary.getSource(), summary.getWorkflows(),
+                summary.getDeployment(), summary.getScaling());
         ServerSettings settings = new ServerSettings(
                 summary.getName(), summary.getType(),
                 summary.getMinMemory(), summary.getMaxMemory(), summary.getMaxPlayers(),
@@ -27,9 +25,8 @@ public final class HttpGroupMapper {
     }
 
     public static Group fromCreateResponse(ModelsCreateServerGroupResponse response) {
-        var configs = new EditableServerConfigs(
-                HttpServerConfigs.toSource(response.getSource()), HttpServerConfigs.toWorkflows(response.getWorkflows()),
-                HttpServerConfigs.toDeployment(response.getDeployment()), HttpServerConfigs.toScaling(response.getScaling()));
+        var configs = new HttpServerConfigs(response.getSource(), response.getWorkflows(),
+                response.getDeployment(), response.getScaling());
         ServerSettings settings = new ServerSettings(
                 response.getName(), response.getType(),
                 response.getMinMemory(), response.getMaxMemory(), response.getMaxPlayers(),
@@ -40,9 +37,8 @@ public final class HttpGroupMapper {
     }
 
     public static Group fromUpdateResponse(ModelsUpdateServerGroupResponse response) {
-        var configs = new EditableServerConfigs(
-                HttpServerConfigs.toSource(response.getSource()), HttpServerConfigs.toWorkflows(response.getWorkflows()),
-                HttpServerConfigs.toDeployment(response.getDeployment()), HttpServerConfigs.toScaling(response.getScaling()));
+        var configs = new HttpServerConfigs(response.getSource(), response.getWorkflows(),
+                response.getDeployment(), response.getScaling());
         ServerSettings settings = new ServerSettings(
                 response.getName(), response.getType(),
                 response.getMinMemory(), response.getMaxMemory(), response.getMaxPlayers(),

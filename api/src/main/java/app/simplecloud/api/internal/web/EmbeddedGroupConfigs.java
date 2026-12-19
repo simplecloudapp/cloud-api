@@ -18,10 +18,9 @@ import java.util.Map;
 final class EmbeddedGroupConfigs implements ServerConfigs {
     private static final Gson GSON = new Gson();
     private final ModelsServerGroupInfo info;
-    private SourceConfig source;
-    private WorkflowsConfig workflows;
-    private DeploymentConfig deployment;
-    private ScalingConfig scaling;
+    private volatile @Nullable ModelsWorkflowsConfig workflows;
+    private volatile @Nullable ModelsDeploymentConfig deployment;
+    private volatile @Nullable ModelsScalingConfig scaling;
 
     EmbeddedGroupConfigs(ModelsServerGroupInfo info) {
         this.info = info;
@@ -29,47 +28,37 @@ final class EmbeddedGroupConfigs implements ServerConfigs {
 
     @Override
     public @Nullable SourceConfig getSource() {
-        if (source == null) {
-            source = HttpServerConfigs.toSource(info.getSource());
-        }
-        return source;
+        return HttpServerConfigs.toSource(info.getSource());
     }
 
     @Override
     public @Nullable WorkflowsConfig getWorkflows() {
         if (workflows == null) {
-            var config = readConfig(info.getWorkflowsConfig(), ModelsWorkflowsConfig.class);
-            workflows = HttpServerConfigs.toWorkflows(config);
+            workflows = readConfig(info.getWorkflowsConfig(), ModelsWorkflowsConfig.class);
         }
-        return workflows;
+        return HttpServerConfigs.toWorkflows(workflows);
     }
 
     @Override
     public @Nullable ScalingConfig getScaling() {
         if (scaling == null) {
-            var config = readConfig(info.getScalingConfig(), ModelsScalingConfig.class);
-            scaling = HttpServerConfigs.toScaling(config);
+            scaling = readConfig(info.getScalingConfig(), ModelsScalingConfig.class);
         }
-        return scaling;
+        return HttpServerConfigs.toScaling(scaling);
     }
 
     @Override
     public @Nullable DeploymentConfig getDeployment() {
         if (deployment == null) {
-            deployment = readDeployment();
+            deployment = readConfig(info.getDeploymentConfig(), ModelsDeploymentConfig.class);
         }
-        return deployment;
-    }
-
-    private @Nullable DeploymentConfig readDeployment() {
-        var config = readConfig(info.getDeploymentConfig(), ModelsDeploymentConfig.class);
-        if (config != null && config.getStrategy() != null) {
-            return HttpServerConfigs.toDeployment(config);
+        if (deployment != null && deployment.getStrategy() != null) {
+            return HttpServerConfigs.toDeployment(deployment);
         }
         if (info.getDeploymentStrategy() == null) {
-            return HttpServerConfigs.toDeployment(config);
+            return HttpServerConfigs.toDeployment(deployment);
         }
-        DeploymentConfig result = config == null ? new DeploymentConfig() : HttpServerConfigs.toDeployment(config);
+        DeploymentConfig result = deployment == null ? new DeploymentConfig() : HttpServerConfigs.toDeployment(deployment);
         result.setStrategy(HttpServerConfigs.parseStrategy(info.getDeploymentStrategy()));
         return result;
     }

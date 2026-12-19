@@ -51,7 +51,8 @@ public interface ServerBase {
     @Nullable Integer getMaxPlayers();
 
     /**
-     * Returns the source configuration.
+     * Returns an editable copy of the source configuration.
+     * Changes to the copy leave this resource unchanged.
      *
      * <p>Defines whether servers use a blueprint or container image.
      *
@@ -60,7 +61,8 @@ public interface ServerBase {
     @Nullable SourceConfig getSource();
 
     /**
-     * Returns the workflows configuration.
+     * Returns an editable copy of the workflows configuration, including its lists.
+     * Changes to the copy leave this resource unchanged.
      *
      * <p>Defines automated workflows to run on server lifecycle events.
      * A null or empty workflow list means there are no workflows to run.

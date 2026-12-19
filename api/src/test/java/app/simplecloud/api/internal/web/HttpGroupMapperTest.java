@@ -5,6 +5,7 @@ import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.web.models.ModelsBlueprintInfo;
+import app.simplecloud.api.web.models.ModelsScaleDownConfig;
 import app.simplecloud.api.web.models.ModelsScalingConfig;
 import app.simplecloud.api.web.models.ModelsScalingMode;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;
@@ -71,7 +72,22 @@ class HttpGroupMapperTest {
     }
 
     @Test
-    void embeddedGroupKeepsBlueprintAndEditableDeployment() {
+    void editingScalingForAnUpdateLeavesTheGroupUnchanged() {
+        var scaling = new ModelsScalingConfig().minServers(2)
+                .scaleDown(new ModelsScaleDownConfig().idleTime("5m"));
+        Group group = HttpGroupMapper.fromSummary(new ModelsServerGroupSummary().scaling(scaling));
+
+        var edit = group.getScaling();
+        edit.setMinServers(8);
+        edit.getScaleDown().setIdleTime("1h");
+
+        assertEquals(8, edit.getMinServers());
+        assertEquals(2, group.getScaling().getMinServers());
+        assertEquals("5m", group.getScaling().getScaleDown().getIdleTime());
+    }
+
+    @Test
+    void editingSourceAndDeploymentLeavesTheEmbeddedGroupUnchanged() {
         ModelsSourceInfo source = new ModelsSourceInfo()
                 .type("blueprint")
                 .blueprint(new ModelsBlueprintInfo().id("bp-1"));
@@ -83,11 +99,14 @@ class HttpGroupMapperTest {
         Group group = HttpGroupMapper.fromInfo(info);
 
         assertNull(group.getMaxPlayers());
+        group.getSource().setBlueprint("other");
+        var deployment = group.getDeployment();
+        deployment.setStrategy(DeploymentStrategy.BLACKLIST);
+        deployment.getHosts()[0].setName("other");
+
         assertEquals("bp-1", group.getSource().getBlueprint());
         assertEquals(DeploymentStrategy.WHITELIST, group.getDeployment().getStrategy());
         assertEquals("host-1", group.getDeployment().getHosts()[0].getName());
-        group.getDeployment().setStrategy(DeploymentStrategy.BLACKLIST);
-        assertEquals(DeploymentStrategy.BLACKLIST, group.getDeployment().getStrategy());
     }
 
     @Test

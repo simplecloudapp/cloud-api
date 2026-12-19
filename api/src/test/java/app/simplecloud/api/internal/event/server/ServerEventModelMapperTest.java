@@ -8,6 +8,7 @@ import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
 import build.buf.gen.simplecloud.controller.v2.ServerStartedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerUpdatedEvent;
+import build.buf.gen.simplecloud.controller.v2.WorkflowConfig;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -63,6 +64,29 @@ class ServerEventModelMapperTest {
         assertThrows(UnsupportedOperationException.class, server.getProperties()::clear);
         assertThrows(UnsupportedOperationException.class, server.getPersistentServer().getProperties()::clear);
         assertThrows(UnsupportedOperationException.class, server.getPersistentServer().getTags()::clear);
+    }
+
+    @Test
+    void editingWorkflowListsLeavesBothKindsOfEventParentUnchanged() {
+        var base = BaseServerConfig.newBuilder()
+                .setWorkflows(WorkflowConfig.newBuilder().addManual("backup"))
+                .build();
+        var groupEvent = ServerUpdatedEvent.newBuilder()
+                .setServerGroupId("group")
+                .setGroupConfig(ServerGroupConfig.newBuilder().setBaseConfig(base))
+                .build();
+        var persistentEvent = ServerUpdatedEvent.newBuilder()
+                .setPersistentServerId("persistent")
+                .setPersistentServerConfig(PersistentServerConfig.newBuilder().setBaseConfig(base))
+                .build();
+        var group = new ServerUpdatedEventImpl(groupEvent).getServer().getGroup();
+        var persistent = new ServerUpdatedEventImpl(persistentEvent).getServer().getPersistentServer();
+
+        group.getWorkflows().getManual().clear();
+        persistent.getWorkflows().getManual().clear();
+
+        assertEquals(List.of("backup"), group.getWorkflows().getManual());
+        assertEquals(List.of("backup"), persistent.getWorkflows().getManual());
     }
 
     @Test
