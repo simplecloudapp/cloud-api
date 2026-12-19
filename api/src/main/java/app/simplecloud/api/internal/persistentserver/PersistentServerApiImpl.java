@@ -88,8 +88,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectPersistentServerReadApi(mode).findPersistentServerById(id));
+        return awaitPersistentServerReader().thenCompose(reader -> reader.findPersistentServerById(id));
     }
 
     @Override
@@ -106,8 +105,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectPersistentServerReadApi(mode).findPersistentServerByName(name));
+        return awaitPersistentServerReader().thenCompose(reader -> reader.findPersistentServerByName(name));
     }
 
     @Override
@@ -118,8 +116,11 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             return CompletableFuture.failedFuture(refusal);
         }
         PersistentServerFilters filters = query == null ? null : PersistentServerFilters.copyOf(query);
-        return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectPersistentServerReadApi(mode).listPersistentServers(filters));
+        return awaitPersistentServerReader().thenCompose(reader -> reader.listPersistentServers(filters));
+    }
+
+    private CompletableFuture<PersistentServerReadApi> awaitPersistentServerReader() {
+        return networkCopy.awaitReadMode().thenApply(this::selectPersistentServerReadApi);
     }
 
     private PersistentServerReadApi selectPersistentServerReadApi(ReadMode mode) {
@@ -145,117 +146,120 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     @Override
     public CompletableFuture<PersistentServer> createPersistentServer(CreatePersistentServerRequest request) {
         return CompletableFuture.supplyAsync(() -> {
-            WorkflowsConfig effectiveWorkflows = createRequestDefaults.defaultWorkflows(request.getWorkflows());
-            CreateBlueprintRequest effectiveCreateBlueprint = createRequestDefaults.defaultInlineBlueprint(
-                    request.getCreateBlueprint(),
-                    effectiveWorkflows
-            );
-            GroupServerType effectiveType = createRequestDefaults.defaultType(request.getType());
-            int effectiveMaxPlayers = createRequestDefaults.defaultMaxPlayers(request.getMaxPlayers());
-            boolean effectiveActive = createRequestDefaults.defaultActive(request.getActive());
-            Map<String, Object> effectiveProperties = createRequestDefaults.defaultProperties(request.getProperties());
-            List<String> effectiveTags = createRequestDefaults.defaultTags(request.getName(), request.getTags());
-
-            inlineBlueprintSupport.validateInlineBlueprintSource(effectiveCreateBlueprint, request.getSource());
-
-            ModelsCreatePersistentServerRequest apiRequest = new ModelsCreatePersistentServerRequest();
-            apiRequest.setName(request.getName());
-            apiRequest.setMinMemory(request.getMinMemory());
-            apiRequest.setMaxMemory(request.getMaxMemory());
-            apiRequest.setMaxPlayers(effectiveMaxPlayers);
-            apiRequest.setActive(effectiveActive);
-            apiRequest.setPriority(request.getPriority());
-            apiRequest.setServerhostId(request.getServerhostId());
-            apiRequest.setProperties(effectiveProperties);
-            apiRequest.setTags(effectiveTags);
-            apiRequest.setType(ModelsCreatePersistentServerRequest.TypeEnum.valueOf(effectiveType.name()));
-            apiRequest.setWorkflows(convertWorkflowsConfig(effectiveWorkflows));
-
-            String createdBlueprintId = null;
             try {
-                createdBlueprintId = inlineBlueprintSupport.createBlueprint(request.getName(), effectiveCreateBlueprint);
-                SourceConfig effectiveSource = createdBlueprintId != null
-                        ? inlineBlueprintSupport.buildInlineBlueprintSource(request.getSource(), createdBlueprintId)
-                        : request.getSource();
-                if (effectiveSource != null) {
-                    apiRequest.setSource(convertSourceConfig(effectiveSource));
-                }
+                var response = requestPersistentServerCreation(request);
+                StateRevision revision = StateRevision.fromHttpResponse(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ApiResponse<ModelsCreatePersistentServerResponse> httpResponse;
-                try {
-                    httpResponse = persistentServersApi.createPersistentServerWithHttpInfo(
-                            options.getNetworkId(),
-                            apiRequest
-                    );
-                } catch (ApiException e) {
-                    String blueprintId = createdBlueprintId;
-                    throw inlineBlueprintSupport.rollBackAfterCreateFailure(
-                            "persistent server",
-                            blueprintId,
-                            e,
-                            () -> persistentServerExistsWithBlueprint(request.getName(), blueprintId)
-                    );
-                }
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                ModelsCreatePersistentServerResponse response = httpResponse.getData();
-
-                // Invalidate list caches (new persistent server created)
-                cache.invalidateAll(QueryKey.of("persistentServers"));
-                cache.invalidateAll(QueryKey.of("persistentServer", "name"));
-
-                return HttpPersistentServerMapper.fromCreateResponse(response);
+                var data = response.getData();
+                invalidatePersistentServerLists();
+                return HttpPersistentServerMapper.fromCreateResponse(data);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
+    private ApiResponse<ModelsCreatePersistentServerResponse> requestPersistentServerCreation(
+            CreatePersistentServerRequest request
+    ) throws ApiException {
+        WorkflowsConfig workflows = createRequestDefaults.defaultWorkflows(request.getWorkflows());
+        CreateBlueprintRequest blueprint = createRequestDefaults.defaultInlineBlueprint(
+                request.getCreateBlueprint(),
+                workflows
+        );
+        ModelsCreatePersistentServerRequest apiRequest = buildCreatePersistentServerRequest(request, workflows, blueprint);
+
+        String blueprintId = inlineBlueprintSupport.createBlueprint(request.getName(), blueprint);
+        SourceConfig source = blueprintId != null
+                ? inlineBlueprintSupport.buildInlineBlueprintSource(request.getSource(), blueprintId)
+                : request.getSource();
+        if (source != null) {
+            apiRequest.setSource(convertSourceConfig(source));
+        }
+
+        try {
+            return persistentServersApi.createPersistentServerWithHttpInfo(options.getNetworkId(), apiRequest);
+        } catch (ApiException e) {
+            throw inlineBlueprintSupport.rollBackAfterCreateFailure(
+                    "persistent server",
+                    blueprintId,
+                    e,
+                    () -> persistentServerExistsWithBlueprint(request.getName(), blueprintId)
+            );
+        }
+    }
+
+    private ModelsCreatePersistentServerRequest buildCreatePersistentServerRequest(
+            CreatePersistentServerRequest request,
+            WorkflowsConfig workflows,
+            @Nullable CreateBlueprintRequest blueprint
+    ) {
+        GroupServerType effectiveType = createRequestDefaults.defaultType(request.getType());
+        int effectiveMaxPlayers = createRequestDefaults.defaultMaxPlayers(request.getMaxPlayers());
+        boolean effectiveActive = createRequestDefaults.defaultActive(request.getActive());
+        Map<String, Object> effectiveProperties = createRequestDefaults.defaultProperties(request.getProperties());
+        List<String> effectiveTags = createRequestDefaults.defaultTags(request.getName(), request.getTags());
+
+        inlineBlueprintSupport.validateInlineBlueprintSource(blueprint, request.getSource());
+
+        ModelsCreatePersistentServerRequest apiRequest = new ModelsCreatePersistentServerRequest();
+        apiRequest.setName(request.getName());
+        apiRequest.setMinMemory(request.getMinMemory());
+        apiRequest.setMaxMemory(request.getMaxMemory());
+        apiRequest.setMaxPlayers(effectiveMaxPlayers);
+        apiRequest.setActive(effectiveActive);
+        apiRequest.setPriority(request.getPriority());
+        apiRequest.setServerhostId(request.getServerhostId());
+        apiRequest.setProperties(effectiveProperties);
+        apiRequest.setTags(effectiveTags);
+        apiRequest.setType(ModelsCreatePersistentServerRequest.TypeEnum.valueOf(effectiveType.name()));
+        apiRequest.setWorkflows(convertWorkflowsConfig(workflows));
+        return apiRequest;
+    }
+
     @Override
     public CompletableFuture<PersistentServer> updatePersistentServer(String id, UpdatePersistentServerRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchPersistentServerRequest apiRequest = new ModelsPatchPersistentServerRequest();
-                apiRequest.setName(request.getName());
-                apiRequest.setMinMemory(request.getMinMemory());
-                apiRequest.setMaxMemory(request.getMaxMemory());
-                apiRequest.setMaxPlayers(request.getMaxPlayers());
-                apiRequest.setActive(request.getActive());
-                apiRequest.setPriority(request.getPriority());
-                apiRequest.setServerhostId(request.getServerhostId());
-                apiRequest.setProperties(request.getProperties());
-                apiRequest.setTags(request.getTags());
+                var response = requestPersistentServerUpdate(id, request);
+                StateRevision revision = StateRevision.fromHttpResponse(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                if (request.getType() != null) {
-                    apiRequest.setType(ModelsPatchPersistentServerRequest.TypeEnum.valueOf(request.getType().name()));
-                }
-                if (request.getSource() != null) {
-                    apiRequest.setSource(convertSourceConfig(request.getSource()));
-                }
-                if (request.getWorkflows() != null) {
-                    apiRequest.setWorkflows(convertWorkflowsConfig(request.getWorkflows()));
-                }
-
-                ApiResponse<ModelsUpdatePersistentServerResponse> httpResponse = persistentServersApi.patchPersistentServerWithHttpInfo(
-                        options.getNetworkId(),
-                        id,
-                        apiRequest
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                ModelsUpdatePersistentServerResponse response = httpResponse.getData();
-
-                cache.invalidate(QueryKey.of("persistentServer", id));
-                cache.invalidateAll(QueryKey.of("persistentServers"));
-                cache.invalidateAll(QueryKey.of("persistentServer", "name"));
-
-                return HttpPersistentServerMapper.fromUpdateResponse(response);
+                var data = response.getData();
+                invalidatePersistentServerCache(id);
+                return HttpPersistentServerMapper.fromUpdateResponse(data);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
+    }
+
+    private ApiResponse<ModelsUpdatePersistentServerResponse> requestPersistentServerUpdate(
+            String id, UpdatePersistentServerRequest request
+    ) throws ApiException {
+        ModelsPatchPersistentServerRequest apiRequest = new ModelsPatchPersistentServerRequest();
+        apiRequest.setName(request.getName());
+        apiRequest.setMinMemory(request.getMinMemory());
+        apiRequest.setMaxMemory(request.getMaxMemory());
+        apiRequest.setMaxPlayers(request.getMaxPlayers());
+        apiRequest.setActive(request.getActive());
+        apiRequest.setPriority(request.getPriority());
+        apiRequest.setServerhostId(request.getServerhostId());
+        apiRequest.setProperties(request.getProperties());
+        apiRequest.setTags(request.getTags());
+
+        if (request.getType() != null) {
+            apiRequest.setType(ModelsPatchPersistentServerRequest.TypeEnum.valueOf(request.getType().name()));
+        }
+        if (request.getSource() != null) {
+            apiRequest.setSource(convertSourceConfig(request.getSource()));
+        }
+        if (request.getWorkflows() != null) {
+            apiRequest.setWorkflows(convertWorkflowsConfig(request.getWorkflows()));
+        }
+
+        return persistentServersApi.patchPersistentServerWithHttpInfo(options.getNetworkId(), id, apiRequest);
     }
 
     @Override
@@ -263,19 +267,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return CompletableFuture.runAsync(() -> {
             try {
                 String blueprintId = findAttachedBlueprintId(id);
-
-                ApiResponse<ModelsDeletePersistentServerResponse> httpResponse = persistentServersApi.deletePersistentServerWithHttpInfo(
-                        options.getNetworkId(),
-                        id
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                // Invalidate this persistent server and list caches
-                cache.invalidate(QueryKey.of("persistentServer", id));
-                cache.invalidateAll(QueryKey.of("persistentServers"));
-                cache.invalidateAll(QueryKey.of("persistentServer", "name"));
-
+                StateRevision revision = requestPersistentServerDeletion(id);
+                networkCopy.awaitWriteRevision(revision);
+                invalidatePersistentServerCache(id);
                 inlineBlueprintSupport.deleteBlueprint(blueprintId);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -283,62 +277,69 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         }, executor);
     }
 
+    private @Nullable StateRevision requestPersistentServerDeletion(String id) throws ApiException {
+        var response = persistentServersApi.deletePersistentServerWithHttpInfo(options.getNetworkId(), id);
+        return StateRevision.fromHttpResponse(response);
+    }
+
     @Override
     public CompletableFuture<Map<String, Object>> updatePersistentServerProperties(String id, Map<String, Object> properties) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
-                request.setProperties(properties);
+                var response = requestPersistentServerPropertyUpdate(id, properties);
+                StateRevision revision = StateRevision.fromHttpResponse(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ApiResponse<ModelsPatchPropertiesResponse> httpResponse = persistentServersApi.patchPersistentServerPropertiesWithHttpInfo(
-                        options.getNetworkId(),
-                        id,
-                        request
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                ModelsPatchPropertiesResponse response = httpResponse.getData();
-
-                // Invalidate persistent server cache (properties changed)
-                cache.invalidate(QueryKey.of("persistentServer", id));
-                cache.invalidateAll(QueryKey.of("persistentServers"));
-                cache.invalidateAll(QueryKey.of("persistentServer", "name"));
-
-                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
+                var data = response.getData();
+                invalidatePersistentServerCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
+    private ApiResponse<ModelsPatchPropertiesResponse> requestPersistentServerPropertyUpdate(
+            String id, Map<String, Object> properties
+    ) throws ApiException {
+        ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
+        request.setProperties(properties);
+        return persistentServersApi.patchPersistentServerPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
     @Override
     public CompletableFuture<Map<String, Object>> deletePersistentServerProperties(String id, List<String> keys) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
-                request.setKeys(keys);
+                var response = requestPersistentServerPropertyDeletion(id, keys);
+                StateRevision revision = StateRevision.fromHttpResponse(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ApiResponse<ModelsDeletePropertiesResponse> httpResponse = persistentServersApi.deletePersistentServerPropertiesWithHttpInfo(
-                        options.getNetworkId(),
-                        id,
-                        request
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                ModelsDeletePropertiesResponse response = httpResponse.getData();
-
-                // Invalidate persistent server cache (properties changed)
-                cache.invalidate(QueryKey.of("persistentServer", id));
-                cache.invalidateAll(QueryKey.of("persistentServers"));
-                cache.invalidateAll(QueryKey.of("persistentServer", "name"));
-
-                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
+                var data = response.getData();
+                invalidatePersistentServerCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
+    }
+
+    private ApiResponse<ModelsDeletePropertiesResponse> requestPersistentServerPropertyDeletion(
+            String id, List<String> keys
+    ) throws ApiException {
+        ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
+        request.setKeys(keys);
+        return persistentServersApi.deletePersistentServerPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
+    private void invalidatePersistentServerCache(String id) {
+        cache.invalidate(QueryKey.of("persistentServer", id));
+        invalidatePersistentServerLists();
+    }
+
+    private void invalidatePersistentServerLists() {
+        cache.invalidateAll(QueryKey.of("persistentServers"));
+        cache.invalidateAll(QueryKey.of("persistentServer", "name"));
     }
 
     private ModelsSourceConfig convertSourceConfig(SourceConfig config) {

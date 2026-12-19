@@ -28,8 +28,6 @@ import app.simplecloud.api.web.models.ModelsPatchPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
 import app.simplecloud.api.web.models.ModelsPatchServerRequest;
 import app.simplecloud.api.web.models.ModelsPatchServerResponse;
-import app.simplecloud.api.web.models.ModelsStopServerResponse;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -69,8 +67,7 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectServerReadApi(mode).findServerById(id));
+        return awaitServerReader().thenCompose(reader -> reader.findServerById(id));
     }
 
     @Override
@@ -87,8 +84,7 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectServerReadApi(mode).findServerByNumericalId(groupName, numericalId));
+        return awaitServerReader().thenCompose(reader -> reader.findServerByNumericalId(groupName, numericalId));
     }
 
     @Override
@@ -98,8 +94,7 @@ public class ServerApiImpl implements ServerApi {
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectServerReadApi(mode).listServersByGroup(groupName));
+        return awaitServerReader().thenCompose(reader -> reader.listServersByGroup(groupName));
     }
 
     @Override
@@ -110,8 +105,11 @@ public class ServerApiImpl implements ServerApi {
             return CompletableFuture.failedFuture(refusal);
         }
         ServerFilters filters = query == null ? null : ServerFilters.copyOf(query);
-        return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectServerReadApi(mode).listServers(filters));
+        return awaitServerReader().thenCompose(reader -> reader.listServers(filters));
+    }
+
+    private CompletableFuture<ServerReadApi> awaitServerReader() {
+        return networkCopy.awaitReadMode().thenApply(this::selectServerReadApi);
     }
 
     private ServerReadApi selectServerReadApi(ReadMode mode) {
@@ -131,53 +129,30 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Void> stopServer(String id) {
         return CompletableFuture.runAsync(() -> {
             try {
-                ApiResponse<ModelsStopServerResponse> httpResponse = serversApi.stopServerWithHttpInfo(
-                        this.options.getNetworkId(),
-                        id
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                // Invalidate this server and list caches
-                cache.invalidate(QueryKey.of("server", id));
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
+                StateRevision revision = requestServerStop(id);
+                networkCopy.awaitWriteRevision(revision);
+                invalidateServerCache(id);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
+    private @Nullable StateRevision requestServerStop(String id) throws ApiException {
+        var response = serversApi.stopServerWithHttpInfo(options.getNetworkId(), id);
+        return StateRevision.fromHttpResponse(response);
+    }
+
     @Override
     public CompletableFuture<Server> updateServer(String id, UpdateServerRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchServerRequest patchRequest = getModelsPatchServerRequest(request);
+                var response = requestServerUpdate(id, request);
+                StateRevision revision = StateRevision.fromHttpResponse(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ApiResponse<ModelsPatchServerResponse> httpResponse = serversApi.patchServerWithHttpInfo(
-                        this.options.getNetworkId(),
-                        id,
-                        patchRequest
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                ModelsPatchServerResponse response = httpResponse.getData();
-
-                if (response.getServer() == null) {
-                    throw new CloudApiException(
-                            CloudApiException.Reason.UNKNOWN,
-                            "Server update response did not contain server data"
-                    );
-                }
-
-                Server server = HttpServerMapper.fromSummary(response.getServer());
-
-                // Update cache with new data and invalidate list caches
-                cache.set(QueryKey.of("server", id), server);
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
-
+                Server server = readUpdatedServer(response.getData());
+                updateServerCache(id, server);
                 return server;
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -185,8 +160,9 @@ public class ServerApiImpl implements ServerApi {
         }, executor);
     }
 
-    @NotNull
-    private static ModelsPatchServerRequest getModelsPatchServerRequest(UpdateServerRequest request) {
+    private ApiResponse<ModelsPatchServerResponse> requestServerUpdate(
+            String id, UpdateServerRequest request
+    ) throws ApiException {
         ModelsPatchServerRequest patchRequest = new ModelsPatchServerRequest();
         patchRequest.setMaxMemory(request.getMaxMemory());
         patchRequest.setMaxPlayers(request.getMaxPlayers());
@@ -195,7 +171,17 @@ public class ServerApiImpl implements ServerApi {
         if (request.getState() != null) {
             patchRequest.setState(ModelsPatchServerRequest.StateEnum.valueOf(request.getState().name()));
         }
-        return patchRequest;
+        return serversApi.patchServerWithHttpInfo(options.getNetworkId(), id, patchRequest);
+    }
+
+    private static Server readUpdatedServer(ModelsPatchServerResponse response) {
+        if (response.getServer() == null) {
+            throw new CloudApiException(
+                    CloudApiException.Reason.UNKNOWN,
+                    "Server update response did not contain server data"
+            );
+        }
+        return HttpServerMapper.fromSummary(response.getServer());
     }
 
     @Override
@@ -213,57 +199,64 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
-                request.setProperties(properties);
+                var response = requestServerPropertyUpdate(id, properties);
+                StateRevision revision = StateRevision.fromHttpResponse(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ApiResponse<ModelsPatchPropertiesResponse> httpResponse = serversApi.patchServerPropertiesWithHttpInfo(
-                        this.options.getNetworkId(),
-                        id,
-                        request
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                ModelsPatchPropertiesResponse response = httpResponse.getData();
-
-                // Invalidate server cache (properties changed)
-                cache.invalidate(QueryKey.of("server", id));
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
-
-                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
+                var data = response.getData();
+                invalidateServerCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
+    private ApiResponse<ModelsPatchPropertiesResponse> requestServerPropertyUpdate(
+            String id, Map<String, Object> properties
+    ) throws ApiException {
+        ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
+        request.setProperties(properties);
+        return serversApi.patchServerPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
     @Override
     public CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
-                request.setKeys(keys);
+                var response = requestServerPropertyDeletion(id, keys);
+                StateRevision revision = StateRevision.fromHttpResponse(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ApiResponse<ModelsDeletePropertiesResponse> httpResponse = serversApi.deleteServerPropertiesWithHttpInfo(
-                        this.options.getNetworkId(),
-                        id,
-                        request
-                );
-                StateRevision writtenRevision = StateRevision.fromHttpHeaders(httpResponse.getHeaders());
-                networkCopy.awaitWriteRevision(writtenRevision);
-
-                ModelsDeletePropertiesResponse response = httpResponse.getData();
-
-                // Invalidate server cache (properties changed)
-                cache.invalidate(QueryKey.of("server", id));
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
-
-                return ReadOnlyValues.copyMapOrEmpty(response.getProperties());
+                var data = response.getData();
+                invalidateServerCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
+    }
+
+    private ApiResponse<ModelsDeletePropertiesResponse> requestServerPropertyDeletion(
+            String id, List<String> keys
+    ) throws ApiException {
+        ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
+        request.setKeys(keys);
+        return serversApi.deleteServerPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
+    private void updateServerCache(String id, Server server) {
+        cache.set(QueryKey.of("server", id), server);
+        invalidateServerLists();
+    }
+
+    private void invalidateServerCache(String id) {
+        cache.invalidate(QueryKey.of("server", id));
+        invalidateServerLists();
+    }
+
+    private void invalidateServerLists() {
+        cache.invalidateAll(QueryKey.of("servers"));
+        cache.invalidateAll(QueryKey.of("server", "numerical"));
     }
 }

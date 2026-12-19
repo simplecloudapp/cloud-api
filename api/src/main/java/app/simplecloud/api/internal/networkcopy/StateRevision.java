@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.web.ApiResponse;
 import io.nats.client.impl.Headers;
 import org.jetbrains.annotations.Nullable;
 
@@ -11,7 +12,11 @@ public record StateRevision(long historyId, long revision) {
     private static final String HISTORY_HEADER = "X-SC-State-History";
     private static final String REVISION_HEADER = "X-SC-State-Revision";
 
-    public static @Nullable StateRevision fromHttpHeaders(Map<String, List<String>> headers) {
+    public static @Nullable StateRevision fromHttpResponse(ApiResponse<?> response) {
+        return fromHttpHeaders(response.getHeaders());
+    }
+
+    static @Nullable StateRevision fromHttpHeaders(Map<String, List<String>> headers) {
         // The generated HTTP client stores header names in lower case.
         List<String> historyIdValues = headers.get(HISTORY_HEADER.toLowerCase(Locale.ROOT));
         List<String> revisionValues = headers.get(REVISION_HEADER.toLowerCase(Locale.ROOT));
