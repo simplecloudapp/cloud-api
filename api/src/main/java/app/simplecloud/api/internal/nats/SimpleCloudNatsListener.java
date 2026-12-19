@@ -31,8 +31,16 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
             subscriber.start(connection);
         } catch (RuntimeException | Error failure) {
             subscribers.remove(subscriber);
+            subscriber.close();
             throw failure;
         }
+    }
+
+    void closeSubscribers() {
+        for (NatsSubscriber subscriber : subscribers) {
+            subscriber.close();
+        }
+        subscribers.clear();
     }
 
     void reportConnectionChange() {

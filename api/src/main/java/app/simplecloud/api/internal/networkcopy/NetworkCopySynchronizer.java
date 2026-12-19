@@ -44,6 +44,14 @@ public final class NetworkCopySynchronizer {
         this.loadPolicy = new SnapshotLoadPolicy(clock, random);
     }
 
+    void onSubscribed() {
+        networkCopy.deferFirstReads();
+    }
+
+    void finishStartup() {
+        networkCopy.releaseFirstReads();
+    }
+
     void onConnectionChanged() {
         networkCopy.recordConnectionChange();
     }

@@ -18,7 +18,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -118,12 +117,9 @@ public final class NatsFailoverConnectionManager {
         }
     }
 
-    public CompletionStage<Void> whenFirstConnected() {
-        return firstConnection.minimalCompletionStage();
-    }
-
     public void startSubscriber(NatsSubscriber subscriber) {
         natsListener.startSubscriber(subscriber, connectionProxy);
+        firstConnection.thenRunAsync(subscriber::onFirstConnection, Thread::startVirtualThread);
     }
 
     public void shutdown() {
@@ -134,6 +130,14 @@ public final class NatsFailoverConnectionManager {
             shutdown = true;
             connection = connectionRef.get();
         }
+        try {
+            natsListener.closeSubscribers();
+        } finally {
+            closeConnectionAndThreads(connection);
+        }
+    }
+
+    private void closeConnectionAndThreads(Connection connection) {
         try {
             flushAndClose(connection);
         } finally {

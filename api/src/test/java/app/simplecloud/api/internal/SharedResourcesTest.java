@@ -520,6 +520,7 @@ class SharedResourcesTest {
                     natsServer.url(), networkId, "secret", Duration.ofSeconds(1)
             );
             ConnectionStatus status = manager.getConnectionStatus();
+            AtomicInteger firstConnectionCount = new AtomicInteger();
             List<Connection> connectionsAtNotification = new CopyOnWriteArrayList<>();
             try {
                 manager.startSubscriber(new NatsSubscriber() {
@@ -529,11 +530,20 @@ class SharedResourcesTest {
                     }
 
                     @Override
+                    public void onFirstConnection() {
+                        firstConnectionCount.incrementAndGet();
+                    }
+
+                    @Override
+                    public void close() {
+                    }
+
+                    @Override
                     public void onConnectionChanged() {
                         connectionsAtNotification.add(currentBrokerConnectionOrFail(manager));
                     }
                 });
-                awaitCondition(() -> manager.getConnection().getStatus() == Connection.Status.CONNECTED);
+                awaitCondition(() -> firstConnectionCount.get() == 1);
                 assertTrue(status.isConnected());
                 Connection firstBrokerConnection = currentBrokerConnection(manager);
 
@@ -544,8 +554,8 @@ class SharedResourcesTest {
                 awaitCondition(() -> currentBrokerConnection(manager) != firstBrokerConnection);
                 Connection newBrokerConnection = currentBrokerConnection(manager);
 
-                // Initial connections do not notify subscribers. Only the failover can send this notification.
                 awaitCondition(() -> connectionsAtNotification.contains(newBrokerConnection));
+                assertEquals(1, firstConnectionCount.get());
                 assertTrue(status.isConnected());
             } finally {
                 manager.shutdown();

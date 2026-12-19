@@ -15,7 +15,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
-public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseable {
+public final class NetworkStateSubscriber implements NatsSubscriber {
     private static final Logger LOGGER = Logger.getLogger(NetworkStateSubscriber.class.getName());
     private static final Duration SUBSCRIPTION_FLUSH_TIMEOUT = Duration.ofSeconds(3);
     private static final Duration WARNING_INTERVAL = Duration.ofMinutes(1);
@@ -25,7 +25,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
     private final Clock clock;
     private volatile @Nullable Long lastWarningAtNanos;
     private Connection connection;
-    private Dispatcher dispatcher;
+    private volatile Dispatcher dispatcher;
 
     public NetworkStateSubscriber(String networkId, NetworkCopySynchronizer synchronizer) {
         this(networkId, synchronizer, new SystemClock());
@@ -48,13 +48,14 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
         dispatcher = connection.createDispatcher();
         dispatcher.subscribe(subjectRoot + "batch", this::handleBatchMessage);
         dispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
+        synchronizer.onSubscribed();
     }
 
-    public boolean isSubscribed() {
-        return dispatcher != null;
-    }
-
-    public void loadInitialState() {
+    @Override
+    public void onFirstConnection() {
+        if (dispatcher == null) {
+            return;
+        }
         try {
             // The broker must know both subscriptions before the Controller reads the snapshot.
             connection.flush(SUBSCRIPTION_FLUSH_TIMEOUT);
@@ -63,6 +64,8 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
             Thread.currentThread().interrupt();
         } catch (TimeoutException | RuntimeException failure) {
             LOGGER.info("Waiting for a pulse after network copy startup failed: " + failure);
+        } finally {
+            synchronizer.finishStartup();
         }
     }
 
@@ -82,6 +85,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber, AutoCloseab
             // Closing the connection already removed its subscriptions.
         } finally {
             dispatcher = null;
+            synchronizer.finishStartup();
         }
     }
 

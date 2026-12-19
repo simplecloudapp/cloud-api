@@ -32,7 +32,8 @@ class ConnectionInterruptionIntegrationTest {
         try {
             manager.startSubscriber(subscriber);
             Connection connection = subscriber.connection;
-            awaitConnected(connection);
+            assertTrue(subscriber.firstConnection.await(10, TimeUnit.SECONDS));
+            assertEquals(Connection.Status.CONNECTED, connection.getStatus());
             connection.addConnectionListener((eventConnection, event) -> {
                 connectionEvents.add(event);
                 if (event == ConnectionListener.Events.RESUBSCRIBED) {
@@ -53,6 +54,7 @@ class ConnectionInterruptionIntegrationTest {
         } finally {
             manager.shutdown();
         }
+        assertTrue(subscriber.closed);
     }
 
     @Test

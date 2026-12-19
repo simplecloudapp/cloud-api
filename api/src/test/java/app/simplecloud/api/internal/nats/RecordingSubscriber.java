@@ -6,6 +6,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 final class RecordingSubscriber implements NatsSubscriber {
+    final CountDownLatch firstConnection = new CountDownLatch(1);
+    boolean closed;
     final AtomicInteger connectionChangeCount = new AtomicInteger();
     final CountDownLatch expectedChanges;
     Connection connection;
@@ -17,6 +19,16 @@ final class RecordingSubscriber implements NatsSubscriber {
     @Override
     public void start(Connection connection) {
         this.connection = connection;
+    }
+
+    @Override
+    public void onFirstConnection() {
+        firstConnection.countDown();
+    }
+
+    @Override
+    public void close() {
+        closed = true;
     }
 
     @Override

@@ -30,7 +30,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     private final ConnectionStatus connectionStatus;
     private final Duration waitLimit;
 
-    private CompletableFuture<Void> startup = CompletableFuture.completedFuture(null);
+    private @Nullable CompletableFuture<Void> firstReadWait;
     private @Nullable NetworkContents contents;
     private @Nullable CopyConfirmation lastConfirmation;
     private long connectionChangeCount;
@@ -49,16 +49,22 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         this.waitLimit = waitLimit;
     }
 
-    public void deferReadsUntil(CompletableFuture<Void> initialLoad) {
-        // Timing out the load itself would skip it if NATS connects after the deadline.
-        startup = initialLoad.copy().completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+    void deferFirstReads() {
+        firstReadWait = new CompletableFuture<Void>()
+                .completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    void releaseFirstReads() {
+        if (firstReadWait != null) {
+            firstReadWait.complete(null);
+        }
     }
 
     public CompletableFuture<ReadMode> awaitReadMode() {
-        if (startup.isDone()) {
-            return CompletableFuture.completedFuture(getReadMode());
+        if (firstReadWait != null && !firstReadWait.isDone()) {
+            return firstReadWait.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
         }
-        return startup.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
+        return CompletableFuture.completedFuture(getReadMode());
     }
 
     private ReadMode getReadMode() {

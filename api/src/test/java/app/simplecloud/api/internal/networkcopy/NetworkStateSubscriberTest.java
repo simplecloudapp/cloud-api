@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -62,6 +63,21 @@ class NetworkStateSubscriberTest {
         new NetworkStateSubscriber("lobby-network", synchronizer).start(nats.connection());
 
         assertTrue(nats.subscribedSubjects().isEmpty());
+        assertEquals(ReadMode.HTTP, networkCopy.awaitReadMode().getNow(null));
+    }
+
+    @Test
+    void closingBeforeTheFirstConnectionReleasesReadsAndSkipsTheLoad() throws Exception {
+        subscriber.start(nats.connection());
+        var firstRead = networkCopy.awaitReadMode();
+        assertFalse(firstRead.isDone());
+
+        subscriber.close();
+        assertEquals(ReadMode.HTTP, firstRead.get(1, TimeUnit.SECONDS));
+
+        controller.enqueue(new MockResponse().setResponseCode(204));
+        subscriber.onFirstConnection();
+        assertEquals(0, controller.getRequestCount());
     }
 
     @Test
@@ -71,7 +87,6 @@ class NetworkStateSubscriberTest {
         assertEquals(Set.of(SUBJECT + "pulse", SUBJECT + "batch"), nats.subscribedSubjects());
 
         upperCaseSubscriber.close();
-        assertFalse(upperCaseSubscriber.isSubscribed());
         assertTrue(nats.subscribedSubjects().isEmpty());
     }
 

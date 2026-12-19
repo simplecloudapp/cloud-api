@@ -14,7 +14,6 @@ import okhttp3.OkHttpClient;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * The NATS connection, the HTTP client and the network copy that the {@code CloudApi} instances of one class
@@ -30,8 +29,6 @@ final class SharedResources {
     private final NatsFailoverConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
     private final NetworkCopy networkCopy;
-    private final NetworkStateSubscriber networkStateSubscriber;
-    private CompletableFuture<Void> initialLoad = CompletableFuture.completedFuture(null);
     private int instanceCount;
 
     private SharedResources(SharingKey sharingKey) {
@@ -55,25 +52,13 @@ final class SharedResources {
         ConnectionStatus connectionStatus = natsConnectionManager.getConnectionStatus();
         this.networkCopy = new NetworkCopy(connectionStatus);
         NetworkCopySynchronizer synchronizer = new NetworkCopySynchronizer(networkCopy, snapshotLoader, connectionStatus);
-        this.networkStateSubscriber = new NetworkStateSubscriber(sharingKey.networkId(), synchronizer);
+        NetworkStateSubscriber subscriber = new NetworkStateSubscriber(sharingKey.networkId(), synchronizer);
         try {
-            startNetworkSynchronization();
+            natsConnectionManager.startSubscriber(subscriber);
         } catch (RuntimeException | Error e) {
             close();
             throw e;
         }
-    }
-
-    private void startNetworkSynchronization() {
-        natsConnectionManager.startSubscriber(networkStateSubscriber);
-        if (!networkStateSubscriber.isSubscribed()) {
-            return;
-        }
-
-        var firstConnection = natsConnectionManager.whenFirstConnected();
-        initialLoad = firstConnection.toCompletableFuture()
-                .thenRunAsync(networkStateSubscriber::loadInitialState, Thread::startVirtualThread);
-        networkCopy.deferReadsUntil(initialLoad);
     }
 
     static SharedResources acquire(CloudApiOptions options) {
@@ -114,8 +99,6 @@ final class SharedResources {
 
     private void close() {
         try {
-            initialLoad.complete(null);
-            networkStateSubscriber.close();
             natsConnectionManager.shutdown();
         } finally {
             httpClient.dispatcher().executorService().shutdown();
