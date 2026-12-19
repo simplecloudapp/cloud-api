@@ -7,7 +7,6 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.LocalControllerWithCopy;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
 import app.simplecloud.api.internal.web.ApiClients;
@@ -44,9 +43,9 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateS
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -94,12 +93,11 @@ class ServerApiImplCopyTest {
     @Test
     void losingTheCopyAfterSelectionFailsOnlyThatRead() throws InterruptedException {
         localController.receive("pulse", buildPulseAtRevision5());
-        NetworkCopyServerReadApi localReader = new NetworkCopyServerReadApi(networkCopy);
         assertEquals(ReadMode.LOCAL, networkCopy.awaitReadMode().join());
 
         localController.reportConnectionChange();
 
-        CompletableFuture<List<Server>> read = localReader.getAllServers(null);
+        CompletableFuture<List<Server>> read = networkCopy.listServers(null);
         CompletionException failure = assertThrows(CompletionException.class, read::join);
         CloudApiException cause = assertInstanceOf(CloudApiException.class, failure.getCause());
         assertEquals(CloudApiException.Reason.UNAVAILABLE, cause.getReason());
@@ -322,7 +320,7 @@ class ServerApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, SERVER_STOP, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> stop.get());
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -335,7 +333,7 @@ class ServerApiImplCopyTest {
 
         Server updatedServer = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(FIRST_SERVER_ID, updatedServer.getServerId());
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -349,7 +347,7 @@ class ServerApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, update::get);
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -364,7 +362,7 @@ class ServerApiImplCopyTest {
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
         assertThrows(UnsupportedOperationException.class, properties::clear);
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -383,7 +381,7 @@ class ServerApiImplCopyTest {
         assertThrows(UnsupportedOperationException.class, properties::clear);
         assertThrows(UnsupportedOperationException.class, limits::clear);
         assertThrows(UnsupportedOperationException.class, slots::clear);
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -392,11 +390,10 @@ class ServerApiImplCopyTest {
         localController.omitRevisionHeaders();
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
-        NetworkContents contentsAfterWrites = networkCopy.findReadableContents();
+        assertFalse(networkCopy.canAnswerReads());
         localController.receive("pulse", buildPulseAtRevision5());
 
-        assertNull(contentsAfterWrites);
-        assertEquals(5, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(5);
         assertEquals(List.of(SNAPSHOT_LOAD, SNAPSHOT_LOAD), listSnapshotLoads());
     }
 

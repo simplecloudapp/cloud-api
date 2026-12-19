@@ -239,9 +239,10 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         assertEquals(ReadMode.LOCAL, networkCopy.awaitReadMode().join());
 
-        synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
+        synchronizer.handleBatch(createBatchBuilder(1, 5, 6).addServers(buildStateServer(SECOND_SERVER_ID)).build());
 
-        assertEquals(6, networkCopy.getReadableContents().join().revision());
+        Server server = networkCopy.findServerById(SECOND_SERVER_ID).join().orElseThrow();
+        assertEquals(SECOND_SERVER_ID, server.getServerId());
     }
 
     @Test

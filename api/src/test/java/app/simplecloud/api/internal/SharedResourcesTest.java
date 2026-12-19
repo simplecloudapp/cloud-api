@@ -462,7 +462,7 @@ class SharedResourcesTest {
                 // its subscriptions.
                 api.getNatsConnection().flush(Duration.ofSeconds(5));
                 publishPulse(controllerNats, copyNetworkId);
-                awaitCondition(() -> networkCopy.findReadableContents() != null);
+                awaitCondition(networkCopy::canAnswerReads);
 
                 readEachKindById(api);
                 assertEquals(0, listReadCount.get());

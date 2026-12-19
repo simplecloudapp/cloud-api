@@ -1,8 +1,8 @@
 package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.event.Subscription;
+import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
@@ -24,25 +24,28 @@ import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildBatchToRevision6;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 class ResourceEventsTest {
 
     private static final String NETWORK_ID = "0d000000-0000-4000-8000-000000000001";
     private static final String EVENT_SUBJECT = NETWORK_ID + ".event.group.created";
-    private static final long NO_READ = -1;
+    private static final String GROUP_ID = "00000000-0000-4000-8000-000000000201";
 
     private MockWebServer controllerHttp;
     private final FakeNatsConnection natsConnection = FakeNatsConnection.withoutRequests();
     private NetworkCopy networkCopy;
     private final AtomicInteger handlerCallCount = new AtomicInteger();
-    private final AtomicLong revisionReadByHandler = new AtomicLong(NO_READ);
+    private final AtomicReference<List<String>> groupsReadByHandler = new AtomicReference<>();
     private Subscription eventSubscription;
 
     @BeforeEach
@@ -62,7 +65,7 @@ class ResourceEventsTest {
         new NetworkStateSubscriber(NETWORK_ID, synchronizer).start(natsConnection.connection());
         deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);
         ResourceEvents events = new ResourceEvents(natsConnection.connection(), NETWORK_ID, "group", networkCopy);
-        eventSubscription = events.subscribe("created", message -> countCallAndRecordRevisionTheHandlerReads());
+        eventSubscription = events.subscribe("created", message -> recordGroupsVisibleToHandler());
     }
 
     @AfterEach
@@ -72,17 +75,20 @@ class ResourceEventsTest {
 
     @Test
     @Timeout(10)
-    void eventReachesItsHandlerOnceTheCopyHoldsTheRevisionItWasPublishedAt() throws InterruptedException {
+    void groupCreatedHandlerCanReadTheNewGroup() throws InterruptedException {
         Headers publishedAtRevisionSix = new Headers()
                 .put("X-SC-State-History", "1")
                 .put("X-SC-State-Revision", "6");
         Thread eventThread = Thread.ofPlatform().start(() -> deliverQuietly(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
         awaitSleepingOrDone(eventThread);
 
-        deliver(NETWORK_ID + ".state.v1.batch", buildBatchToRevision6().toByteArray(), null);
+        byte[] groupCreated = buildBatchToRevision6().toBuilder()
+                .addServerGroups(buildStateServerGroup(GROUP_ID, "lobby", "2026-11-17T09:00:00Z"))
+                .build().toByteArray();
+        deliver(NETWORK_ID + ".state.v1.batch", groupCreated, null);
         eventThread.join();
 
-        assertEquals(6, revisionReadByHandler.get());
+        assertEquals(List.of("lobby"), groupsReadByHandler.get());
     }
 
     @Test
@@ -105,7 +111,7 @@ class ResourceEventsTest {
     void eventWithoutRevisionHeadersReachesItsHandlerAtOnce() {
         assertTimeout(Duration.ofSeconds(1), () -> deliver(EVENT_SUBJECT, new byte[0], null));
 
-        assertEquals(5, revisionReadByHandler.get());
+        assertEquals(List.of(), groupsReadByHandler.get());
     }
 
     @Test
@@ -121,13 +127,15 @@ class ResourceEventsTest {
         assertTimeout(Duration.ofSeconds(1), () -> deliver(EVENT_SUBJECT, new byte[0], publishedAtRevisionSix));
 
         assertEquals(1, handlerCallCount.get());
-        assertEquals(NO_READ, revisionReadByHandler.get());
+        assertNull(groupsReadByHandler.get());
     }
 
-    private void countCallAndRecordRevisionTheHandlerReads() {
+    private void recordGroupsVisibleToHandler() {
         handlerCallCount.incrementAndGet();
-        NetworkContents contents = networkCopy.findReadableContents();
-        revisionReadByHandler.set(contents == null ? NO_READ : contents.revision());
+        if (networkCopy.canAnswerReads()) {
+            List<Group> groups = networkCopy.listGroups(null).join();
+            groupsReadByHandler.set(groups.stream().map(Group::getName).toList());
+        }
     }
 
     private void deliver(String subject, byte[] data, Headers headers) throws InterruptedException {

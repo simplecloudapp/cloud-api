@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.query.PersistentServerFilters;
+import app.simplecloud.api.internal.query.PersistentServerReadApi;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpPersistentServerMapper;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -20,7 +21,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-final class HttpPersistentServerReadApi implements InternalPersistentServerReadApi {
+final class HttpPersistentServerReadApi implements PersistentServerReadApi {
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
     private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
@@ -66,7 +67,7 @@ final class HttpPersistentServerReadApi implements InternalPersistentServerReadA
     }
 
     @Override
-    public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerFilters query) {
+    public CompletableFuture<List<PersistentServer>> listPersistentServers(@Nullable PersistentServerFilters query) {
         QueryKey key = buildQueryKey(query);
 
         return cache.fetch(key, () -> fetchPersistentServersFromController(query));

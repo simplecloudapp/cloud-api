@@ -1,16 +1,28 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.internal.query.GroupFilters;
+import app.simplecloud.api.internal.query.GroupReadApi;
+import app.simplecloud.api.internal.query.PersistentServerFilters;
+import app.simplecloud.api.internal.query.PersistentServerReadApi;
+import app.simplecloud.api.internal.query.ServerFilters;
+import app.simplecloud.api.internal.query.ServerReadApi;
+import app.simplecloud.api.persistentserver.PersistentServer;
+import app.simplecloud.api.server.Server;
+import app.simplecloud.api.server.ServerQuery;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 // Snapshot requests and batch processing run outside this lock.
-public final class NetworkCopy {
+public final class NetworkCopy implements ServerReadApi, GroupReadApi, PersistentServerReadApi {
     static final Duration STARTUP_WAIT_LIMIT = Duration.ofSeconds(3);
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
 
@@ -45,11 +57,72 @@ public final class NetworkCopy {
         return startup.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
     }
 
-    private synchronized ReadMode getReadMode() {
+    private ReadMode getReadMode() {
         return canAnswerReads() ? ReadMode.LOCAL : ReadMode.HTTP;
     }
 
-    public CompletableFuture<NetworkContents> getReadableContents() {
+    @Override
+    public CompletableFuture<Optional<Server>> findServerById(String id) {
+        return getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findServerById(id)));
+    }
+
+    @Override
+    public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+        return getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findServerByNumericalId(groupName, numericalId)));
+    }
+
+    @Override
+    public CompletableFuture<List<Server>> listServersByGroup(String groupName) {
+        ServerQuery query = ServerQuery.create()
+                .filterByServerGroupName(groupName);
+        return listServers(ServerFilters.copyOf(query));
+    }
+
+    @Override
+    public CompletableFuture<List<Server>> listServers(@Nullable ServerFilters filters) {
+        return getReadableContents()
+                .thenApply(contents -> contents.listServers(filters));
+    }
+
+    @Override
+    public CompletableFuture<Optional<Group>> findGroupByName(String name) {
+        return getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findGroupByName(name)));
+    }
+
+    @Override
+    public CompletableFuture<Optional<Group>> findGroupById(String id) {
+        return getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findGroupById(id)));
+    }
+
+    @Override
+    public CompletableFuture<List<Group>> listGroups(@Nullable GroupFilters filters) {
+        return getReadableContents()
+                .thenApply(contents -> contents.listGroups(filters));
+    }
+
+    @Override
+    public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
+        return getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findPersistentServerById(id)));
+    }
+
+    @Override
+    public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
+        return getReadableContents()
+                .thenApply(contents -> Optional.ofNullable(contents.findPersistentServerByName(name)));
+    }
+
+    @Override
+    public CompletableFuture<List<PersistentServer>> listPersistentServers(@Nullable PersistentServerFilters filters) {
+        return getReadableContents()
+                .thenApply(contents -> contents.listPersistentServers(filters));
+    }
+
+    private CompletableFuture<NetworkContents> getReadableContents() {
         NetworkContents readable = findReadableContents();
         if (readable == null) {
             return CompletableFuture.failedFuture(new CloudApiException(
@@ -58,11 +131,11 @@ public final class NetworkCopy {
         return CompletableFuture.completedFuture(readable);
     }
 
-    public synchronized @Nullable NetworkContents findReadableContents() {
+    synchronized @Nullable NetworkContents findReadableContents() {
         return canAnswerReads() ? contents : null;
     }
 
-    private boolean canAnswerReads() {
+    public synchronized boolean canAnswerReads() {
         if (contents == null) {
             return false;
         }

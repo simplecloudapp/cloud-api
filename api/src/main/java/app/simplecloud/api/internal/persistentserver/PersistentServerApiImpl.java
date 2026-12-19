@@ -14,6 +14,7 @@ import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.PersistentServerFilters;
+import app.simplecloud.api.internal.query.PersistentServerReadApi;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
@@ -43,7 +44,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final Executor executor;
     private final NetworkCopy networkCopy;
     private final HttpPersistentServerReadApi httpReadApi;
-    private final NetworkCopyPersistentServerReadApi networkCopyReadApi;
 
     public PersistentServerApiImpl(CloudApiOptions options,
                                    QueryCache cache,
@@ -74,7 +74,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         this.executor = executor;
         this.networkCopy = networkCopy;
         this.httpReadApi = new HttpPersistentServerReadApi(options, persistentServersApi, cache, executor);
-        this.networkCopyReadApi = new NetworkCopyPersistentServerReadApi(networkCopy);
     }
 
     @Override
@@ -120,13 +119,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         }
         PersistentServerFilters filters = query == null ? null : PersistentServerFilters.copyOf(query);
         return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectPersistentServerReadApi(mode).getAllPersistentServers(filters));
+                .thenCompose(mode -> selectPersistentServerReadApi(mode).listPersistentServers(filters));
     }
 
-    private InternalPersistentServerReadApi selectPersistentServerReadApi(ReadMode mode) {
+    private PersistentServerReadApi selectPersistentServerReadApi(ReadMode mode) {
         return switch (mode) {
             case HTTP -> httpReadApi;
-            case LOCAL -> networkCopyReadApi;
+            case LOCAL -> networkCopy;
         };
     }
 

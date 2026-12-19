@@ -25,8 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EventApiImplTest {
 
@@ -67,7 +67,7 @@ class EventApiImplTest {
         AtomicInteger handledEventCount = new AtomicInteger();
         eventApi.player().onProfileChanged(event -> handledEventCount.incrementAndGet());
         eventApi.blueprint().onCreated(event -> handledEventCount.incrementAndGet());
-        assertNotNull(networkCopy.findReadableContents());
+        assertTrue(networkCopy.canAnswerReads());
 
         assertTimeout(Duration.ofSeconds(1), () -> {
             deliverAtRevision6(NETWORK_ID + ".event.player.profile-changed");

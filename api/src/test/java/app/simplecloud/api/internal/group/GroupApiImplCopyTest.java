@@ -36,8 +36,8 @@ import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseA
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -254,7 +254,7 @@ class GroupApiImplCopyTest {
 
         Group createdGroup = assertTimeout(Duration.ofSeconds(2), () -> creation.get());
         assertEquals(LOBBY_GROUP_ID, createdGroup.getServerGroupId());
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -267,7 +267,7 @@ class GroupApiImplCopyTest {
 
         Group updatedGroup = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(LOBBY_GROUP_ID, updatedGroup.getServerGroupId());
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -279,7 +279,7 @@ class GroupApiImplCopyTest {
         localController.receiveOnceWaitingForARevision(writer, GROUP_DELETE, buildBatchToRevision6());
 
         assertTimeout(Duration.ofSeconds(2), () -> deletion.get());
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -293,7 +293,7 @@ class GroupApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), () -> writer.join());
         assertThrows(ExecutionException.class, deletion::get);
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
         assertTrue(localController.getRequests().contains(BLUEPRINT_DELETE));
     }
 
@@ -309,7 +309,7 @@ class GroupApiImplCopyTest {
         Map<String, Object> properties = assertTimeout(Duration.ofSeconds(2), () -> update.get());
         assertEquals(Map.of("motd", "hello"), properties);
         assertThrows(UnsupportedOperationException.class, properties::clear);
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -328,7 +328,7 @@ class GroupApiImplCopyTest {
         assertThrows(UnsupportedOperationException.class, properties::clear);
         assertThrows(UnsupportedOperationException.class, limits::clear);
         assertThrows(UnsupportedOperationException.class, slots::clear);
-        assertEquals(6, networkCopy.findReadableContents().revision());
+        localController.assertReadableRevision(6);
     }
 
     @Test
@@ -338,7 +338,7 @@ class GroupApiImplCopyTest {
 
         assertTimeout(Duration.ofSeconds(2), this::runEachWrite);
 
-        assertNull(networkCopy.findReadableContents());
+        assertFalse(networkCopy.canAnswerReads());
     }
 
     private List<CompletableFuture<?>> runEachRefusedRead(GroupQuery refusedQuery) {

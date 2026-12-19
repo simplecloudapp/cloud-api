@@ -12,6 +12,7 @@ import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.ReadMode;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.GroupFilters;
+import app.simplecloud.api.internal.query.GroupReadApi;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
@@ -40,7 +41,6 @@ public class GroupApiImpl implements GroupApi {
     private final Executor executor;
     private final NetworkCopy networkCopy;
     private final HttpGroupReadApi httpReadApi;
-    private final NetworkCopyGroupReadApi networkCopyReadApi;
 
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
@@ -71,7 +71,6 @@ public class GroupApiImpl implements GroupApi {
         this.executor = executor;
         this.networkCopy = networkCopy;
         this.httpReadApi = new HttpGroupReadApi(options, serverGroupsApi, cache, executor);
-        this.networkCopyReadApi = new NetworkCopyGroupReadApi(networkCopy);
     }
 
     @Override
@@ -185,13 +184,13 @@ public class GroupApiImpl implements GroupApi {
         }
         GroupFilters filters = query == null ? null : GroupFilters.copyOf(query);
         return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectGroupReadApi(mode).getAllGroups(filters));
+                .thenCompose(mode -> selectGroupReadApi(mode).listGroups(filters));
     }
 
-    private InternalGroupReadApi selectGroupReadApi(ReadMode mode) {
+    private GroupReadApi selectGroupReadApi(ReadMode mode) {
         return switch (mode) {
             case HTTP -> httpReadApi;
-            case LOCAL -> networkCopyReadApi;
+            case LOCAL -> networkCopy;
         };
     }
 

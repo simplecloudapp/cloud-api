@@ -25,6 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -69,6 +70,12 @@ public final class LocalControllerWithCopy implements Closeable {
         TestConnectionStatus connection = new TestConnectionStatus();
         connection.connected = false;
         return new NetworkCopy(new TestClock(), connection, NetworkCopy.REVISION_WAIT_LIMIT);
+    }
+
+    public void assertReadableRevision(long expectedRevision) {
+        NetworkContents contents = networkCopy.findReadableContents();
+        assertNotNull(contents, "the copy should answer reads");
+        assertEquals(expectedRevision, contents.revision());
     }
 
     public void reportConnectionChange() {

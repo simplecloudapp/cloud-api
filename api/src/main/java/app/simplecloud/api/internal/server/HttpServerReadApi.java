@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.query.ServerFilters;
+import app.simplecloud.api.internal.query.ServerReadApi;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpServerMapper;
 import app.simplecloud.api.server.Server;
@@ -24,7 +25,7 @@ import java.util.concurrent.Executor;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-final class HttpServerReadApi implements InternalServerReadApi {
+final class HttpServerReadApi implements ServerReadApi {
     private static final ServerFilters NO_FILTERS = ServerFilters.copyOf(ServerQuery.create());
     // Logs under ServerApiImpl's name, so existing log filters keep matching.
     private static final Logger LOGGER = Logger.getLogger("app.simplecloud.api.internal.server.ServerApiImpl");
@@ -70,7 +71,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
     }
 
     @Override
-    public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
+    public CompletableFuture<List<Server>> listServersByGroup(String groupName) {
         QueryKey key = QueryKey.of("servers", "group", groupName);
 
         ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
@@ -79,7 +80,7 @@ final class HttpServerReadApi implements InternalServerReadApi {
     }
 
     @Override
-    public CompletableFuture<List<Server>> getAllServers(@Nullable ServerFilters query) {
+    public CompletableFuture<List<Server>> listServers(@Nullable ServerFilters query) {
         QueryKey key = buildQueryKey(query);
 
         CompletableFuture<List<Server>> future;

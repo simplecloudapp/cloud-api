@@ -9,6 +9,7 @@ import app.simplecloud.api.internal.networkcopy.ReadMode;
 import app.simplecloud.api.internal.networkcopy.StateRevision;
 import app.simplecloud.api.internal.query.QueryChecks;
 import app.simplecloud.api.internal.query.ServerFilters;
+import app.simplecloud.api.internal.query.ServerReadApi;
 import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpServerMapper;
@@ -42,7 +43,6 @@ public class ServerApiImpl implements ServerApi {
     private final Executor executor;
     private final NetworkCopy networkCopy;
     private final HttpServerReadApi httpReadApi;
-    private final NetworkCopyServerReadApi networkCopyReadApi;
 
     public ServerApiImpl(CloudApiOptions options,
                          QueryCache cache,
@@ -55,7 +55,6 @@ public class ServerApiImpl implements ServerApi {
         this.executor = executor;
         this.networkCopy = networkCopy;
         this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);
-        this.networkCopyReadApi = new NetworkCopyServerReadApi(networkCopy);
     }
 
     @Override
@@ -100,7 +99,7 @@ public class ServerApiImpl implements ServerApi {
             return CompletableFuture.failedFuture(refusal);
         }
         return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectServerReadApi(mode).getServersByGroup(groupName));
+                .thenCompose(mode -> selectServerReadApi(mode).listServersByGroup(groupName));
     }
 
     @Override
@@ -112,13 +111,13 @@ public class ServerApiImpl implements ServerApi {
         }
         ServerFilters filters = query == null ? null : ServerFilters.copyOf(query);
         return networkCopy.awaitReadMode()
-                .thenCompose(mode -> selectServerReadApi(mode).getAllServers(filters));
+                .thenCompose(mode -> selectServerReadApi(mode).listServers(filters));
     }
 
-    private InternalServerReadApi selectServerReadApi(ReadMode mode) {
+    private ServerReadApi selectServerReadApi(ReadMode mode) {
         return switch (mode) {
             case HTTP -> httpReadApi;
-            case LOCAL -> networkCopyReadApi;
+            case LOCAL -> networkCopy;
         };
     }
 

@@ -25,7 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class NetworkContents {
+final class NetworkContents {
     private final long historyId;
     private final long revision;
     private final Map<String, Group> groupsById;
@@ -100,11 +100,11 @@ public final class NetworkContents {
         return byId;
     }
 
-    public long historyId() {
+    long historyId() {
         return historyId;
     }
 
-    public long revision() {
+    long revision() {
         return revision;
     }
 
@@ -112,11 +112,11 @@ public final class NetworkContents {
         return historyId == change.historyId() && Long.compareUnsigned(revision, change.revision()) >= 0;
     }
 
-    public @Nullable Server findServerById(String id) {
+    @Nullable Server findServerById(String id) {
         return serversById.get(id);
     }
 
-    public @Nullable Server findServerByNumericalId(String groupName, int numericalId) {
+    @Nullable Server findServerByNumericalId(String groupName, int numericalId) {
         ServerQuery query = ServerQuery.create();
         query.filterByServerGroupName(groupName);
         query.filterByNumericalId(numericalId);
@@ -129,7 +129,7 @@ public final class NetworkContents {
         return null;
     }
 
-    public List<Server> listServers(@Nullable ServerFilters filters) {
+    List<Server> listServers(@Nullable ServerFilters filters) {
         if (filters == null) {
             return servers;
         }
@@ -143,11 +143,11 @@ public final class NetworkContents {
         return List.copyOf(matching);
     }
 
-    public @Nullable Group findGroupById(String id) {
+    @Nullable Group findGroupById(String id) {
         return groupsById.get(id);
     }
 
-    public @Nullable Group findGroupByName(String name) {
+    @Nullable Group findGroupByName(String name) {
         for (Group group : groups) {
             if (name.equals(group.getName())) {
                 return group;
@@ -156,7 +156,7 @@ public final class NetworkContents {
         return null;
     }
 
-    public List<Group> listGroups(@Nullable GroupFilters filters) {
+    List<Group> listGroups(@Nullable GroupFilters filters) {
         if (filters == null) {
             return groups;
         }
@@ -169,11 +169,11 @@ public final class NetworkContents {
         return limitResults(matching, filters.limit());
     }
 
-    public @Nullable PersistentServer findPersistentServerById(String id) {
+    @Nullable PersistentServer findPersistentServerById(String id) {
         return persistentServersById.get(id);
     }
 
-    public @Nullable PersistentServer findPersistentServerByName(String name) {
+    @Nullable PersistentServer findPersistentServerByName(String name) {
         for (PersistentServer persistentServer : persistentServers) {
             if (name.equals(persistentServer.getName())) {
                 return persistentServer;
@@ -182,7 +182,7 @@ public final class NetworkContents {
         return null;
     }
 
-    public List<PersistentServer> listPersistentServers(@Nullable PersistentServerFilters filters) {
+    List<PersistentServer> listPersistentServers(@Nullable PersistentServerFilters filters) {
         if (filters == null) {
             return persistentServers;
         }

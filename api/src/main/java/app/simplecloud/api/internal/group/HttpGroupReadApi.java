@@ -5,6 +5,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.query.GroupFilters;
+import app.simplecloud.api.internal.query.GroupReadApi;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpGroupMapper;
 import app.simplecloud.api.web.ApiException;
@@ -20,7 +21,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-final class HttpGroupReadApi implements InternalGroupReadApi {
+final class HttpGroupReadApi implements GroupReadApi {
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
     private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
 
@@ -63,7 +64,7 @@ final class HttpGroupReadApi implements InternalGroupReadApi {
     }
 
     @Override
-    public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupFilters query) {
+    public CompletableFuture<List<Group>> listGroups(@Nullable GroupFilters query) {
         QueryKey key = buildQueryKey(query);
 
         return cache.fetch(key, () -> fetchGroupsFromController(query));
