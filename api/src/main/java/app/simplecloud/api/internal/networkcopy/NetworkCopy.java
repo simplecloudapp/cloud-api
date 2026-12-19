@@ -11,7 +11,6 @@ import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.internal.query.ServerReadApi;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
-import app.simplecloud.api.server.ServerQuery;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import org.jetbrains.annotations.Nullable;
 
@@ -82,9 +81,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
 
     @Override
     public CompletableFuture<List<Server>> listServersByGroup(String groupName) {
-        ServerQuery query = ServerQuery.create()
-                .filterByServerGroupName(groupName);
-        return listServers(ServerFilters.copyOf(query));
+        return listServers(ServerFilters.forGroup(groupName));
     }
 
     @Override

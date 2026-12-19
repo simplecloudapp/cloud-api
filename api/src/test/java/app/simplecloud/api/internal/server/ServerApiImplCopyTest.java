@@ -46,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -257,6 +258,15 @@ class ServerApiImplCopyTest {
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(serversOfGroup));
         assertEquals(List.of(FIRST_SERVER_ID), listServerIds(allServers));
         assertEquals(List.of(SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ, SERVER_LIST_READ), localController.getRequests());
+
+        List<HttpUrl> requests = localController.getRequestUrls();
+        HttpUrl numericalLookup = requests.get(1);
+        assertEquals("lobby", numericalLookup.queryParameter("name"));
+        assertEquals("1", numericalLookup.queryParameter("numerical_id"));
+        HttpUrl groupLookup = requests.get(2);
+        assertEquals("lobby", groupLookup.queryParameter("name"));
+        assertNull(groupLookup.queryParameter("numerical_id"));
+        assertNull(requests.getLast().query());
     }
 
     @Test

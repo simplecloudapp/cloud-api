@@ -13,7 +13,6 @@ import app.simplecloud.api.internal.query.PersistentServerFilters;
 import app.simplecloud.api.internal.query.ServerFilters;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
-import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
 
@@ -118,10 +117,7 @@ final class NetworkContents {
     }
 
     @Nullable Server findServerByNumericalId(String groupName, int numericalId) {
-        ServerQuery query = ServerQuery.create();
-        query.filterByServerGroupName(groupName);
-        query.filterByNumericalId(numericalId);
-        ServerFilters filters = ServerFilters.copyOf(query);
+        ServerFilters filters = ServerFilters.forServer(groupName, numericalId);
         for (ServerImpl server : serversById.values()) {
             if (QueryFilters.matches(server, filters)) {
                 return server;

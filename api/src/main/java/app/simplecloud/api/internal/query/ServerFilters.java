@@ -18,6 +18,20 @@ public record ServerFilters(@Nullable List<String> serverGroupIds,
                             @Nullable String sortBy,
                             @Nullable String sortOrder) {
 
+    public static final ServerFilters NONE = new ServerFilters(null, null);
+
+    public static ServerFilters forGroup(String groupName) {
+        return new ServerFilters(List.of(groupName), null);
+    }
+
+    public static ServerFilters forServer(String groupName, int numericalId) {
+        return new ServerFilters(List.of(groupName), List.of(numericalId));
+    }
+
+    private ServerFilters(@Nullable List<String> serverGroupNames, @Nullable List<Integer> numericalIds) {
+        this(null, null, null, null, null, serverGroupNames, null, numericalIds, null, null);
+    }
+
     public static ServerFilters copyOf(ServerQuery query) {
         return new ServerFilters(
                 copyList(query.getServerGroupIds()),

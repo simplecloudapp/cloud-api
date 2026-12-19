@@ -8,7 +8,6 @@ import app.simplecloud.api.internal.query.ServerReadApi;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.HttpServerMapper;
 import app.simplecloud.api.server.Server;
-import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServersApi;
 import app.simplecloud.api.web.models.ModelsListServersResponse;
@@ -26,7 +25,6 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 final class HttpServerReadApi implements ServerReadApi {
-    private static final ServerFilters NO_FILTERS = ServerFilters.copyOf(ServerQuery.create());
     // Logs under ServerApiImpl's name, so existing log filters keep matching.
     private static final Logger LOGGER = Logger.getLogger("app.simplecloud.api.internal.server.ServerApiImpl");
     private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
@@ -74,8 +72,7 @@ final class HttpServerReadApi implements ServerReadApi {
     public CompletableFuture<List<Server>> listServersByGroup(String groupName) {
         QueryKey key = QueryKey.of("servers", "group", groupName);
 
-        ServerQuery query = ServerQuery.create().filterByServerGroupName(groupName);
-        ServerFilters filters = ServerFilters.copyOf(query);
+        ServerFilters filters = ServerFilters.forGroup(groupName);
         return cache.fetch(key, () -> fetchServersFromController(filters));
     }
 
@@ -124,7 +121,7 @@ final class HttpServerReadApi implements ServerReadApi {
     }
 
     private ModelsListServersResponse listServersOverHttp(@Nullable ServerFilters query, @Nullable String serverId) throws ApiException {
-        ServerFilters filters = query == null ? NO_FILTERS : query;
+        ServerFilters filters = query == null ? ServerFilters.NONE : query;
         return serversApi.listServers(
                 options.getNetworkId(),
                 serverId,
@@ -152,11 +149,8 @@ final class HttpServerReadApi implements ServerReadApi {
     }
 
     private CompletableFuture<Server> fetchServerByNumericalIdFromController(String groupName, int numericalId) {
-        ServerQuery query = ServerQuery.create()
-                .filterByServerGroupName(groupName)
-                .filterByNumericalId(numericalId);
-
-        return fetchServersFromController(ServerFilters.copyOf(query))
+        ServerFilters filters = ServerFilters.forServer(groupName, numericalId);
+        return fetchServersFromController(filters)
                 .thenApply(servers -> servers.stream()
                         .filter(server -> server.getNumericalId() == numericalId)
                         .findFirst()
