@@ -176,12 +176,12 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@org.jetbrains.annotations.Nullable GroupQuery query) {
+        GroupFilters filters;
         try {
-            QueryChecks.checkGroupQuery(query);
+            filters = GroupFilters.copyOf(query);
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        GroupFilters filters = query == null ? null : GroupFilters.copyOf(query);
         return awaitGroupReader().thenCompose(reader -> reader.listGroups(filters));
     }
 

@@ -11,22 +11,46 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class QueryChecksTest {
 
     @Test
-    void aNullQueryAndAnEmptyQueryPass() {
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(null));
-        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(null));
-        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(null));
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create()));
-        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create()));
-        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create()));
+    void aNullQueryStaysDistinctFromAnEmptyQuery() {
+        assertNull(ServerFilters.copyOf(null));
+        assertNull(GroupFilters.copyOf(null));
+        assertNull(PersistentServerFilters.copyOf(null));
+        assertNotNull(ServerFilters.copyOf(ServerQuery.create()));
+        assertNotNull(GroupFilters.copyOf(GroupQuery.create()));
+        assertNotNull(PersistentServerFilters.copyOf(PersistentServerQuery.create()));
+    }
+
+    @Test
+    void filtersKeepAnImmutableCopyOfTheFirstTagsReadFromTheQuery() {
+        PersistentServerQuery query = new PersistentServerQuery() {
+            private int reads;
+
+            @Override
+            public List<String> getTags() {
+                reads++;
+                return reads == 1 ? super.getTags() : List.of("hub,game");
+            }
+        };
+        query.filterByTags("hub");
+
+        PersistentServerFilters filters = PersistentServerFilters.copyOf(query);
+        query.filterByTags("game");
+
+        assertEquals(List.of("hub"), filters.tags());
+        assertThrows(UnsupportedOperationException.class, filters.tags()::clear);
     }
 
     @ParameterizedTest
@@ -36,10 +60,10 @@ class QueryChecksTest {
             "00000000-0000-0000-0000-000000000000"
     })
     void anIdInTheUsualFormPasses(String id) {
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupId(id)));
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByPersistentServerId(id)));
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerhostId(id)));
-        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByServerhostId(id)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupId(id)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().filterByPersistentServerId(id)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerhostId(id)));
+        assertDoesNotThrow(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().filterByServerhostId(id)));
     }
 
     @ParameterizedTest
@@ -56,30 +80,30 @@ class QueryChecksTest {
             "0a000000-0000-4000-8000-000000000302,05000000-0000-4000-8000-000000000304"
     })
     void anIdInAnyOtherFormIsRefused(String id) {
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupId(id)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByPersistentServerId(id)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerhostId(id)));
-        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByServerhostId(id)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupId(id)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByPersistentServerId(id)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerhostId(id)));
+        assertRefused(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().filterByServerhostId(id)));
     }
 
     @Test
     void aNullInAnyListIsRefused() {
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupId((String) null)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName("lobby", null)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags((String) null)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByState(ServerState.AVAILABLE, null)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupType((GroupServerType) null)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByNumericalId(1, null)));
-        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags((String) null)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupId((String) null)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupName("lobby", null)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupTags((String) null)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByState(ServerState.AVAILABLE, null)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupType((GroupServerType) null)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByNumericalId(1, null)));
+        assertRefused(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().filterByTags((String) null)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"lobby", "Lobby", "lobby-1", "my lobby", "my\u00A0lobby", "lob\tby", "lobby-0"})
     void validNamesAndTagsPass(String name) {
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));
-        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag(name)));
-        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags(name)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupName(name)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupTags(name)));
+        assertDoesNotThrow(() -> GroupFilters.copyOf(GroupQuery.create().filterByTag(name)));
+        assertDoesNotThrow(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().filterByTags(name)));
         assertDoesNotThrow(() -> QueryChecks.checkGroupName(name));
         assertDoesNotThrow(() -> QueryChecks.checkPersistentServerName(name));
     }
@@ -88,10 +112,10 @@ class QueryChecksTest {
     @ValueSource(strings = {"", " ", "\t", ",", "lobby,bedwars", "lobby,", " lobby", "lobby ", "lobby\n", "\u2003lobby",
             "\u00A0lobby", "lobby\u202F", "\u2007lobby", "\u001Flobby", "\u0085lobby", "lobby\u0000", "lob\u0000by", "\u0007lobby", "lobby\u007F"})
     void invalidNamesAndTagsAreRefused(String name) {
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName(name)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags(name)));
-        assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag(name)));
-        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags(name)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupName(name)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupTags(name)));
+        assertRefused(() -> GroupFilters.copyOf(GroupQuery.create().filterByTag(name)));
+        assertRefused(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().filterByTags(name)));
         assertRefused(() -> QueryChecks.checkGroupName(name));
         assertRefused(() -> QueryChecks.checkPersistentServerName(name));
     }
@@ -100,27 +124,27 @@ class QueryChecksTest {
     void aNullNameIsRefusedAndOneBadNameAmongGoodOnesIsRefused() {
         assertRefused(() -> QueryChecks.checkGroupName(null));
         assertRefused(() -> QueryChecks.checkPersistentServerName(null));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupName("lobby", " game")));
-        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().filterByTags("hub", "")));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupName("lobby", " game")));
+        assertRefused(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().filterByTags("hub", "")));
     }
 
     @Test
     void knownStatesAndTypesPassAndThePlaceholdersAreRefused() {
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.STOPPED)));
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupType(GroupServerType.SERVER, GroupServerType.PROXY)));
-        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByType(GroupServerType.PROXY)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.STOPPED)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupType(GroupServerType.SERVER, GroupServerType.PROXY)));
+        assertDoesNotThrow(() -> GroupFilters.copyOf(GroupQuery.create().filterByType(GroupServerType.PROXY)));
 
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.UNKNOWN_STATE)));
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER)));
-        assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByState(ServerState.AVAILABLE, ServerState.UNKNOWN_STATE)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER)));
+        assertRefused(() -> GroupFilters.copyOf(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER)));
     }
 
     @Test
     void onlyAFilterThatTakesSeveralNamesSuggestsPassingThemSeparately() {
         CloudApiException listRefusal = assertThrows(CloudApiException.class,
-                () -> QueryChecks.checkServerQuery(ServerQuery.create().filterByServerGroupTags("hub,minigame")));
+                () -> ServerFilters.copyOf(ServerQuery.create().filterByServerGroupTags("hub,minigame")));
         CloudApiException singleTagRefusal = assertThrows(CloudApiException.class,
-                () -> QueryChecks.checkGroupQuery(GroupQuery.create().filterByTag("hub,minigame")));
+                () -> GroupFilters.copyOf(GroupQuery.create().filterByTag("hub,minigame")));
         CloudApiException lookupRefusal = assertThrows(CloudApiException.class, () -> QueryChecks.checkGroupName("lobby,game"));
 
         assertTrue(listRefusal.getMessage().contains("pass several"));
@@ -131,46 +155,46 @@ class QueryChecksTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 499, 500})
     void aLimitFrom1To500Passes(int limit) {
-        assertDoesNotThrow(() -> QueryChecks.checkGroupQuery(GroupQuery.create().limit(limit)));
-        assertDoesNotThrow(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().limit(limit)));
+        assertDoesNotThrow(() -> GroupFilters.copyOf(GroupQuery.create().limit(limit)));
+        assertDoesNotThrow(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().limit(limit)));
     }
 
     @ParameterizedTest
     @ValueSource(ints = {Integer.MIN_VALUE, -1, 0, 501, Integer.MAX_VALUE})
     void aLimitOutside1To500IsRefused(int limit) {
-        assertRefused(() -> QueryChecks.checkGroupQuery(GroupQuery.create().limit(limit)));
-        assertRefused(() -> QueryChecks.checkPersistentServerQuery(PersistentServerQuery.create().limit(limit)));
+        assertRefused(() -> GroupFilters.copyOf(GroupQuery.create().limit(limit)));
+        assertRefused(() -> PersistentServerFilters.copyOf(PersistentServerQuery.create().limit(limit)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"created_at", "updated_at", "numerical_id", "state"})
     void aKnownSortFieldPasses(String sortField) {
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortBy(sortField)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().sortBy(sortField)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "name", "player_count", "STATE", " state", "created_at,state"})
     void anyOtherSortFieldIsRefused(String sortField) {
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortBy(sortField)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().sortBy(sortField)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"asc", "desc"})
     void ascAndDescPassAsSortOrder(String sortOrder) {
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortOrder(sortOrder)));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(ServerQuery.create().sortOrder(sortOrder)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "up", "ASC", "desc "})
     void anyOtherSortOrderIsRefused(String sortOrder) {
-        assertRefused(() -> QueryChecks.checkServerQuery(ServerQuery.create().sortOrder(sortOrder)));
+        assertRefused(() -> ServerFilters.copyOf(ServerQuery.create().sortOrder(sortOrder)));
     }
 
     @Test
     void aSortFieldAndOrderSetBackToNullPass() {
         ServerQuery query = ServerQuery.create().sortBy("state").sortOrder("desc").sortBy(null).sortOrder(null);
 
-        assertDoesNotThrow(() -> QueryChecks.checkServerQuery(query));
+        assertDoesNotThrow(() -> ServerFilters.copyOf(query));
     }
 
     private static void assertRefused(Executable check) {

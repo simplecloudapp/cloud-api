@@ -1,14 +1,13 @@
 package app.simplecloud.api.internal.query;
 
-import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.persistentserver.PersistentServerQuery;
-import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -20,50 +19,6 @@ public final class QueryChecks {
     private QueryChecks() {
     }
 
-    public static void checkServerQuery(@Nullable ServerQuery query) {
-        if (query == null) {
-            return;
-        }
-        checkNoNulls("group ids", query.getServerGroupIds());
-        checkNoNulls("group names", query.getServerGroupNames());
-        checkNoNulls("group tags", query.getServerGroupTags());
-        checkNoNulls("states", query.getStates());
-        checkNoNulls("group types", query.getServerGroupTypes());
-        checkNoNulls("numerical ids", query.getNumericalIds());
-        checkIds("group id", query.getServerGroupIds());
-        checkIdIfSet("persistent server id", query.getPersistentServerId());
-        checkIdIfSet("serverhost id", query.getServerhostId());
-        checkNames("group name", query.getServerGroupNames());
-        checkNames("group tag", query.getServerGroupTags());
-        checkStates(query.getStates());
-        checkTypes(query.getServerGroupTypes());
-        checkSortField(query.getSortBy());
-        checkSortOrder(query.getSortOrder());
-    }
-
-    public static void checkGroupQuery(@Nullable GroupQuery query) {
-        if (query == null) {
-            return;
-        }
-        if (query.getTag() != null) {
-            checkName("group tag", query.getTag(), "");
-        }
-        if (query.getType() != null) {
-            checkTypes(List.of(query.getType()));
-        }
-        checkLimit(query.getLimit());
-    }
-
-    public static void checkPersistentServerQuery(@Nullable PersistentServerQuery query) {
-        if (query == null) {
-            return;
-        }
-        checkNoNulls("tags", query.getTags());
-        checkIdIfSet("serverhost id", query.getServerhostId());
-        checkNames("tag", query.getTags());
-        checkLimit(query.getLimit());
-    }
-
     public static void checkGroupName(@Nullable String groupName) {
         checkName("group name", groupName, "");
     }
@@ -72,13 +27,18 @@ public final class QueryChecks {
         checkName("persistent server name", persistentServerName, "");
     }
 
-    private static void checkNoNulls(String listKind, @Nullable List<?> values) {
-        if (values != null && values.contains(null)) {
+    static <T> @Nullable List<T> copyList(String listKind, @Nullable List<T> values) {
+        if (values == null) {
+            return null;
+        }
+        List<T> copy = new ArrayList<>(values);
+        if (copy.contains(null)) {
             throw ApiErrors.invalidRequest(listKind + " must not contain null");
         }
+        return Collections.unmodifiableList(copy);
     }
 
-    private static void checkIds(String idKind, @Nullable List<String> ids) {
+    static void checkIds(String idKind, @Nullable List<String> ids) {
         if (ids == null) {
             return;
         }
@@ -87,7 +47,7 @@ public final class QueryChecks {
         }
     }
 
-    private static void checkIdIfSet(String idKind, @Nullable String id) {
+    static void checkIdIfSet(String idKind, @Nullable String id) {
         if (id != null) {
             checkId(idKind, id);
         }
@@ -99,7 +59,13 @@ public final class QueryChecks {
         }
     }
 
-    private static void checkNames(String nameKind, @Nullable List<String> names) {
+    static void checkGroupTagIfSet(@Nullable String tag) {
+        if (tag != null) {
+            checkName("group tag", tag, "");
+        }
+    }
+
+    static void checkNames(String nameKind, @Nullable List<String> names) {
         if (names == null) {
             return;
         }
@@ -129,31 +95,40 @@ public final class QueryChecks {
     }
 
     // The placeholders stand for values this library does not know, so no item has them.
-    private static void checkStates(@Nullable List<ServerState> states) {
+    static void checkStates(@Nullable List<ServerState> states) {
         if (states != null && states.contains(ServerState.UNKNOWN_STATE)) {
             throw ApiErrors.invalidRequest("state UNKNOWN_STATE cannot be filtered by; use a known state");
         }
     }
 
-    private static void checkTypes(@Nullable List<GroupServerType> types) {
-        if (types != null && types.contains(GroupServerType.UNKNOWN_SERVER)) {
+    static void checkTypes(@Nullable List<GroupServerType> types) {
+        if (types == null) {
+            return;
+        }
+        for (GroupServerType type : types) {
+            checkType(type);
+        }
+    }
+
+    static void checkType(@Nullable GroupServerType type) {
+        if (type == GroupServerType.UNKNOWN_SERVER) {
             throw ApiErrors.invalidRequest("type UNKNOWN_SERVER cannot be filtered by; use SERVER or PROXY");
         }
     }
 
-    private static void checkLimit(@Nullable Integer limit) {
+    static void checkLimit(@Nullable Integer limit) {
         if (limit != null && (limit < 1 || limit > LARGEST_LIMIT)) {
             throw ApiErrors.invalidRequest("limit must be between 1 and " + LARGEST_LIMIT + ", not " + limit);
         }
     }
 
-    private static void checkSortField(@Nullable String sortField) {
+    static void checkSortField(@Nullable String sortField) {
         if (sortField != null && !SERVER_SORT_FIELDS.contains(sortField)) {
             throw ApiErrors.invalidRequest("sort field \"" + sortField + "\" is unknown; use created_at, updated_at, numerical_id or state");
         }
     }
 
-    private static void checkSortOrder(@Nullable String sortOrder) {
+    static void checkSortOrder(@Nullable String sortOrder) {
         if (sortOrder != null && !SORT_ORDERS.contains(sortOrder)) {
             throw ApiErrors.invalidRequest("sort order \"" + sortOrder + "\" is unknown; use asc or desc");
         }

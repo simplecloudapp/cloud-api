@@ -20,6 +20,25 @@ public record ServerFilters(@Nullable List<String> serverGroupIds,
 
     public static final ServerFilters NONE = new ServerFilters(null, null);
 
+    public ServerFilters {
+        serverGroupIds = QueryChecks.copyList("group ids", serverGroupIds);
+        serverGroupNames = QueryChecks.copyList("group names", serverGroupNames);
+        serverGroupTags = QueryChecks.copyList("group tags", serverGroupTags);
+        states = QueryChecks.copyList("states", states);
+        serverGroupTypes = QueryChecks.copyList("group types", serverGroupTypes);
+        numericalIds = QueryChecks.copyList("numerical ids", numericalIds);
+
+        QueryChecks.checkIds("group id", serverGroupIds);
+        QueryChecks.checkIdIfSet("persistent server id", persistentServerId);
+        QueryChecks.checkIdIfSet("serverhost id", serverhostId);
+        QueryChecks.checkNames("group name", serverGroupNames);
+        QueryChecks.checkNames("group tag", serverGroupTags);
+        QueryChecks.checkStates(states);
+        QueryChecks.checkTypes(serverGroupTypes);
+        QueryChecks.checkSortField(sortBy);
+        QueryChecks.checkSortOrder(sortOrder);
+    }
+
     public static ServerFilters forGroup(String groupName) {
         return new ServerFilters(List.of(groupName), null);
     }
@@ -32,23 +51,21 @@ public record ServerFilters(@Nullable List<String> serverGroupIds,
         this(null, null, null, null, null, serverGroupNames, null, numericalIds, null, null);
     }
 
-    public static ServerFilters copyOf(ServerQuery query) {
+    public static @Nullable ServerFilters copyOf(@Nullable ServerQuery query) {
+        if (query == null) {
+            return null;
+        }
         return new ServerFilters(
-                copyList(query.getServerGroupIds()),
-                copyList(query.getStates()),
+                query.getServerGroupIds(),
+                query.getStates(),
                 query.getServerhostId(),
                 query.getPersistentServerId(),
-                copyList(query.getServerGroupTypes()),
-                copyList(query.getServerGroupNames()),
-                copyList(query.getServerGroupTags()),
-                copyList(query.getNumericalIds()),
+                query.getServerGroupTypes(),
+                query.getServerGroupNames(),
+                query.getServerGroupTags(),
+                query.getNumericalIds(),
                 query.getSortBy(),
                 query.getSortOrder()
         );
-    }
-
-    @Nullable
-    private static <T> List<T> copyList(@Nullable List<T> values) {
-        return values == null ? null : List.copyOf(values);
     }
 }

@@ -111,12 +111,12 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
+        PersistentServerFilters filters;
         try {
-            QueryChecks.checkPersistentServerQuery(query);
+            filters = PersistentServerFilters.copyOf(query);
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        PersistentServerFilters filters = query == null ? null : PersistentServerFilters.copyOf(query);
         return awaitPersistentServerReader().thenCompose(reader -> reader.listPersistentServers(filters));
     }
 

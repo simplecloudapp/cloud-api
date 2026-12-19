@@ -100,12 +100,12 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
+        ServerFilters filters;
         try {
-            QueryChecks.checkServerQuery(query);
+            filters = ServerFilters.copyOf(query);
         } catch (CloudApiException refusal) {
             return CompletableFuture.failedFuture(refusal);
         }
-        ServerFilters filters = query == null ? null : ServerFilters.copyOf(query);
         return awaitServerReader().thenCompose(reader -> reader.listServers(filters));
     }
 

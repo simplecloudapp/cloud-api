@@ -6,7 +6,16 @@ import org.jetbrains.annotations.Nullable;
 
 public record GroupFilters(@Nullable GroupServerType type, @Nullable String tag, @Nullable Integer limit) {
 
-    public static GroupFilters copyOf(GroupQuery query) {
+    public GroupFilters {
+        QueryChecks.checkGroupTagIfSet(tag);
+        QueryChecks.checkType(type);
+        QueryChecks.checkLimit(limit);
+    }
+
+    public static @Nullable GroupFilters copyOf(@Nullable GroupQuery query) {
+        if (query == null) {
+            return null;
+        }
         return new GroupFilters(query.getType(), query.getTag(), query.getLimit());
     }
 }

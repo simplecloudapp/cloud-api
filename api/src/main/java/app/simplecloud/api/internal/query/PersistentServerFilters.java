@@ -12,8 +12,17 @@ public record PersistentServerFilters(
         @Nullable Integer limit
 ) {
 
-    public static PersistentServerFilters copyOf(PersistentServerQuery query) {
-        List<String> tags = query.getTags() == null ? null : List.copyOf(query.getTags());
-        return new PersistentServerFilters(query.getActive(), query.getServerhostId(), tags, query.getLimit());
+    public PersistentServerFilters {
+        tags = QueryChecks.copyList("tags", tags);
+        QueryChecks.checkIdIfSet("serverhost id", serverhostId);
+        QueryChecks.checkNames("tag", tags);
+        QueryChecks.checkLimit(limit);
+    }
+
+    public static @Nullable PersistentServerFilters copyOf(@Nullable PersistentServerQuery query) {
+        if (query == null) {
+            return null;
+        }
+        return new PersistentServerFilters(query.getActive(), query.getServerhostId(), query.getTags(), query.getLimit());
     }
 }
