@@ -33,13 +33,11 @@ final class SharedResources {
     private SharedResources(SharingKey sharingKey) {
         this.sharingKey = sharingKey;
         this.httpClient = createHttpClient();
-        // Validate the controller URL before starting any NATS threads.
-        NetworkSnapshotLoader snapshotLoader = createSnapshotLoader();
         this.natsConnectionManager = connectToNats();
         try {
             BrokerConnection brokerConnection = natsConnectionManager.getBrokerConnection();
             this.networkCopy = new NetworkCopy(brokerConnection);
-            startNetworkSynchronization(snapshotLoader);
+            startNetworkSynchronization();
         } catch (RuntimeException | Error failure) {
             close();
             throw failure;
@@ -49,15 +47,6 @@ final class SharedResources {
     private static OkHttpClient createHttpClient() {
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
         return new ApiClient().getHttpClient();
-    }
-
-    private NetworkSnapshotLoader createSnapshotLoader() {
-        return new NetworkSnapshotLoader(
-                httpClient,
-                sharingKey.controllerUrl(),
-                sharingKey.networkId(),
-                sharingKey.networkSecret()
-        );
     }
 
     private NatsFailoverConnectionManager connectToNats() {
@@ -70,7 +59,13 @@ final class SharedResources {
         );
     }
 
-    private void startNetworkSynchronization(NetworkSnapshotLoader snapshotLoader) {
+    private void startNetworkSynchronization() {
+        NetworkSnapshotLoader snapshotLoader = new NetworkSnapshotLoader(
+                httpClient,
+                sharingKey.controllerUrl(),
+                sharingKey.networkId(),
+                sharingKey.networkSecret()
+        );
         NetworkStateSubscriber subscriber = new NetworkStateSubscriber(
                 sharingKey.networkId(), networkCopy, snapshotLoader
         );

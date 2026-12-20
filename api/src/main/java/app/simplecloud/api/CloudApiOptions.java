@@ -1,6 +1,7 @@
 package app.simplecloud.api;
 
 import app.simplecloud.api.cache.CacheConfig;
+import okhttp3.HttpUrl;
 
 import java.time.Duration;
 import java.util.regex.Matcher;
@@ -10,7 +11,9 @@ public class CloudApiOptions {
 
     // Stays above DEFAULT, because building DEFAULT parses a duration with this pattern.
     private static final Pattern DURATION_PATTERN = Pattern.compile("^(\\d+)(ms|s|m|h)$");
-    public final static CloudApiOptions DEFAULT = new Builder().build();
+
+    // A bad environment URL must not prevent a plugin from building options with its own URL.
+    public static final CloudApiOptions DEFAULT = new CloudApiOptions(new Builder());
 
     private final String natsUrl;
     private final Duration natsFailoverReconnectAfter;
@@ -46,8 +49,21 @@ public class CloudApiOptions {
         return natsFailoverReconnectAfter;
     }
 
+    /**
+     * @return the configured Controller URL
+     * @throws IllegalArgumentException if the URL from the environment is invalid on {@link #DEFAULT}
+     */
     public String getControllerUrl() {
+        if (this == DEFAULT) {
+            validateControllerUrl(controllerUrl);
+        }
         return controllerUrl;
+    }
+
+    private static void validateControllerUrl(String url) {
+        if (url == null || HttpUrl.parse(url) == null) {
+            throw new IllegalArgumentException("controllerUrl must be an HTTP or HTTPS URL");
+        }
     }
 
     public String getComponent() {
@@ -262,7 +278,12 @@ public class CloudApiOptions {
             return this;
         }
 
+        /**
+         * @return the configured options
+         * @throws IllegalArgumentException if the Controller URL is invalid
+         */
         public CloudApiOptions build() {
+            validateControllerUrl(controllerUrl);
             return new CloudApiOptions(this);
         }
 
