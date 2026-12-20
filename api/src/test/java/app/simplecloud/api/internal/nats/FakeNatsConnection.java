@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.nats;
 
-import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.internal.connection.BrokerConnection;
 import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.Message;
@@ -19,7 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * A NATS connection for tests. Requests are answered by a handler, subscriptions and publishes are recorded.
  */
-public final class FakeNatsConnection implements ConnectionStatus {
+public final class FakeNatsConnection implements BrokerConnection {
 
     @FunctionalInterface
     public interface RequestHandler {

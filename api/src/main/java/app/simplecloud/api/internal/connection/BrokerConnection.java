@@ -1,5 +1,5 @@
 package app.simplecloud.api.internal.connection;
 
-public interface ConnectionStatus {
+public interface BrokerConnection {
     boolean isConnected();
 }

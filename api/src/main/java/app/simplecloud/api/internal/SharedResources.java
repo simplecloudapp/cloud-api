@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.internal.connection.BrokerConnection;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
@@ -48,8 +48,8 @@ final class SharedResources {
                 sharingKey.networkSecret(),
                 sharingKey.natsFailoverReconnectAfter()
         );
-        ConnectionStatus connectionStatus = natsConnectionManager.getConnectionStatus();
-        this.networkCopy = new NetworkCopy(connectionStatus);
+        BrokerConnection brokerConnection = natsConnectionManager.getBrokerConnection();
+        this.networkCopy = new NetworkCopy(brokerConnection);
         NetworkStateSubscriber subscriber = new NetworkStateSubscriber(sharingKey.networkId(), networkCopy, snapshotLoader);
         try {
             natsConnectionManager.startSubscriber(subscriber);

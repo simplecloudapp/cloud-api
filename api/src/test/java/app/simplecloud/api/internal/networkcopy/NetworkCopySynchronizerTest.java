@@ -105,7 +105,7 @@ class NetworkCopySynchronizerTest {
     private volatile NetworkState servedSnapshot = buildSnapshot(1, 5, FIRST_SERVER_ID);
     private volatile int responseCode = 200;
     private volatile @Nullable SlowLoad slowLoad;
-    private final TestConnectionStatus connectionStatus = new TestConnectionStatus();
+    private final TestBrokerConnection brokerConnection = new TestBrokerConnection();
     private NetworkCopySynchronizer synchronizer;
     private NetworkCopy networkCopy;
 
@@ -132,7 +132,7 @@ class NetworkCopySynchronizerTest {
             }
         });
         controllerHttp.start();
-        networkCopy = new NetworkCopy(clock, connectionStatus, NetworkCopy.REVISION_WAIT_LIMIT);
+        networkCopy = new NetworkCopy(clock, brokerConnection, NetworkCopy.REVISION_WAIT_LIMIT);
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password");
         synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, random);
     }
@@ -733,7 +733,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(buildPulse(1, 5));
         responseCode = 200;
         disconnect();
-        connectionStatus.connected = true;
+        brokerConnection.connected = true;
         networkCopy.recordConnectionChange();
 
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -799,11 +799,11 @@ class NetworkCopySynchronizerTest {
         Thread waiter = Thread.ofPlatform().start(() -> networkCopy.awaitEventRevision(new StateRevision(1, 7)));
         awaitThreadState(waiter, Thread.State.TIMED_WAITING);
 
-        connectionStatus.connected = false;
+        brokerConnection.connected = false;
         synchronizer.handleBatch(createBatchBuilder(1, 5, 6).build());
 
         assertTrue(waiter.join(Duration.ofSeconds(1)), "still waiting for revision 7 while disconnected");
-        connectionStatus.connected = true;
+        brokerConnection.connected = true;
         assertNull(networkCopy.findReadableContents());
         synchronizer.handleBatch(createBatchBuilder(1, 6, 7).build());
         assertEquals(7, networkCopy.findReadableContents().revision().number());
@@ -827,7 +827,7 @@ class NetworkCopySynchronizerTest {
     @Timeout(10)
     void waitThatGivesUpAtItsLimitStopsAnswersUntilTheCopyHoldsTheRevision() {
         Duration revisionWaitLimit = Duration.ofMillis(200);
-        networkCopy = new NetworkCopy(clock, connectionStatus, revisionWaitLimit);
+        networkCopy = new NetworkCopy(clock, brokerConnection, revisionWaitLimit);
         SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "");
         synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, random);
         synchronizer.handlePulse(buildPulse(1, 5));
@@ -1117,7 +1117,7 @@ class NetworkCopySynchronizerTest {
     void readsGoToTheControllerWhileTheConnectionIsDown() {
         synchronizer.handlePulse(buildPulse(1, 5));
 
-        connectionStatus.connected = false;
+        brokerConnection.connected = false;
 
         assertNull(networkCopy.findReadableContents());
     }
@@ -1130,7 +1130,7 @@ class NetworkCopySynchronizerTest {
         synchronizer.handlePulse(pulseQueuedBeforeTheOutage);
         assertEquals(2, controllerHttp.getRequestCount());
 
-        connectionStatus.connected = true;
+        brokerConnection.connected = true;
 
         assertNull(networkCopy.findReadableContents());
     }
@@ -1143,7 +1143,7 @@ class NetworkCopySynchronizerTest {
         disconnect();
         synchronizer.handlePulse(firstPulseQueuedBeforeTheOutage);
         servedSnapshot = buildSnapshot(1, 6, FIRST_SERVER_ID, SECOND_SERVER_ID);
-        connectionStatus.connected = true;
+        brokerConnection.connected = true;
 
         synchronizer.handlePulse(secondPulseQueuedBeforeTheOutage);
 
@@ -1161,7 +1161,7 @@ class NetworkCopySynchronizerTest {
 
         try (HeldSnapshot snapshot = new HeldSnapshot(firstPulseQueuedBeforeTheOutage)) {
             snapshot.awaitRequest();
-            connectionStatus.connected = true;
+            brokerConnection.connected = true;
         }
 
         assertNull(networkCopy.findReadableContents());
@@ -1355,7 +1355,7 @@ class NetworkCopySynchronizerTest {
 
     // The interruption jnats reports when the connection drops.
     private void disconnect() {
-        connectionStatus.connected = false;
+        brokerConnection.connected = false;
         networkCopy.recordConnectionChange();
     }
 

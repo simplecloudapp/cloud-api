@@ -67,7 +67,7 @@ public final class LocalControllerWithCopy implements Closeable {
     }
 
     public static NetworkCopy disconnectedNetworkCopy() {
-        TestConnectionStatus connection = new TestConnectionStatus();
+        TestBrokerConnection connection = new TestBrokerConnection();
         connection.connected = false;
         return new NetworkCopy(new TestClock(), connection, NetworkCopy.REVISION_WAIT_LIMIT);
     }

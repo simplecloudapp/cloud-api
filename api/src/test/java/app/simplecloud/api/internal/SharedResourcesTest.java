@@ -3,7 +3,7 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
-import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.internal.connection.BrokerConnection;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.nats.NatsSubscriber;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
@@ -519,7 +519,7 @@ class SharedResourcesTest {
             NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
                     natsServer.url(), networkId, "secret", Duration.ofSeconds(1)
             );
-            ConnectionStatus status = manager.getConnectionStatus();
+            BrokerConnection brokerConnection = manager.getBrokerConnection();
             AtomicInteger firstConnectionCount = new AtomicInteger();
             List<Connection> connectionsAtNotification = new CopyOnWriteArrayList<>();
             try {
@@ -544,19 +544,19 @@ class SharedResourcesTest {
                     }
                 });
                 awaitCondition(() -> firstConnectionCount.get() == 1);
-                assertTrue(status.isConnected());
+                assertTrue(brokerConnection.isConnected());
                 Connection firstBrokerConnection = currentBrokerConnection(manager);
 
                 natsServer.kill();
                 awaitCondition(() -> isForcingReconnect(manager));
-                assertFalse(status.isConnected());
+                assertFalse(brokerConnection.isConnected());
                 natsServer.start();
                 awaitCondition(() -> currentBrokerConnection(manager) != firstBrokerConnection);
                 Connection newBrokerConnection = currentBrokerConnection(manager);
 
                 awaitCondition(() -> connectionsAtNotification.contains(newBrokerConnection));
                 assertEquals(1, firstConnectionCount.get());
-                assertTrue(status.isConnected());
+                assertTrue(brokerConnection.isConnected());
             } finally {
                 manager.shutdown();
             }

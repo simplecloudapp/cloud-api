@@ -2,7 +2,7 @@ package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.internal.connection.ConnectionStatus;
+import app.simplecloud.api.internal.connection.BrokerConnection;
 import app.simplecloud.api.internal.query.GroupFilters;
 import app.simplecloud.api.internal.query.GroupReadApi;
 import app.simplecloud.api.internal.query.PersistentServerFilters;
@@ -26,7 +26,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
 
     private final Clock clock;
-    private final ConnectionStatus connectionStatus;
+    private final BrokerConnection brokerConnection;
     private final Duration revisionWaitLimit;
     private final NetworkRevisions revisions = new NetworkRevisions();
 
@@ -35,13 +35,13 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     private @Nullable CopyConfirmation lastConfirmation;
     private long connectionChangeCount;
 
-    public NetworkCopy(ConnectionStatus connectionStatus) {
-        this(new SystemClock(), connectionStatus, REVISION_WAIT_LIMIT);
+    public NetworkCopy(BrokerConnection brokerConnection) {
+        this(new SystemClock(), brokerConnection, REVISION_WAIT_LIMIT);
     }
 
-    NetworkCopy(Clock clock, ConnectionStatus connectionStatus, Duration revisionWaitLimit) {
+    NetworkCopy(Clock clock, BrokerConnection brokerConnection, Duration revisionWaitLimit) {
         this.clock = clock;
-        this.connectionStatus = connectionStatus;
+        this.brokerConnection = brokerConnection;
         this.revisionWaitLimit = revisionWaitLimit;
     }
 
@@ -152,7 +152,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         if (!lastConfirmation.allowsAnswersAt(clock.nanoTime(), connectionChangeCount)) {
             return false;
         }
-        return connectionStatus.isConnected();
+        return brokerConnection.isConnected();
     }
 
     public void awaitEventRevision(@Nullable StateRevision revision) {
@@ -255,7 +255,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     }
 
     synchronized Update beginUpdate() {
-        return new Update(connectionChangeCount, connectionStatus.isConnected());
+        return new Update(connectionChangeCount, brokerConnection.isConnected());
     }
 
     final class Update {
@@ -289,7 +289,7 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         }
 
         private CopyConfirmation createConfirmation(StateCopyMode mode) {
-            boolean connectedAtBothEnds = connectedAtStart && connectionStatus.isConnected();
+            boolean connectedAtBothEnds = connectedAtStart && brokerConnection.isConnected();
             return new CopyConfirmation(clock.nanoTime(), connectionChangeCountAtStart, connectedAtBothEnds, mode);
         }
     }

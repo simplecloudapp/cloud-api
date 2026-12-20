@@ -52,8 +52,8 @@ class NetworkCopySynchronizerRandomTest {
     private NetworkState servedSnapshot = NetworkState.getDefaultInstance();
     private final List<String> loadReasons = new ArrayList<>();
     private final TestClock clock = new TestClock();
-    private final TestConnectionStatus connectionStatus = new TestConnectionStatus();
-    private final NetworkCopy networkCopy = new NetworkCopy(clock, connectionStatus, NetworkCopy.REVISION_WAIT_LIMIT);
+    private final TestBrokerConnection brokerConnection = new TestBrokerConnection();
+    private final NetworkCopy networkCopy = new NetworkCopy(clock, brokerConnection, NetworkCopy.REVISION_WAIT_LIMIT);
 
     /**
      * Batches reach the synchronizer dropped, doubled or swapped.
@@ -292,7 +292,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void publishBatch(StateBatch batch) {
-            if (connectionStatus.isConnected()) {
+            if (brokerConnection.isConnected()) {
                 queuedMessages.add(batch);
                 return;
             }
@@ -301,7 +301,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void publishPulse(StatePulse pulse) {
-            if (connectionStatus.isConnected()) {
+            if (brokerConnection.isConnected()) {
                 queuedMessages.add(pulse);
             }
         }
@@ -323,7 +323,7 @@ class NetworkCopySynchronizerRandomTest {
 
         void dropOrRestoreConnection() {
             reportStatusChange();
-            connectionStatus.connected = !connectionStatus.connected;
+            brokerConnection.connected = !brokerConnection.connected;
             statusChangeUnreported = true;
         }
 
@@ -335,7 +335,7 @@ class NetworkCopySynchronizerRandomTest {
         }
 
         void reconnectAndHandleEveryQueuedMessage() {
-            if (!connectionStatus.isConnected()) {
+            if (!brokerConnection.isConnected()) {
                 dropOrRestoreConnection();
             }
             reportStatusChange();
@@ -347,7 +347,7 @@ class NetworkCopySynchronizerRandomTest {
             if (contents == null) {
                 return;
             }
-            assertTrue(connectionStatus.isConnected(), "the copy answered while disconnected");
+            assertTrue(brokerConnection.isConnected(), "the copy answered while disconnected");
             long copyCommitNumber = controller.findCommitNumber(contents.revision());
             boolean holdsLostBatches = copyCommitNumber >= lastLostCommitNumber;
             assertTrue(holdsLostBatches, "the copy at commit " + copyCommitNumber + " answered without the lost commit " + lastLostCommitNumber);
