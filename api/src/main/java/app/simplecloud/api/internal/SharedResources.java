@@ -32,31 +32,49 @@ final class SharedResources {
 
     private SharedResources(SharingKey sharingKey) {
         this.sharingKey = sharingKey;
+        this.httpClient = createHttpClient();
+        // Validate the controller URL before starting any NATS threads.
+        NetworkSnapshotLoader snapshotLoader = createSnapshotLoader();
+        this.natsConnectionManager = connectToNats();
+        try {
+            BrokerConnection brokerConnection = natsConnectionManager.getBrokerConnection();
+            this.networkCopy = new NetworkCopy(brokerConnection);
+            startNetworkSynchronization(snapshotLoader);
+        } catch (RuntimeException | Error failure) {
+            close();
+            throw failure;
+        }
+    }
+
+    private static OkHttpClient createHttpClient() {
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
-        this.httpClient = new ApiClient().getHttpClient();
-        // Reject a malformed controller URL before starting the NATS threads.
-        NetworkSnapshotLoader snapshotLoader = new NetworkSnapshotLoader(
+        return new ApiClient().getHttpClient();
+    }
+
+    private NetworkSnapshotLoader createSnapshotLoader() {
+        return new NetworkSnapshotLoader(
                 httpClient,
                 sharingKey.controllerUrl(),
                 sharingKey.networkId(),
                 sharingKey.networkSecret()
         );
+    }
+
+    private NatsFailoverConnectionManager connectToNats() {
         // Connects in the background, so opening under the lock does not block other instances.
-        this.natsConnectionManager = new NatsFailoverConnectionManager(
+        return new NatsFailoverConnectionManager(
                 sharingKey.natsUrl(),
                 sharingKey.networkId(),
                 sharingKey.networkSecret(),
                 sharingKey.natsFailoverReconnectAfter()
         );
-        BrokerConnection brokerConnection = natsConnectionManager.getBrokerConnection();
-        this.networkCopy = new NetworkCopy(brokerConnection);
-        NetworkStateSubscriber subscriber = new NetworkStateSubscriber(sharingKey.networkId(), networkCopy, snapshotLoader);
-        try {
-            natsConnectionManager.startSubscriber(subscriber);
-        } catch (RuntimeException | Error e) {
-            close();
-            throw e;
-        }
+    }
+
+    private void startNetworkSynchronization(NetworkSnapshotLoader snapshotLoader) {
+        NetworkStateSubscriber subscriber = new NetworkStateSubscriber(
+                sharingKey.networkId(), networkCopy, snapshotLoader
+        );
+        natsConnectionManager.startSubscriber(subscriber);
     }
 
     static SharedResources acquire(CloudApiOptions options) {
