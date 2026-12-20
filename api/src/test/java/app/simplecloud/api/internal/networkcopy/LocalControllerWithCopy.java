@@ -18,6 +18,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Random;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -62,7 +63,9 @@ public final class LocalControllerWithCopy implements Closeable {
         );
         TestClock clock = new TestClock();
         networkCopy = new NetworkCopy(clock, natsConnection, NetworkCopy.REVISION_WAIT_LIMIT);
-        subscriber = new NetworkStateSubscriber(networkId, networkCopy, loader, clock);
+        var loadPolicy = new SnapshotLoadPolicy(clock, new Random(1));
+        var synchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
+        subscriber = new NetworkStateSubscriber(networkId, networkCopy, synchronizer, clock);
         subscriber.start(natsConnection.connection());
         // These tests drive the copy with pulses and do not simulate the initial NATS connection.
         networkCopy.finishInitialization();

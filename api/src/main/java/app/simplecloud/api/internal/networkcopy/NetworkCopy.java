@@ -21,7 +21,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 // Snapshot requests and batch processing run outside this lock.
-public final class NetworkCopy implements ServerReadApi, GroupReadApi, PersistentServerReadApi {
+public final class NetworkCopy implements NetworkCopyLifecycle, ServerReadApi, GroupReadApi, PersistentServerReadApi {
     private static final Duration STARTUP_WAIT_LIMIT = Duration.ofSeconds(3);
     static final Duration REVISION_WAIT_LIMIT = Duration.ofSeconds(3);
 
@@ -46,8 +46,15 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         initialization.completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    void finishInitialization() {
+    @Override
+    public void finishInitialization() {
         initialization.complete(null);
+    }
+
+    @Override
+    public synchronized void recordConnectionChange() {
+        connectionChangeCount++;
+        notifyAll();
     }
 
     public CompletableFuture<ReadMode> awaitReadMode() {
@@ -240,11 +247,6 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     synchronized void withdrawContents() {
         contents = null;
         revisions.cancelSnapshot();
-        notifyAll();
-    }
-
-    synchronized void recordConnectionChange() {
-        connectionChangeCount++;
         notifyAll();
     }
 

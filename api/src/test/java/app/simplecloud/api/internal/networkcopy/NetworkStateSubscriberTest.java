@@ -15,8 +15,10 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -37,7 +39,7 @@ class NetworkStateSubscriberTest {
     private final FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
     private final TestClock clock = new TestClock();
     private final MockWebServer controller = new MockWebServer();
-    private NetworkSnapshotLoader loader;
+    private NetworkCopySynchronizer synchronizer;
     private NetworkCopy networkCopy;
     private NetworkStateSubscriber subscriber;
 
@@ -45,9 +47,11 @@ class NetworkStateSubscriberTest {
     void setUp() throws IOException {
         controller.start();
         String url = "http://" + controller.getHostName() + ":" + controller.getPort();
-        loader = new NetworkSnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
+        var loader = new NetworkSnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
         networkCopy = new NetworkCopy(clock, nats, NetworkCopy.REVISION_WAIT_LIMIT);
-        subscriber = new NetworkStateSubscriber(NETWORK_ID, networkCopy, loader, clock);
+        var loadPolicy = new SnapshotLoadPolicy(clock, new Random(1));
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
+        subscriber = new NetworkStateSubscriber(NETWORK_ID, networkCopy, synchronizer, clock);
     }
 
     @AfterEach
@@ -61,7 +65,8 @@ class NetworkStateSubscriberTest {
         var firstRead = networkCopy.awaitReadMode();
         assertFalse(firstRead.isDone());
 
-        new NetworkStateSubscriber("lobby-network", networkCopy, loader).start(nats.connection());
+        var invalidSubscriber = new NetworkStateSubscriber("lobby-network", networkCopy, synchronizer);
+        invalidSubscriber.start(nats.connection());
 
         assertTrue(nats.subscribedSubjects().isEmpty());
         assertEquals(ReadMode.HTTP, firstRead.get(1, TimeUnit.SECONDS));
@@ -91,7 +96,7 @@ class NetworkStateSubscriberTest {
 
     @Test
     void upperCaseNetworkIdUsesLowerCaseSubjectsUntilClose() {
-        NetworkStateSubscriber upperCaseSubscriber = new NetworkStateSubscriber(NETWORK_ID.toUpperCase(), networkCopy, loader);
+        var upperCaseSubscriber = new NetworkStateSubscriber(NETWORK_ID.toUpperCase(), networkCopy, synchronizer);
         upperCaseSubscriber.start(nats.connection());
         assertEquals(Set.of(SUBJECT + "pulse", SUBJECT + "batch"), nats.subscribedSubjects());
 
@@ -116,6 +121,35 @@ class NetworkStateSubscriberTest {
         subscriber.onConnectionChanged();
 
         assertNull(networkCopy.findReadableContents());
+    }
+
+    @Test
+    void aConnectionChangeInvalidatesTheSnapshotInFlight() throws Exception {
+        subscriber.start(nats.connection());
+        reportConnectionChangeBeforeSnapshotArrives();
+        assertFalse(networkCopy.canAnswerReads());
+
+        deliverPulse();
+        assertTrue(networkCopy.canAnswerReads());
+        assertEquals(2, controller.getRequestCount());
+    }
+
+    private void reportConnectionChangeBeforeSnapshotArrives() throws Exception {
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pulse = threads.submit(() -> {
+                deliver("pulse", buildPulseAtRevision5().toByteArray());
+                return null;
+            });
+            try {
+                var snapshotRequest = controller.takeRequest(5, TimeUnit.SECONDS);
+                assertNotNull(snapshotRequest);
+                var connectionChange = threads.submit(subscriber::onConnectionChanged);
+                connectionChange.get(1, TimeUnit.SECONDS);
+            } finally {
+                controller.enqueue(snapshotResponse());
+            }
+            pulse.get(5, TimeUnit.SECONDS);
+        }
     }
 
     @Test
@@ -173,11 +207,15 @@ class NetworkStateSubscriberTest {
     }
 
     private void deliverPulse() throws InterruptedException {
+        controller.enqueue(snapshotResponse());
+        deliver("pulse", buildPulseAtRevision5().toByteArray());
+    }
+
+    private MockResponse snapshotResponse() {
         NetworkState snapshot = NetworkState.newBuilder()
                 .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
                 .setHistoryId(1).setRevision(5).build();
-        controller.enqueue(new MockResponse().setBody(new Buffer().write(snapshot.toByteArray())));
-        deliver("pulse", buildPulseAtRevision5().toByteArray());
+        return new MockResponse().setBody(new Buffer().write(snapshot.toByteArray()));
     }
 
     private void deliverUnparsable(String action) throws InterruptedException {

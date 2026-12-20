@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.connection.BrokerConnection;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkSnapshotLoader;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import app.simplecloud.api.web.ApiClient;
@@ -60,16 +61,19 @@ final class SharedResources {
     }
 
     private void startNetworkSynchronization() {
-        NetworkSnapshotLoader snapshotLoader = new NetworkSnapshotLoader(
+        var snapshotLoader = createSnapshotLoader();
+        var synchronizer = new NetworkCopySynchronizer(networkCopy, snapshotLoader);
+        var subscriber = new NetworkStateSubscriber(sharingKey.networkId(), networkCopy, synchronizer);
+        natsConnectionManager.startSubscriber(subscriber);
+    }
+
+    private NetworkSnapshotLoader createSnapshotLoader() {
+        return new NetworkSnapshotLoader(
                 httpClient,
                 sharingKey.controllerUrl(),
                 sharingKey.networkId(),
                 sharingKey.networkSecret()
         );
-        NetworkStateSubscriber subscriber = new NetworkStateSubscriber(
-                sharingKey.networkId(), networkCopy, snapshotLoader
-        );
-        natsConnectionManager.startSubscriber(subscriber);
     }
 
     static SharedResources acquire(CloudApiOptions options) {

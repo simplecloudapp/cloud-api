@@ -4,6 +4,7 @@ import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
 import app.simplecloud.api.internal.networkcopy.NetworkSnapshotLoader;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
@@ -60,7 +61,9 @@ class ResourceEventsTest {
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
         NetworkSnapshotLoader loader = new NetworkSnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         networkCopy = new NetworkCopy(natsConnection);
-        new NetworkStateSubscriber(NETWORK_ID, networkCopy, loader).start(natsConnection.connection());
+        var synchronizer = new NetworkCopySynchronizer(networkCopy, loader);
+        var subscriber = new NetworkStateSubscriber(NETWORK_ID, networkCopy, synchronizer);
+        subscriber.start(natsConnection.connection());
         deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);
         ResourceEvents events = new ResourceEvents(natsConnection.connection(), NETWORK_ID, "group", networkCopy);
         eventSubscription = events.subscribe("created", message -> recordGroupsVisibleToHandler());

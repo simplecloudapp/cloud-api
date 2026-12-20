@@ -8,10 +8,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.logging.Logger;
-import java.util.random.RandomGenerator;
 
 // During failover the old and new dispatchers can overlap, so both lock the synchronizer.
-final class NetworkCopySynchronizer {
+public final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
 
     private final NetworkSnapshotLoader snapshotLoader;
@@ -22,15 +21,18 @@ final class NetworkCopySynchronizer {
     private boolean snapshotRefused;
     private LoadReason nextLoadReason = LoadReason.START;
 
+    public NetworkCopySynchronizer(NetworkCopy networkCopy, NetworkSnapshotLoader snapshotLoader) {
+        this(networkCopy, snapshotLoader, new SnapshotLoadPolicy());
+    }
+
     NetworkCopySynchronizer(
             NetworkCopy networkCopy,
             NetworkSnapshotLoader snapshotLoader,
-            Clock clock,
-            RandomGenerator random
+            SnapshotLoadPolicy loadPolicy
     ) {
         this.networkCopy = networkCopy;
         this.snapshotLoader = snapshotLoader;
-        this.loadPolicy = new SnapshotLoadPolicy(clock, random);
+        this.loadPolicy = loadPolicy;
     }
 
     synchronized void handleBatch(StateBatch batch) {
@@ -61,7 +63,7 @@ final class NetworkCopySynchronizer {
         }
     }
 
-    synchronized void discardCopyAfterUnparsableBatch() {
+    synchronized void handleMalformedBatch() {
         if (networkCopy.hasContents()) {
             discardCopyForReload(LoadReason.UNREADABLE, "the batch could not be parsed");
         }

@@ -136,7 +136,8 @@ class NetworkCopySynchronizerTest {
         NetworkSnapshotLoader loader = new NetworkSnapshotLoader(
                 new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password"
         );
-        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, random);
+        var loadPolicy = new SnapshotLoadPolicy(clock, random);
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
     }
 
     @AfterEach
@@ -772,8 +773,8 @@ class NetworkCopySynchronizerTest {
         NetworkSnapshotLoader loader = new NetworkSnapshotLoader(
                 new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), ""
         );
-        NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(
-                networkCopy, loader, clock, random);
+        var loadPolicy = new SnapshotLoadPolicy(clock, random);
+        var upperCaseSynchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
 
         upperCaseSynchronizer.handlePulse(buildPulse(1, 5));
 
@@ -836,7 +837,8 @@ class NetworkCopySynchronizerTest {
         NetworkSnapshotLoader loader = new NetworkSnapshotLoader(
                 new OkHttpClient(), getControllerUrl(), NETWORK_ID, ""
         );
-        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, random);
+        var loadPolicy = new SnapshotLoadPolicy(clock, random);
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
         synchronizer.handlePulse(buildPulse(1, 5));
         StateRevision missingRevision = new StateRevision(1, 6);
         Duration longestWait = revisionWaitLimit.plusSeconds(2);

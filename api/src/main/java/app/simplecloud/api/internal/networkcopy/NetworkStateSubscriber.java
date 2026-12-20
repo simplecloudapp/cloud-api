@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Locale;
-import java.util.Random;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
@@ -22,31 +21,44 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
     private static final Duration WARNING_INTERVAL = Duration.ofMinutes(1);
 
     private final String networkId;
-    private final NetworkCopy networkCopy;
+    private final NetworkCopyLifecycle copyLifecycle;
     private final NetworkCopySynchronizer synchronizer;
     private final Clock clock;
     private volatile @Nullable Long lastWarningAtNanos;
     private Connection connection;
     private volatile Dispatcher dispatcher;
 
-    public NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, NetworkSnapshotLoader loader) {
-        this(networkId, networkCopy, loader, new SystemClock());
+    public NetworkStateSubscriber(
+            String networkId,
+            NetworkCopyLifecycle copyLifecycle,
+            NetworkCopySynchronizer synchronizer
+    ) {
+        this(networkId, copyLifecycle, synchronizer, new SystemClock());
     }
 
-    NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, NetworkSnapshotLoader loader, Clock clock) {
+    NetworkStateSubscriber(
+            String networkId,
+            NetworkCopyLifecycle copyLifecycle,
+            NetworkCopySynchronizer synchronizer,
+            Clock clock
+    ) {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
-        this.networkCopy = networkCopy;
-        this.synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, new Random());
+        this.copyLifecycle = copyLifecycle;
+        this.synchronizer = synchronizer;
         this.clock = clock;
     }
 
     @Override
     public void start(Connection connection) {
         if (!Identifiers.isUuid(networkId)) {
-            networkCopy.finishInitialization();
+            copyLifecycle.finishInitialization();
             return;
         }
         this.connection = connection;
+        subscribeToNetworkState();
+    }
+
+    private void subscribeToNetworkState() {
         String subjectRoot = networkId + ".state.v1.";
         // One dispatcher preserves the order of batches and pulses.
         dispatcher = connection.createDispatcher();
@@ -67,7 +79,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
         } catch (TimeoutException | RuntimeException failure) {
             LOGGER.info("Waiting for a pulse after network copy startup failed: " + failure);
         } finally {
-            networkCopy.finishInitialization();
+            copyLifecycle.finishInitialization();
         }
     }
 
@@ -78,7 +90,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
 
     @Override
     public void onConnectionChanged() {
-        networkCopy.recordConnectionChange();
+        copyLifecycle.recordConnectionChange();
     }
 
     @Override
@@ -91,34 +103,30 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
             // Closing the connection already removed its subscriptions.
         } finally {
             dispatcher = null;
-            networkCopy.finishInitialization();
+            copyLifecycle.finishInitialization();
         }
     }
 
     private void handlePulseMessage(Message message) {
-        StatePulse pulse;
         try {
-            pulse = StatePulse.parseFrom(message.getData());
+            StatePulse pulse = StatePulse.parseFrom(message.getData());
+            synchronizer.handlePulse(pulse);
         } catch (InvalidProtocolBufferException e) {
-            warnOfUnparsableMessage("Ignored a network state pulse that could not be parsed: " + e);
-            return;
+            warnOfMalformedMessage("Ignored a network state pulse that could not be parsed: " + e);
         }
-        synchronizer.handlePulse(pulse);
     }
 
     private void handleBatchMessage(Message message) {
-        StateBatch batch;
         try {
-            batch = StateBatch.parseFrom(message.getData());
+            StateBatch batch = StateBatch.parseFrom(message.getData());
+            synchronizer.handleBatch(batch);
         } catch (InvalidProtocolBufferException e) {
-            warnOfUnparsableMessage("A network state batch could not be parsed: " + e);
-            synchronizer.discardCopyAfterUnparsableBatch();
-            return;
+            warnOfMalformedMessage("A network state batch could not be parsed: " + e);
+            synchronizer.handleMalformedBatch();
         }
-        synchronizer.handleBatch(batch);
     }
 
-    private void warnOfUnparsableMessage(String warning) {
+    private void warnOfMalformedMessage(String warning) {
         long nowNanos = clock.nanoTime();
         Long previousWarning = lastWarningAtNanos;
         boolean warnedRecently = previousWarning != null

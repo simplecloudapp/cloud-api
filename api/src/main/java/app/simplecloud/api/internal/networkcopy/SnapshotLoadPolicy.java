@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.networkcopy;
 
 import java.io.InterruptedIOException;
 import java.time.Duration;
+import java.util.Random;
 import java.util.random.RandomGenerator;
 
 final class SnapshotLoadPolicy {
@@ -19,6 +20,10 @@ final class SnapshotLoadPolicy {
     private long lastFailureAtNanos;
     private boolean awaitingPulseAfterReload;
     private boolean hasRequestedSnapshot;
+
+    SnapshotLoadPolicy() {
+        this(new SystemClock(), new Random());
+    }
 
     SnapshotLoadPolicy(Clock clock, RandomGenerator random) {
         this.clock = clock;

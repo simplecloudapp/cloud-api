@@ -32,7 +32,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.random.RandomGenerator;
 import java.util.stream.LongStream;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
@@ -200,8 +199,8 @@ class NetworkCopySynchronizerRandomTest {
         OkHttpClient client = new OkHttpClient.Builder().addInterceptor(this::serveSnapshot).build();
         NetworkSnapshotLoader loader = new NetworkSnapshotLoader(client, "http://controller.test", NETWORK_ID, "");
         // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
-        RandomGenerator loadRandom = new Random(0);
-        return new NetworkCopySynchronizer(networkCopy, loader, clock, loadRandom);
+        var loadPolicy = new SnapshotLoadPolicy(clock, new Random(0));
+        return new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
     }
 
     private Response serveSnapshot(Interceptor.Chain chain) {

@@ -58,7 +58,8 @@ class NetworkCopySynchronizerDoubtTest {
         NetworkSnapshotLoader loader = new NetworkSnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         TestBrokerConnection connection = new TestBrokerConnection();
         networkCopy = new NetworkCopy(clock, connection, NetworkCopy.REVISION_WAIT_LIMIT);
-        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, new Random(1));
+        var loadPolicy = new SnapshotLoadPolicy(clock, new Random(1));
+        synchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
         synchronizer.handlePulse(controller.buildPulse());
         assertEquals(List.of("start"), loadReasons);
         loadReasons.clear();
