@@ -240,36 +240,7 @@ public final class NatsFailoverConnectionManager {
 
         while (!Thread.currentThread().isInterrupted()) {
             try {
-                Connection newConnection = createConnection();
-                Connection oldConnection;
-                List<Dispatcher> previousDispatchers;
-                synchronized (bindLock) {
-                    if (shutdown) {
-                        newConnection.close();
-                        return;
-                    }
-                    try {
-                        previousDispatchers = rebindDispatchers(newConnection);
-                    } catch (Exception rebindException) {
-                        newConnection.close();
-                        throw rebindException;
-                    }
-                    oldConnection = connectionRef.getAndSet(newConnection);
-                }
-                firstConnection.complete(null);
-                // Draining flushes the old connection, which blocks while it is down, so it must not hold bindLock.
-                drainQuietly(previousDispatchers);
-                if (oldConnection != null && oldConnection != newConnection) {
-                    flushIfConnected(oldConnection);
-                    oldConnection.close();
-                }
-                if (initialConnection) {
-                    LOGGER.fine("Initial NATS connection established");
-                } else {
-                    LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
-                    // After the old connection closed, so what it delivered counts as before the interruption.
-                    natsListener.reportConnectionChange();
-                }
+                connectIfNeeded(initialConnection);
                 return;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -288,6 +259,49 @@ public final class NatsFailoverConnectionManager {
                 }
                 backoffMillis = Math.min(backoffMillis * 2, maxBackoffMillis);
             }
+        }
+    }
+
+    private void connectIfNeeded(boolean initialConnection) throws IOException, InterruptedException {
+        if (brokerConnection.isConnected()) {
+            return;
+        }
+
+        Connection newConnection = createConnection();
+        Connection oldConnection;
+        List<Dispatcher> previousDispatchers;
+        synchronized (bindLock) {
+            if (shutdown) {
+                newConnection.close();
+                return;
+            }
+            // jnats can recover the original connection while we open its replacement.
+            if (brokerConnection.isConnected()) {
+                newConnection.close();
+                return;
+            }
+            try {
+                previousDispatchers = rebindDispatchers(newConnection);
+            } catch (Exception rebindException) {
+                newConnection.close();
+                throw rebindException;
+            }
+            oldConnection = connectionRef.getAndSet(newConnection);
+        }
+
+        firstConnection.complete(null);
+        // Draining flushes the old connection, which blocks while it is down, so it must not hold bindLock.
+        drainQuietly(previousDispatchers);
+        if (oldConnection != null && oldConnection != newConnection) {
+            flushIfConnected(oldConnection);
+            oldConnection.close();
+        }
+        if (initialConnection) {
+            LOGGER.fine("Initial NATS connection established");
+        } else {
+            LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
+            // After the old connection closed, so what it delivered counts as before the interruption.
+            natsListener.reportConnectionChange();
         }
     }
 

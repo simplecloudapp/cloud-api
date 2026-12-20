@@ -409,10 +409,9 @@ class SharedResourcesTest {
             closedBeforeReconnect.close();
             natsServer.kill();
             awaitCondition(() -> isForcingReconnect(sharedManager));
+            firstBrokerConnection.close();
             natsServer.start();
             awaitCondition(() -> currentBrokerConnection(sharedManager) != firstBrokerConnection);
-            // jnats reconnects the first connection itself and resubscribes there, so it gets messages until closed.
-            awaitCondition(() -> firstBrokerConnection.getStatus() == Connection.Status.CLOSED);
             Connection newBrokerConnection = currentBrokerConnection(sharedManager);
             closedAfterReconnect.close();
             newBrokerConnection.flush(Duration.ofSeconds(5));
@@ -497,6 +496,36 @@ class SharedResourcesTest {
     }
 
     @Test
+    void forcedFailoverKeepsAConnectionThatRecoveredBeforeTheSwitch() throws Exception {
+        assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the recovery test");
+
+        try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
+            NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
+                    broker.url(), networkId, "secret", Duration.ofSeconds(1)
+            );
+            try {
+                awaitCondition(manager.getBrokerConnection()::isConnected);
+                awaitCondition(() -> !isForcingReconnect(manager));
+                Connection original = currentBrokerConnection(manager);
+
+                broker.kill();
+                awaitCondition(() -> isForcingReconnect(manager));
+                // Let jnats recover before the replacement can take over the subscriptions.
+                synchronized (bindLock(manager)) {
+                    broker.start();
+                    awaitCondition(() -> original.getStatus() == Connection.Status.CONNECTED);
+                }
+
+                awaitCondition(() -> !isForcingReconnect(manager));
+                assertSame(original, currentBrokerConnection(manager));
+            } finally {
+                manager.shutdown();
+            }
+        }
+    }
+
+    @Test
     void forcedFailoverNotifiesSubscribersAfterSwitchingConnections() throws Exception {
         assumeBrokerTestsEnabled();
         assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-failover test");
@@ -536,6 +565,7 @@ class SharedResourcesTest {
                 natsServer.kill();
                 awaitCondition(() -> isForcingReconnect(manager));
                 assertFalse(brokerConnection.isConnected());
+                firstBrokerConnection.close();
                 natsServer.start();
                 awaitCondition(() -> currentBrokerConnection(manager) != firstBrokerConnection);
                 Connection newBrokerConnection = currentBrokerConnection(manager);
@@ -690,6 +720,12 @@ class SharedResourcesTest {
         field.setAccessible(true);
         ExecutorService monitorExecutor = (ExecutorService) field.get(manager);
         return monitorExecutor.isShutdown();
+    }
+
+    private static Object bindLock(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+        Field field = NatsFailoverConnectionManager.class.getDeclaredField("bindLock");
+        field.setAccessible(true);
+        return field.get(manager);
     }
 
     private static boolean isForcingReconnect(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
