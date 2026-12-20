@@ -57,10 +57,21 @@ class NetworkStateSubscriberTest {
     }
 
     @Test
-    void networkIdThatIsNoUuidNeverSubscribes() {
+    void aNewCopyWaitsUntilTheSubscriberSkipsAnInvalidNetworkId() throws Exception {
+        var firstRead = networkCopy.awaitReadMode();
+        assertFalse(firstRead.isDone());
+
         new NetworkStateSubscriber("lobby-network", networkCopy, loader).start(nats.connection());
 
         assertTrue(nats.subscribedSubjects().isEmpty());
+        assertEquals(ReadMode.HTTP, firstRead.get(1, TimeUnit.SECONDS));
+        assertEquals(ReadMode.HTTP, networkCopy.awaitReadMode().getNow(null));
+    }
+
+    @Test
+    void closingWithoutADispatcherFinishesInitialization() {
+        subscriber.close();
+
         assertEquals(ReadMode.HTTP, networkCopy.awaitReadMode().getNow(null));
     }
 

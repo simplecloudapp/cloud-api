@@ -43,6 +43,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
     @Override
     public void start(Connection connection) {
         if (!Identifiers.isUuid(networkId)) {
+            networkCopy.finishInitialization();
             return;
         }
         this.connection = connection;
@@ -51,7 +52,6 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
         dispatcher = connection.createDispatcher();
         dispatcher.subscribe(subjectRoot + "batch", this::handleBatchMessage);
         dispatcher.subscribe(subjectRoot + "pulse", this::handlePulseMessage);
-        networkCopy.deferReadsDuringStartup();
     }
 
     @Override
@@ -67,7 +67,7 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
         } catch (TimeoutException | RuntimeException failure) {
             LOGGER.info("Waiting for a pulse after network copy startup failed: " + failure);
         } finally {
-            networkCopy.releaseWaitingReads();
+            networkCopy.finishInitialization();
         }
     }
 
@@ -83,16 +83,15 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
 
     @Override
     public void close() {
-        if (dispatcher == null) {
-            return;
-        }
         try {
-            connection.closeDispatcher(dispatcher);
+            if (dispatcher != null) {
+                connection.closeDispatcher(dispatcher);
+            }
         } catch (IllegalStateException connectionAlreadyClosed) {
             // Closing the connection already removed its subscriptions.
         } finally {
             dispatcher = null;
-            networkCopy.releaseWaitingReads();
+            networkCopy.finishInitialization();
         }
     }
 

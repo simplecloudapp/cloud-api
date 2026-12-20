@@ -29,8 +29,8 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
     private final BrokerConnection brokerConnection;
     private final Duration revisionWaitLimit;
     private final NetworkRevisions revisions = new NetworkRevisions();
+    private final CompletableFuture<Void> initialization = new CompletableFuture<>();
 
-    private @Nullable CompletableFuture<Void> startupWait;
     private @Nullable NetworkContents contents;
     private @Nullable CopyConfirmation lastConfirmation;
     private long connectionChangeCount;
@@ -43,24 +43,18 @@ public final class NetworkCopy implements ServerReadApi, GroupReadApi, Persisten
         this.clock = clock;
         this.brokerConnection = brokerConnection;
         this.revisionWaitLimit = revisionWaitLimit;
+        initialization.completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    void deferReadsDuringStartup() {
-        startupWait = new CompletableFuture<Void>()
-                .completeOnTimeout(null, STARTUP_WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-    }
-
-    void releaseWaitingReads() {
-        if (startupWait != null) {
-            startupWait.complete(null);
-        }
+    void finishInitialization() {
+        initialization.complete(null);
     }
 
     public CompletableFuture<ReadMode> awaitReadMode() {
-        if (startupWait != null && !startupWait.isDone()) {
-            return startupWait.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
+        if (initialization.isDone()) {
+            return CompletableFuture.completedFuture(getReadMode());
         }
-        return CompletableFuture.completedFuture(getReadMode());
+        return initialization.thenApplyAsync(ignored -> getReadMode(), Thread::startVirtualThread);
     }
 
     private ReadMode getReadMode() {

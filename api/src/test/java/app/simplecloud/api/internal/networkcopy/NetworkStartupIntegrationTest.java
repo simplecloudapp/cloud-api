@@ -142,12 +142,14 @@ class NetworkStartupIntegrationTest {
     }
 
     @Test
-    void aSnapshotWithoutAModeCannotAuthorizeLocalReads() throws Exception {
+    void aSnapshotWithoutAModeReleasesReadsToHttpImmediately() throws Exception {
         startup = snapshot(StateCopyMode.STATE_COPY_MODE_UNSPECIFIED);
-        releaseSnapshot.countDown();
         try (CloudApi api = CloudApi.create(options)) {
-            assertTrue(api.group().getAllGroups().join().isEmpty());
+            var groups = api.group().getAllGroups();
             awaitStartupRequest();
+            releaseSnapshot.countDown();
+
+            assertTrue(groups.get(1, TimeUnit.SECONDS).isEmpty());
             assertTrue(controller.takeRequest().getPath().startsWith("/v0/server-groups"));
         }
     }

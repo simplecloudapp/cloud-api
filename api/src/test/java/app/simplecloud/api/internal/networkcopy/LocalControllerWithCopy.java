@@ -65,13 +65,15 @@ public final class LocalControllerWithCopy implements Closeable {
         subscriber = new NetworkStateSubscriber(networkId, networkCopy, loader, clock);
         subscriber.start(natsConnection.connection());
         // These tests drive the copy with pulses and do not simulate the initial NATS connection.
-        networkCopy.releaseWaitingReads();
+        networkCopy.finishInitialization();
     }
 
     public static NetworkCopy disconnectedNetworkCopy() {
         TestBrokerConnection connection = new TestBrokerConnection();
         connection.connected = false;
-        return new NetworkCopy(new TestClock(), connection, NetworkCopy.REVISION_WAIT_LIMIT);
+        NetworkCopy copy = new NetworkCopy(new TestClock(), connection, NetworkCopy.REVISION_WAIT_LIMIT);
+        copy.finishInitialization();
+        return copy;
     }
 
     public void assertReadableRevision(long expectedRevision) {
