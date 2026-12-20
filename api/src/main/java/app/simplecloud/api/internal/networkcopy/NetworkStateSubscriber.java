@@ -29,11 +29,11 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
     private Connection connection;
     private volatile Dispatcher dispatcher;
 
-    public NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, SnapshotLoader loader) {
+    public NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, NetworkSnapshotLoader loader) {
         this(networkId, networkCopy, loader, new SystemClock());
     }
 
-    NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, SnapshotLoader loader, Clock clock) {
+    NetworkStateSubscriber(String networkId, NetworkCopy networkCopy, NetworkSnapshotLoader loader, Clock clock) {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.networkCopy = networkCopy;
         this.synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, new Random());

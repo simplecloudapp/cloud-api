@@ -133,7 +133,9 @@ class NetworkCopySynchronizerTest {
         });
         controllerHttp.start();
         networkCopy = new NetworkCopy(clock, brokerConnection, NetworkCopy.REVISION_WAIT_LIMIT);
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password");
+        NetworkSnapshotLoader loader = new NetworkSnapshotLoader(
+                new OkHttpClient(), getControllerUrl(), NETWORK_ID, "network-password"
+        );
         synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, random);
     }
 
@@ -766,7 +768,9 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void serversOfACopyOfAnUpperCaseNetworkIdShowTheLowerCaseId() {
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), "");
+        NetworkSnapshotLoader loader = new NetworkSnapshotLoader(
+                new OkHttpClient(), getControllerUrl(), NETWORK_ID.toUpperCase(), ""
+        );
         NetworkCopySynchronizer upperCaseSynchronizer = new NetworkCopySynchronizer(
                 networkCopy, loader, clock, random);
 
@@ -828,7 +832,9 @@ class NetworkCopySynchronizerTest {
     void waitThatGivesUpAtItsLimitStopsAnswersUntilTheCopyHoldsTheRevision() {
         Duration revisionWaitLimit = Duration.ofMillis(200);
         networkCopy = new NetworkCopy(clock, brokerConnection, revisionWaitLimit);
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), NETWORK_ID, "");
+        NetworkSnapshotLoader loader = new NetworkSnapshotLoader(
+                new OkHttpClient(), getControllerUrl(), NETWORK_ID, ""
+        );
         synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, random);
         synchronizer.handlePulse(buildPulse(1, 5));
         StateRevision missingRevision = new StateRevision(1, 6);

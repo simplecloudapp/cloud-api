@@ -4,8 +4,8 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.connection.BrokerConnection;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.NetworkSnapshotLoader;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
-import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
 import app.simplecloud.api.web.ApiClient;
 import io.nats.client.Connection;
 import okhttp3.OkHttpClient;
@@ -35,7 +35,7 @@ final class SharedResources {
         // Built by the generated ApiClient, so it has the progress interceptor the generated code adds.
         this.httpClient = new ApiClient().getHttpClient();
         // Reject a malformed controller URL before starting the NATS threads.
-        SnapshotLoader snapshotLoader = new SnapshotLoader(
+        NetworkSnapshotLoader snapshotLoader = new NetworkSnapshotLoader(
                 httpClient,
                 sharingKey.controllerUrl(),
                 sharingKey.networkId(),

@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.internal.networkcopy.SnapshotLoader.SnapshotRefusedException;
+import app.simplecloud.api.internal.networkcopy.NetworkSnapshotLoader.SnapshotRefusedException;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
@@ -14,7 +14,7 @@ import java.util.random.RandomGenerator;
 final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
 
-    private final SnapshotLoader snapshotLoader;
+    private final NetworkSnapshotLoader snapshotLoader;
     private final NetworkCopy networkCopy;
     private final SnapshotLoadPolicy loadPolicy;
 
@@ -22,7 +22,12 @@ final class NetworkCopySynchronizer {
     private boolean snapshotRefused;
     private LoadReason nextLoadReason = LoadReason.START;
 
-    NetworkCopySynchronizer(NetworkCopy networkCopy, SnapshotLoader snapshotLoader, Clock clock, RandomGenerator random) {
+    NetworkCopySynchronizer(
+            NetworkCopy networkCopy,
+            NetworkSnapshotLoader snapshotLoader,
+            Clock clock,
+            RandomGenerator random
+    ) {
         this.networkCopy = networkCopy;
         this.snapshotLoader = snapshotLoader;
         this.loadPolicy = new SnapshotLoadPolicy(clock, random);
@@ -186,7 +191,7 @@ final class NetworkCopySynchronizer {
         private void loadAndPublishSnapshot(LoadReason reason) throws IOException, SnapshotRefusedException {
             loadPolicy.pauseBeforeLoad(reason);
             networkCopy.beginSnapshot();
-            SnapshotLoader.Snapshot snapshot = snapshotLoader.loadIfEnabled(reason);
+            NetworkSnapshotLoader.Snapshot snapshot = snapshotLoader.loadIfEnabled(reason);
             if (snapshot == null) {
                 discardCopyWhileOff();
                 return;

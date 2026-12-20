@@ -2,8 +2,8 @@ package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.NetworkSnapshotLoader;
 import app.simplecloud.api.internal.networkcopy.NetworkStateSubscriber;
-import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
 import app.simplecloud.api.player.PlayerApi;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
@@ -48,7 +48,7 @@ class EventApiImplTest {
         controllerHttp.enqueue(new MockResponse().setBody(new Buffer().write(snapshot.toByteArray())));
         controllerHttp.start();
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
+        NetworkSnapshotLoader loader = new NetworkSnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         networkCopy = new NetworkCopy(natsConnection);
         new NetworkStateSubscriber(NETWORK_ID, networkCopy, loader).start(natsConnection.connection());
         deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);

@@ -57,7 +57,9 @@ public final class LocalControllerWithCopy implements Closeable {
             }
         });
         controllerHttp.start();
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), getControllerUrl(), networkId, "network-password");
+        NetworkSnapshotLoader loader = new NetworkSnapshotLoader(
+                new OkHttpClient(), getControllerUrl(), networkId, "network-password"
+        );
         TestClock clock = new TestClock();
         networkCopy = new NetworkCopy(clock, natsConnection, NetworkCopy.REVISION_WAIT_LIMIT);
         subscriber = new NetworkStateSubscriber(networkId, networkCopy, loader, clock);

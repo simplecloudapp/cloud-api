@@ -55,7 +55,7 @@ class NetworkCopySynchronizerDoubtTest {
         });
         controllerHttp.start();
         String controllerUrl = "http://" + controllerHttp.getHostName() + ":" + controllerHttp.getPort();
-        SnapshotLoader loader = new SnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
+        NetworkSnapshotLoader loader = new NetworkSnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         TestBrokerConnection connection = new TestBrokerConnection();
         networkCopy = new NetworkCopy(clock, connection, NetworkCopy.REVISION_WAIT_LIMIT);
         synchronizer = new NetworkCopySynchronizer(networkCopy, loader, clock, new Random(1));

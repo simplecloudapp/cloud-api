@@ -12,7 +12,7 @@ import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Locale;
 
-public final class SnapshotLoader {
+public final class NetworkSnapshotLoader {
     private static final Duration LOAD_TIME_LIMIT = Duration.ofSeconds(10);
     private static final String LOAD_REASON_HEADER = "X-SC-State-Load-Reason";
 
@@ -20,7 +20,12 @@ public final class SnapshotLoader {
     private final Request snapshotRequest;
     private final String networkId;
 
-    public SnapshotLoader(OkHttpClient httpClient, String controllerUrl, String networkId, String networkSecret) {
+    public NetworkSnapshotLoader(
+            OkHttpClient httpClient,
+            String controllerUrl,
+            String networkId,
+            String networkSecret
+    ) {
         this.httpClient = httpClient.newBuilder().callTimeout(LOAD_TIME_LIMIT).build();
         this.snapshotRequest = new Request.Builder()
                 .url(controllerUrl + "/v0/network-state")

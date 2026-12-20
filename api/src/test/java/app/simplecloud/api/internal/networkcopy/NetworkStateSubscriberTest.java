@@ -37,7 +37,7 @@ class NetworkStateSubscriberTest {
     private final FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
     private final TestClock clock = new TestClock();
     private final MockWebServer controller = new MockWebServer();
-    private SnapshotLoader loader;
+    private NetworkSnapshotLoader loader;
     private NetworkCopy networkCopy;
     private NetworkStateSubscriber subscriber;
 
@@ -45,7 +45,7 @@ class NetworkStateSubscriberTest {
     void setUp() throws IOException {
         controller.start();
         String url = "http://" + controller.getHostName() + ":" + controller.getPort();
-        loader = new SnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
+        loader = new NetworkSnapshotLoader(new OkHttpClient(), url, NETWORK_ID, "");
         networkCopy = new NetworkCopy(clock, nats, NetworkCopy.REVISION_WAIT_LIMIT);
         subscriber = new NetworkStateSubscriber(NETWORK_ID, networkCopy, loader, clock);
     }

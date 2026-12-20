@@ -198,7 +198,7 @@ class NetworkCopySynchronizerRandomTest {
 
     private NetworkCopySynchronizer createSynchronizer() {
         OkHttpClient client = new OkHttpClient.Builder().addInterceptor(this::serveSnapshot).build();
-        SnapshotLoader loader = new SnapshotLoader(client, "http://controller.test", NETWORK_ID, "");
+        NetworkSnapshotLoader loader = new NetworkSnapshotLoader(client, "http://controller.test", NETWORK_ID, "");
         // Seeded, so the refreshes come at the same pulses in every run. No pause waits.
         RandomGenerator loadRandom = new Random(0);
         return new NetworkCopySynchronizer(networkCopy, loader, clock, loadRandom);
