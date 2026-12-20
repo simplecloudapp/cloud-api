@@ -49,19 +49,13 @@ public class CloudApiOptions {
         return natsFailoverReconnectAfter;
     }
 
-    /**
-     * @return the configured Controller URL
-     * @throws IllegalArgumentException if the URL from the environment is invalid on {@link #DEFAULT}
-     */
     public String getControllerUrl() {
-        if (this == DEFAULT) {
-            validateControllerUrl(controllerUrl);
-        }
         return controllerUrl;
     }
 
-    private static void validateControllerUrl(String url) {
-        if (url == null || HttpUrl.parse(url) == null) {
+    void validateControllerUrl() {
+        // Without the path separator, OkHttp trims spaces that would invalidate the host or port.
+        if (controllerUrl == null || HttpUrl.parse(controllerUrl + "/") == null) {
             throw new IllegalArgumentException("controllerUrl must be an HTTP or HTTPS URL");
         }
     }
@@ -283,8 +277,9 @@ public class CloudApiOptions {
          * @throws IllegalArgumentException if the Controller URL is invalid
          */
         public CloudApiOptions build() {
-            validateControllerUrl(controllerUrl);
-            return new CloudApiOptions(this);
+            CloudApiOptions options = new CloudApiOptions(this);
+            options.validateControllerUrl();
+            return options;
         }
 
         private Duration parseDuration(String raw, Duration defaultValue) {

@@ -55,6 +55,7 @@ public interface CloudApi extends AutoCloseable {
      * </ul>
      *
      * @return a new CloudApi instance
+     * @throws IllegalArgumentException if the Controller URL is invalid
      */
     static CloudApi create() {
         return create(CloudApiOptions.DEFAULT);
@@ -65,8 +66,10 @@ public interface CloudApi extends AutoCloseable {
      *
      * @param options the configuration options for the API client
      * @return a new CloudApi instance
+     * @throws IllegalArgumentException if the Controller URL is invalid
      */
     static CloudApi create(CloudApiOptions options) {
+        options.validateControllerUrl();
         return new CloudApiImpl(options);
     }
 

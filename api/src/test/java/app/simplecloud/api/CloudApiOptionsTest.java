@@ -12,7 +12,8 @@ class CloudApiOptionsTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"not a url", "ftp://localhost", "https://localhost:65536"})
+    @ValueSource(strings = {"not a url", "ftp://localhost", "https://localhost:65536",
+            "https://controller.example ", "http://localhost:8080 "})
     void buildingOptionsRejectsAnInvalidControllerUrl(String url) {
         CloudApiOptions.Builder builder = CloudApiOptions.builder().controllerUrl(url);
 
