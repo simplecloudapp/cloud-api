@@ -148,7 +148,8 @@ public interface Server {
     @Nullable String getLastActivity();
 
     /**
-     * Returns custom properties attached to this server.
+     * Returns the server's custom properties. The map and all nested maps and lists are read-only.
+     * Use {@link ServerApi#updateServerProperties(String, Map)} to save changes.
      *
      * @return the properties map, or null if none set
      */
@@ -174,12 +175,18 @@ public interface Server {
     /**
      * Returns the server group this server belongs to, if spawned from a group.
      *
+     * <p>For complete settings, look up the group by ID. The group returned here can omit
+     * memory limits, player limits, priority, active status and parts of its configuration.
+     *
      * @return the server group, or null if this server was spawned from a persistent server
      */
     @Nullable Group getGroup();
 
     /**
      * Returns the persistent server configuration, if spawned from a persistent server.
+     *
+     * <p>Look up the persistent server by ID if you need its priority or player count.
+     * Here the priority can be absent and the player count can be zero even when players are online.
      *
      * @return the persistent server, or null if this server was spawned from a group
      */

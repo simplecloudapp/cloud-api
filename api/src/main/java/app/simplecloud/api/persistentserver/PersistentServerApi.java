@@ -14,6 +14,15 @@ import java.util.concurrent.CompletableFuture;
  * <p>Persistent servers are long-lived server instances that maintain state across restarts.
  * Unlike servers spawned from a group, persistent servers don't have scaling or deployment
  * configuration - they are single instances that run on a specific host.
+ *
+ * <p>During startup, read futures can wait up to 3 seconds for initialization before
+ * the read proceeds. Reads can complete on the calling thread. A newly created ID may take time to appear.
+ * Player counts normally refresh every 5 seconds and can be stale.
+ * During recovery a read can fail with {@link CloudApiException.Reason#UNAVAILABLE}
+ * or return data older than a previous read or a recent write.
+ *
+ * <p>After a successful write, the API can wait up to 3 seconds for reads to reflect the change.
+ * Waiting for the future in an event handler delays later events on the same thread.
  */
 public interface PersistentServerApi {
 
@@ -36,6 +45,8 @@ public interface PersistentServerApi {
 
     /**
      * Retrieves a persistent server by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or fails with a
@@ -45,6 +56,8 @@ public interface PersistentServerApi {
 
     /**
      * Finds a persistent server by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or an empty Optional if it does not exist
@@ -98,7 +111,7 @@ public interface PersistentServerApi {
      *
      * @param id the unique ID of the persistent server
      * @param properties the properties to merge
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     CompletableFuture<Map<String, Object>> updatePersistentServerProperties(String id, Map<String, Object> properties);
 
@@ -108,7 +121,7 @@ public interface PersistentServerApi {
      * @param id the unique ID of the persistent server
      * @param key the property key to update
      * @param value the property value to set
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     default CompletableFuture<Map<String, Object>> updatePersistentServerProperty(String id, String key, Object value) {
         return updatePersistentServerProperties(id, Map.of(key, value));
@@ -119,7 +132,7 @@ public interface PersistentServerApi {
      *
      * @param id the unique ID of the persistent server
      * @param keys the property keys to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     CompletableFuture<Map<String, Object>> deletePersistentServerProperties(String id, List<String> keys);
 
@@ -128,7 +141,7 @@ public interface PersistentServerApi {
      *
      * @param id the unique ID of the persistent server
      * @param key the property key to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     default CompletableFuture<Map<String, Object>> deletePersistentServerProperty(String id, String key) {
         return deletePersistentServerProperties(id, List.of(key));

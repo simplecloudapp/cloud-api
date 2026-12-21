@@ -14,10 +14,8 @@ import app.simplecloud.api.server.ServerApi;
  * <p>This interface provides access to manage server groups, individual servers,
  * and subscribe to system events. Use the static factory methods to create an instance.
  *
- * <p>Instances whose API classes come from one class loader, and that have the same NATS URL, network,
- * secret and failover reconnect delay, share one NATS connection and one HTTP connection pool. So plugins
- * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
- * of the API does not. The shared connections stay open until the last instance that uses them is closed.
+ * <p>All maps and tag lists returned by this API are read-only, including nested maps and lists.
+ * Use the property update methods to save changes. Close each API instance when you finish using it.
  *
  * <p>Example usage:
  * <pre>{@code
@@ -57,6 +55,7 @@ public interface CloudApi extends AutoCloseable {
      * </ul>
      *
      * @return a new CloudApi instance
+     * @throws IllegalArgumentException if the Controller URL is invalid
      */
     static CloudApi create() {
         return create(CloudApiOptions.DEFAULT);
@@ -67,8 +66,10 @@ public interface CloudApi extends AutoCloseable {
      *
      * @param options the configuration options for the API client
      * @return a new CloudApi instance
+     * @throws IllegalArgumentException if the Controller URL is invalid
      */
     static CloudApi create(CloudApiOptions options) {
+        options.validateControllerUrl();
         return new CloudApiImpl(options);
     }
 
@@ -128,7 +129,8 @@ public interface CloudApi extends AutoCloseable {
     String getNetworkId();
 
     /**
-     * Returns the query cache for manual cache operations.
+     * Returns this instance's HTTP query cache. Invalidating entries leaves the synchronized
+     * network copy unchanged. Cache statistics exclude reads served by that copy.
      *
      * <p>Use this for manual invalidation or to inspect cache state:
      * <pre>{@code

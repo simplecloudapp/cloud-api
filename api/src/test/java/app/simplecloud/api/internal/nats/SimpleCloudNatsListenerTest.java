@@ -1,8 +1,12 @@
 package app.simplecloud.api.internal.nats;
 
+import io.nats.client.Connection;
+import io.nats.client.ConnectionListener;
 import io.nats.client.Options;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.net.SocketException;
@@ -19,6 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SimpleCloudNatsListenerTest {
+
+    private final ActiveNatsConnection activeConnection = new ActiveNatsConnection();
+    private final NatsConnectionLifecycle lifecycle = new NatsConnectionLifecycle(activeConnection);
+    private final SimpleCloudNatsListener listener = new SimpleCloudNatsListener(lifecycle);
 
     @Test
     void recognizesRoutineReadChannelClosure() {
@@ -57,8 +65,8 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void suppressesRoutineReadChannelClosureInsteadOfUsingDefaultErrorLogger() {
-        List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener().exceptionOccurred(
+        List<LogRecord> records = captureLogs(ErrorListenerLoggerImpl.class, () ->
+                listener.exceptionOccurred(
                         null,
                         new IOException("Read channel closed.")
                 )
@@ -69,8 +77,8 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void retainsDefaultLoggingForUnexpectedExceptions() {
-        List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener().exceptionOccurred(
+        List<LogRecord> records = captureLogs(ErrorListenerLoggerImpl.class, () ->
+                listener.exceptionOccurred(
                         null,
                         new IOException("Unexpected transport failure")
                 )
@@ -84,7 +92,6 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void failoverConnectionsUseNetworkInboxesAndSimpleCloudListeners() {
-        SimpleCloudNatsListener listener = new SimpleCloudNatsListener();
         Options options = NatsFailoverConnectionManager.createOptions(
                 "nats://localhost:4222",
                 "network",
@@ -98,8 +105,33 @@ class SimpleCloudNatsListenerTest {
         assertEquals("network._INBOX.", options.getInboxPrefix());
     }
 
-    private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {
-        Logger logger = Logger.getLogger(ErrorListenerLoggerImpl.class.getName());
+    @ParameterizedTest
+    @EnumSource(value = ConnectionListener.Events.class, names = {"DISCONNECTED", "RECONNECTED", "RESUBSCRIBED"})
+    void onlyEventsFromTheCurrentConnectionInterruptTheSubscriber(ConnectionListener.Events event) {
+        Connection oldConnection = FakeNatsConnection.withoutRequests().connection();
+        Connection replacement = FakeNatsConnection.withoutRequests().connection();
+        RecordingSubscriber subscriber = new RecordingSubscriber(2);
+        lifecycle.startSubscriber(subscriber, oldConnection);
+
+        lifecycle.switchTo(oldConnection);
+        assertEquals(0, subscriber.connectionChangeCount.get());
+
+        lifecycle.switchTo(replacement);
+        assertEquals(1, subscriber.connectionChangeCount.get());
+
+        List<LogRecord> staleLogs = captureLogs(SimpleCloudNatsListener.class, () ->
+                listener.connectionEvent(oldConnection, event));
+        assertTrue(staleLogs.isEmpty());
+        assertEquals(1, subscriber.connectionChangeCount.get());
+
+        List<LogRecord> currentLogs = captureLogs(SimpleCloudNatsListener.class, () ->
+                listener.connectionEvent(replacement, event));
+        assertEquals(1, currentLogs.size());
+        assertEquals(2, subscriber.connectionChangeCount.get());
+    }
+
+    private static List<LogRecord> captureLogs(Class<?> source, Runnable action) {
+        Logger logger = Logger.getLogger(source.getName());
         List<LogRecord> records = new ArrayList<>();
         Handler handler = new Handler() {
             @Override

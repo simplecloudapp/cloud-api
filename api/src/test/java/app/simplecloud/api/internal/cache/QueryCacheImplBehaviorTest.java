@@ -294,6 +294,17 @@ class QueryCacheImplBehaviorTest {
     }
 
     @Test
+    void expiredResultsAreEvictedWhileTheHttpCacheIsIdle() throws InterruptedException {
+        QueryCacheImpl cache = newCache(CacheConfig.builder()
+                .defaultStaleTime(Duration.ZERO)
+                .defaultCacheTime(Duration.ofMillis(100))
+                .build());
+        cache.set(SERVER_KEY, "old");
+
+        awaitTrue(() -> cache.getStats().getEvictionCount() == 1, "expiry must not require another lookup");
+    }
+
+    @Test
     void maxEntries_evictsAndCountsEvictions() throws Exception {
         CacheConfig config = CacheConfig.builder()
                 .maxEntries(1)

@@ -3,8 +3,19 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.internal.connection.BrokerConnection;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.nats.NatsSubscriber;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.web.ApiClient;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
+import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
+import build.buf.gen.simplecloud.controller.v2.StatePulse;
+import build.buf.gen.simplecloud.controller.v2.StateServer;
+import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
+import com.google.protobuf.ByteString;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.nats.client.Connection;
 import io.nats.client.ConnectionListener;
@@ -30,6 +41,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -37,9 +49,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
+import static app.simplecloud.api.internal.nats.NatsTestConnections.currentBrokerConnection;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
+import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -54,6 +69,16 @@ class SharedResourcesTest {
     private static final String SUBJECT = "shared-test";
     private static final String NATS_SERVER = "nats-server";
 
+    private static final String COPY_SERVER_ID = "00000000-0000-4000-8000-000000000201";
+    private static final String COPY_GROUP_ID = "0a000000-0000-4000-8000-000000000301";
+    private static final String COPY_PERSISTENT_SERVER_ID = "0c000000-0000-4000-8000-000000000401";
+    private static final String COPY_GROUP_JSON = "{\"server_group_id\":\"" + COPY_GROUP_ID + "\",\"name\":\"lobby\","
+            + "\"created_at\":\"2026-11-17T09:00:00Z\"}";
+    private static final String COPY_PERSISTENT_SERVER_JSON = "{\"persistent_server_id\":\"" + COPY_PERSISTENT_SERVER_ID + "\","
+            + "\"name\":\"survival\",\"created_at\":\"2026-11-17T09:00:00Z\"}";
+    private static final String COPY_SERVER_LIST_JSON = "{\"servers\":[{\"server_id\":\"" + COPY_SERVER_ID + "\","
+            + "\"server_group_id\":\"" + COPY_GROUP_ID + "\",\"numerical_id\":1,\"state\":\"AVAILABLE\"}]}";
+
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
     // Long enough for the failover manager to close the replaced connection after draining each of its dispatchers.
     private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(30);
@@ -61,6 +86,7 @@ class SharedResourcesTest {
     // Each test gets its own network, so an instance a failed test leaves open shares nothing with the next test.
     private final String networkId = "network-" + TEST_NETWORKS.incrementAndGet();
     private final List<String> requestComponents = new CopyOnWriteArrayList<>();
+    private final AtomicInteger listReadCount = new AtomicInteger();
     private HttpServer controller;
 
     @BeforeEach
@@ -255,8 +281,41 @@ class SharedResourcesTest {
         }
     }
 
+    @Test
+    void anInstanceWithAnotherControllerUrlGetsItsOwnNetworkCopy() throws Exception {
+        CloudApiOptions sharedOptions = options(UnaryOperator.identity());
+        CloudApiOptions otherControllerOptions = options(builder -> builder.controllerUrl("http://127.0.0.1:1"));
+
+        try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(sharedOptions);
+             CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions);
+             CloudApiImpl otherController = (CloudApiImpl) CloudApi.create(otherControllerOptions)) {
+            SharedResources firstResources = sharedResources(first);
+            SharedResources secondResources = sharedResources(second);
+            SharedResources otherResources = sharedResources(otherController);
+            assertSame(firstResources, secondResources);
+            assertNotSame(firstResources, otherResources);
+            assertSame(firstResources.getNetworkCopy(), secondResources.getNetworkCopy());
+            assertNotSame(firstResources.getNetworkCopy(), otherResources.getNetworkCopy());
+        }
+    }
+
+    @Test
+    void sharedResourcesStartTheirNetworkCopyAndCloseItOnRelease() throws Exception {
+        CloudApiOptions uuidNetworkOptions = options(builder -> builder.networkId(UUID.randomUUID().toString()));
+        SharedResources sharedResources = SharedResources.acquire(uuidNetworkOptions);
+        NatsFailoverConnectionManager natsManager = natsConnectionManager(sharedResources);
+
+        // No CloudApi instance was created, so the only dispatcher is the network copy's.
+        int dispatchersWhileOpen = dispatcherCount(natsManager);
+        sharedResources.release();
+        int dispatchersAfterRelease = dispatcherCount(natsManager);
+
+        assertEquals(1, dispatchersWhileOpen);
+        assertEquals(0, dispatchersAfterRelease);
+    }
+
     // The tests below run only with NATS_TEST_URL set to an isolated broker, such as nats://127.0.0.1:4222.
-    // The forced-reconnect test starts and kills a broker of its own, so it also needs nats-server on the PATH.
+    // A test that starts and kills a broker of its own also needs nats-server on the PATH.
     @Test
     void instancesWithEqualNatsSettingsUseOneBrokerConnection() throws Exception {
         CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()));
@@ -350,10 +409,9 @@ class SharedResourcesTest {
             closedBeforeReconnect.close();
             natsServer.kill();
             awaitCondition(() -> isForcingReconnect(sharedManager));
+            firstBrokerConnection.close();
             natsServer.start();
             awaitCondition(() -> currentBrokerConnection(sharedManager) != firstBrokerConnection);
-            // jnats reconnects the first connection itself and resubscribes there, so it gets messages until closed.
-            awaitCondition(() -> firstBrokerConnection.getStatus() == Connection.Status.CLOSED);
             Connection newBrokerConnection = currentBrokerConnection(sharedManager);
             closedAfterReconnect.close();
             newBrokerConnection.flush(Duration.ofSeconds(5));
@@ -372,6 +430,217 @@ class SharedResourcesTest {
             remaining.close();
             assertEquals(Connection.Status.CLOSED, newBrokerConnection.getStatus());
         }
+    }
+
+    @Test
+    void aLateFirstConnectionStillStartsTheLoadAfterReadsHaveFallenBackToHttp() throws Exception {
+        assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the late connection test");
+        serveNetworkStateAndCountListReads();
+
+        try (NatsServerProcess broker = NatsServerProcess.onFreePort()) {
+            CloudApiOptions brokerOptions = options(builder -> builder
+                    .natsUrl(broker.url())
+                    .networkId(UUID.randomUUID().toString())
+                    .disableCache());
+            try (CloudApiImpl api = (CloudApiImpl) CloudApi.create(brokerOptions)) {
+                var firstRead = api.server().findServerById(COPY_SERVER_ID);
+                assertTrue(firstRead.get(6, TimeUnit.SECONDS).isPresent());
+                assertEquals(1, listReadCount.get());
+
+                broker.start();
+                NetworkCopy copy = sharedResources(api).getNetworkCopy();
+                awaitCondition(copy::canAnswerReads);
+                readEachKindById(api);
+                assertEquals(1, listReadCount.get());
+            }
+        }
+    }
+
+    @Test
+    void readsAnswerFromTheCopyAfterAPulseAndGoToTheControllerFromABrokerDropUntilTheNextPulse() throws Exception {
+        assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the broker drop test");
+        String copyNetworkId = UUID.randomUUID().toString();
+        serveNetworkStateAndCountListReads();
+
+        try (NatsServerProcess natsServer = NatsServerProcess.startOnFreePort()) {
+            CloudApiOptions brokerOptions = options(builder -> builder
+                    .natsUrl(natsServer.url())
+                    .networkId(copyNetworkId)
+                    .disableCache());
+            try (CloudApiImpl api = (CloudApiImpl) CloudApi.create(brokerOptions);
+                 Connection controllerNats = Nats.connect(natsServer.url())) {
+                NetworkCopy networkCopy = sharedResources(api).getNetworkCopy();
+                awaitClientId(api);
+                // The network copy subscribed before the connection became current, so after this flush the broker has
+                // its subscriptions.
+                api.getNatsConnection().flush(Duration.ofSeconds(5));
+                publishPulse(controllerNats, copyNetworkId);
+                awaitCondition(networkCopy::canAnswerReads);
+
+                readEachKindById(api);
+                assertEquals(0, listReadCount.get());
+
+                natsServer.kill();
+                awaitCondition(() -> api.getNatsConnection().getStatus() != Connection.Status.CONNECTED);
+                api.server().findServerById(COPY_SERVER_ID).join();
+                assertEquals(1, listReadCount.get());
+
+                natsServer.start();
+                awaitCondition(() -> api.getNatsConnection().getStatus() == Connection.Status.CONNECTED);
+                api.server().findServerById(COPY_SERVER_ID).join();
+                assertEquals(2, listReadCount.get());
+            }
+        }
+    }
+
+    @Test
+    void forcedFailoverKeepsAConnectionThatRecoveredBeforeTheSwitch() throws Exception {
+        assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the recovery test");
+
+        try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
+            NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
+                    broker.url(), networkId, "secret", Duration.ofSeconds(1)
+            );
+            try {
+                awaitCondition(manager.getBrokerConnection()::isConnected);
+                awaitCondition(() -> !isForcingReconnect(manager));
+                Connection original = currentBrokerConnection(manager);
+
+                broker.kill();
+                awaitCondition(() -> isForcingReconnect(manager));
+                // Let jnats recover before the replacement can take over the subscriptions.
+                synchronized (bindLock(manager)) {
+                    broker.start();
+                    awaitCondition(() -> original.getStatus() == Connection.Status.CONNECTED);
+                }
+
+                awaitCondition(() -> !isForcingReconnect(manager));
+                assertSame(original, currentBrokerConnection(manager));
+            } finally {
+                manager.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void forcedFailoverNotifiesSubscribersBeforeExposingTheReplacement() throws Exception {
+        assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-failover test");
+
+        try (NatsServerProcess natsServer = NatsServerProcess.startOnFreePort()) {
+            NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
+                    natsServer.url(), networkId, "secret", Duration.ofSeconds(1)
+            );
+            BrokerConnection brokerConnection = manager.getBrokerConnection();
+            AtomicInteger firstConnectionCount = new AtomicInteger();
+            List<Connection> connectionsAtNotification = new CopyOnWriteArrayList<>();
+            try {
+                manager.startSubscriber(new NatsSubscriber() {
+                    @Override
+                    public void start(Connection connection) {
+                        assertSame(manager.getConnection(), connection);
+                    }
+
+                    @Override
+                    public void onFirstConnection() {
+                        firstConnectionCount.incrementAndGet();
+                    }
+
+                    @Override
+                    public void close() {
+                    }
+
+                    @Override
+                    public void onConnectionChanged() {
+                        connectionsAtNotification.add(currentBrokerConnection(manager));
+                    }
+                });
+                awaitCondition(() -> firstConnectionCount.get() == 1);
+                assertTrue(brokerConnection.isConnected());
+                Connection firstBrokerConnection = currentBrokerConnection(manager);
+
+                natsServer.kill();
+                awaitCondition(() -> isForcingReconnect(manager));
+                assertFalse(brokerConnection.isConnected());
+                firstBrokerConnection.close();
+                connectionsAtNotification.clear();
+                natsServer.start();
+                awaitCondition(() -> currentBrokerConnection(manager) != firstBrokerConnection);
+                awaitCondition(() -> !isForcingReconnect(manager));
+
+                assertFalse(connectionsAtNotification.isEmpty());
+                for (Connection observed : connectionsAtNotification) {
+                    assertSame(firstBrokerConnection, observed);
+                }
+                assertEquals(1, firstConnectionCount.get());
+                assertTrue(brokerConnection.isConnected());
+            } finally {
+                manager.shutdown();
+            }
+        }
+    }
+
+    private void serveNetworkStateAndCountListReads() {
+        byte[] snapshotBytes = buildNetworkState().toByteArray();
+        controller.createContext("/v0/network-state", exchange -> respond(exchange, "application/x-protobuf", snapshotBytes));
+        String groupListJson = "{\"server_groups\":[" + COPY_GROUP_JSON + "]}";
+        String persistentServerListJson = "{\"persistent_servers\":[" + COPY_PERSISTENT_SERVER_JSON + "]}";
+        controller.createContext("/v0/servers", exchange -> respondToListRead(exchange, COPY_SERVER_LIST_JSON));
+        controller.createContext("/v0/server-groups", exchange -> respondToListRead(exchange, groupListJson));
+        controller.createContext("/v0/persistent-servers", exchange -> respondToListRead(exchange, persistentServerListJson));
+    }
+
+    private void respondToListRead(HttpExchange exchange, String json) throws IOException {
+        listReadCount.incrementAndGet();
+        respond(exchange, "application/json", json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void respond(HttpExchange exchange, String contentType, byte[] body) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.sendResponseHeaders(200, body.length);
+        try (var output = exchange.getResponseBody()) {
+            output.write(body);
+        }
+    }
+
+    // Each kind through its own API class, as each class gets its own reference to the network copy.
+    private static void readEachKindById(CloudApiImpl api) {
+        assertTrue(api.server().findServerById(COPY_SERVER_ID).join().isPresent());
+        assertTrue(api.group().findGroupById(COPY_GROUP_ID).join().isPresent());
+        assertTrue(api.persistentServer().findPersistentServerById(COPY_PERSISTENT_SERVER_ID).join().isPresent());
+    }
+
+    private static void publishPulse(Connection controllerNats, String copyNetworkId) throws Exception {
+        StatePulse pulse = StatePulse.newBuilder()
+                .setHistoryId(1)
+                .setRevision(1)
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
+                .build();
+        controllerNats.publish(copyNetworkId + ".state.v1.pulse", pulse.toByteArray());
+        controllerNats.flush(Duration.ofSeconds(5));
+    }
+
+    private static NetworkState buildNetworkState() {
+        StateServer stateServer = StateServer.newBuilder()
+                .setId(toUuidBytes(COPY_SERVER_ID))
+                .setServerGroupId(toUuidBytes(COPY_GROUP_ID))
+                .setNumericalId(1)
+                .setState("AVAILABLE")
+                .setPropertiesJson(ByteString.copyFromUtf8("{}"))
+                .build();
+        StateServerGroup stateServerGroup = buildStateServerGroup(COPY_GROUP_ID, "lobby", "2026-11-17T09:00:00Z");
+        StatePersistentServer statePersistentServer = buildStatePersistentServer(COPY_PERSISTENT_SERVER_ID, "survival", "2026-11-17T09:00:00Z");
+        return NetworkState.newBuilder()
+                .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER)
+                .setHistoryId(1)
+                .setRevision(1)
+                .addServers(stateServer)
+                .addServerGroups(stateServerGroup)
+                .addPersistentServers(statePersistentServer)
+                .build();
     }
 
     private void assertGetsItsOwnConnection(CloudApiOptions otherOptions) throws Exception {
@@ -435,9 +704,16 @@ class SharedResourcesTest {
     }
 
     private static NatsFailoverConnectionManager natsConnectionManager(CloudApiImpl api) throws ReflectiveOperationException {
+        return natsConnectionManager(sharedResources(api));
+    }
+
+    private static SharedResources sharedResources(CloudApiImpl api) throws ReflectiveOperationException {
         Field sharedResourcesField = CloudApiImpl.class.getDeclaredField("sharedResources");
         sharedResourcesField.setAccessible(true);
-        SharedResources sharedResources = (SharedResources) sharedResourcesField.get(api);
+        return (SharedResources) sharedResourcesField.get(api);
+    }
+
+    private static NatsFailoverConnectionManager natsConnectionManager(SharedResources sharedResources) throws ReflectiveOperationException {
         Field managerField = SharedResources.class.getDeclaredField("natsConnectionManager");
         managerField.setAccessible(true);
         return (NatsFailoverConnectionManager) managerField.get(sharedResources);
@@ -450,18 +726,17 @@ class SharedResourcesTest {
         return monitorExecutor.isShutdown();
     }
 
+    private static Object bindLock(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+        Field field = NatsFailoverConnectionManager.class.getDeclaredField("bindLock");
+        field.setAccessible(true);
+        return field.get(manager);
+    }
+
     private static boolean isForcingReconnect(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
         Field field = NatsFailoverConnectionManager.class.getDeclaredField("reconnecting");
         field.setAccessible(true);
         AtomicBoolean reconnecting = (AtomicBoolean) field.get(manager);
         return reconnecting.get();
-    }
-
-    private static Connection currentBrokerConnection(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("connectionRef");
-        field.setAccessible(true);
-        AtomicReference<?> connectionRef = (AtomicReference<?>) field.get(manager);
-        return (Connection) connectionRef.get();
     }
 
     private static int dispatcherCount(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
@@ -501,8 +776,12 @@ class SharedResourcesTest {
             this.port = port;
         }
 
+        static NatsServerProcess onFreePort() throws IOException {
+            return new NatsServerProcess(findFreePort());
+        }
+
         static NatsServerProcess startOnFreePort() throws Exception {
-            NatsServerProcess natsServer = new NatsServerProcess(findFreePort());
+            NatsServerProcess natsServer = onFreePort();
             natsServer.start();
             return natsServer;
         }
@@ -526,7 +805,9 @@ class SharedResourcesTest {
 
         @Override
         public void close() throws InterruptedException {
-            kill();
+            if (process != null) {
+                kill();
+            }
         }
 
         private boolean acceptsConnections() {

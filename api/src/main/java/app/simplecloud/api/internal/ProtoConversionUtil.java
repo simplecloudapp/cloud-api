@@ -10,23 +10,6 @@ public final class ProtoConversionUtil {
     private ProtoConversionUtil() {
     }
 
-    public static String convertServerStateToString(build.buf.gen.simplecloud.controller.v2.ServerState protoState) {
-        if (protoState == null) {
-            return null;
-        }
-
-        String name = protoState.name();
-        if (name == null || name.isEmpty() || name.equals("UNRECOGNIZED") || name.endsWith("_UNSPECIFIED")) {
-            return null;
-        }
-
-        if (name.startsWith("SERVER_STATE_")) {
-            return name.substring("SERVER_STATE_".length());
-        }
-
-        return name;
-    }
-
     public static ServerState convertServerState(build.buf.gen.simplecloud.controller.v2.ServerState protoState) {
         if (protoState == null) {
             return null;

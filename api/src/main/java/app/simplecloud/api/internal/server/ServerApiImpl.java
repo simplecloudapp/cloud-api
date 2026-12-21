@@ -4,8 +4,16 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.web.ApiClients;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.ReadMode;
+import app.simplecloud.api.internal.networkcopy.RevisionHeaders;
+import app.simplecloud.api.internal.networkcopy.StateRevision;
+import app.simplecloud.api.internal.query.QueryChecks;
+import app.simplecloud.api.internal.query.ServerFilters;
+import app.simplecloud.api.internal.query.ServerReadApi;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.HttpServerMapper;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
@@ -13,52 +21,39 @@ import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.ApiClient;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.ServersApi;
 import app.simplecloud.api.web.models.ModelsDeletePropertiesRequest;
 import app.simplecloud.api.web.models.ModelsDeletePropertiesResponse;
-import app.simplecloud.api.web.models.ModelsListServersResponse;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
 import app.simplecloud.api.web.models.ModelsPatchServerRequest;
 import app.simplecloud.api.web.models.ModelsPatchServerResponse;
-import app.simplecloud.api.web.models.ModelsServerSummary;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
-import java.util.logging.Logger;
 
 public class ServerApiImpl implements ServerApi {
-    private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
-    private static final Duration TRANSIENT_MISS_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int TRANSIENT_MISS_MAX_RETRIES = 2;
-
     private final CloudApiOptions options;
     private final ServersApi serversApi;
     private final QueryCache cache;
     private final Executor executor;
+    private final NetworkCopy networkCopy;
+    private final HttpServerReadApi httpReadApi;
 
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
-
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
-        this(options, cache, createServersApi(options, httpClient), executor);
-    }
-
-    private ServerApiImpl(CloudApiOptions options, QueryCache cache, ServersApi serversApi, Executor executor) {
+    public ServerApiImpl(CloudApiOptions options,
+                         QueryCache cache,
+                         ApiClient httpClient,
+                         Executor executor,
+                         NetworkCopy networkCopy) {
         this.options = options;
         this.cache = cache;
-        this.serversApi = serversApi;
+        this.serversApi = createServersApi(options, httpClient);
         this.executor = executor;
+        this.networkCopy = networkCopy;
+        this.httpReadApi = new HttpServerReadApi(options, serversApi, cache, executor);
     }
 
     @Override
@@ -73,15 +68,7 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        QueryKey key = QueryKey.of("server", id);
-
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchServerByIdFromController(id),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        return awaitServerReader().thenCompose(reader -> reader.findServerById(id));
     }
 
     @Override
@@ -93,281 +80,44 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        QueryKey key = QueryKey.of("server", "numerical", groupName, numericalId);
-
-        return cache.fetchWithTransientMissRecovery(
-                key,
-                () -> fetchServerByNumericalIdFromController(groupName, numericalId),
-                Objects::isNull,
-                TRANSIENT_MISS_RETRY_DELAY,
-                TRANSIENT_MISS_MAX_RETRIES
-        ).thenApply(Optional::ofNullable);
+        try {
+            QueryChecks.checkGroupName(groupName);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
+        return awaitServerReader().thenCompose(reader -> reader.findServerByNumericalId(groupName, numericalId));
     }
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
-        QueryKey key = QueryKey.of("servers", "group", groupName);
-
-        return cache.fetch(key, () -> CompletableFuture.supplyAsync(() -> {
-            try {
-                ServerQuery query = ServerQuery.create()
-                        .filterByServerGroupName(groupName);
-                ModelsListServersResponse serversResponse = executeQuery(query);
-
-                List<ModelsServerSummary> servers = serversResponse.getServers();
-                if (servers == null) {
-                    return List.of();
-                }
-
-                return servers.stream()
-                        .<Server>map(ServerImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor));
+        try {
+            QueryChecks.checkGroupName(groupName);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
+        }
+        return awaitServerReader().thenCompose(reader -> reader.listServersByGroup(groupName));
     }
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
-        QueryKey key = buildQueryKey(query);
-
-        CompletableFuture<List<Server>> future;
-        if (isExactServerLookup(query)) {
-            future = cache.fetchWithTransientMissRecovery(
-                    key,
-                    () -> fetchServersFromController(query),
-                    List::isEmpty,
-                    TRANSIENT_MISS_RETRY_DELAY,
-                    TRANSIENT_MISS_MAX_RETRIES
-            );
-        } else {
-            future = cache.fetch(key, () -> fetchServersFromController(query));
+        ServerFilters filters;
+        try {
+            filters = ServerFilters.copyOf(query);
+        } catch (CloudApiException refusal) {
+            return CompletableFuture.failedFuture(refusal);
         }
-
-        return future.thenApply(servers -> {
-                    if (debugEmptyServerResultsEnabled() && servers.isEmpty()) {
-                        logEmptyServerResult(query, key);
-                    }
-                    return servers;
-                });
+        return awaitServerReader().thenCompose(reader -> reader.listServers(filters));
     }
 
-    private CompletableFuture<List<Server>> fetchServersFromController(@Nullable ServerQuery query) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServersResponse serversResponse = executeQuery(query);
-
-                List<ModelsServerSummary> servers = serversResponse.getServers();
-                if (servers == null) {
-                    return List.of();
-                }
-
-                return servers.stream()
-                        .<Server>map(ServerImpl::new)
-                        .toList();
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
+    private CompletableFuture<ServerReadApi> awaitServerReader() {
+        return networkCopy.awaitReadMode().thenApply(this::selectServerReadApi);
     }
 
-    private CompletableFuture<Server> fetchServerByIdFromController(String id) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                ModelsListServersResponse response = executeQuery(null, id);
-                List<ModelsServerSummary> servers = response.getServers();
-                if (servers == null || servers.isEmpty()) {
-                    return null;
-                }
-                return servers.stream()
-                        .filter(summary -> id.equals(summary.getServerId()))
-                        .findFirst()
-                        .<Server>map(ServerImpl::new)
-                        .orElse(null);
-            } catch (ApiException e) {
-                throw ApiErrors.from(e);
-            }
-        }, executor);
-    }
-
-    private CompletableFuture<Server> fetchServerByNumericalIdFromController(String groupName, int numericalId) {
-        ServerQuery query = ServerQuery.create()
-                .filterByServerGroupName(groupName)
-                .filterByNumericalId(numericalId);
-
-        return fetchServersFromController(query)
-                .thenApply(servers -> servers.stream()
-                        .filter(server -> server.getNumericalId() == numericalId)
-                        .findFirst()
-                        .orElse(null));
-    }
-
-    private boolean isExactServerLookup(@Nullable ServerQuery query) {
-        return query != null
-                && hasExactlyOneValue(query.getServerGroupNames())
-                && hasExactlyOneValue(query.getNumericalIds())
-                && isNullOrEmpty(query.getServerGroupIds())
-                && isNullOrEmpty(query.getStates())
-                && isBlank(query.getServerhostId())
-                && isBlank(query.getPersistentServerId())
-                && isNullOrEmpty(query.getServerGroupTypes())
-                && isNullOrEmpty(query.getServerGroupTags())
-                && isBlank(query.getSortBy())
-                && isBlank(query.getSortOrder());
-    }
-
-    private boolean hasExactlyOneValue(@Nullable List<?> values) {
-        return values != null && values.size() == 1 && values.getFirst() != null;
-    }
-
-    private boolean isNullOrEmpty(@Nullable List<?> values) {
-        return values == null || values.isEmpty();
-    }
-
-    private boolean isBlank(@Nullable String value) {
-        return value == null || value.isBlank();
-    }
-
-    private QueryKey buildQueryKey(@Nullable ServerQuery query) {
-        if (query == null) {
-            return QueryKey.of("servers");
-        }
-        // Snapshot mutable builder state so cache keys remain stable after query construction.
-        return QueryKey.of("servers", "query",
-                snapshot(query.getServerGroupIds()),
-                snapshot(query.getStates()),
-                query.getServerhostId(),
-                query.getPersistentServerId(),
-                snapshot(query.getServerGroupTypes()),
-                snapshot(query.getServerGroupNames()),
-                snapshot(query.getServerGroupTags()),
-                snapshot(query.getNumericalIds()),
-                query.getSortBy(),
-                query.getSortOrder()
-        );
-    }
-
-    private static <T> List<T> snapshot(@Nullable List<T> values) {
-        return values == null ? null : List.copyOf(values);
-    }
-
-    private void logEmptyServerResult(@Nullable ServerQuery query, QueryKey key) {
-        LOGGER.warning(() -> "getAllServers returned an empty result"
-                + " [runtimeServer=" + runtimeServerName()
-                + ", uniqueId=" + envValue("SIMPLECLOUD_UNIQUE_ID")
-                + ", group=" + envValue("SIMPLECLOUD_GROUP")
-                + ", numericalId=" + envValue("SIMPLECLOUD_NUMERICAL_ID")
-                + ", component=" + (options.getComponent() == null ? "" : options.getComponent())
-                + ", controllerUrl=" + options.getControllerUrl()
-                + ", cacheKey=" + key
-                + ", query=" + describeQuery(query)
-                + "]");
-    }
-
-    private String describeQuery(@Nullable ServerQuery query) {
-        if (query == null) {
-            return "null";
-        }
-
-        return "{serverGroupIds=" + query.getServerGroupIds()
-                + ", states=" + query.getStates()
-                + ", serverhostId=" + query.getServerhostId()
-                + ", persistentServerId=" + query.getPersistentServerId()
-                + ", serverGroupTypes=" + query.getServerGroupTypes()
-                + ", serverGroupNames=" + query.getServerGroupNames()
-                + ", serverGroupTags=" + query.getServerGroupTags()
-                + ", numericalIds=" + query.getNumericalIds()
-                + ", sortBy=" + query.getSortBy()
-                + ", sortOrder=" + query.getSortOrder()
-                + "}";
-    }
-
-    private boolean debugEmptyServerResultsEnabled() {
-        return switch (envValue("SIMPLECLOUD_CLOUD_API_DEBUG").toLowerCase(Locale.ROOT)) {
-            case "true", "1", "yes", "on" -> true;
-            default -> false;
+    private ServerReadApi selectServerReadApi(ReadMode mode) {
+        return switch (mode) {
+            case HTTP -> httpReadApi;
+            case LOCAL -> networkCopy;
         };
-    }
-
-    private String runtimeServerName() {
-        String groupName = envValue("SIMPLECLOUD_GROUP");
-        String numericalId = envValue("SIMPLECLOUD_NUMERICAL_ID");
-        if (!groupName.isBlank() && !numericalId.isBlank()) {
-            return groupName + "-" + numericalId;
-        }
-        if (!groupName.isBlank()) {
-            return groupName;
-        }
-        return envValue("SIMPLECLOUD_UNIQUE_ID");
-    }
-
-    private String envValue(String key) {
-        String value = System.getenv(key);
-        return value == null ? "" : value.trim();
-    }
-
-    private ModelsListServersResponse executeQuery(@Nullable ServerQuery query) throws ApiException {
-        return executeQuery(query, null);
-    }
-
-    private ModelsListServersResponse executeQuery(@Nullable ServerQuery query, @Nullable String serverId) throws ApiException {
-        String serverGroupId = null;
-        if (query != null && query.getServerGroupIds() != null && !query.getServerGroupIds().isEmpty()) {
-            serverGroupId = String.join(",", query.getServerGroupIds());
-        }
-
-        String state = null;
-        if (query != null && query.getStates() != null && !query.getStates().isEmpty()) {
-            state = query.getStates().stream()
-                    .map(Enum::name)
-                    .collect(java.util.stream.Collectors.joining(","));
-        }
-
-        String serverhostId = query != null ? query.getServerhostId() : null;
-        String persistentServerId = query != null ? query.getPersistentServerId() : null;
-
-        String serverGroupType = null;
-        if (query != null && query.getServerGroupTypes() != null && !query.getServerGroupTypes().isEmpty()) {
-            serverGroupType = query.getServerGroupTypes().stream()
-                    .map(Enum::name)
-                    .collect(java.util.stream.Collectors.joining(","));
-        }
-
-        String serverGroupName = null;
-        if (query != null && query.getServerGroupNames() != null && !query.getServerGroupNames().isEmpty()) {
-            serverGroupName = String.join(",", query.getServerGroupNames());
-        }
-
-        String serverGroupTags = null;
-        if (query != null && query.getServerGroupTags() != null && !query.getServerGroupTags().isEmpty()) {
-            serverGroupTags = String.join(",", query.getServerGroupTags());
-        }
-
-        String numericalIds = null;
-        if (query != null && query.getNumericalIds() != null && !query.getNumericalIds().isEmpty()) {
-            numericalIds = query.getNumericalIds().stream().map(Object::toString).collect(java.util.stream.Collectors.joining(","));
-        }
-
-        String sortBy = query != null ? query.getSortBy() : null;
-        String sortOrder = query != null ? query.getSortOrder() : null;
-
-        return serversApi.listServers(
-                this.options.getNetworkId(),
-                serverId,
-                serverGroupId,
-                state,
-                serverhostId,
-                persistentServerId,
-                serverGroupType,
-                serverGroupName,
-                serverGroupTags,
-                numericalIds,
-                sortBy,
-                sortOrder,
-                null,
-                null
-        );
     }
 
     private static ServersApi createServersApi(CloudApiOptions options, ApiClient httpClient) {
@@ -380,47 +130,30 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Void> stopServer(String id) {
         return CompletableFuture.runAsync(() -> {
             try {
-                serversApi.stopServer(
-                        this.options.getNetworkId(),
-                        id
-                );
-
-                // Invalidate this server and list caches
-                cache.invalidate(QueryKey.of("server", id));
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
+                StateRevision revision = requestServerStop(id);
+                networkCopy.awaitWriteRevision(revision);
+                invalidateServerCache(id);
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
+    private @Nullable StateRevision requestServerStop(String id) throws ApiException {
+        var response = serversApi.stopServerWithHttpInfo(options.getNetworkId(), id);
+        return RevisionHeaders.read(response);
+    }
+
     @Override
     public CompletableFuture<Server> updateServer(String id, UpdateServerRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchServerRequest patchRequest = getModelsPatchServerRequest(request);
+                var response = requestServerUpdate(id, request);
+                StateRevision revision = RevisionHeaders.read(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ModelsPatchServerResponse response = serversApi.patchServer(
-                        this.options.getNetworkId(),
-                        id,
-                        patchRequest
-                );
-
-                if (response.getServer() == null) {
-                    throw new CloudApiException(
-                            CloudApiException.Reason.UNKNOWN,
-                            "Server update response did not contain server data"
-                    );
-                }
-
-                Server server = new ServerImpl(response.getServer());
-
-                // Update cache with new data and invalidate list caches
-                cache.set(QueryKey.of("server", id), server);
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
-
+                Server server = readUpdatedServer(response.getData());
+                updateServerCache(id, server);
                 return server;
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
@@ -428,8 +161,9 @@ public class ServerApiImpl implements ServerApi {
         }, executor);
     }
 
-    @NotNull
-    private static ModelsPatchServerRequest getModelsPatchServerRequest(UpdateServerRequest request) {
+    private ApiResponse<ModelsPatchServerResponse> requestServerUpdate(
+            String id, UpdateServerRequest request
+    ) throws ApiException {
         ModelsPatchServerRequest patchRequest = new ModelsPatchServerRequest();
         patchRequest.setMaxMemory(request.getMaxMemory());
         patchRequest.setMaxPlayers(request.getMaxPlayers());
@@ -438,7 +172,17 @@ public class ServerApiImpl implements ServerApi {
         if (request.getState() != null) {
             patchRequest.setState(ModelsPatchServerRequest.StateEnum.valueOf(request.getState().name()));
         }
-        return patchRequest;
+        return serversApi.patchServerWithHttpInfo(options.getNetworkId(), id, patchRequest);
+    }
+
+    private static Server readUpdatedServer(ModelsPatchServerResponse response) {
+        if (response.getServer() == null) {
+            throw new CloudApiException(
+                    CloudApiException.Reason.UNKNOWN,
+                    "Server update response did not contain server data"
+            );
+        }
+        return HttpServerMapper.fromSummary(response.getServer());
     }
 
     @Override
@@ -456,51 +200,64 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
-                request.setProperties(properties);
+                var response = requestServerPropertyUpdate(id, properties);
+                StateRevision revision = RevisionHeaders.read(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ModelsPatchPropertiesResponse response = serversApi.patchServerProperties(
-                        this.options.getNetworkId(),
-                        id,
-                        request
-                );
-
-                // Invalidate server cache (properties changed)
-                cache.invalidate(QueryKey.of("server", id));
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
-
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                var data = response.getData();
+                invalidateServerCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
     }
 
+    private ApiResponse<ModelsPatchPropertiesResponse> requestServerPropertyUpdate(
+            String id, Map<String, Object> properties
+    ) throws ApiException {
+        ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest();
+        request.setProperties(properties);
+        return serversApi.patchServerPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
     @Override
     public CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
-                request.setKeys(keys);
+                var response = requestServerPropertyDeletion(id, keys);
+                StateRevision revision = RevisionHeaders.read(response);
+                networkCopy.awaitWriteRevision(revision);
 
-                ModelsDeletePropertiesResponse response = serversApi.deleteServerProperties(
-                        this.options.getNetworkId(),
-                        id,
-                        request
-                );
-
-                // Invalidate server cache (properties changed)
-                cache.invalidate(QueryKey.of("server", id));
-                cache.invalidateAll(QueryKey.of("servers"));
-                cache.invalidateAll(QueryKey.of("server", "numerical"));
-
-                Map<String, Object> result = response.getProperties();
-                return result != null ? result : new HashMap<>();
+                var data = response.getData();
+                invalidateServerCache(id);
+                return ReadOnlyValues.copyMapOrEmpty(data.getProperties());
             } catch (ApiException e) {
                 throw ApiErrors.from(e);
             }
         }, executor);
+    }
+
+    private ApiResponse<ModelsDeletePropertiesResponse> requestServerPropertyDeletion(
+            String id, List<String> keys
+    ) throws ApiException {
+        ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest();
+        request.setKeys(keys);
+        return serversApi.deleteServerPropertiesWithHttpInfo(options.getNetworkId(), id, request);
+    }
+
+    private void updateServerCache(String id, Server server) {
+        cache.set(QueryKey.of("server", id), server);
+        invalidateServerLists();
+    }
+
+    private void invalidateServerCache(String id) {
+        cache.invalidate(QueryKey.of("server", id));
+        invalidateServerLists();
+    }
+
+    private void invalidateServerLists() {
+        cache.invalidateAll(QueryKey.of("servers"));
+        cache.invalidateAll(QueryKey.of("server", "numerical"));
     }
 }

@@ -5,6 +5,7 @@ import app.simplecloud.api.cache.*;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Scheduler;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +50,7 @@ public class QueryCacheImpl implements QueryCache {
         this.inFlightTimeout = inFlightTimeout;
         this.cache = Caffeine.newBuilder()
                 .maximumSize(config.getMaxEntries())
+                .scheduler(Scheduler.systemScheduler())
                 .expireAfter(new EntryExpiresAtExpiry())
                 .evictionListener((key, value, cause) -> evictionCount.incrementAndGet())
                 .build();
@@ -102,7 +104,7 @@ public class QueryCacheImpl implements QueryCache {
             CompletableFuture<T> request,
             Supplier<CompletableFuture<T>> fetcher
     ) {
-        failAfterInFlightTimeout(key, request);
+        scheduleRequestTimeout(key, request);
 
         // A fetcher that throws or returns null fails the shared request instead of leaving it to the timeout.
         try {
@@ -129,9 +131,11 @@ public class QueryCacheImpl implements QueryCache {
         callerFuture.complete(data);
     }
 
-    private void failAfterInFlightTimeout(QueryKey key, CompletableFuture<?> request) {
-        Executor afterTimeout = CompletableFuture.delayedExecutor(inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
-        afterTimeout.execute(() -> unregisterAndFail(key, request, newTimeoutException()));
+    private void scheduleRequestTimeout(QueryKey key, CompletableFuture<?> request) {
+        CompletableFuture<Void> timeout = new CompletableFuture<>();
+        timeout.completeOnTimeout(null, inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS)
+                .thenRunAsync(() -> unregisterAndFail(key, request, newTimeoutException()));
+        request.whenComplete((data, error) -> timeout.cancel(false));
     }
 
     // Unregister before failing: callers' futures fail inside completeExceptionally(), and a caller

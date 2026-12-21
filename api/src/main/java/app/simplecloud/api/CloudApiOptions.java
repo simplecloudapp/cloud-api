@@ -1,6 +1,7 @@
 package app.simplecloud.api;
 
 import app.simplecloud.api.cache.CacheConfig;
+import okhttp3.HttpUrl;
 
 import java.time.Duration;
 import java.util.regex.Matcher;
@@ -10,7 +11,9 @@ public class CloudApiOptions {
 
     // Stays above DEFAULT, because building DEFAULT parses a duration with this pattern.
     private static final Pattern DURATION_PATTERN = Pattern.compile("^(\\d+)(ms|s|m|h)$");
-    public final static CloudApiOptions DEFAULT = new Builder().build();
+
+    // A bad environment URL must not prevent a plugin from building options with its own URL.
+    public static final CloudApiOptions DEFAULT = new CloudApiOptions(new Builder());
 
     private final String natsUrl;
     private final Duration natsFailoverReconnectAfter;
@@ -50,6 +53,13 @@ public class CloudApiOptions {
         return controllerUrl;
     }
 
+    void validateControllerUrl() {
+        // Without the path separator, OkHttp trims spaces that would invalidate the host or port.
+        if (controllerUrl == null || HttpUrl.parse(controllerUrl + "/") == null) {
+            throw new IllegalArgumentException("controllerUrl must be an HTTP or HTTPS URL");
+        }
+    }
+
     public String getComponent() {
         return component;
     }
@@ -71,7 +81,7 @@ public class CloudApiOptions {
     }
 
     /**
-     * Returns the cache configuration.
+     * Returns the configuration for this instance's HTTP query cache.
      *
      * @return the cache configuration
      */
@@ -192,10 +202,9 @@ public class CloudApiOptions {
         }
 
         /**
-         * Sets the cache configuration.
+         * Configures this instance's HTTP query cache, which is enabled by default.
          *
-         * <p>By default, caching is enabled with sensible defaults.
-         * Use {@link CacheConfig#DISABLED} to disable caching entirely.
+         * <p>The Controller sets the network copy mode separately. See {@link #disableCache()}.
          *
          * @param cacheConfig the cache configuration
          * @return this builder
@@ -206,8 +215,11 @@ public class CloudApiOptions {
         }
 
         /**
-         * Disables caching entirely.
-         * Shorthand for {@code cache(CacheConfig.DISABLED)}.
+         * Disables this instance's HTTP query cache. Equivalent to calling
+         * {@code cache(CacheConfig.DISABLED)}.
+         *
+         * <p>In {@code answer} mode, the synchronized network copy can still serve reads.
+         * See {@link CacheConfig#DISABLED} for how each mode handles reads.
          *
          * @return this builder
          */
@@ -260,8 +272,14 @@ public class CloudApiOptions {
             return this;
         }
 
+        /**
+         * @return the configured options
+         * @throws IllegalArgumentException if the Controller URL is invalid
+         */
         public CloudApiOptions build() {
-            return new CloudApiOptions(this);
+            CloudApiOptions options = new CloudApiOptions(this);
+            options.validateControllerUrl();
+            return options;
         }
 
         private Duration parseDuration(String raw, Duration defaultValue) {

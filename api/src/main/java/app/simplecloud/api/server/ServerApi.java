@@ -12,6 +12,15 @@ import java.util.concurrent.CompletableFuture;
  * API for managing server instances.
  *
  * <p>Provides methods to query running servers and stop/update server instances.
+ *
+ * <p>During startup, read futures can wait up to 3 seconds for initialization before
+ * the read proceeds. Reads can complete on the calling thread. A newly created ID may take time to appear.
+ * Player counts, CPU usage and memory usage normally refresh every 5 seconds and can be stale.
+ * During recovery a read can fail with {@link CloudApiException.Reason#UNAVAILABLE}
+ * or return data older than a previous read or a recent write.
+ *
+ * <p>After a successful write, the API can wait up to 3 seconds for reads to reflect the change.
+ * Waiting for the future in an event handler delays later events on the same thread.
  */
 public interface ServerApi {
 
@@ -34,6 +43,8 @@ public interface ServerApi {
 
     /**
      * Retrieves a server by its numerical ID.
+     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -44,6 +55,8 @@ public interface ServerApi {
 
     /**
      * Finds a server by its numerical ID.
+     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -53,6 +66,8 @@ public interface ServerApi {
 
     /**
      * Retrieves all servers belonging to a specific group.
+     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @return a CompletableFuture that completes with a list of servers in the specified group
@@ -105,7 +120,7 @@ public interface ServerApi {
      *
      * @param id the unique ID of the server
      * @param properties the properties to merge
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties);
 
@@ -115,7 +130,7 @@ public interface ServerApi {
      * @param id the unique ID of the server
      * @param key the property key to update
      * @param value the property value to set
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     default CompletableFuture<Map<String, Object>> updateServerProperty(String id, String key, Object value) {
         return updateServerProperties(id, Map.of(key, value));
@@ -126,7 +141,7 @@ public interface ServerApi {
      *
      * @param id the unique ID of the server
      * @param keys the property keys to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys);
 
@@ -135,7 +150,7 @@ public interface ServerApi {
      *
      * @param id the unique ID of the server
      * @param key the property key to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     default CompletableFuture<Map<String, Object>> deleteServerProperty(String id, String key) {
         return deleteServerProperties(id, List.of(key));

@@ -12,6 +12,10 @@ import app.simplecloud.api.event.server.ServerEventApi;
  * <p>Provides access to event streams for various system entities.
  * All event subscriptions return a {@link Subscription} that must be
  * closed when no longer needed to prevent resource leaks.
+ *
+ * <p>For server, group and persistent server events, the API can wait up to 3 seconds
+ * for reads to reflect the change before calling the handler. If the wait expires or the event
+ * has no revision, the handler can still receive an older result when it reads the changed object.
  */
 public interface EventApi {
 

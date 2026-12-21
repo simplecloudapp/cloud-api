@@ -1,6 +1,7 @@
 package app.simplecloud.api.group;
 
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
+import app.simplecloud.api.internal.values.ReadOnlyValues;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -148,23 +149,28 @@ public class CreateGroupRequest {
         return this;
     }
 
+    /**
+     * Returns a read-only snapshot of the properties, or {@code null} if unset.
+     * Nested maps and lists are also read-only.
+     */
     @Nullable
     public Map<String, Object> getProperties() {
         return properties;
     }
 
     public CreateGroupRequest setProperties(Map<String, Object> properties) {
-        this.properties = properties;
+        this.properties = ReadOnlyValues.copyMap(properties);
         return this;
     }
 
+    /** Returns the read-only tags, or {@code null} if unset. */
     @Nullable
     public List<String> getTags() {
         return tags;
     }
 
     public CreateGroupRequest setTags(List<String> tags) {
-        this.tags = tags;
+        this.tags = ReadOnlyValues.copyTags(tags);
         return this;
     }
 
