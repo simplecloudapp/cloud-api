@@ -11,8 +11,8 @@ import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.config.ConfigWriteMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.web.ConfigRequestMapper;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupResponse;
 import app.simplecloud.api.web.models.ModelsDeploymentConfig;
@@ -57,9 +57,9 @@ final class GroupWriteMapper {
         result.setTags(defaults.defaultTags(request.getName(), request.getTags()));
         result.setDeployment(mapDeployment(deployment));
         result.setScaling(mapScaling(scaling));
-        result.setWorkflows(ConfigRequestMapper.mapWorkflows(workflows));
+        result.setWorkflows(ConfigWriteMapper.mapWorkflows(workflows));
         if (request.getSource() != null) {
-            result.setSource(ConfigRequestMapper.mapSource(request.getSource()));
+            result.setSource(ConfigWriteMapper.mapSource(request.getSource()));
         }
         return result;
     }
@@ -86,10 +86,10 @@ final class GroupWriteMapper {
             patch.setScaling(mapScaling(defaults.defaultGroupScaling(request.getScaling())));
         }
         if (request.getSource() != null) {
-            patch.setSource(ConfigRequestMapper.mapSource(request.getSource()));
+            patch.setSource(ConfigWriteMapper.mapSource(request.getSource()));
         }
         if (request.getWorkflows() != null) {
-            patch.setWorkflows(ConfigRequestMapper.mapWorkflows(request.getWorkflows()));
+            patch.setWorkflows(ConfigWriteMapper.mapWorkflows(request.getWorkflows()));
         }
         return patch;
     }

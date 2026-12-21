@@ -4,8 +4,8 @@ import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ProtoConversionUtil;
-import app.simplecloud.api.internal.group.HttpConfigMapper;
-import app.simplecloud.api.internal.group.ProtoConfigMapper;
+import app.simplecloud.api.internal.config.ConfigEventMapper;
+import app.simplecloud.api.internal.config.ConfigResponseMapper;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
@@ -48,8 +48,8 @@ public class PersistentServerImpl implements PersistentServer {
         this.active = summary.getActive();
         this.priority = summary.getPriority();
         this.serverhostId = summary.getServerhostId();
-        this.source = HttpConfigMapper.toSource(summary.getSource());
-        this.workflows = HttpConfigMapper.toWorkflows(summary.getWorkflows());
+        this.source = ConfigResponseMapper.mapSource(summary.getSource());
+        this.workflows = ConfigResponseMapper.mapWorkflows(summary.getWorkflows());
         this.properties = summary.getProperties();
         this.tags = summary.getTags();
         this.createdAt = summary.getCreatedAt();
@@ -71,8 +71,8 @@ public class PersistentServerImpl implements PersistentServer {
         this.active = info.getActive();
         this.priority = null;
         this.serverhostId = info.getServerhostId();
-        this.source = HttpConfigMapper.toSource(info.getSource());
-        this.workflows = HttpConfigMapper.toWorkflows(info.getWorkflows());
+        this.source = ConfigResponseMapper.mapSource(info.getSource());
+        this.workflows = ConfigResponseMapper.mapWorkflows(info.getWorkflows());
         this.properties = info.getProperties();
         this.tags = info.getTags();
         this.createdAt = info.getCreatedAt();
@@ -95,14 +95,14 @@ public class PersistentServerImpl implements PersistentServer {
         this.type = ProtoConversionUtil.convertServerTypeToString(base.getType());
         this.minMemory = base.getMinMemory();
         this.maxMemory = base.getMaxMemory();
-        this.maxPlayers = ProtoConfigMapper.selectMaxPlayers(base, runtimeInfo);
+        this.maxPlayers = ConfigEventMapper.selectMaxPlayers(base, runtimeInfo);
         this.playerCount = 0;
         this.active = base.getActive();
         this.priority = null;
         this.serverhostId = selectServerhostId(config, runtimeInfo);
-        this.source = ProtoConfigMapper.toSource(base);
-        this.workflows = convertWorkflows(base);
-        this.properties = ProtoConfigMapper.toProperties(base);
+        this.source = ConfigEventMapper.mapSource(base);
+        this.workflows = mapWorkflows(base);
+        this.properties = ConfigEventMapper.mapProperties(base);
         this.tags = new ArrayList<>(base.getTagsList());
         this.createdAt = eventTime;
         this.updatedAt = eventTime;
@@ -232,10 +232,10 @@ public class PersistentServerImpl implements PersistentServer {
     }
 
     @Nullable
-    private static WorkflowsConfig convertWorkflows(BaseServerConfig config) {
+    private static WorkflowsConfig mapWorkflows(BaseServerConfig config) {
         if (config.getWorkflows().getManualCount() == 0 && !config.getWorkflows().hasWhen()) {
             return null;
         }
-        return ProtoConfigMapper.toWorkflows(config);
+        return ConfigEventMapper.mapWorkflows(config);
     }
 }

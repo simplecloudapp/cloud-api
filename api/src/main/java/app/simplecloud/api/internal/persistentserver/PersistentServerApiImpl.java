@@ -8,9 +8,9 @@ import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
+import app.simplecloud.api.internal.config.ConfigWriteMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
-import app.simplecloud.api.internal.web.ConfigRequestMapper;
 import app.simplecloud.api.internal.web.ControllerCalls;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.internal.web.SubmittedCopy;
@@ -156,7 +156,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     ) throws ApiException {
         String name = serverRequest.getName();
         String blueprintId = inlineBlueprintSupport.createBlueprint(name, inlineBlueprint);
-        serverRequest.setSource(ConfigRequestMapper.mapBlueprintSource(blueprintId));
+        serverRequest.setSource(ConfigWriteMapper.mapBlueprintSource(blueprintId));
 
         try {
             return persistentServersApi.createPersistentServer(networkId, serverRequest);

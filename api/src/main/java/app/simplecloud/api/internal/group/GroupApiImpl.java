@@ -14,9 +14,9 @@ import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
+import app.simplecloud.api.internal.config.ConfigWriteMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
-import app.simplecloud.api.internal.web.ConfigRequestMapper;
 import app.simplecloud.api.internal.web.ControllerCalls;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.internal.web.SubmittedCopy;
@@ -157,7 +157,7 @@ public class GroupApiImpl implements GroupApi {
     ) throws ApiException {
         String name = groupRequest.getName();
         String blueprintId = inlineBlueprintSupport.createBlueprint(name, inlineBlueprint);
-        groupRequest.setSource(ConfigRequestMapper.mapBlueprintSource(blueprintId));
+        groupRequest.setSource(ConfigWriteMapper.mapBlueprintSource(blueprintId));
 
         try {
             return serverGroupsApi.createServerGroup(networkId, groupRequest);

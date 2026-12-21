@@ -1,4 +1,4 @@
-package app.simplecloud.api.internal.group;
+package app.simplecloud.api.internal.config;
 
 import app.simplecloud.api.group.DeploymentConfig;
 import app.simplecloud.api.group.DeploymentHost;
@@ -26,10 +26,10 @@ import java.util.Map;
 /**
  * Converts the configs of controller events.
  */
-public final class ProtoConfigMapper {
+public final class ConfigEventMapper {
     private static final Gson GSON = new Gson();
 
-    private ProtoConfigMapper() {
+    private ConfigEventMapper() {
     }
 
     /**
@@ -45,7 +45,7 @@ public final class ProtoConfigMapper {
     /**
      * Decodes property values, which events carry as JSON text.
      */
-    public static Map<String, Object> toProperties(BaseServerConfig config) {
+    public static Map<String, Object> mapProperties(BaseServerConfig config) {
         Map<String, Object> properties = new HashMap<>();
         for (Map.Entry<String, String> property : config.getPropertiesMap().entrySet()) {
             properties.put(property.getKey(), decodePropertyValue(property.getValue()));
@@ -57,7 +57,7 @@ public final class ProtoConfigMapper {
      * @throws IllegalArgumentException if the event has a source without a known type
      */
     @Nullable
-    public static SourceConfig toSource(BaseServerConfig config) {
+    public static SourceConfig mapSource(BaseServerConfig config) {
         var protoSource = config.getSourceConfig();
         boolean isTypeSpecified = protoSource.getSourceType()
                 != build.buf.gen.simplecloud.controller.v2.SourceType.SOURCE_TYPE_UNSPECIFIED;
@@ -66,7 +66,7 @@ public final class ProtoConfigMapper {
         }
 
         SourceConfig source = new SourceConfig();
-        source.setType(toSourceType(protoSource.getSourceType()));
+        source.setType(mapSourceType(protoSource.getSourceType()));
         if (protoSource.hasBlueprint()) {
             source.setBlueprint(protoSource.getBlueprint().getBlueprintId());
         }
@@ -76,7 +76,7 @@ public final class ProtoConfigMapper {
         return source;
     }
 
-    public static WorkflowsConfig toWorkflows(BaseServerConfig config) {
+    public static WorkflowsConfig mapWorkflows(BaseServerConfig config) {
         var protoWorkflows = config.getWorkflows();
         WorkflowsConfig workflows = new WorkflowsConfig();
         workflows.setManual(new ArrayList<>(protoWorkflows.getManualList()));
@@ -90,13 +90,13 @@ public final class ProtoConfigMapper {
     }
 
     @Nullable
-    static DeploymentConfig toDeployment(ServerGroupConfig config) {
+    public static DeploymentConfig mapDeployment(ServerGroupConfig config) {
         if (!config.hasDeployment()) {
             return null;
         }
         DeploymentConfig deployment = new DeploymentConfig();
-        deployment.setStrategy(toDeploymentStrategy(config.getDeployment().getStrategy()));
-        deployment.setHosts(toDeploymentHosts(config.getDeployment().getHostsList()));
+        deployment.setStrategy(mapDeploymentStrategy(config.getDeployment().getStrategy()));
+        deployment.setHosts(mapDeploymentHosts(config.getDeployment().getHostsList()));
         return deployment;
     }
 
@@ -104,7 +104,7 @@ public final class ProtoConfigMapper {
      * @throws IllegalArgumentException if the event has a scaling config without a known mode
      */
     @Nullable
-    static ScalingConfig toScaling(ServerGroupConfig config) {
+    public static ScalingConfig mapScaling(ServerGroupConfig config) {
         if (!config.hasScaling()) {
             return null;
         }
@@ -114,7 +114,7 @@ public final class ProtoConfigMapper {
         scaling.setMaxServers(protoScaling.getMaxServers());
         scaling.setAvailableSlots(protoScaling.getAvailableSlots());
         scaling.setPlayerThreshold(protoScaling.getPlayerThreshold());
-        scaling.setScalingMode(toScalingMode(protoScaling.getScalingMode()));
+        scaling.setScalingMode(mapScalingMode(protoScaling.getScalingMode()));
         if (protoScaling.hasScaleDown()) {
             ScaleDownConfig scaleDown = new ScaleDownConfig();
             scaleDown.setIdleTime(protoScaling.getScaleDown().getIdleTime());
@@ -133,7 +133,7 @@ public final class ProtoConfigMapper {
         }
     }
 
-    private static SourceType toSourceType(build.buf.gen.simplecloud.controller.v2.SourceType type) {
+    private static SourceType mapSourceType(build.buf.gen.simplecloud.controller.v2.SourceType type) {
         return switch (type) {
             case SOURCE_TYPE_BLUEPRINT -> SourceType.BLUEPRINT;
             case SOURCE_TYPE_IMAGE -> SourceType.IMAGE;
@@ -145,7 +145,7 @@ public final class ProtoConfigMapper {
     }
 
     @Nullable
-    private static DeploymentStrategy toDeploymentStrategy(
+    private static DeploymentStrategy mapDeploymentStrategy(
             build.buf.gen.simplecloud.controller.v2.DeploymentStrategy strategy
     ) {
         return switch (strategy) {
@@ -155,7 +155,7 @@ public final class ProtoConfigMapper {
         };
     }
 
-    private static DeploymentHost[] toDeploymentHosts(
+    private static DeploymentHost[] mapDeploymentHosts(
             List<build.buf.gen.simplecloud.controller.v2.DeploymentHost> protoHosts
     ) {
         DeploymentHost[] hosts = new DeploymentHost[protoHosts.size()];
@@ -167,7 +167,7 @@ public final class ProtoConfigMapper {
         return hosts;
     }
 
-    private static ScalingMode toScalingMode(build.buf.gen.simplecloud.controller.v2.ScalingMode mode) {
+    private static ScalingMode mapScalingMode(build.buf.gen.simplecloud.controller.v2.ScalingMode mode) {
         return switch (mode) {
             case SCALING_MODE_SLOTS -> ScalingMode.SLOTS;
             case SCALING_MODE_SERVER -> ScalingMode.PLAYERS;

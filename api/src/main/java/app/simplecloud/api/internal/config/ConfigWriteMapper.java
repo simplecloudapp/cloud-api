@@ -1,4 +1,4 @@
-package app.simplecloud.api.internal.web;
+package app.simplecloud.api.internal.config;
 
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowWhen;
@@ -8,9 +8,9 @@ import app.simplecloud.api.web.models.ModelsWorkflowWhen;
 import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 
 /** Translates the configuration that groups and persistent servers share into controller requests. */
-public final class ConfigRequestMapper {
+public final class ConfigWriteMapper {
 
-    private ConfigRequestMapper() {
+    private ConfigWriteMapper() {
     }
 
     public static ModelsSourceConfig mapSource(SourceConfig source) {

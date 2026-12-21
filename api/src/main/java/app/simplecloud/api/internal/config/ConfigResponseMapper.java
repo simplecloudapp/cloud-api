@@ -1,4 +1,4 @@
-package app.simplecloud.api.internal.group;
+package app.simplecloud.api.internal.config;
 
 import app.simplecloud.api.group.DeploymentConfig;
 import app.simplecloud.api.group.DeploymentHost;
@@ -30,33 +30,33 @@ import java.util.Map;
  * Converts the configs of HTTP responses.
  *
  * <p>A group embedded in a server carries its deployment, scaling and workflows as untyped JSON
- * maps. The {@code toEmbedded} methods throw when such a config is invalid.</p>
+ * maps. The {@code mapEmbedded} methods throw when such a config is invalid.</p>
  */
-public final class HttpConfigMapper {
+public final class ConfigResponseMapper {
     private static final Gson GSON = new Gson();
 
-    private HttpConfigMapper() {
+    private ConfigResponseMapper() {
     }
 
     @Nullable
-    static DeploymentConfig toDeployment(@Nullable ModelsDeploymentConfig config) {
+    public static DeploymentConfig mapDeployment(@Nullable ModelsDeploymentConfig config) {
         if (config == null) {
             return null;
         }
         DeploymentConfig deployment = new DeploymentConfig();
-        deployment.setStrategy(toDeploymentStrategy(config.getStrategy()));
+        deployment.setStrategy(mapDeploymentStrategy(config.getStrategy()));
         if (config.getHosts() != null) {
-            deployment.setHosts(toDeploymentHosts(config.getHosts()));
+            deployment.setHosts(mapDeploymentHosts(config.getHosts()));
         }
         return deployment;
     }
 
     @Nullable
-    static DeploymentConfig toEmbeddedDeployment(ModelsServerGroupInfo group) {
+    public static DeploymentConfig mapEmbeddedDeployment(ModelsServerGroupInfo group) {
         ModelsDeploymentConfig config = parseEmbedded(group.getDeploymentConfig(), ModelsDeploymentConfig.class);
         String separateStrategy = group.getDeploymentStrategy();
         if (separateStrategy == null) {
-            return toDeployment(config);
+            return mapDeployment(config);
         }
         if (config == null) {
             config = new ModelsDeploymentConfig();
@@ -64,11 +64,11 @@ public final class HttpConfigMapper {
         if (config.getStrategy() == null) {
             config.setStrategy(separateStrategy);
         }
-        return toDeployment(config);
+        return mapDeployment(config);
     }
 
     @Nullable
-    static ScalingConfig toScaling(@Nullable ModelsScalingConfig config) {
+    public static ScalingConfig mapScaling(@Nullable ModelsScalingConfig config) {
         if (config == null) {
             return null;
         }
@@ -79,36 +79,36 @@ public final class HttpConfigMapper {
         if (config.getPlayerThreshold() != null) {
             scaling.setPlayerThreshold(config.getPlayerThreshold().doubleValue());
         }
-        scaling.setScalingMode(toScalingMode(config.getScalingMode()));
-        scaling.setScaleDown(toScaleDown(config.getScaleDown()));
+        scaling.setScalingMode(mapScalingMode(config.getScalingMode()));
+        scaling.setScaleDown(mapScaleDown(config.getScaleDown()));
         return scaling;
     }
 
     @Nullable
-    static ScalingConfig toEmbeddedScaling(ModelsServerGroupInfo group) {
-        return toScaling(parseEmbedded(group.getScalingConfig(), ModelsScalingConfig.class));
+    public static ScalingConfig mapEmbeddedScaling(ModelsServerGroupInfo group) {
+        return mapScaling(parseEmbedded(group.getScalingConfig(), ModelsScalingConfig.class));
     }
 
     @Nullable
-    public static SourceConfig toSource(@Nullable ModelsSourceConfig config) {
+    public static SourceConfig mapSource(@Nullable ModelsSourceConfig config) {
         if (config == null) {
             return null;
         }
         SourceConfig source = new SourceConfig();
-        source.setType(toSourceType(config.getType()));
+        source.setType(mapSourceType(config.getType()));
         source.setBlueprint(config.getBlueprint());
         source.setImage(config.getImage());
         return source;
     }
 
     @Nullable
-    static SourceConfig toEmbeddedSource(ModelsServerGroupInfo group) {
+    public static SourceConfig mapEmbeddedSource(ModelsServerGroupInfo group) {
         ModelsSourceInfo info = group.getSource();
         if (info == null) {
             return null;
         }
         SourceConfig source = new SourceConfig();
-        source.setType(toSourceType(ModelsSourceConfig.TypeEnum.fromValue(info.getType())));
+        source.setType(mapSourceType(ModelsSourceConfig.TypeEnum.fromValue(info.getType())));
         if (info.getBlueprint() != null) {
             source.setBlueprint(info.getBlueprint().getId());
         }
@@ -117,19 +117,19 @@ public final class HttpConfigMapper {
     }
 
     @Nullable
-    public static WorkflowsConfig toWorkflows(@Nullable ModelsWorkflowsConfig config) {
+    public static WorkflowsConfig mapWorkflows(@Nullable ModelsWorkflowsConfig config) {
         if (config == null) {
             return null;
         }
         WorkflowsConfig workflows = new WorkflowsConfig();
         workflows.setManual(config.getManual());
-        workflows.setWhen(toWorkflowWhen(config.getWhen()));
+        workflows.setWhen(mapWorkflowWhen(config.getWhen()));
         return workflows;
     }
 
     @Nullable
-    static WorkflowsConfig toEmbeddedWorkflows(ModelsServerGroupInfo group) {
-        return toWorkflows(parseEmbedded(group.getWorkflowsConfig(), ModelsWorkflowsConfig.class));
+    public static WorkflowsConfig mapEmbeddedWorkflows(ModelsServerGroupInfo group) {
+        return mapWorkflows(parseEmbedded(group.getWorkflowsConfig(), ModelsWorkflowsConfig.class));
     }
 
     @Nullable
@@ -142,7 +142,7 @@ public final class HttpConfigMapper {
     }
 
     @Nullable
-    private static DeploymentStrategy toDeploymentStrategy(@Nullable String strategy) {
+    private static DeploymentStrategy mapDeploymentStrategy(@Nullable String strategy) {
         if (strategy == null) {
             return null;
         }
@@ -153,7 +153,7 @@ public final class HttpConfigMapper {
         }
     }
 
-    private static DeploymentHost[] toDeploymentHosts(List<ModelsDeploymentHost> configs) {
+    private static DeploymentHost[] mapDeploymentHosts(List<ModelsDeploymentHost> configs) {
         DeploymentHost[] hosts = new DeploymentHost[configs.size()];
         for (int i = 0; i < hosts.length; i++) {
             ModelsDeploymentHost config = configs.get(i);
@@ -165,7 +165,7 @@ public final class HttpConfigMapper {
     }
 
     @Nullable
-    private static ScalingMode toScalingMode(@Nullable ModelsScalingMode mode) {
+    private static ScalingMode mapScalingMode(@Nullable ModelsScalingMode mode) {
         if (mode == null) {
             return null;
         }
@@ -177,7 +177,7 @@ public final class HttpConfigMapper {
     }
 
     @Nullable
-    private static ScaleDownConfig toScaleDown(@Nullable ModelsScaleDownConfig config) {
+    private static ScaleDownConfig mapScaleDown(@Nullable ModelsScaleDownConfig config) {
         if (config == null) {
             return null;
         }
@@ -190,7 +190,7 @@ public final class HttpConfigMapper {
     }
 
     @Nullable
-    private static SourceType toSourceType(@Nullable ModelsSourceConfig.TypeEnum type) {
+    private static SourceType mapSourceType(@Nullable ModelsSourceConfig.TypeEnum type) {
         if (type == null) {
             return null;
         }
@@ -202,7 +202,7 @@ public final class HttpConfigMapper {
     }
 
     @Nullable
-    private static WorkflowWhen toWorkflowWhen(@Nullable ModelsWorkflowWhen config) {
+    private static WorkflowWhen mapWorkflowWhen(@Nullable ModelsWorkflowWhen config) {
         if (config == null) {
             return null;
         }

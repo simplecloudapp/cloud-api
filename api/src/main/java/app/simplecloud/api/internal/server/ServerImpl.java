@@ -4,8 +4,8 @@ import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.ProtoConversionUtil;
+import app.simplecloud.api.internal.config.ConfigEventMapper;
 import app.simplecloud.api.internal.group.GroupImpl;
-import app.simplecloud.api.internal.group.ProtoConfigMapper;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
@@ -59,10 +59,10 @@ public class ServerImpl implements Server {
         this.playerCount = summary.getPlayerCount();
         this.cpuUsage = toDouble(summary.getCpuUsage());
         this.memoryUsage = toDouble(summary.getMemoryUsage());
-        this.state = convertState(summary.getState());
+        this.state = mapState(summary.getState());
         this.properties = summary.getProperties();
-        this.group = convertGroup(summary.getServerGroup());
-        this.persistentServer = convertPersistentServer(summary.getPersistentServer());
+        this.group = mapGroup(summary.getServerGroup());
+        this.persistentServer = mapPersistentServer(summary.getPersistentServer());
         this.createdAt = summary.getCreatedAt();
         this.updatedAt = summary.getUpdatedAt();
         this.lastActivity = summary.getLastActivity();
@@ -92,8 +92,8 @@ public class ServerImpl implements Server {
         if (config != null) {
             this.minMemory = config.getMinMemory();
             this.maxMemory = config.getMaxMemory();
-            this.maxPlayers = ProtoConfigMapper.selectMaxPlayers(config, runtimeInfo);
-            this.properties = ProtoConfigMapper.toProperties(config);
+            this.maxPlayers = ConfigEventMapper.selectMaxPlayers(config, runtimeInfo);
+            this.properties = ConfigEventMapper.mapProperties(config);
         } else {
             this.minMemory = null;
             this.maxMemory = null;
@@ -294,17 +294,17 @@ public class ServerImpl implements Server {
     }
 
     @Nullable
-    private static ServerState convertState(@Nullable ModelsServerSummary.StateEnum state) {
+    private static ServerState mapState(@Nullable ModelsServerSummary.StateEnum state) {
         return state != null ? ServerState.parse(state) : null;
     }
 
     @Nullable
-    private static Group convertGroup(@Nullable ModelsServerGroupInfo info) {
+    private static Group mapGroup(@Nullable ModelsServerGroupInfo info) {
         return info != null ? new GroupImpl(info) : null;
     }
 
     @Nullable
-    private static PersistentServer convertPersistentServer(@Nullable ModelsPersistentServerInfo info) {
+    private static PersistentServer mapPersistentServer(@Nullable ModelsPersistentServerInfo info) {
         return info != null ? new PersistentServerImpl(info) : null;
     }
 
