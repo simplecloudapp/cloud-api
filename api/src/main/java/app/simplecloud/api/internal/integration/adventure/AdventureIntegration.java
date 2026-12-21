@@ -1,21 +1,15 @@
 package app.simplecloud.api.internal.integration.adventure;
 
+import app.simplecloud.api.internal.integration.adventure.AdventureDecoder.IdentifiedBossBar;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
-import build.buf.gen.simplecloud.adventure.v1.*;
 import io.nats.client.Message;
-import io.nats.client.MessageHandler;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.bossbar.BossBar;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.kyori.adventure.title.TitlePart;
 
-import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,23 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * Handles adventure actions (messages, titles, sounds, boss bars) from remote sources.
  */
 public class AdventureIntegration {
-
-    private static final List<String> ACTIONS = List.of(
-            "message",
-            "actionbar",
-            "title",
-            "subtitle",
-            "title-times",
-            "clear-title",
-            "reset-title",
-            "sound",
-            "sound-at",
-            "stop-sound",
-            "bossbar",
-            "bossbar-remove",
-            "player-list",
-            "open-book"
-    );
 
     private final NatsClient nats;
     private final String networkId;
@@ -78,19 +55,13 @@ public class AdventureIntegration {
         dispatcher = nats.openDispatcher();
 
         String playerPrefix = networkId + ".adventure.player.*.";
-        subscribeActions(playerPrefix, this::handlePlayerMessage);
+        AdventureActions.subscribeAll(dispatcher, playerPrefix, this::handlePlayerMessage);
 
         String serverPrefix = networkId + ".adventure.server." + serverId + ".";
-        subscribeActions(serverPrefix, this::handleBroadcastMessage);
+        AdventureActions.subscribeAll(dispatcher, serverPrefix, this::handleBroadcastMessage);
 
         String groupPrefix = networkId + ".adventure.group." + groupName + ".";
-        subscribeActions(groupPrefix, this::handleBroadcastMessage);
-    }
-
-    private void subscribeActions(String prefix, MessageHandler handler) {
-        for (String action : ACTIONS) {
-            dispatcher.subscribe(prefix + action, handler);
-        }
+        AdventureActions.subscribeAll(dispatcher, groupPrefix, this::handleBroadcastMessage);
     }
 
     /**
@@ -108,13 +79,13 @@ public class AdventureIntegration {
         // Every server receives player actions; only the server holding the player runs them.
         if (player.isEmpty()) return;
 
-        String action = extractAction(msg.getSubject());
-        executeAction(action, msg, player.get());
+        String action = AdventureActions.extractAction(msg.getSubject());
+        executeAction(action, msg.getData(), player.get());
     }
 
     private void handleBroadcastMessage(Message msg) {
-        String action = extractAction(msg.getSubject());
-        executeAction(action, msg, playerAudiences.allPlayers());
+        String action = AdventureActions.extractAction(msg.getSubject());
+        executeAction(action, msg.getData(), playerAudiences.allPlayers());
     }
 
     private Optional<Audience> findAddressedPlayer(String subject) {
@@ -129,172 +100,48 @@ public class AdventureIntegration {
         }
     }
 
-    private String extractAction(String subject) {
-        String[] parts = subject.split("\\.");
-        return parts.length > 0 ? parts[parts.length - 1] : "";
-    }
-
-    private void executeAction(String action, Message msg, Audience audience) {
+    private void executeAction(String action, byte[] data, Audience audience) {
         try {
             switch (action) {
-                case "message":
-                    SendMessageRequest msgReq = SendMessageRequest.parseFrom(msg.getData());
-                    audience.sendMessage(deserialize(msgReq.getMessage()));
-                    break;
-                case "actionbar":
-                    SendActionbarRequest abReq = SendActionbarRequest.parseFrom(msg.getData());
-                    audience.sendActionBar(deserialize(abReq.getMessage()));
-                    break;
-                case "title":
-                    SendTitleRequest titleReq = SendTitleRequest.parseFrom(msg.getData());
-                    audience.sendTitlePart(TitlePart.TITLE, deserialize(titleReq.getTitle()));
-                    break;
-                case "subtitle":
-                    SendSubtitleRequest subReq = SendSubtitleRequest.parseFrom(msg.getData());
-                    audience.sendTitlePart(TitlePart.SUBTITLE, deserialize(subReq.getSubtitle()));
-                    break;
-                case "title-times":
-                    SendTitleTimesRequest timesReq = SendTitleTimesRequest.parseFrom(msg.getData());
-                    TitleTimes times = timesReq.getTimes();
-                    Title.Times titleTimes = Title.Times.times(
-                            Duration.ofMillis(times.getFadeInMs()),
-                            Duration.ofMillis(times.getStayMs()),
-                            Duration.ofMillis(times.getFadeOutMs())
-                    );
-                    audience.sendTitlePart(TitlePart.TIMES, titleTimes);
-                    break;
-                case "clear-title":
-                    audience.clearTitle();
-                    break;
-                case "reset-title":
-                    audience.resetTitle();
-                    break;
-                case "sound":
-                    SendPlaySoundRequest soundReq = SendPlaySoundRequest.parseFrom(msg.getData());
-                    audience.playSound(convertSound(soundReq.getSound()));
-                    break;
-                case "sound-at":
-                    SendPlaySoundAtCoordinatesRequest soundAtReq = SendPlaySoundAtCoordinatesRequest.parseFrom(msg.getData());
-                    SoundCoordinates coords = soundAtReq.getCoordinates();
-                    audience.playSound(convertSound(soundAtReq.getSound()), coords.getX(), coords.getY(), coords.getZ());
-                    break;
-                case "stop-sound":
-                    SendStopSoundRequest stopReq = SendStopSoundRequest.parseFrom(msg.getData());
-                    if (stopReq.hasSound()) {
-                        audience.stopSound(net.kyori.adventure.sound.SoundStop.named(Key.key(stopReq.getSound())));
-                    } else if (stopReq.hasSource()) {
-                        audience.stopSound(net.kyori.adventure.sound.SoundStop.source(convertSoundSource(stopReq.getSource())));
-                    } else {
-                        audience.stopSound(net.kyori.adventure.sound.SoundStop.all());
-                    }
-                    break;
-                case "bossbar":
-                    SendBossBarRequest bbReq = SendBossBarRequest.parseFrom(msg.getData());
-                    handleBossBar(audience, bbReq);
-                    break;
-                case "bossbar-remove":
-                    SendBossBarRemoveRequest bbRemReq = SendBossBarRemoveRequest.parseFrom(msg.getData());
-                    handleBossBarRemove(audience, bbRemReq);
-                    break;
-                case "player-list":
-                    SendPlayerListHeaderAndFooterRequest plReq = SendPlayerListHeaderAndFooterRequest.parseFrom(msg.getData());
-                    audience.sendPlayerListHeaderAndFooter(deserialize(plReq.getHeader()), deserialize(plReq.getFooter()));
-                    break;
-                case "open-book":
-                    SendOpenBookRequest bookReq = SendOpenBookRequest.parseFrom(msg.getData());
-                    handleOpenBook(audience, bookReq);
-                    break;
+                case "title" -> {
+                    Component title = AdventureDecoder.decodeTitle(data);
+                    audience.sendTitlePart(TitlePart.TITLE, title);
+                }
+                case "subtitle" -> {
+                    Component subtitle = AdventureDecoder.decodeSubtitle(data);
+                    audience.sendTitlePart(TitlePart.SUBTITLE, subtitle);
+                }
+                case "title-times" -> {
+                    Title.Times times = AdventureDecoder.decodeTitleTimes(data);
+                    audience.sendTitlePart(TitlePart.TIMES, times);
+                }
+                case "bossbar" -> {
+                    IdentifiedBossBar bossBar = AdventureDecoder.decodeBossBar(data);
+                    replaceBossBar(audience, bossBar);
+                }
+                case "bossbar-remove" -> {
+                    String bossBarId = AdventureDecoder.decodeRemovedBossBarId(data);
+                    removeBossBar(audience, bossBarId);
+                }
+                default -> AdventureActions.executeCommonAction(action, data, audience);
             }
         } catch (Exception ignored) {
         }
     }
 
-    private void handleBossBar(Audience audience, SendBossBarRequest request) {
-        AdventureBossBar config = request.getBossBar();
-
-        BossBar bossBar = BossBar.bossBar(
-                deserialize(config.getTitle()),
-                config.getProgress(),
-                convertBossBarColor(config.getColor()),
-                convertBossBarOverlay(config.getOverlay())
-        );
-
-        BossBar oldBar = activeBossBars.put(config.getId(), bossBar);
-        if (oldBar != null) {
-            audience.hideBossBar(oldBar);
+    private void replaceBossBar(Audience audience, IdentifiedBossBar identifiedBossBar) {
+        BossBar bossBar = identifiedBossBar.bossBar();
+        BossBar oldBossBar = activeBossBars.put(identifiedBossBar.id(), bossBar);
+        if (oldBossBar != null) {
+            audience.hideBossBar(oldBossBar);
         }
-
         audience.showBossBar(bossBar);
     }
 
-    private void handleBossBarRemove(Audience audience, SendBossBarRemoveRequest request) {
-        BossBar bossBar = activeBossBars.remove(request.getBossBarId());
+    private void removeBossBar(Audience audience, String bossBarId) {
+        BossBar bossBar = activeBossBars.remove(bossBarId);
         if (bossBar != null) {
             audience.hideBossBar(bossBar);
         }
-    }
-
-    private void handleOpenBook(Audience audience, SendOpenBookRequest request) {
-        AdventureBook bookConfig = request.getBook();
-
-        net.kyori.adventure.inventory.Book.Builder bookBuilder = net.kyori.adventure.inventory.Book.builder()
-                .title(deserialize(bookConfig.getTitle()))
-                .author(deserialize(bookConfig.getAuthor()));
-
-        for (AdventureComponent page : bookConfig.getPagesList()) {
-            bookBuilder.addPage(deserialize(page));
-        }
-
-        audience.openBook(bookBuilder.build());
-    }
-
-    private Component deserialize(AdventureComponent component) {
-        return GsonComponentSerializer.gson().deserialize(component.getJson());
-    }
-
-    private Sound convertSound(AdventureSound protoSound) {
-        return Sound.sound(
-                Key.key(protoSound.getSound()),
-                convertSoundSource(protoSound.getSource()),
-                protoSound.getVolume(),
-                protoSound.getPitch()
-        );
-    }
-
-    private Sound.Source convertSoundSource(SoundSource source) {
-        return switch (source) {
-            case SOUND_SOURCE_MUSIC -> Sound.Source.MUSIC;
-            case SOUND_SOURCE_RECORD -> Sound.Source.RECORD;
-            case SOUND_SOURCE_WEATHER -> Sound.Source.WEATHER;
-            case SOUND_SOURCE_BLOCK -> Sound.Source.BLOCK;
-            case SOUND_SOURCE_HOSTILE -> Sound.Source.HOSTILE;
-            case SOUND_SOURCE_NEUTRAL -> Sound.Source.NEUTRAL;
-            case SOUND_SOURCE_PLAYER -> Sound.Source.PLAYER;
-            case SOUND_SOURCE_AMBIENT -> Sound.Source.AMBIENT;
-            case SOUND_SOURCE_VOICE -> Sound.Source.VOICE;
-            default -> Sound.Source.MASTER;
-        };
-    }
-
-    private BossBar.Color convertBossBarColor(BossBarColor color) {
-        return switch (color) {
-            case BOSS_BAR_COLOR_BLUE -> BossBar.Color.BLUE;
-            case BOSS_BAR_COLOR_RED -> BossBar.Color.RED;
-            case BOSS_BAR_COLOR_GREEN -> BossBar.Color.GREEN;
-            case BOSS_BAR_COLOR_YELLOW -> BossBar.Color.YELLOW;
-            case BOSS_BAR_COLOR_PURPLE -> BossBar.Color.PURPLE;
-            case BOSS_BAR_COLOR_WHITE -> BossBar.Color.WHITE;
-            default -> BossBar.Color.PINK;
-        };
-    }
-
-    private BossBar.Overlay convertBossBarOverlay(BossBarOverlay overlay) {
-        return switch (overlay) {
-            case BOSS_BAR_OVERLAY_NOTCHED_6 -> BossBar.Overlay.NOTCHED_6;
-            case BOSS_BAR_OVERLAY_NOTCHED_10 -> BossBar.Overlay.NOTCHED_10;
-            case BOSS_BAR_OVERLAY_NOTCHED_12 -> BossBar.Overlay.NOTCHED_12;
-            case BOSS_BAR_OVERLAY_NOTCHED_20 -> BossBar.Overlay.NOTCHED_20;
-            default -> BossBar.Overlay.PROGRESS;
-        };
     }
 }

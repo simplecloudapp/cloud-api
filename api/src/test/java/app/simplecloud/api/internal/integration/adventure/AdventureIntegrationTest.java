@@ -6,11 +6,16 @@ import build.buf.gen.simplecloud.adventure.v1.AdventureComponent;
 import build.buf.gen.simplecloud.adventure.v1.SendBossBarRemoveRequest;
 import build.buf.gen.simplecloud.adventure.v1.SendBossBarRequest;
 import build.buf.gen.simplecloud.adventure.v1.SendMessageRequest;
+import build.buf.gen.simplecloud.adventure.v1.SendSubtitleRequest;
+import build.buf.gen.simplecloud.adventure.v1.SendTitleRequest;
+import build.buf.gen.simplecloud.adventure.v1.SendTitleTimesRequest;
+import build.buf.gen.simplecloud.adventure.v1.TitleTimes;
 import io.nats.client.Message;
 import io.nats.client.impl.NatsMessage;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.TitlePart;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -92,6 +97,23 @@ class AdventureIntegrationTest {
         assertEquals(List.of(), allPlayers.hiddenBossBars);
     }
 
+    @Test
+    void titleActions_eachChangeOnlyTheirOwnPart() throws Exception {
+        startIntegration();
+        String prefix = NETWORK_ID + ".adventure.server." + SERVER_ID + ".";
+        AdventureComponent text = AdventureComponent.newBuilder().setJson("{\"text\":\"Hello\"}").build();
+        SendTitleRequest title = SendTitleRequest.newBuilder().setTitle(text).build();
+        SendSubtitleRequest subtitle = SendSubtitleRequest.newBuilder().setSubtitle(text).build();
+        TitleTimes times = TitleTimes.newBuilder().setFadeInMs(100).setStayMs(200).setFadeOutMs(300).build();
+        SendTitleTimesRequest titleTimes = SendTitleTimesRequest.newBuilder().setTimes(times).build();
+
+        nats.deliver(prefix + "title-times", action(prefix + "title-times", titleTimes.toByteArray()));
+        nats.deliver(prefix + "subtitle", action(prefix + "subtitle", subtitle.toByteArray()));
+        nats.deliver(prefix + "title", action(prefix + "title", title.toByteArray()));
+
+        assertEquals(List.of(TitlePart.TIMES, TitlePart.SUBTITLE, TitlePart.TITLE), allPlayers.titleParts);
+    }
+
     private void startIntegration() {
         PlayerAudiences playerAudiences = new FakePlayerAudiences(Map.of(PLAYER_ID, player), allPlayers);
         AdventureIntegration integration = new AdventureIntegration(
@@ -117,10 +139,16 @@ class AdventureIntegrationTest {
 
         private final List<Component> messages = new ArrayList<>();
         private final List<BossBar> hiddenBossBars = new ArrayList<>();
+        private final List<TitlePart<?>> titleParts = new ArrayList<>();
 
         @Override
         public void sendMessage(Component message) {
             messages.add(message);
+        }
+
+        @Override
+        public <T> void sendTitlePart(TitlePart<T> part, T value) {
+            titleParts.add(part);
         }
 
         @Override
