@@ -41,20 +41,20 @@ final class GroupWriteMapper {
      * @throws IllegalArgumentException if the controller does not support a requested setting
      */
     ModelsCreateServerGroupRequest mapCreateRequest(CreateGroupRequest request, WorkflowsConfig workflows) {
-        GroupServerType type = defaults.defaultType(request.getType());
-        DeploymentConfig deployment = defaults.defaultDeployment(request.getDeployment());
-        ScalingConfig scaling = defaults.defaultGroupScaling(request.getScaling());
+        GroupServerType type = defaults.typeOrDefault(request.getType());
+        DeploymentConfig deployment = defaults.applyDeploymentDefaults(request.getDeployment());
+        ScalingConfig scaling = defaults.applyScalingDefaults(request.getScaling());
 
         ModelsCreateServerGroupRequest result = new ModelsCreateServerGroupRequest();
         result.setName(request.getName());
         result.setType(ModelsCreateServerGroupRequest.TypeEnum.valueOf(type.name()));
         result.setMinMemory(request.getMinMemory());
         result.setMaxMemory(request.getMaxMemory());
-        result.setMaxPlayers(defaults.defaultMaxPlayers(request.getMaxPlayers()));
-        result.setActive(defaults.defaultActive(request.getActive()));
+        result.setMaxPlayers(defaults.maxPlayersOrDefault(request.getMaxPlayers()));
+        result.setActive(defaults.activeOrDefault(request.getActive()));
         result.setPriority(request.getPriority());
-        result.setProperties(defaults.defaultProperties(request.getProperties()));
-        result.setTags(defaults.defaultTags(request.getName(), request.getTags()));
+        result.setProperties(defaults.propertiesOrDefault(request.getProperties()));
+        result.setTags(defaults.tagsOrDefault(request.getName(), request.getTags()));
         result.setDeployment(mapDeployment(deployment));
         result.setScaling(mapScaling(scaling));
         result.setWorkflows(RequestConfigMapper.mapWorkflows(workflows));
@@ -83,7 +83,7 @@ final class GroupWriteMapper {
             patch.setDeployment(mapDeployment(request.getDeployment()));
         }
         if (request.getScaling() != null) {
-            patch.setScaling(mapScaling(defaults.defaultGroupScaling(request.getScaling())));
+            patch.setScaling(mapScaling(defaults.applyScalingDefaults(request.getScaling())));
         }
         if (request.getSource() != null) {
             patch.setSource(RequestConfigMapper.mapSource(request.getSource()));

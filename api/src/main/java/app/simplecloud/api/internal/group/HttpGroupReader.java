@@ -11,12 +11,12 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /** Reads groups from the controller, without the cache. Every method blocks until it answers. */
-final class GroupReader {
+final class HttpGroupReader {
 
     private final ServerGroupsApi serverGroupsApi;
     private final String networkId;
 
-    GroupReader(ServerGroupsApi serverGroupsApi, String networkId) {
+    HttpGroupReader(ServerGroupsApi serverGroupsApi, String networkId) {
         this.serverGroupsApi = serverGroupsApi;
         this.networkId = networkId;
     }

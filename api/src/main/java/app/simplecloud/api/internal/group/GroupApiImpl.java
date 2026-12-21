@@ -12,7 +12,6 @@ import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
-import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
 import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
@@ -49,7 +48,8 @@ public class GroupApiImpl implements GroupApi {
 
     private final String networkId;
     private final ServerGroupsApi serverGroupsApi;
-    private final GroupReader groupReader;
+    private final HttpGroupReader httpGroupReader;
+    private final CachedGroupReader cachedGroupReader;
     private final GroupWriteMapper writeMapper;
     private final InlineBlueprintLifecycle inlineBlueprintLifecycle;
     private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
@@ -73,11 +73,12 @@ public class GroupApiImpl implements GroupApi {
                  Executor executor) {
         this.networkId = options.getNetworkId();
         this.serverGroupsApi = serverGroupsApi;
-        this.groupReader = new GroupReader(serverGroupsApi, networkId);
         this.writeMapper = new GroupWriteMapper(createRequestDefaults);
         this.inlineBlueprintLifecycle = inlineBlueprintLifecycle;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
+        this.httpGroupReader = new HttpGroupReader(serverGroupsApi, networkId);
+        this.cachedGroupReader = new CachedGroupReader(cache, httpGroupReader, requestRunner);
     }
 
     @Override
@@ -92,11 +93,7 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return ExactLookups.findOne(
-                cache,
-                GroupCacheKeys.byId(id),
-                () -> requestRunner.call(() -> groupReader.findGroupById(id))
-        );
+        return cachedGroupReader.findGroupById(id);
     }
 
     @Override
@@ -108,20 +105,13 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        return ExactLookups.findOne(
-                cache,
-                GroupCacheKeys.byName(name),
-                () -> requestRunner.call(() -> groupReader.findGroupByName(name))
-        );
+        return cachedGroupReader.findGroupByName(name);
     }
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
         GroupListRequest request = GroupListRequest.capture(query);
-        return cache.fetch(
-                request.cacheKey(),
-                () -> requestRunner.call(() -> groupReader.listGroups(request))
-        );
+        return cachedGroupReader.listGroups(request);
     }
 
     @Override
@@ -130,8 +120,8 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private Group validateAndCreateGroup(CreateGroupRequest request) throws ApiException {
-        WorkflowsConfig workflows = createRequestDefaults.defaultWorkflows(request.getWorkflows());
-        CreateBlueprintRequest inlineBlueprint = createRequestDefaults.defaultInlineBlueprint(
+        WorkflowsConfig workflows = createRequestDefaults.applyWorkflowDefaults(request.getWorkflows());
+        CreateBlueprintRequest inlineBlueprint = createRequestDefaults.applyInlineBlueprintDefaults(
                 request.getCreateBlueprint(),
                 workflows
         );
@@ -164,7 +154,7 @@ public class GroupApiImpl implements GroupApi {
         } catch (ApiException createFailure) {
             boolean confirmedNotCreated = inlineBlueprintLifecycle.confirmNotCreated(
                     createFailure,
-                    () -> groupReader.groupExistsWithBlueprint(name, blueprintId)
+                    () -> httpGroupReader.groupExistsWithBlueprint(name, blueprintId)
             );
             if (confirmedNotCreated) {
                 // If this also fails, the caller gets the rollback error with createFailure as its cause.
@@ -190,7 +180,7 @@ public class GroupApiImpl implements GroupApi {
     @Override
     public CompletableFuture<Void> deleteGroup(String id) {
         return requestRunner.run(() -> {
-            ModelsSourceConfig source = groupReader.findGroupSource(id);
+            ModelsSourceConfig source = httpGroupReader.findGroupSource(id);
             String blueprintId = inlineBlueprintLifecycle.getReferencedBlueprintId(source);
 
             serverGroupsApi.deleteServerGroup(networkId, id);

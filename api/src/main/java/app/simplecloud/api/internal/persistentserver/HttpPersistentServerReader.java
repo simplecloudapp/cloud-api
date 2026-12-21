@@ -14,12 +14,12 @@ import java.util.List;
  * Reads persistent servers from the controller, without the cache. Every method blocks until it
  * answers.
  */
-final class PersistentServerReader {
+final class HttpPersistentServerReader {
 
     private final PersistentServersApi persistentServersApi;
     private final String networkId;
 
-    PersistentServerReader(PersistentServersApi persistentServersApi, String networkId) {
+    HttpPersistentServerReader(PersistentServersApi persistentServersApi, String networkId) {
         this.persistentServersApi = persistentServersApi;
         this.networkId = networkId;
     }

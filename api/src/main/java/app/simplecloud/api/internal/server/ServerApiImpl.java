@@ -4,7 +4,6 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.internal.ValueOrFailure;
-import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
@@ -37,7 +36,7 @@ public class ServerApiImpl implements ServerApi {
 
     private final String networkId;
     private final ServersApi serversApi;
-    private final ServerReader serverReader;
+    private final CachedServerReader cachedServerReader;
     private final EmptyServerListLog emptyServerListLog;
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
@@ -45,10 +44,11 @@ public class ServerApiImpl implements ServerApi {
     public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this.networkId = options.getNetworkId();
         this.serversApi = new ServersApi(httpClient);
-        this.serverReader = new ServerReader(serversApi, networkId);
         this.emptyServerListLog = new EmptyServerListLog(options);
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
+        HttpServerReader httpServerReader = new HttpServerReader(serversApi, networkId);
+        this.cachedServerReader = new CachedServerReader(cache, httpServerReader, requestRunner);
     }
 
     @Override
@@ -74,11 +74,7 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return ExactLookups.findOne(
-                cache,
-                ServerCacheKeys.byId(id),
-                () -> requestRunner.call(() -> serverReader.findServerById(id))
-        );
+        return cachedServerReader.findServerById(id);
     }
 
     @Override
@@ -90,40 +86,24 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        ServerListRequest request = ServerListRequest.withNumericalId(groupName, numericalId);
-        return ExactLookups.findOne(cache, request.cacheKey(), () -> fetchServerByNumericalId(request, numericalId));
+        return cachedServerReader.findServerByNumericalId(groupName, numericalId);
     }
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         ServerListRequest request = ServerListRequest.inGroup(groupName);
-        return cache.fetch(request.cacheKey(), () -> fetchServers(request));
+        return cachedServerReader.listServers(request);
     }
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
         ServerListRequest request = ServerListRequest.capture(query);
-        CompletableFuture<List<Server>> servers = request.isExactLookup()
-                ? ExactLookups.listMatches(cache, request.cacheKey(), () -> fetchServers(request))
-                : cache.fetch(request.cacheKey(), () -> fetchServers(request));
-
-        return servers.thenApply(found -> {
-            if (found.isEmpty()) {
+        return cachedServerReader.listServers(request).thenApply(servers -> {
+            if (servers.isEmpty()) {
                 emptyServerListLog.warnIfEnabled(request);
             }
-            return found;
+            return servers;
         });
-    }
-
-    private CompletableFuture<List<Server>> fetchServers(ServerListRequest request) {
-        return requestRunner.call(() -> serverReader.listServers(request));
-    }
-
-    private CompletableFuture<Server> fetchServerByNumericalId(ServerListRequest request, int numericalId) {
-        return fetchServers(request).thenApply(servers -> servers.stream()
-                .filter(server -> server.getNumericalId() == numericalId)
-                .findFirst()
-                .orElse(null));
     }
 
     @Override

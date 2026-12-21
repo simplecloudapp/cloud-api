@@ -34,30 +34,30 @@ public final class CreateRequestDefaults {
     private static final List<String> DEFAULT_JAVA_OPTIONS = List.of("-Dcom.mojang.eula.agree=true");
     private static final List<String> DEFAULT_JAVA_ARGS = List.of("nogui");
 
-    public GroupServerType defaultType(@Nullable GroupServerType type) {
+    public GroupServerType typeOrDefault(@Nullable GroupServerType type) {
         return type != null ? type : GroupServerType.SERVER;
     }
 
-    public int defaultMaxPlayers(@Nullable Integer maxPlayers) {
+    public int maxPlayersOrDefault(@Nullable Integer maxPlayers) {
         return maxPlayers != null ? maxPlayers : DEFAULT_MAX_PLAYERS;
     }
 
-    public boolean defaultActive(@Nullable Boolean active) {
+    public boolean activeOrDefault(@Nullable Boolean active) {
         return active != null ? active : true;
     }
 
-    public Map<String, Object> defaultProperties(@Nullable Map<String, Object> properties) {
+    public Map<String, Object> propertiesOrDefault(@Nullable Map<String, Object> properties) {
         return properties != null ? properties : Map.of();
     }
 
-    public List<String> defaultTags(String entityName, @Nullable List<String> tags) {
+    public List<String> tagsOrDefault(String entityName, @Nullable List<String> tags) {
         if (tags != null && !tags.isEmpty()) {
             return List.copyOf(tags);
         }
         return List.of(entityName);
     }
 
-    public WorkflowsConfig defaultWorkflows(@Nullable WorkflowsConfig workflows) {
+    public WorkflowsConfig applyWorkflowDefaults(@Nullable WorkflowsConfig workflows) {
         WorkflowWhen sourceWhen = workflows != null ? workflows.getWhen() : null;
 
         WorkflowWhen effectiveWhen = WorkflowWhen.builder()
@@ -71,7 +71,7 @@ public final class CreateRequestDefaults {
                 .build();
     }
 
-    public DeploymentConfig defaultDeployment(@Nullable DeploymentConfig deployment) {
+    public DeploymentConfig applyDeploymentDefaults(@Nullable DeploymentConfig deployment) {
         return DeploymentConfig.builder()
                 .strategy(deployment != null && deployment.getStrategy() != null
                         ? deployment.getStrategy()
@@ -80,14 +80,14 @@ public final class CreateRequestDefaults {
                 .build();
     }
 
-    public ScalingConfig defaultGroupScaling(@Nullable ScalingConfig scaling) {
+    public ScalingConfig applyScalingDefaults(@Nullable ScalingConfig scaling) {
         if (scaling == null) {
             return ScalingConfig.builder()
                     .minServers(0)
                     .maxServers(DEFAULT_MAX_SERVERS)
                     .playerThreshold(DEFAULT_PLAYER_THRESHOLD)
                     .scalingMode(ScalingMode.SLOTS)
-                    .scaleDown(defaultScaleDown(null))
+                    .scaleDown(applyScaleDownDefaults(null))
                     .build();
         }
 
@@ -104,12 +104,12 @@ public final class CreateRequestDefaults {
                 .maxServers(scaling.getMaxServers())
                 .playerThreshold(playerThreshold)
                 .scalingMode(scaling.getScalingMode() != null ? scaling.getScalingMode() : ScalingMode.SLOTS)
-                .scaleDown(defaultScaleDown(scaling.getScaleDown()))
+                .scaleDown(applyScaleDownDefaults(scaling.getScaleDown()))
                 .build();
     }
 
     @Nullable
-    public CreateBlueprintRequest defaultInlineBlueprint(@Nullable CreateBlueprintRequest createBlueprint,
+    public CreateBlueprintRequest applyInlineBlueprintDefaults(@Nullable CreateBlueprintRequest createBlueprint,
                                                          WorkflowsConfig workflows) {
         if (createBlueprint == null) {
             return null;
@@ -118,7 +118,7 @@ public final class CreateRequestDefaults {
         return CreateBlueprintRequest.builder()
                 .configurator(createBlueprint.getConfigurator())
                 .minecraftVersion(createBlueprint.getMinecraftVersion())
-                .runtimeConfig(defaultRuntimeConfig(createBlueprint.getRuntimeConfig()))
+                .runtimeConfig(applyRuntimeDefaults(createBlueprint.getRuntimeConfig()))
                 .serverSoftware(createBlueprint.getServerSoftware())
                 .serverUrl(createBlueprint.getServerUrl())
                 .softwareVersion(createBlueprint.getSoftwareVersion())
@@ -128,7 +128,7 @@ public final class CreateRequestDefaults {
                 .build();
     }
 
-    private ScaleDownConfig defaultScaleDown(@Nullable ScaleDownConfig scaleDown) {
+    private ScaleDownConfig applyScaleDownDefaults(@Nullable ScaleDownConfig scaleDown) {
         return ScaleDownConfig.builder()
                 .idleTime(scaleDown != null && scaleDown.getIdleTime() != null
                         ? scaleDown.getIdleTime()
@@ -137,7 +137,7 @@ public final class CreateRequestDefaults {
                 .build();
     }
 
-    private RuntimeConfig defaultRuntimeConfig(@Nullable RuntimeConfig runtimeConfig) {
+    private RuntimeConfig applyRuntimeDefaults(@Nullable RuntimeConfig runtimeConfig) {
         RuntimeType effectiveType = runtimeConfig != null && runtimeConfig.getType() != null
                 ? runtimeConfig.getType()
                 : RuntimeType.JAVA;

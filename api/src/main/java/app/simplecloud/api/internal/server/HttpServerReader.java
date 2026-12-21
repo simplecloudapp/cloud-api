@@ -12,12 +12,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Reads servers from the controller, without the cache. Every method blocks until it answers. */
-final class ServerReader {
+final class HttpServerReader {
 
     private final ServersApi serversApi;
     private final String networkId;
 
-    ServerReader(ServersApi serversApi, String networkId) {
+    HttpServerReader(ServersApi serversApi, String networkId) {
         this.serversApi = serversApi;
         this.networkId = networkId;
     }

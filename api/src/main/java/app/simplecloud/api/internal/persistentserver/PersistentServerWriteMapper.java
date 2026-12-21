@@ -32,19 +32,19 @@ final class PersistentServerWriteMapper {
             CreatePersistentServerRequest request,
             WorkflowsConfig workflows
     ) {
-        GroupServerType type = defaults.defaultType(request.getType());
+        GroupServerType type = defaults.typeOrDefault(request.getType());
 
         ModelsCreatePersistentServerRequest result = new ModelsCreatePersistentServerRequest();
         result.setName(request.getName());
         result.setType(ModelsCreatePersistentServerRequest.TypeEnum.valueOf(type.name()));
         result.setMinMemory(request.getMinMemory());
         result.setMaxMemory(request.getMaxMemory());
-        result.setMaxPlayers(defaults.defaultMaxPlayers(request.getMaxPlayers()));
-        result.setActive(defaults.defaultActive(request.getActive()));
+        result.setMaxPlayers(defaults.maxPlayersOrDefault(request.getMaxPlayers()));
+        result.setActive(defaults.activeOrDefault(request.getActive()));
         result.setPriority(request.getPriority());
         result.setServerhostId(request.getServerhostId());
-        result.setProperties(defaults.defaultProperties(request.getProperties()));
-        result.setTags(defaults.defaultTags(request.getName(), request.getTags()));
+        result.setProperties(defaults.propertiesOrDefault(request.getProperties()));
+        result.setTags(defaults.tagsOrDefault(request.getName(), request.getTags()));
         result.setWorkflows(RequestConfigMapper.mapWorkflows(workflows));
         if (request.getSource() != null) {
             result.setSource(RequestConfigMapper.mapSource(request.getSource()));
