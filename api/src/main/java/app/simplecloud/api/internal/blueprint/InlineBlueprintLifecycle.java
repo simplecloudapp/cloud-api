@@ -85,29 +85,31 @@ public final class InlineBlueprintLifecycle {
      * group or persistent server still uses it.
      */
     public void deleteBlueprintIfUnused(String blueprintId) throws ApiException {
-        ApiException lastDeleteFailure = null;
-        for (int attempt = 1; attempt <= DELETE_MAX_ATTEMPTS; attempt++) {
+        for (int attempt = 1; attempt < DELETE_MAX_ATTEMPTS; attempt++) {
             try {
-                blueprintsApi.deleteBlueprint(options.getNetworkId(), blueprintId.trim());
+                deleteBlueprintUnlessInUse(blueprintId);
                 return;
             } catch (ApiException deleteFailure) {
-                int statusCode = deleteFailure.getCode();
-                boolean alreadyDeleted = statusCode == 404;
-                boolean stillInUse = statusCode == 409;
-                if (alreadyDeleted || stillInUse) {
-                    return;
-                }
-                if (!isRetryable(statusCode)) {
+                if (!isRetryable(deleteFailure.getCode())) {
                     throw deleteFailure;
                 }
-                lastDeleteFailure = deleteFailure;
-                if (attempt < DELETE_MAX_ATTEMPTS) {
-                    sleepQuietly(DELETE_RETRY_DELAY);
-                }
             }
+            sleepQuietly(DELETE_RETRY_DELAY);
         }
+        deleteBlueprintUnlessInUse(blueprintId);
+    }
 
-        throw lastDeleteFailure;
+    private void deleteBlueprintUnlessInUse(String blueprintId) throws ApiException {
+        try {
+            blueprintsApi.deleteBlueprint(options.getNetworkId(), blueprintId.trim());
+        } catch (ApiException deleteFailure) {
+            boolean alreadyDeleted = deleteFailure.getCode() == 404;
+            boolean stillInUse = deleteFailure.getCode() == 409;
+            if (alreadyDeleted || stillInUse) {
+                return;
+            }
+            throw deleteFailure;
+        }
     }
 
     /**

@@ -58,7 +58,7 @@ public final class ApiClients {
      * map entry (via deduplication), and every subsequent caller with the same key
      * shares the zombie future and times out client-side.
      */
-    public static void applyTimeouts(ApiClient client, CloudApiOptions options) {
+    private static void applyTimeouts(ApiClient client, CloudApiOptions options) {
         client.setConnectTimeout(toMillis(options.getHttpConnectTimeout()));
         client.setReadTimeout(toMillis(options.getHttpReadTimeout()));
         client.setWriteTimeout(toMillis(options.getHttpWriteTimeout()));

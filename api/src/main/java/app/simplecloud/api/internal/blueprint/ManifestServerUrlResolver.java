@@ -45,7 +45,7 @@ final class ManifestServerUrlResolver implements InlineBlueprintLifecycle.Server
     private final Duration fetchTimeout;
     private final Gson gson;
 
-    private volatile CachedManifest cachedManifest;
+    private CachedManifest cachedManifest;
 
     ManifestServerUrlResolver(CloudApiOptions options) {
         this(
@@ -89,22 +89,12 @@ final class ManifestServerUrlResolver implements InlineBlueprintLifecycle.Server
                 .orElse(null);
     }
 
-    private List<ManifestEntry> loadManifest() {
-        CachedManifest current = cachedManifest;
-        if (current != null && !current.isExpired()) {
-            return current.entries;
-        }
-
-        synchronized (this) {
-            current = cachedManifest;
-            if (current != null && !current.isExpired()) {
-                return current.entries;
-            }
-
+    private synchronized List<ManifestEntry> loadManifest() {
+        if (cachedManifest == null || cachedManifest.isExpired()) {
             List<ManifestEntry> fetchedManifest = fetchManifest();
             cachedManifest = new CachedManifest(fetchedManifest, Instant.now().plus(CACHE_TTL));
-            return fetchedManifest;
         }
+        return cachedManifest.entries;
     }
 
     private List<ManifestEntry> fetchManifest() {
@@ -117,22 +107,8 @@ final class ManifestServerUrlResolver implements InlineBlueprintLifecycle.Server
         Instant deadline = Instant.now().plus(fetchTimeout);
         try {
             for (int redirects = 0; ; redirects++) {
-                if (!url.isHttps()) {
-                    throw fetchFailure("refusing non-HTTPS URL " + withoutSecrets(url));
-                }
-                PublicAddressDns.requirePublicLiteral(url);
-
-                long remainingMillis = Duration.between(Instant.now(), deadline).toMillis();
-                if (remainingMillis <= 0) {
-                    throw fetchFailure("timed out after " + fetchTimeout.toMillis() + " ms");
-                }
-                Request request = new Request.Builder()
-                        .url(url)
-                        .get()
-                        .build();
-                Call call = httpClient.newCall(request);
-                call.timeout().timeout(remainingMillis, TimeUnit.MILLISECONDS);
-                try (Response response = call.execute()) {
+                requirePublicHttps(url);
+                try (Response response = request(url, deadline)) {
                     if (!response.isRedirect()) {
                         return readManifest(response);
                     }
@@ -150,6 +126,27 @@ final class ManifestServerUrlResolver implements InlineBlueprintLifecycle.Server
                     e
             );
         }
+    }
+
+    private void requirePublicHttps(HttpUrl url) throws IOException {
+        if (!url.isHttps()) {
+            throw fetchFailure("refusing non-HTTPS URL " + withoutSecrets(url));
+        }
+        PublicAddressDns.requirePublicLiteral(url);
+    }
+
+    private Response request(HttpUrl url, Instant deadline) throws IOException {
+        long remainingMillis = Duration.between(Instant.now(), deadline).toMillis();
+        if (remainingMillis <= 0) {
+            throw fetchFailure("timed out after " + fetchTimeout.toMillis() + " ms");
+        }
+        Request request = new Request.Builder()
+                .url(url)
+                .get()
+                .build();
+        Call call = httpClient.newCall(request);
+        call.timeout().timeout(remainingMillis, TimeUnit.MILLISECONDS);
+        return call.execute();
     }
 
     private HttpUrl redirectTarget(Response response) {
