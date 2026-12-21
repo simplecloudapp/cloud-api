@@ -5,9 +5,9 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.web.ApiErrors;
-import app.simplecloud.api.internal.web.ControllerCalls;
+import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.SubmittedCopy;
+import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectTarget;
@@ -68,8 +68,8 @@ public class PlayerApiImpl implements PlayerApi {
     private final String networkId;
     private final NatsClient nats;
     private final PlayersApi playersApi;
-    private final ControllerCalls controller;
-    private final PlayerProxyClient playerProxy;
+    private final ControllerRequestRunner requestRunner;
+    private final PlayerProxyClient playerProxyClient;
     private final Executor executor;
 
     public PlayerApiImpl(CloudApiOptions options, NatsClient nats, ApiClient httpClient, Executor executor) {
@@ -80,8 +80,8 @@ public class PlayerApiImpl implements PlayerApi {
         this.networkId = options.getNetworkId();
         this.nats = nats;
         this.playersApi = playersApi;
-        this.controller = new ControllerCalls(executor);
-        this.playerProxy = new PlayerProxyClient(nats, networkId);
+        this.requestRunner = new ControllerRequestRunner(executor);
+        this.playerProxyClient = new PlayerProxyClient(nats, networkId);
         this.executor = executor;
     }
 
@@ -101,7 +101,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Optional<CloudPlayer>> find(UUID uniqueId) {
-        return controller.callOrEmptyIfNotFound(() -> {
+        return requestRunner.callOrEmptyIfNotFound(() -> {
             ModelsPlayerResponse response = playersApi.getPlayer(networkId, uniqueId.toString());
             return response != null ? toCloudPlayer(response) : null;
         });
@@ -112,7 +112,7 @@ public class PlayerApiImpl implements PlayerApi {
         if (!Identifiers.isPlayerName(name)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return controller.callOrEmptyIfNotFound(() -> {
+        return requestRunner.callOrEmptyIfNotFound(() -> {
             ModelsPlayerResponse response = playersApi.getPlayerByName(networkId, name);
             return response != null ? toCloudPlayer(response) : null;
         });
@@ -125,7 +125,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<List<CloudPlayer>> getOnlinePlayers(@Nullable String serverName) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             ModelsOnlinePlayersResponse response = playersApi.listOnlinePlayers(networkId, serverName);
             if (response.getPlayers() == null) {
                 return List.of();
@@ -133,7 +133,7 @@ public class PlayerApiImpl implements PlayerApi {
 
             List<CloudPlayer> players = new ArrayList<>();
             for (ModelsOnlinePlayerResponse player : response.getPlayers()) {
-                players.add(PlayerModelMapper.mapPlayer(this, nats, networkId, player));
+                players.add(PlayerHttpMapper.mapPlayer(this, nats, networkId, player));
             }
             return players;
         });
@@ -142,7 +142,7 @@ public class PlayerApiImpl implements PlayerApi {
     @Override
     public CompletableFuture<List<CloudPlayer>> list(@Nullable PlayerQuery query) {
         PlayerListRequest request = PlayerListRequest.capture(query);
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             Integer onlineTimeMin = toControllerOnlineTimeSeconds(request.onlineTimeSecondsMin());
             Integer onlineTimeMax = toControllerOnlineTimeSeconds(request.onlineTimeSecondsMax());
             ModelsListPlayersResponse response = playersApi.listPlayers(
@@ -176,7 +176,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Integer> getOnlinePlayerCount() {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             ModelsOnlinePlayerCountResponse response = playersApi.getOnlinePlayerCount(networkId);
             return response.getCount() != null ? response.getCount() : 0;
         });
@@ -184,7 +184,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Long> getOnlineTimeSeconds(UUID uniqueId) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             ModelsPlayerOnlineTimeResponse response = playersApi.getPlayerOnlineTime(
                     networkId,
                     uniqueId.toString()
@@ -199,7 +199,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<CloudPlayer> setOnlineTimeSeconds(UUID uniqueId, long seconds) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             // Validated inside the call, so an out-of-range value fails the returned future.
             int controllerSeconds = toControllerOnlineTimeSeconds(seconds);
             ModelsPatchPlayerRequest request = new ModelsPatchPlayerRequest().onlineTimeSeconds(controllerSeconds);
@@ -210,13 +210,13 @@ public class PlayerApiImpl implements PlayerApi {
     @Override
     public CompletableFuture<CloudPlayer> resetFirstSeen(UUID uniqueId) {
         ModelsPatchPlayerRequest request = new ModelsPatchPlayerRequest().resetFirstSeen(true);
-        return controller.call(() -> patchPlayer(uniqueId, request));
+        return requestRunner.call(() -> patchPlayer(uniqueId, request));
     }
 
     @Override
     public CompletableFuture<CloudPlayer> resetLastSeen(UUID uniqueId) {
         ModelsPatchPlayerRequest request = new ModelsPatchPlayerRequest().resetLastSeen(true);
-        return controller.call(() -> patchPlayer(uniqueId, request));
+        return requestRunner.call(() -> patchPlayer(uniqueId, request));
     }
 
     private CloudPlayer patchPlayer(UUID uniqueId, ModelsPatchPlayerRequest request) throws ApiException {
@@ -230,13 +230,13 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> getPlayerProperties(UUID uniqueId) {
-        return controller.call(() -> fetchPlayerProperties(uniqueId));
+        return requestRunner.call(() -> fetchPlayerProperties(uniqueId));
     }
 
     @Override
     public CompletableFuture<Map<String, String>> setPlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
-        return controller.call(() -> {
+        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCollections.copyMap(properties);
+        return requestRunner.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
             request.setProperties(submittedProperties.getOrThrow());
 
@@ -245,14 +245,14 @@ public class PlayerApiImpl implements PlayerApi {
                     uniqueId.toString(),
                     request
             );
-            return toPropertiesMap(response.getProperties());
+            return emptyIfNull(response.getProperties());
         });
     }
 
     @Override
     public CompletableFuture<Map<String, String>> updatePlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
-        return controller.call(() -> {
+        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCollections.copyMap(properties);
+        return requestRunner.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
             request.setProperties(submittedProperties.getOrThrow());
 
@@ -261,14 +261,14 @@ public class PlayerApiImpl implements PlayerApi {
                     uniqueId.toString(),
                     request
             );
-            return toPropertiesMap(response.getProperties());
+            return emptyIfNull(response.getProperties());
         });
     }
 
     @Override
     public CompletableFuture<Map<String, String>> deletePlayerProperties(UUID uniqueId, List<String> keys) {
-        ValueOrFailure<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
-        return controller.call(() -> {
+        ValueOrFailure<List<String>> submittedKeys = SubmittedCollections.copyList(keys);
+        return requestRunner.call(() -> {
             ModelsDeletePlayerPropertiesRequest request = new ModelsDeletePlayerPropertiesRequest();
             request.setKeys(submittedKeys.getOrThrow());
 
@@ -283,7 +283,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<List<PlayerProfile>> getProfiles(UUID uniqueId, int limit, int offset) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             validatePagination(limit, offset);
             ModelsListPlayerProfilesResponse response = playersApi.listPlayerProfiles(
                     networkId,
@@ -295,7 +295,7 @@ public class PlayerApiImpl implements PlayerApi {
             List<PlayerProfile> profiles = new ArrayList<>();
             if (response.getProfiles() != null) {
                 for (ModelsPlayerProfileResponse profile : response.getProfiles()) {
-                    profiles.add(PlayerModelMapper.mapProfile(profile));
+                    profiles.add(PlayerHttpMapper.mapProfile(profile));
                 }
             }
             return profiles;
@@ -311,18 +311,18 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Optional<PlayerProfile>> findLatestProfile(UUID uniqueId) {
-        return controller.callOrEmptyIfNotFound(() -> {
+        return requestRunner.callOrEmptyIfNotFound(() -> {
             ModelsPlayerProfileResponse response = playersApi.getLatestPlayerProfile(
                     networkId,
                     uniqueId.toString()
             );
-            return response != null ? PlayerModelMapper.mapProfile(response) : null;
+            return response != null ? PlayerHttpMapper.mapProfile(response) : null;
         });
     }
 
     @Override
     public CompletableFuture<List<PlayerSession>> getSessions(UUID uniqueId, int limit, int offset) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             validatePagination(limit, offset);
             ModelsListPlayerSessionsResponse response = playersApi.listPlayerSessions(
                     networkId,
@@ -334,7 +334,7 @@ public class PlayerApiImpl implements PlayerApi {
             List<PlayerSession> sessions = new ArrayList<>();
             if (response.getSessions() != null) {
                 for (ModelsPlayerSessionResponse session : response.getSessions()) {
-                    sessions.add(PlayerModelMapper.mapSession(session, null));
+                    sessions.add(PlayerHttpMapper.mapSession(session, null));
                 }
             }
             return sessions;
@@ -350,7 +350,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Optional<PlayerSession>> findCurrentSession(UUID uniqueId) {
-        return controller.callOrEmptyIfNotFound(() -> {
+        return requestRunner.callOrEmptyIfNotFound(() -> {
             ModelsCurrentSessionResponse response = playersApi.getCurrentSession(
                     networkId,
                     uniqueId.toString()
@@ -358,7 +358,7 @@ public class PlayerApiImpl implements PlayerApi {
             if (response == null || response.getSession() == null) {
                 return null;
             }
-            return PlayerModelMapper.mapSession(response.getSession(), response.getSettings());
+            return PlayerHttpMapper.mapSession(response.getSession(), response.getSettings());
         });
     }
 
@@ -371,23 +371,23 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Optional<PlayerClientSettings>> findClientSettings(UUID uniqueId) {
-        return controller.callOrEmptyIfNotFound(() -> {
+        return requestRunner.callOrEmptyIfNotFound(() -> {
             ModelsPlayerClientSettingsResponse response = playersApi.getClientSettings(
                     networkId,
                     uniqueId.toString()
             );
-            return response != null ? PlayerModelMapper.mapClientSettings(response) : null;
+            return response != null ? PlayerHttpMapper.mapClientSettings(response) : null;
         });
     }
 
     @Override
     public CompletableFuture<PlayerClientSettings> updateClientSettings(UUID uniqueId, UpdateClientSettingsRequest request) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             if (request == null) {
                 throw new IllegalArgumentException("request must not be null");
             }
 
-            ModelsUpdateClientSettingsRequest body = PlayerModelMapper.mapClientSettingsUpdate(request);
+            ModelsUpdateClientSettingsRequest body = PlayerHttpMapper.mapClientSettingsUpdate(request);
             ModelsUpdateClientSettingsResponse response = playersApi.updateClientSettings(
                     networkId,
                     uniqueId.toString(),
@@ -399,13 +399,13 @@ public class PlayerApiImpl implements PlayerApi {
                         "Controller did not return updated client settings: " + response.getMessage()
                 );
             }
-            return PlayerModelMapper.mapClientSettings(response.getSettings());
+            return PlayerHttpMapper.mapClientSettings(response.getSettings());
         });
     }
 
     @Override
     public CompletableFuture<Boolean> kick(UUID uniqueId, @Nullable Component reason) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             ModelsKickPlayerRequest request = new ModelsKickPlayerRequest();
             if (reason != null) {
                 request.setReason(GsonComponentSerializer.gson().serialize(reason));
@@ -481,19 +481,19 @@ public class PlayerApiImpl implements PlayerApi {
 
     private CompletableFuture<ConnectOutcome> connectViaProxy(UUID uniqueId, String registeredServerName) {
         return CompletableFuture.supplyAsync(
-                () -> playerProxy.requestConnect(uniqueId, registeredServerName),
+                () -> playerProxyClient.requestConnect(uniqueId, registeredServerName),
                 executor
         );
     }
 
     private CompletableFuture<ConnectOutcome> connectViaController(UUID uniqueId, ModelsConnectPlayerRequest request) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             try {
                 ModelsConnectPlayerResponse response = playersApi.connectPlayer(networkId, uniqueId.toString(), request);
-                return PlayerModelMapper.mapConnectOutcome(response);
+                return PlayerHttpMapper.mapConnectOutcome(response);
             } catch (ApiException e) {
                 if (e.getCode() == 404) {
-                    return PlayerModelMapper.mapConnectNotFound(e);
+                    return PlayerHttpMapper.mapConnectNotFound(e);
                 }
                 throw e;
             }
@@ -501,7 +501,7 @@ public class PlayerApiImpl implements PlayerApi {
     }
 
     private CloudPlayer toCloudPlayer(ModelsPlayerResponse response) {
-        return PlayerModelMapper.mapPlayer(this, nats, networkId, response);
+        return PlayerHttpMapper.mapPlayer(this, nats, networkId, response);
     }
 
     private Map<String, String> fetchPlayerProperties(UUID uniqueId) throws ApiException {
@@ -509,10 +509,10 @@ public class PlayerApiImpl implements PlayerApi {
                 networkId,
                 uniqueId.toString()
         );
-        return toPropertiesMap(response.getProperties());
+        return emptyIfNull(response.getProperties());
     }
 
-    private static Map<String, String> toPropertiesMap(Map<String, String> properties) {
+    private static Map<String, String> emptyIfNull(Map<String, String> properties) {
         return properties != null ? properties : new HashMap<>();
     }
 

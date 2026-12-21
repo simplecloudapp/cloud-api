@@ -133,7 +133,7 @@ class ManifestServerUrlResolverTest {
         CloudApiOptions options = CloudApiOptions.builder()
                 .serverVersionManifestUrl("https://localhost:" + server.getPort() + "/server_versions.json")
                 .build();
-        InlineBlueprintSupport support = new InlineBlueprintSupport(options, new BlueprintsApi(ApiClients.create(options)));
+        InlineBlueprintLifecycle support = new InlineBlueprintLifecycle(options, new BlueprintsApi(ApiClients.create(options)));
 
         CloudApiException failure = assertThrows(CloudApiException.class, () -> support.createBlueprint("paper", paper("1.21.11")));
 

@@ -26,7 +26,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class AdventureIntegrationTest {
+class AdventureActionHandlerTest {
 
     private static final String NETWORK_ID = "test-network";
     private static final String SERVER_ID = "33333333-3333-3333-3333-333333333333";
@@ -116,7 +116,7 @@ class AdventureIntegrationTest {
 
     private void startIntegration() {
         PlayerAudiences playerAudiences = new FakePlayerAudiences(Map.of(PLAYER_ID, player), allPlayers);
-        AdventureIntegration integration = new AdventureIntegration(
+        AdventureActionHandler integration = new AdventureActionHandler(
                 nats, NETWORK_ID, playerAudiences, SERVER_ID, GROUP_NAME);
         integration.start();
     }

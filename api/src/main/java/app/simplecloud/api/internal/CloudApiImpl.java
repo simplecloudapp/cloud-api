@@ -38,10 +38,10 @@ public class CloudApiImpl implements CloudApi {
         this.networkId = options.getNetworkId();
         this.resources = resources;
         try {
-            NatsClient nats = resources.nats();
-            Executor executor = resources.executor();
-            ApiClient apiClient = resources.http();
-            this.cache = resources.cache();
+            NatsClient nats = resources.getNatsClient();
+            Executor executor = resources.getExecutor();
+            ApiClient apiClient = resources.getApiClient();
+            this.cache = resources.getCache();
             this.playerApi = new PlayerApiImpl(options, nats, apiClient, executor);
             this.eventApi = new EventApiImpl(nats, networkId, playerApi);
             this.serverApi = new ServerApiImpl(options, cache, apiClient, executor);
@@ -50,7 +50,7 @@ public class CloudApiImpl implements CloudApi {
 
             CacheConfig config = options.getCacheConfig();
             if (config.isEnabled() && config.isAutoInvalidateOnEvents()) {
-                resources.subscribeToCacheEvents(eventApi, config.getEventBatchWindow());
+                resources.startCacheInvalidator(eventApi, config.getEventBatchWindow());
             }
         } catch (RuntimeException | Error failure) {
             resources.close();
@@ -84,11 +84,11 @@ public class CloudApiImpl implements CloudApi {
     }
 
     public boolean isNatsConnected() {
-        return resources.nats().isConnected();
+        return resources.getNatsClient().isConnected();
     }
 
     public Executor getExecutor() {
-        return resources.executor();
+        return resources.getExecutor();
     }
 
     @Override

@@ -37,14 +37,14 @@ class PlayerLoginEventImpl implements PlayerLoginEvent {
 
     @Override
     public String getProxyName() {
-        return PlayerEventModelMapper.emptyToNull(delegate.getProxyName());
+        return PlayerEventMapper.emptyToNull(delegate.getProxyName());
     }
 
     @Override
     public String getSessionId() {
-        String sessionId = PlayerEventModelMapper.emptyToNull(delegate.getSessionId());
+        String sessionId = PlayerEventMapper.emptyToNull(delegate.getSessionId());
         if (sessionId == null && delegate.hasConfig()) {
-            return PlayerEventModelMapper.emptyToNull(delegate.getConfig().getSessionId());
+            return PlayerEventMapper.emptyToNull(delegate.getConfig().getSessionId());
         }
         return sessionId;
     }
@@ -62,7 +62,7 @@ class PlayerLoginEventImpl implements PlayerLoginEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = PlayerEventModelMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), true);
+            player = PlayerEventMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), true);
         }
         return player;
     }

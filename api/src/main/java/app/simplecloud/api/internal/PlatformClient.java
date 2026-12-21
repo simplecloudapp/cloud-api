@@ -23,16 +23,16 @@ public final class PlatformClient implements AutoCloseable {
         this.resources = resources;
     }
 
-    public CloudApi api() {
+    public CloudApi getApi() {
         return api;
     }
 
-    public NatsClient nats() {
-        return resources.nats();
+    public NatsClient getNatsClient() {
+        return resources.getNatsClient();
     }
 
-    public Executor executor() {
-        return resources.executor();
+    public Executor getExecutor() {
+        return resources.getExecutor();
     }
 
     @Override

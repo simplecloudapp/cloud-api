@@ -33,7 +33,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.*;
 
-class FoliaAdventureIntegrationTest {
+class FoliaAdventureActionHandlerTest {
 
     private static final String PLAYER_SUBSCRIPTION = "test-network.adventure.player.*.";
     private static final String SERVER_SUBSCRIPTION = "test-network.adventure.server.server-1.";
@@ -69,7 +69,7 @@ class FoliaAdventureIntegrationTest {
             return null;
         });
 
-        new FoliaAdventureIntegration(plugin, nats, "test-network", "server-1", "lobby").start();
+        new FoliaAdventureActionHandler(plugin, nats, "test-network", "server-1", "lobby").start();
     }
 
     @AfterEach

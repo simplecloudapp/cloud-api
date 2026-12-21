@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class InlineBlueprintSupportTest {
+class InlineBlueprintLifecycleTest {
 
     private final RecordingBlueprintsApi blueprintsApi = new RecordingBlueprintsApi();
     private final List<String> manifestLookups = new ArrayList<>();
@@ -36,7 +36,7 @@ class InlineBlueprintSupportTest {
 
     @Test
     void createBlueprint_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
-        InlineBlueprintSupport support = support("https://example.com/manifest.jar");
+        InlineBlueprintLifecycle support = support("https://example.com/manifest.jar");
 
         support.createBlueprint("Lobby", CreateBlueprintRequest.builder().serverSoftware("paper").build());
         support.createBlueprint("Lobby", CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
@@ -64,9 +64,9 @@ class InlineBlueprintSupportTest {
         assertEquals(List.of(), blueprintsApi.createRequests);
     }
 
-    private InlineBlueprintSupport support(String manifestLink) {
+    private InlineBlueprintLifecycle support(String manifestLink) {
         CloudApiOptions options = CloudApiOptions.builder().networkId("test-network").networkSecret("test-secret").build();
-        return new InlineBlueprintSupport(options, blueprintsApi, (software, version) -> {
+        return new InlineBlueprintLifecycle(options, blueprintsApi, (software, version) -> {
             manifestLookups.add(software + " " + version);
             return manifestLink;
         });

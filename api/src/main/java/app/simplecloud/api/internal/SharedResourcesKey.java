@@ -4,15 +4,15 @@ import app.simplecloud.api.CloudApiOptions;
 
 import java.time.Duration;
 
-record SharingKey(
+record SharedResourcesKey(
         String natsUrl,
         String networkId,
         String networkSecret,
         Duration natsFailoverReconnectAfter
 ) {
 
-    static SharingKey of(CloudApiOptions options) {
-        return new SharingKey(
+    static SharedResourcesKey of(CloudApiOptions options) {
+        return new SharedResourcesKey(
                 options.getNatsUrl(),
                 options.getNetworkId(),
                 options.getNetworkSecret(),

@@ -3,14 +3,14 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.server.ServerState;
 
 /**
- * Utility class for converting protobuf enums to API models.
+ * Converts the enums of controller events.
  */
-public final class ProtoConversionUtil {
+public final class ProtoEnumMapper {
 
-    private ProtoConversionUtil() {
+    private ProtoEnumMapper() {
     }
 
-    public static ServerState convertServerState(build.buf.gen.simplecloud.controller.v2.ServerState protoState) {
+    public static ServerState mapServerState(build.buf.gen.simplecloud.controller.v2.ServerState protoState) {
         if (protoState == null) {
             return null;
         }
@@ -31,7 +31,7 @@ public final class ProtoConversionUtil {
         }
     }
 
-    public static String convertServerTypeToString(build.buf.gen.simplecloud.controller.v2.ServerType protoType) {
+    public static String mapServerTypeName(build.buf.gen.simplecloud.controller.v2.ServerType protoType) {
         if (protoType == null) {
             return null;
         }
@@ -48,15 +48,15 @@ public final class ProtoConversionUtil {
         return name;
     }
 
-    public static String convertChatModeToString(build.buf.gen.simplecloud.player.v2.ChatMode protoChatMode) {
-        return convertPlayerEnumToString(protoChatMode, "CHAT_MODE_");
+    public static String mapChatModeName(build.buf.gen.simplecloud.player.v2.ChatMode protoChatMode) {
+        return mapPlayerEnumName(protoChatMode, "CHAT_MODE_");
     }
 
-    public static String convertMainHandToString(build.buf.gen.simplecloud.player.v2.MainHand protoMainHand) {
-        return convertPlayerEnumToString(protoMainHand, "MAIN_HAND_");
+    public static String mapMainHandName(build.buf.gen.simplecloud.player.v2.MainHand protoMainHand) {
+        return mapPlayerEnumName(protoMainHand, "MAIN_HAND_");
     }
 
-    private static String convertPlayerEnumToString(Enum<?> protoEnum, String prefix) {
+    private static String mapPlayerEnumName(Enum<?> protoEnum, String prefix) {
         if (protoEnum == null) {
             return null;
         }

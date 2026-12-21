@@ -42,7 +42,7 @@ final class PersistentServerReader {
                 request.limit(),
                 null
         );
-        return summariesIn(response).stream()
+        return extractSummaries(response).stream()
                 .<PersistentServer>map(PersistentServerImpl::new)
                 .toList();
     }
@@ -94,10 +94,10 @@ final class PersistentServerReader {
         ModelsListPersistentServersResponse response = persistentServersApi.listPersistentServers(
                 networkId, id, name, null, null, null, null, null, null, null, null
         );
-        return summariesIn(response);
+        return extractSummaries(response);
     }
 
-    private static List<ModelsPersistentServerSummary> summariesIn(ModelsListPersistentServersResponse response) {
+    private static List<ModelsPersistentServerSummary> extractSummaries(ModelsListPersistentServersResponse response) {
         List<ModelsPersistentServerSummary> persistentServers = response.getPersistentServers();
         return persistentServers != null ? persistentServers : List.of();
     }

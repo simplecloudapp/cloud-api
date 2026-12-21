@@ -5,7 +5,7 @@ import java.time.Duration;
 public final class NatsFailoverConnectionManager {
 
     private final NatsThreads natsThreads;
-    private final SharedNatsConnection connection;
+    private final SharedNatsConnection sharedConnection;
     private final NatsReconnector reconnector;
 
     public NatsFailoverConnectionManager(
@@ -25,9 +25,9 @@ public final class NatsFailoverConnectionManager {
             NatsThreads natsThreads
     ) {
         this.natsThreads = natsThreads;
-        this.connection = new SharedNatsConnection(natsUrl);
+        this.sharedConnection = new SharedNatsConnection(natsUrl);
         NatsConnector connector = new NatsConnector(natsUrl, networkId, networkSecret, natsThreads);
-        this.reconnector = new NatsReconnector(connection, connector, failoverReconnectAfter);
+        this.reconnector = new NatsReconnector(sharedConnection, connector, failoverReconnectAfter);
         reconnector.start();
     }
 
@@ -44,12 +44,12 @@ public final class NatsFailoverConnectionManager {
     }
 
     public NatsSession openSession() {
-        return new NatsSession(connection);
+        return new NatsSession(sharedConnection);
     }
 
     public void shutdown() {
         reconnector.stop();
-        RetiredConnection last = connection.stopAcceptingConnections();
+        RetiredConnection last = sharedConnection.retireConnection();
         try {
             last.flushAndClose();
         } finally {

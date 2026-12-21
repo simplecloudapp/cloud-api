@@ -10,21 +10,21 @@ import org.bukkit.plugin.java.JavaPlugin;
 public class FoliaApiProvider extends JavaPlugin {
 
     private PlatformClient client;
-    private FoliaAdventureIntegration foliaAdventureIntegration;
+    private FoliaAdventureActionHandler adventureActionHandler;
     private HeapUsageReporter heapUsageReporter;
 
     @Override
     public void onEnable() {
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.nats();
-        String networkId = client.api().getNetworkId();
+        NatsClient nats = client.getNatsClient();
+        String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
-        this.foliaAdventureIntegration = new FoliaAdventureIntegration(
+        this.adventureActionHandler = new FoliaAdventureActionHandler(
                 this, nats, networkId, serverId, groupName
         );
-        this.foliaAdventureIntegration.start();
+        this.adventureActionHandler.start();
         this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
         this.heapUsageReporter.start();
 
@@ -36,8 +36,8 @@ public class FoliaApiProvider extends JavaPlugin {
         if (heapUsageReporter != null) {
             heapUsageReporter.stop();
         }
-        if (foliaAdventureIntegration != null) {
-            foliaAdventureIntegration.stop();
+        if (adventureActionHandler != null) {
+            adventureActionHandler.stop();
         }
         if (client != null) {
             client.close();

@@ -11,12 +11,12 @@ import okhttp3.OkHttpClient;
  */
 final class SharedResources {
 
-    final SharingKey key;
+    final SharedResourcesKey key;
     int clientCount;
     private final NatsFailoverConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
 
-    SharedResources(SharingKey key) {
+    SharedResources(SharedResourcesKey key) {
         this.key = key;
         this.httpClient = new ApiClient().getHttpClient();
         this.natsConnectionManager = new NatsFailoverConnectionManager(

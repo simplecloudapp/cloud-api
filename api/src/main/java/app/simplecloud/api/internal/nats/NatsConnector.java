@@ -12,7 +12,7 @@ final class NatsConnector {
     private final String networkId;
     private final String networkSecret;
     private final NatsThreads natsThreads;
-    private final SimpleCloudNatsListener listener = new SimpleCloudNatsListener();
+    private final NatsEventLogger listener = new NatsEventLogger();
 
     NatsConnector(String natsUrl, String networkId, String networkSecret, NatsThreads natsThreads) {
         this.natsUrl = natsUrl;

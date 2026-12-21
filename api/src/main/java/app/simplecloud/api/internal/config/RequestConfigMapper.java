@@ -8,9 +8,9 @@ import app.simplecloud.api.web.models.ModelsWorkflowWhen;
 import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 
 /** Translates the configuration that groups and persistent servers share into controller requests. */
-public final class ConfigWriteMapper {
+public final class RequestConfigMapper {
 
-    private ConfigWriteMapper() {
+    private RequestConfigMapper() {
     }
 
     public static ModelsSourceConfig mapSource(SourceConfig source) {

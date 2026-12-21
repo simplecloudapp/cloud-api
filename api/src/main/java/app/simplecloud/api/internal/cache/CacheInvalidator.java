@@ -26,13 +26,13 @@ import java.util.concurrent.TimeUnit;
  * restart, cannot hold it back. The window opens when this listener gets the event, which can be
  * later than its arrival if another handler is still busy.
  */
-public class CacheEventListener {
+public class CacheInvalidator {
 
     private final QueryCache cache;
     private final long batchWindowMs;
     private final List<Subscription> subscriptions = new ArrayList<>();
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "CacheEventListener-Flush");
+        Thread thread = new Thread(runnable, "CacheInvalidator");
         thread.setDaemon(true);
         return thread;
     });
@@ -43,7 +43,7 @@ public class CacheEventListener {
     private ScheduledFuture<?> pendingFlush;
     private boolean shutdown;
 
-    public CacheEventListener(QueryCache cache, long batchWindowMs) {
+    public CacheInvalidator(QueryCache cache, long batchWindowMs) {
         this.cache = cache;
         this.batchWindowMs = batchWindowMs;
     }

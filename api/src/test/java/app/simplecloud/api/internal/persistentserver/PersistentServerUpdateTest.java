@@ -52,7 +52,7 @@ class PersistentServerUpdateTest {
     void stopController() {
         controller.close();
         singleThread.shutdownNow();
-        cache.shutdown();
+        cache.close();
     }
 
     private CompletableFuture<PersistentServer> update() {

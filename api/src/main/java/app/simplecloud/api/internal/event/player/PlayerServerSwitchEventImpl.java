@@ -37,7 +37,7 @@ class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
 
     @Override
     public String getPreviousServerName() {
-        return PlayerEventModelMapper.emptyToNull(delegate.getPreviousServerName());
+        return PlayerEventMapper.emptyToNull(delegate.getPreviousServerName());
     }
 
     @Override
@@ -48,7 +48,7 @@ class PlayerServerSwitchEventImpl implements PlayerServerSwitchEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = PlayerEventModelMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), true);
+            player = PlayerEventMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), true);
         }
         return player;
     }

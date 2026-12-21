@@ -19,7 +19,7 @@ import java.util.logging.Logger;
 /**
  * Caffeine-backed implementation of QueryCache with stale-while-revalidate semantics.
  */
-public class QueryCacheImpl implements ManagedQueryCache {
+public class QueryCacheImpl implements ClosableQueryCache {
 
     private static final Logger LOGGER = Logger.getLogger(QueryCacheImpl.class.getName());
     private static final Duration DEFAULT_IN_FLIGHT_TIMEOUT = Duration.ofSeconds(30);
@@ -49,7 +49,7 @@ public class QueryCacheImpl implements ManagedQueryCache {
         this.inFlightTimeout = inFlightTimeout;
         this.cache = Caffeine.newBuilder()
                 .maximumSize(config.getMaxEntries())
-                .expireAfter(new EntryExpiresAtExpiry())
+                .expireAfter(new EntryExpiry())
                 .evictionListener((key, value, cause) -> evictionCount.incrementAndGet())
                 .build();
     }
@@ -313,7 +313,7 @@ public class QueryCacheImpl implements ManagedQueryCache {
      * Call this when the CloudApi is being shut down.
      */
     @Override
-    public void shutdown() {
+    public void close() {
         revalidationExecutor.shutdown();
         try {
             if (!revalidationExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -329,7 +329,7 @@ public class QueryCacheImpl implements ManagedQueryCache {
      * Makes Caffeine drop an entry at its {@link CacheEntry#getExpiresAt()}, which {@link #set}
      * and a finished fetch reset on every write. Reads do not extend it.
      */
-    private static final class EntryExpiresAtExpiry implements Expiry<QueryKey, CacheEntry<?>> {
+    private static final class EntryExpiry implements Expiry<QueryKey, CacheEntry<?>> {
 
         @Override
         public long expireAfterCreate(QueryKey key, CacheEntry<?> entry, long currentTime) {

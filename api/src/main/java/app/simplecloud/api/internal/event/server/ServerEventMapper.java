@@ -15,8 +15,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 
-final class ServerEventModelMapper {
-    private ServerEventModelMapper() {
+final class ServerEventMapper {
+    private ServerEventMapper() {
     }
 
     static Server mapServer(

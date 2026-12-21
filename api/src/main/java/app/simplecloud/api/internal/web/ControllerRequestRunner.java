@@ -12,11 +12,11 @@ import java.util.concurrent.Executor;
  * the {@link app.simplecloud.api.CloudApiException} from {@link ApiErrors}; any other exception fails it
  * unchanged.
  */
-public final class ControllerCalls {
+public final class ControllerRequestRunner {
 
     private final Executor executor;
 
-    public ControllerCalls(Executor executor) {
+    public ControllerRequestRunner(Executor executor) {
         this.executor = executor;
     }
 

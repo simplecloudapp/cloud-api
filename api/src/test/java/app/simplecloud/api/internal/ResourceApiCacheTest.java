@@ -65,7 +65,7 @@ class ResourceApiCacheTest {
     @AfterEach
     void stopController() {
         controller.close();
-        cache.shutdown();
+        cache.close();
     }
 
     /** The three APIs of one client, sharing its cache and executor. */

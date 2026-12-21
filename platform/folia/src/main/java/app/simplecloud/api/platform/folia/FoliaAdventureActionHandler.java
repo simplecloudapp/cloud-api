@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-public final class FoliaAdventureIntegration {
+public final class FoliaAdventureActionHandler {
 
     private final JavaPlugin plugin;
     private final NatsClient nats;
@@ -30,7 +30,7 @@ public final class FoliaAdventureIntegration {
 
     private NatsDispatcher dispatcher;
 
-    public FoliaAdventureIntegration(
+    public FoliaAdventureActionHandler(
             JavaPlugin plugin, NatsClient nats, String networkId, String serverId, String groupName
     ) {
         this.plugin = plugin;

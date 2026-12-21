@@ -18,39 +18,39 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class SimpleCloudNatsListenerTest {
+class NatsEventLoggerTest {
 
     @Test
     void recognizesRoutineReadChannelClosure() {
-        assertTrue(SimpleCloudNatsListener.isRoutineChannelClosure(
+        assertTrue(NatsEventLogger.isRoutineChannelClosure(
                 new IOException("Read channel closed.")
         ));
     }
 
     @Test
     void recognizesRoutineConnectionReset() {
-        assertTrue(SimpleCloudNatsListener.isRoutineChannelClosure(
+        assertTrue(NatsEventLogger.isRoutineChannelClosure(
                 new SocketException("Connection reset")
         ));
     }
 
     @Test
     void doesNotHideOtherIoFailures() {
-        assertFalse(SimpleCloudNatsListener.isRoutineChannelClosure(
+        assertFalse(NatsEventLogger.isRoutineChannelClosure(
                 new IOException("Connection reset")
         ));
     }
 
     @Test
     void doesNotHideOtherSocketFailures() {
-        assertFalse(SimpleCloudNatsListener.isRoutineChannelClosure(
+        assertFalse(NatsEventLogger.isRoutineChannelClosure(
                 new SocketException("Network is unreachable")
         ));
     }
 
     @Test
     void doesNotHideUnrelatedExceptionsWithSameMessage() {
-        assertFalse(SimpleCloudNatsListener.isRoutineChannelClosure(
+        assertFalse(NatsEventLogger.isRoutineChannelClosure(
                 new IllegalStateException("Read channel closed.")
         ));
     }
@@ -58,7 +58,7 @@ class SimpleCloudNatsListenerTest {
     @Test
     void suppressesRoutineReadChannelClosureInsteadOfUsingDefaultErrorLogger() {
         List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener().exceptionOccurred(
+                new NatsEventLogger().exceptionOccurred(
                         null,
                         new IOException("Read channel closed.")
                 )
@@ -70,7 +70,7 @@ class SimpleCloudNatsListenerTest {
     @Test
     void retainsDefaultLoggingForUnexpectedExceptions() {
         List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new SimpleCloudNatsListener().exceptionOccurred(
+                new NatsEventLogger().exceptionOccurred(
                         null,
                         new IOException("Unexpected transport failure")
                 )
@@ -89,7 +89,7 @@ class SimpleCloudNatsListenerTest {
         );
         Options options = connector.createOptions();
 
-        assertTrue(options.getErrorListener() instanceof SimpleCloudNatsListener);
+        assertTrue(options.getErrorListener() instanceof NatsEventLogger);
         assertSame(options.getErrorListener(), options.getConnectionListener());
         assertEquals("network._INBOX.", options.getInboxPrefix());
     }

@@ -109,8 +109,8 @@ class ComponentHeaderIsolationTest {
                 assertSame(client, apiClient(api.server(), "serversApi"));
                 assertSame(client, apiClient(api.group(), "serverGroupsApi"));
                 assertSame(client, apiClient(api.persistentServer(), "persistentServersApi"));
-                assertSame(client, apiClient(api.group(), "inlineBlueprintSupport", "blueprintsApi"));
-                assertSame(client, apiClient(api.persistentServer(), "inlineBlueprintSupport", "blueprintsApi"));
+                assertSame(client, apiClient(api.group(), "inlineBlueprintLifecycle", "blueprintsApi"));
+                assertSame(client, apiClient(api.persistentServer(), "inlineBlueprintLifecycle", "blueprintsApi"));
             }
         }
     }

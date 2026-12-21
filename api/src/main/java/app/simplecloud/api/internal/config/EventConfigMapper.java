@@ -26,10 +26,10 @@ import java.util.Map;
 /**
  * Converts the configs of controller events.
  */
-public final class ConfigEventMapper {
+public final class EventConfigMapper {
     private static final Gson GSON = new Gson();
 
-    private ConfigEventMapper() {
+    private EventConfigMapper() {
     }
 
     /**

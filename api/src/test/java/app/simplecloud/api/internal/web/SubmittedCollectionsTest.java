@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-class SubmittedCopyTest {
+class SubmittedCollectionsTest {
 
     @Test
     void mapCopy_keepsOrderNullsAndTheValuesThemselves() {
@@ -23,7 +23,7 @@ class SubmittedCopyTest {
         original.put(null, "value");
         original.put("a", null);
 
-        ValueOrFailure<Map<String, Object>> submitted = SubmittedCopy.ofMap(original);
+        ValueOrFailure<Map<String, Object>> submitted = SubmittedCollections.copyMap(original);
         original.clear();
 
         Map<String, Object> copy = submitted.getOrThrow();
@@ -34,7 +34,7 @@ class SubmittedCopyTest {
 
     @Test
     void missingCollection_staysNull() {
-        assertNull(SubmittedCopy.ofMap(null).getOrThrow());
-        assertNull(SubmittedCopy.ofList((List<String>) null).getOrThrow());
+        assertNull(SubmittedCollections.copyMap(null).getOrThrow());
+        assertNull(SubmittedCollections.copyList((List<String>) null).getOrThrow());
     }
 }

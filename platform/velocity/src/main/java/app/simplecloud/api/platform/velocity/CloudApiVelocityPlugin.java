@@ -56,13 +56,13 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
         this.logger = logger;
         this.proxyServer = proxyServer;
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.nats();
-        String networkId = client.api().getNetworkId();
+        NatsClient nats = client.getNatsClient();
+        String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(nats, networkId, client.executor());
+        this.playerSessionReporter = new PlayerSessionReporter(nats, networkId, client.getExecutor());
         this.playerCommandHandler = new PlayerCommandHandler(
-                nats, networkId, client.executor(), new VelocityPlayers(proxyServer)
+                nats, networkId, client.getExecutor(), new VelocityPlayers(proxyServer)
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
         this.proxyPresenceResponder = new ProxyPresenceResponder(nats, networkId, serverId, this);
@@ -101,7 +101,7 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
         }
         try {
             LuckPermsPrimaryGroupSynchronizer primaryGroupSynchronizer = new LuckPermsPrimaryGroupSynchronizer(
-                    client.api(),
+                    client.getApi(),
                     LuckPermsProvider.get(),
                     this,
                     playerId -> proxyServer.getPlayer(playerId).isPresent(),

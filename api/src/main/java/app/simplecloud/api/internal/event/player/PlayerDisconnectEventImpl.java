@@ -37,12 +37,12 @@ class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
 
     @Override
     public String getProxyName() {
-        return PlayerEventModelMapper.emptyToNull(delegate.getProxyName());
+        return PlayerEventMapper.emptyToNull(delegate.getProxyName());
     }
 
     @Override
     public String getServerName() {
-        return PlayerEventModelMapper.emptyToNull(delegate.getServerName());
+        return PlayerEventMapper.emptyToNull(delegate.getServerName());
     }
 
     @Override
@@ -53,7 +53,7 @@ class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = PlayerEventModelMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
+            player = PlayerEventMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

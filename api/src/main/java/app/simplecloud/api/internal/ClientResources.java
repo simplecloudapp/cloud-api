@@ -3,8 +3,8 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.event.EventApi;
-import app.simplecloud.api.internal.cache.CacheEventListener;
-import app.simplecloud.api.internal.cache.ManagedQueryCache;
+import app.simplecloud.api.internal.cache.CacheInvalidator;
+import app.simplecloud.api.internal.cache.ClosableQueryCache;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.nats.NatsClient;
@@ -34,8 +34,8 @@ final class ClientResources {
     private final NatsSession nats;
     private final ExecutorService executor;
     private final ApiClient apiClient;
-    private final ManagedQueryCache cache;
-    private CacheEventListener cacheEvents;
+    private final ClosableQueryCache cache;
+    private CacheInvalidator cacheInvalidator;
 
     static ClientResources open(CloudApiOptions options) {
         SharedResources shared = SharedResourceRegistry.acquire(options);
@@ -57,25 +57,25 @@ final class ClientResources {
         this.executor = Executors.newVirtualThreadPerTaskExecutor();
     }
 
-    NatsClient nats() {
+    NatsClient getNatsClient() {
         return nats;
     }
 
-    Executor executor() {
+    Executor getExecutor() {
         return executor;
     }
 
-    QueryCache cache() {
+    QueryCache getCache() {
         return cache;
     }
 
-    ApiClient http() {
+    ApiClient getApiClient() {
         return apiClient;
     }
 
-    void subscribeToCacheEvents(EventApi events, Duration batchWindow) {
-        cacheEvents = new CacheEventListener(cache, batchWindow.toMillis());
-        cacheEvents.subscribeTo(events);
+    void startCacheInvalidator(EventApi events, Duration batchWindow) {
+        cacheInvalidator = new CacheInvalidator(cache, batchWindow.toMillis());
+        cacheInvalidator.subscribeTo(events);
     }
 
     void close() {
@@ -83,10 +83,10 @@ final class ClientResources {
         if (!firstClose) {
             return;
         }
-        if (cacheEvents != null) {
-            stop("cache event listener", cacheEvents::shutdown);
+        if (cacheInvalidator != null) {
+            stop("cache invalidator", cacheInvalidator::shutdown);
         }
-        stop("query cache", cache::shutdown);
+        stop("query cache", cache::close);
         // Pending player session reports still need NATS to publish their messages.
         stopExecutor();
         stop("NATS session", nats::close);

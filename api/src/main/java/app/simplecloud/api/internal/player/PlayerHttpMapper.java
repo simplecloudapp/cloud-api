@@ -25,9 +25,9 @@ import java.util.UUID;
 /**
  * Maps between the controller's REST models and the player API's types.
  */
-final class PlayerModelMapper {
+final class PlayerHttpMapper {
 
-    private PlayerModelMapper() {
+    private PlayerHttpMapper() {
     }
 
     static CloudPlayer mapPlayer(PlayerApi playerApi, NatsClient nats, String networkId, ModelsPlayerResponse response) {
@@ -41,7 +41,7 @@ final class PlayerModelMapper {
                 response.getConnectedProxyName(),
                 response.getConnectedServerName(),
                 Boolean.TRUE.equals(response.getOnline()),
-                toOnlineTimeSeconds(response.getOnlineTimeSeconds()),
+                zeroIfNull(response.getOnlineTimeSeconds()),
                 response.getSessionId(),
                 response.getFirstSeen(),
                 response.getLastSeen(),
@@ -66,7 +66,7 @@ final class PlayerModelMapper {
                 response.getConnectedProxyName(),
                 response.getConnectedServerName(),
                 Boolean.TRUE.equals(response.getOnline()),
-                toOnlineTimeSeconds(response.getOnlineTimeSeconds()),
+                zeroIfNull(response.getOnlineTimeSeconds()),
                 response.getSessionId(),
                 response.getFirstSeen(),
                 response.getLastSeen(),
@@ -162,8 +162,8 @@ final class PlayerModelMapper {
         return ConnectOutcome.of(status, null);
     }
 
-    private static long toOnlineTimeSeconds(@Nullable Integer onlineTimeSeconds) {
-        return onlineTimeSeconds != null ? onlineTimeSeconds.longValue() : 0L;
+    private static long zeroIfNull(@Nullable Integer value) {
+        return value != null ? value.longValue() : 0L;
     }
 
     private static @Nullable String emptyToNull(@Nullable String value) {

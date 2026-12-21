@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * (see {@link PublicAddressDns}). Redirects are followed manually so every hop is checked again,
  * and the body is capped before it is parsed.
  */
-final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUrlResolver {
+final class ManifestServerUrlResolver implements InlineBlueprintLifecycle.ServerUrlResolver {
     static final int MAX_REDIRECTS = 5;
     static final long MAX_MANIFEST_BYTES = 1024 * 1024;
 

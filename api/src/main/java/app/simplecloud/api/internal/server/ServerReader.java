@@ -39,7 +39,7 @@ final class ServerReader {
                 null,
                 null
         );
-        return summariesIn(response).stream()
+        return extractSummaries(response).stream()
                 .<Server>map(ServerImpl::new)
                 .toList();
     }
@@ -48,7 +48,7 @@ final class ServerReader {
         ModelsListServersResponse response = serversApi.listServers(
                 networkId, id, null, null, null, null, null, null, null, null, null, null, null, null
         );
-        for (ModelsServerSummary summary : summariesIn(response)) {
+        for (ModelsServerSummary summary : extractSummaries(response)) {
             if (id.equals(summary.getServerId())) {
                 return new ServerImpl(summary);
             }
@@ -56,7 +56,7 @@ final class ServerReader {
         return null;
     }
 
-    private static List<ModelsServerSummary> summariesIn(ModelsListServersResponse response) {
+    private static List<ModelsServerSummary> extractSummaries(ModelsListServersResponse response) {
         List<ModelsServerSummary> servers = response.getServers();
         return servers != null ? servers : List.of();
     }

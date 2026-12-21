@@ -11,15 +11,15 @@ import app.simplecloud.api.group.GroupStartQueue;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ValueOrFailure;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
-import app.simplecloud.api.internal.config.ConfigWriteMapper;
+import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
-import app.simplecloud.api.internal.web.ControllerCalls;
+import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.SubmittedCopy;
+import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.BlueprintsApi;
@@ -51,17 +51,17 @@ public class GroupApiImpl implements GroupApi {
     private final ServerGroupsApi serverGroupsApi;
     private final GroupReader groupReader;
     private final GroupWriteMapper writeMapper;
-    private final InlineBlueprintSupport inlineBlueprintSupport;
+    private final InlineBlueprintLifecycle inlineBlueprintLifecycle;
     private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
     private final QueryCache cache;
-    private final ControllerCalls controller;
+    private final ControllerRequestRunner requestRunner;
 
     public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this(
                 options,
                 cache,
                 new ServerGroupsApi(httpClient),
-                new InlineBlueprintSupport(options, new BlueprintsApi(httpClient)),
+                new InlineBlueprintLifecycle(options, new BlueprintsApi(httpClient)),
                 executor
         );
     }
@@ -69,15 +69,15 @@ public class GroupApiImpl implements GroupApi {
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
-                 InlineBlueprintSupport inlineBlueprintSupport,
+                 InlineBlueprintLifecycle inlineBlueprintLifecycle,
                  Executor executor) {
         this.networkId = options.getNetworkId();
         this.serverGroupsApi = serverGroupsApi;
         this.groupReader = new GroupReader(serverGroupsApi, networkId);
         this.writeMapper = new GroupWriteMapper(createRequestDefaults);
-        this.inlineBlueprintSupport = inlineBlueprintSupport;
+        this.inlineBlueprintLifecycle = inlineBlueprintLifecycle;
         this.cache = cache;
-        this.controller = new ControllerCalls(executor);
+        this.requestRunner = new ControllerRequestRunner(executor);
     }
 
     @Override
@@ -95,7 +95,7 @@ public class GroupApiImpl implements GroupApi {
         return ExactLookups.findOne(
                 cache,
                 GroupCacheKeys.byId(id),
-                () -> controller.call(() -> groupReader.findGroupById(id))
+                () -> requestRunner.call(() -> groupReader.findGroupById(id))
         );
     }
 
@@ -111,7 +111,7 @@ public class GroupApiImpl implements GroupApi {
         return ExactLookups.findOne(
                 cache,
                 GroupCacheKeys.byName(name),
-                () -> controller.call(() -> groupReader.findGroupByName(name))
+                () -> requestRunner.call(() -> groupReader.findGroupByName(name))
         );
     }
 
@@ -120,13 +120,13 @@ public class GroupApiImpl implements GroupApi {
         GroupListRequest request = GroupListRequest.capture(query);
         return cache.fetch(
                 request.cacheKey(),
-                () -> controller.call(() -> groupReader.listGroups(request))
+                () -> requestRunner.call(() -> groupReader.listGroups(request))
         );
     }
 
     @Override
     public CompletableFuture<Group> createGroup(CreateGroupRequest request) {
-        return controller.call(() -> validateAndCreateGroup(request));
+        return requestRunner.call(() -> validateAndCreateGroup(request));
     }
 
     private Group validateAndCreateGroup(CreateGroupRequest request) throws ApiException {
@@ -138,7 +138,7 @@ public class GroupApiImpl implements GroupApi {
 
         // Reject invalid input while there is nothing to roll back.
         ModelsCreateServerGroupRequest groupRequest = writeMapper.mapCreateRequest(request, workflows);
-        inlineBlueprintSupport.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
+        inlineBlueprintLifecycle.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreateServerGroupResponse response;
         if (inlineBlueprint == null) {
@@ -156,19 +156,19 @@ public class GroupApiImpl implements GroupApi {
             CreateBlueprintRequest inlineBlueprint
     ) throws ApiException {
         String name = groupRequest.getName();
-        String blueprintId = inlineBlueprintSupport.createBlueprint(name, inlineBlueprint);
-        groupRequest.setSource(ConfigWriteMapper.mapBlueprintSource(blueprintId));
+        String blueprintId = inlineBlueprintLifecycle.createBlueprint(name, inlineBlueprint);
+        groupRequest.setSource(RequestConfigMapper.mapBlueprintSource(blueprintId));
 
         try {
             return serverGroupsApi.createServerGroup(networkId, groupRequest);
         } catch (ApiException createFailure) {
-            boolean confirmedNotCreated = inlineBlueprintSupport.confirmNotCreated(
+            boolean confirmedNotCreated = inlineBlueprintLifecycle.confirmNotCreated(
                     createFailure,
                     () -> groupReader.groupExistsWithBlueprint(name, blueprintId)
             );
             if (confirmedNotCreated) {
                 // If this also fails, the caller gets the rollback error with createFailure as its cause.
-                inlineBlueprintSupport.rollBackBlueprint("group", blueprintId, createFailure);
+                inlineBlueprintLifecycle.rollBackBlueprint("group", blueprintId, createFailure);
             }
             throw createFailure;
         }
@@ -176,7 +176,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Group> updateGroup(String id, UpdateGroupRequest request) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             ModelsPatchServerGroupRequest patch = writeMapper.mapPatchRequest(request);
             ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(networkId, id, patch);
             Group group = writeMapper.mapUpdatedGroup(response);
@@ -189,9 +189,9 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Void> deleteGroup(String id) {
-        return controller.run(() -> {
+        return requestRunner.run(() -> {
             ModelsSourceConfig source = groupReader.findGroupSource(id);
-            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(source);
+            String blueprintId = inlineBlueprintLifecycle.getReferencedBlueprintId(source);
 
             serverGroupsApi.deleteServerGroup(networkId, id);
             cache.invalidate(GroupCacheKeys.byId(id));
@@ -199,15 +199,15 @@ public class GroupApiImpl implements GroupApi {
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the group stays deleted.
-                inlineBlueprintSupport.deleteBlueprintIfUnused(blueprintId);
+                inlineBlueprintLifecycle.deleteBlueprintIfUnused(blueprintId);
             }
         });
     }
 
     @Override
     public CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties) {
-        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
-        return controller.call(() -> {
+        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCollections.copyMap(properties);
+        return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(networkId, id, request);
             invalidateEditedGroup(id);
@@ -217,8 +217,8 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys) {
-        ValueOrFailure<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
-        return controller.call(() -> {
+        ValueOrFailure<List<String>> submittedKeys = SubmittedCollections.copyList(keys);
+        return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(networkId, id, request);
             invalidateEditedGroup(id);
@@ -228,7 +228,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<GroupStartQueue> getServerStartQueue() {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             ModelsListServerGroupStartQueueResponse response = serverGroupsApi.listServerGroupStartQueue(networkId);
             return GroupStartQueueMapper.mapStartQueue(response);
         });
@@ -236,7 +236,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Void> requestServerStart(String serverGroupId) {
-        return controller.run(() -> {
+        return requestRunner.run(() -> {
             requireServerGroupId(serverGroupId);
             serverGroupsApi.queueServerGroupStart(
                     networkId,
@@ -247,7 +247,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Void> clearServerStartQueue(String serverGroupId) {
-        return controller.run(() -> {
+        return requestRunner.run(() -> {
             requireServerGroupId(serverGroupId);
             serverGroupsApi.clearServerGroupStartQueue(networkId, serverGroupId);
         });

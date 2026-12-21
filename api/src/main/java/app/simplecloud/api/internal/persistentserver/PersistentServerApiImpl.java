@@ -5,15 +5,15 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ValueOrFailure;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
-import app.simplecloud.api.internal.config.ConfigWriteMapper;
+import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
-import app.simplecloud.api.internal.web.ControllerCalls;
+import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.SubmittedCopy;
+import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerApi;
@@ -48,17 +48,17 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final PersistentServersApi persistentServersApi;
     private final PersistentServerReader persistentServerReader;
     private final PersistentServerWriteMapper writeMapper;
-    private final InlineBlueprintSupport inlineBlueprintSupport;
+    private final InlineBlueprintLifecycle inlineBlueprintLifecycle;
     private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
     private final QueryCache cache;
-    private final ControllerCalls controller;
+    private final ControllerRequestRunner requestRunner;
 
     public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this(
                 options,
                 cache,
                 new PersistentServersApi(httpClient),
-                new InlineBlueprintSupport(options, new BlueprintsApi(httpClient)),
+                new InlineBlueprintLifecycle(options, new BlueprintsApi(httpClient)),
                 executor
         );
     }
@@ -66,15 +66,15 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     PersistentServerApiImpl(CloudApiOptions options,
                             QueryCache cache,
                             PersistentServersApi persistentServersApi,
-                            InlineBlueprintSupport inlineBlueprintSupport,
+                            InlineBlueprintLifecycle inlineBlueprintLifecycle,
                             Executor executor) {
         this.networkId = options.getNetworkId();
         this.persistentServersApi = persistentServersApi;
         this.persistentServerReader = new PersistentServerReader(persistentServersApi, networkId);
         this.writeMapper = new PersistentServerWriteMapper(createRequestDefaults);
-        this.inlineBlueprintSupport = inlineBlueprintSupport;
+        this.inlineBlueprintLifecycle = inlineBlueprintLifecycle;
         this.cache = cache;
-        this.controller = new ControllerCalls(executor);
+        this.requestRunner = new ControllerRequestRunner(executor);
     }
 
     @Override
@@ -92,7 +92,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return ExactLookups.findOne(
                 cache,
                 PersistentServerCacheKeys.byId(id),
-                () -> controller.call(() -> persistentServerReader.findPersistentServerById(id))
+                () -> requestRunner.call(() -> persistentServerReader.findPersistentServerById(id))
         );
     }
 
@@ -108,7 +108,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return ExactLookups.findOne(
                 cache,
                 PersistentServerCacheKeys.byName(name),
-                () -> controller.call(() -> persistentServerReader.findPersistentServerByName(name))
+                () -> requestRunner.call(() -> persistentServerReader.findPersistentServerByName(name))
         );
     }
 
@@ -117,13 +117,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         PersistentServerListRequest request = PersistentServerListRequest.capture(query);
         return cache.fetch(
                 request.cacheKey(),
-                () -> controller.call(() -> persistentServerReader.listPersistentServers(request))
+                () -> requestRunner.call(() -> persistentServerReader.listPersistentServers(request))
         );
     }
 
     @Override
     public CompletableFuture<PersistentServer> createPersistentServer(CreatePersistentServerRequest request) {
-        return controller.call(() -> validateAndCreatePersistentServer(request));
+        return requestRunner.call(() -> validateAndCreatePersistentServer(request));
     }
 
     private PersistentServer validateAndCreatePersistentServer(
@@ -137,7 +137,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
         // Reject invalid input while there is nothing to roll back.
         ModelsCreatePersistentServerRequest serverRequest = writeMapper.mapCreateRequest(request, workflows);
-        inlineBlueprintSupport.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
+        inlineBlueprintLifecycle.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreatePersistentServerResponse response;
         if (inlineBlueprint == null) {
@@ -155,19 +155,19 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             CreateBlueprintRequest inlineBlueprint
     ) throws ApiException {
         String name = serverRequest.getName();
-        String blueprintId = inlineBlueprintSupport.createBlueprint(name, inlineBlueprint);
-        serverRequest.setSource(ConfigWriteMapper.mapBlueprintSource(blueprintId));
+        String blueprintId = inlineBlueprintLifecycle.createBlueprint(name, inlineBlueprint);
+        serverRequest.setSource(RequestConfigMapper.mapBlueprintSource(blueprintId));
 
         try {
             return persistentServersApi.createPersistentServer(networkId, serverRequest);
         } catch (ApiException createFailure) {
-            boolean confirmedNotCreated = inlineBlueprintSupport.confirmNotCreated(
+            boolean confirmedNotCreated = inlineBlueprintLifecycle.confirmNotCreated(
                     createFailure,
                     () -> persistentServerReader.persistentServerExistsWithBlueprint(name, blueprintId)
             );
             if (confirmedNotCreated) {
                 // If this also fails, the caller gets the rollback error with createFailure as its cause.
-                inlineBlueprintSupport.rollBackBlueprint("persistent server", blueprintId, createFailure);
+                inlineBlueprintLifecycle.rollBackBlueprint("persistent server", blueprintId, createFailure);
             }
             throw createFailure;
         }
@@ -175,7 +175,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<PersistentServer> updatePersistentServer(String id, UpdatePersistentServerRequest request) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             ModelsPatchPersistentServerRequest patch = writeMapper.mapPatchRequest(request);
             ModelsUpdatePersistentServerResponse response = persistentServersApi.patchPersistentServer(networkId, id, patch);
             PersistentServer persistentServer = writeMapper.mapUpdatedPersistentServer(response);
@@ -188,9 +188,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Void> deletePersistentServer(String id) {
-        return controller.run(() -> {
+        return requestRunner.run(() -> {
             ModelsSourceConfig source = persistentServerReader.findPersistentServerSource(id);
-            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(source);
+            String blueprintId = inlineBlueprintLifecycle.getReferencedBlueprintId(source);
 
             persistentServersApi.deletePersistentServer(networkId, id);
             cache.invalidate(PersistentServerCacheKeys.byId(id));
@@ -198,15 +198,15 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the persistent server stays deleted.
-                inlineBlueprintSupport.deleteBlueprintIfUnused(blueprintId);
+                inlineBlueprintLifecycle.deleteBlueprintIfUnused(blueprintId);
             }
         });
     }
 
     @Override
     public CompletableFuture<Map<String, Object>> updatePersistentServerProperties(String id, Map<String, Object> properties) {
-        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
-        return controller.call(() -> {
+        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCollections.copyMap(properties);
+        return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = persistentServersApi.patchPersistentServerProperties(
                     networkId,
@@ -220,8 +220,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deletePersistentServerProperties(String id, List<String> keys) {
-        ValueOrFailure<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
-        return controller.call(() -> {
+        ValueOrFailure<List<String>> submittedKeys = SubmittedCollections.copyList(keys);
+        return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = persistentServersApi.deletePersistentServerProperties(
                     networkId,

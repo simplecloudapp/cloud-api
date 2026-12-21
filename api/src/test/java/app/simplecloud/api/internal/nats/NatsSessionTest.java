@@ -83,7 +83,7 @@ class NatsSessionTest {
             Connection failingCandidate = failOnSecondDispatcher(candidate);
             assertThrows(IllegalStateException.class, () -> shared.bindAndSwitch(failingCandidate));
             candidate.close();
-            assertSame(first, shared.current());
+            assertSame(first, shared.requireConnection());
 
             cancelled.unsubscribe();
             publishAndWaitForDelivery(session, dispatcher);

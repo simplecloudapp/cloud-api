@@ -10,13 +10,12 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Presents recoverable NATS connection changes without making them look like
- * application failures. All other asynchronous client errors retain jnats'
- * default logging behavior.
+ * Logs what jnats reports about the connection. Interruptions that jnats recovers from by itself are
+ * logged at a level that does not look like a failure. All other errors keep jnats' default logging.
  */
-final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements ConnectionListener {
+final class NatsEventLogger extends ErrorListenerLoggerImpl implements ConnectionListener {
 
-    private static final Logger LOGGER = Logger.getLogger(SimpleCloudNatsListener.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(NatsEventLogger.class.getName());
     private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
     private static final String CONNECTION_RESET = "Connection reset";
 

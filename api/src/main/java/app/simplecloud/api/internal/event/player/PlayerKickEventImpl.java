@@ -39,7 +39,7 @@ class PlayerKickEventImpl implements PlayerKickEvent {
 
     @Override
     public String getServerName() {
-        return PlayerEventModelMapper.emptyToNull(delegate.getServerName());
+        return PlayerEventMapper.emptyToNull(delegate.getServerName());
     }
 
     @Override
@@ -53,7 +53,7 @@ class PlayerKickEventImpl implements PlayerKickEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = PlayerEventModelMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
+            player = PlayerEventMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

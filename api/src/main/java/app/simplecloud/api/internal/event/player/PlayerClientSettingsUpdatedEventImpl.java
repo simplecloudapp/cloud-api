@@ -30,11 +30,11 @@ class PlayerClientSettingsUpdatedEventImpl implements PlayerClientSettingsUpdate
 
     @Override
     public String getSessionId() {
-        return PlayerEventModelMapper.emptyToNull(delegate.getSessionId());
+        return PlayerEventMapper.emptyToNull(delegate.getSessionId());
     }
 
     @Override
     public PlayerClientSettings getSettings() {
-        return delegate.hasSettings() ? PlayerEventModelMapper.mapClientSettings(delegate.getSettings()) : null;
+        return delegate.hasSettings() ? PlayerEventMapper.mapClientSettings(delegate.getSettings()) : null;
     }
 }

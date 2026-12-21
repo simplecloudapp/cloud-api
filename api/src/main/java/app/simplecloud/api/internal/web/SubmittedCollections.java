@@ -15,17 +15,17 @@ import java.util.Map;
  * <p>Copying can fail, for example while another thread changes the map. The request then fails when
  * it reads the copy, so the caller gets the error from the returned future like any other error.
  */
-public final class SubmittedCopy {
+public final class SubmittedCollections {
 
-    private SubmittedCopy() {
+    private SubmittedCollections() {
     }
 
     // Not Map.copyOf() or List.copyOf(): they reject nulls, and Map.copyOf() loses the order.
-    public static <K, V> ValueOrFailure<Map<K, V>> ofMap(@Nullable Map<K, V> map) {
+    public static <K, V> ValueOrFailure<Map<K, V>> copyMap(@Nullable Map<K, V> map) {
         return ValueOrFailure.of(() -> map != null ? new LinkedHashMap<>(map) : null);
     }
 
-    public static <E> ValueOrFailure<List<E>> ofList(@Nullable List<E> list) {
+    public static <E> ValueOrFailure<List<E>> copyList(@Nullable List<E> list) {
         return ValueOrFailure.of(() -> list != null ? new ArrayList<>(list) : null);
     }
 }

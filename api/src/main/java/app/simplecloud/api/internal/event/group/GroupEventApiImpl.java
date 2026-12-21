@@ -5,7 +5,7 @@ import app.simplecloud.api.event.group.GroupCreatedEvent;
 import app.simplecloud.api.event.group.GroupDeletedEvent;
 import app.simplecloud.api.event.group.GroupEventApi;
 import app.simplecloud.api.event.group.GroupUpdatedEvent;
-import app.simplecloud.api.internal.event.EventSubscriptions;
+import app.simplecloud.api.internal.event.EventSubscriber;
 import app.simplecloud.api.internal.nats.NatsClient;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
@@ -18,27 +18,27 @@ public class GroupEventApiImpl implements GroupEventApi {
 
     private static final Logger LOGGER = Logger.getLogger(GroupEventApiImpl.class.getName());
 
-    private final EventSubscriptions events;
+    private final EventSubscriber eventSubscriber;
 
     public GroupEventApiImpl(NatsClient nats, String networkId) {
-        this.events = new EventSubscriptions(nats.openDispatcher(), networkId, "group", LOGGER);
+        this.eventSubscriber = new EventSubscriber(nats.openDispatcher(), networkId, "group", LOGGER);
     }
 
     @Override
     public Subscription onCreated(Consumer<GroupCreatedEvent> handler) {
-        return events.subscribe("created", "ServerGroupCreatedEvent",
+        return eventSubscriber.subscribe("created", "ServerGroupCreatedEvent",
                 ServerGroupCreatedEvent.parser(), GroupCreatedEventImpl::new, handler);
     }
 
     @Override
     public Subscription onUpdated(Consumer<GroupUpdatedEvent> handler) {
-        return events.subscribe("updated", "ServerGroupUpdatedEvent",
+        return eventSubscriber.subscribe("updated", "ServerGroupUpdatedEvent",
                 ServerGroupUpdatedEvent.parser(), GroupUpdatedEventImpl::new, handler);
     }
 
     @Override
     public Subscription onDeleted(Consumer<GroupDeletedEvent> handler) {
-        return events.subscribe("deleted", "ServerGroupDeletedEvent",
+        return eventSubscriber.subscribe("deleted", "ServerGroupDeletedEvent",
                 ServerGroupDeletedEvent.parser(), GroupDeletedEventImpl::new, handler);
     }
 }

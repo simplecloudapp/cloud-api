@@ -37,8 +37,8 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
     @Override
     public void onEnable() {
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.nats();
-        String networkId = client.api().getNetworkId();
+        NatsClient nats = client.getNatsClient();
+        String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
 
         // Stop LuckPerms first on disable, even if a later startup step fails.
@@ -46,9 +46,9 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
         this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
         heapUsageReporter.start();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(nats, networkId, client.executor());
+        this.playerSessionReporter = new PlayerSessionReporter(nats, networkId, client.getExecutor());
         this.playerCommandHandler = new PlayerCommandHandler(
-                nats, networkId, client.executor(), new BungeeCordPlayers(getProxy())
+                nats, networkId, client.getExecutor(), new BungeeCordPlayers(getProxy())
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
         this.proxyPresenceResponder = new ProxyPresenceResponder(nats, networkId, serverId, this);
@@ -88,7 +88,7 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
         }
         try {
             LuckPermsPrimaryGroupSynchronizer primaryGroupSynchronizer = new LuckPermsPrimaryGroupSynchronizer(
-                    client.api(),
+                    client.getApi(),
                     LuckPermsProvider.get(),
                     this,
                     playerId -> getProxy().getPlayer(playerId) != null,

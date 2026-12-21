@@ -18,9 +18,9 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Duration;
 
 /**
- * Shared support for resources that create or delete a referenced blueprint as part of their lifecycle.
+ * Creates and deletes the blueprint that belongs to a group or persistent server, together with that resource.
  */
-public final class InlineBlueprintSupport {
+public final class InlineBlueprintLifecycle {
     private static final Duration DELETE_RETRY_DELAY = Duration.ofMillis(200);
     private static final int DELETE_MAX_ATTEMPTS = 3;
     private static final Duration RECONCILE_RETRY_DELAY = Duration.ofMillis(200);
@@ -30,11 +30,11 @@ public final class InlineBlueprintSupport {
     private final BlueprintsApi blueprintsApi;
     private final ServerUrlResolver serverUrlResolver;
 
-    public InlineBlueprintSupport(CloudApiOptions options, BlueprintsApi blueprintsApi) {
+    public InlineBlueprintLifecycle(CloudApiOptions options, BlueprintsApi blueprintsApi) {
         this(options, blueprintsApi, new ManifestServerUrlResolver(options));
     }
 
-    public InlineBlueprintSupport(CloudApiOptions options,
+    public InlineBlueprintLifecycle(CloudApiOptions options,
                                   BlueprintsApi blueprintsApi,
                                   ServerUrlResolver serverUrlResolver) {
         this.options = options;
@@ -117,13 +117,13 @@ public final class InlineBlueprintSupport {
      * @return false if the resource exists, or if the lookup failed. A lookup failure is added to
      * {@code createFailure} as suppressed.
      */
-    public boolean confirmNotCreated(ApiException createFailure, CreatedResourceCheck createdResource) {
+    public boolean confirmNotCreated(ApiException createFailure, CreatedResourceCheck createdResourceCheck) {
         if (!mayHaveCreatedResource(createFailure)) {
             return true;
         }
 
         try {
-            boolean resourceExists = waitForResource(createdResource);
+            boolean resourceExists = waitForResource(createdResourceCheck);
             return !resourceExists;
         } catch (ApiException lookupFailure) {
             createFailure.addSuppressed(ApiErrors.from(lookupFailure));
@@ -163,9 +163,9 @@ public final class InlineBlueprintSupport {
         return statusCode <= 0 || statusCode == 408 || statusCode == 429 || statusCode >= 500;
     }
 
-    private boolean waitForResource(CreatedResourceCheck createdResource) throws ApiException {
+    private boolean waitForResource(CreatedResourceCheck createdResourceCheck) throws ApiException {
         for (int attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt++) {
-            boolean resourceExists = createdResource.resourceExists();
+            boolean resourceExists = createdResourceCheck.resourceExists();
             if (resourceExists) {
                 return true;
             }

@@ -32,10 +32,10 @@ import java.util.Map;
  * <p>A group embedded in a server carries its deployment, scaling and workflows as untyped JSON
  * maps. The {@code mapEmbedded} methods throw when such a config is invalid.</p>
  */
-public final class ConfigResponseMapper {
+public final class ResponseConfigMapper {
     private static final Gson GSON = new Gson();
 
-    private ConfigResponseMapper() {
+    private ResponseConfigMapper() {
     }
 
     @Nullable
@@ -73,9 +73,9 @@ public final class ConfigResponseMapper {
             return null;
         }
         ScalingConfig scaling = new ScalingConfig();
-        scaling.setMinServers(valueOrZero(config.getMinServers()));
-        scaling.setMaxServers(valueOrZero(config.getMaxServers()));
-        scaling.setAvailableSlots(valueOrZero(config.getAvailableSlots()));
+        scaling.setMinServers(zeroIfNull(config.getMinServers()));
+        scaling.setMaxServers(zeroIfNull(config.getMaxServers()));
+        scaling.setAvailableSlots(zeroIfNull(config.getAvailableSlots()));
         if (config.getPlayerThreshold() != null) {
             scaling.setPlayerThreshold(config.getPlayerThreshold().doubleValue());
         }
@@ -159,7 +159,7 @@ public final class ConfigResponseMapper {
             ModelsDeploymentHost config = configs.get(i);
             hosts[i] = new DeploymentHost();
             hosts[i].setName(config.getName());
-            hosts[i].setPriority(valueOrZero(config.getPriority()));
+            hosts[i].setPriority(zeroIfNull(config.getPriority()));
         }
         return hosts;
     }
@@ -212,7 +212,7 @@ public final class ConfigResponseMapper {
         return when;
     }
 
-    private static int valueOrZero(@Nullable Integer value) {
+    private static int zeroIfNull(@Nullable Integer value) {
         return value != null ? value : 0;
     }
 }

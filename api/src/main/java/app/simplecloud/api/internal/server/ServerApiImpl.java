@@ -7,9 +7,9 @@ import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ApiErrors;
-import app.simplecloud.api.internal.web.ControllerCalls;
+import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.SubmittedCopy;
+import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.server.ServerQuery;
@@ -40,7 +40,7 @@ public class ServerApiImpl implements ServerApi {
     private final ServerReader serverReader;
     private final EmptyServerListLog emptyServerListLog;
     private final QueryCache cache;
-    private final ControllerCalls controller;
+    private final ControllerRequestRunner requestRunner;
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this.networkId = options.getNetworkId();
@@ -48,7 +48,7 @@ public class ServerApiImpl implements ServerApi {
         this.serverReader = new ServerReader(serversApi, networkId);
         this.emptyServerListLog = new EmptyServerListLog(options);
         this.cache = cache;
-        this.controller = new ControllerCalls(executor);
+        this.requestRunner = new ControllerRequestRunner(executor);
     }
 
     @Override
@@ -77,7 +77,7 @@ public class ServerApiImpl implements ServerApi {
         return ExactLookups.findOne(
                 cache,
                 ServerCacheKeys.byId(id),
-                () -> controller.call(() -> serverReader.findServerById(id))
+                () -> requestRunner.call(() -> serverReader.findServerById(id))
         );
     }
 
@@ -116,7 +116,7 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private CompletableFuture<List<Server>> fetchServers(ServerListRequest request) {
-        return controller.call(() -> serverReader.listServers(request));
+        return requestRunner.call(() -> serverReader.listServers(request));
     }
 
     private CompletableFuture<Server> fetchServerByNumericalId(ServerListRequest request, int numericalId) {
@@ -128,7 +128,7 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Void> stopServer(String id) {
-        return controller.run(() -> {
+        return requestRunner.run(() -> {
             serversApi.stopServer(networkId, id);
             invalidateServer(id);
         });
@@ -136,7 +136,7 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Server> updateServer(String id, UpdateServerRequest request) {
-        return controller.call(() -> {
+        return requestRunner.call(() -> {
             Server server = patchServer(id, request);
             cache.set(ServerCacheKeys.byId(id), server);
             invalidateServerLookups();
@@ -158,8 +158,8 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties) {
-        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
-        return controller.call(() -> {
+        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCollections.copyMap(properties);
+        return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = serversApi.patchServerProperties(networkId, id, request);
             invalidateServer(id);
@@ -169,8 +169,8 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys) {
-        ValueOrFailure<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
-        return controller.call(() -> {
+        ValueOrFailure<List<String>> submittedKeys = SubmittedCollections.copyList(keys);
+        return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = serversApi.deleteServerProperties(networkId, id, request);
             invalidateServer(id);

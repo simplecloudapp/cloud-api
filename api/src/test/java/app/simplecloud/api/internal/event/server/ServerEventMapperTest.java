@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ServerEventModelMapperTest {
+class ServerEventMapperTest {
     private static final long TIMESTAMP = 1_776_816_000L;
     private static final String EVENT_TIME = "2026-04-22T00:00:00Z";
 
@@ -110,7 +110,7 @@ class ServerEventModelMapperTest {
 
     @Test
     void mapServer_prefersExplicitStateOverRuntimeState() {
-        Server server = ServerEventModelMapper.mapServer(
+        Server server = ServerEventMapper.mapServer(
                 "network-1", "server-1", "", "", BASE, RUNTIME,
                 build.buf.gen.simplecloud.controller.v2.ServerState.SERVER_STATE_STOPPING,
                 null, null, TIMESTAMP);
@@ -121,7 +121,7 @@ class ServerEventModelMapperTest {
     @Test
     void mapServer_convertsEveryKnownState() {
         for (var state : build.buf.gen.simplecloud.controller.v2.ServerState.values()) {
-            Server server = ServerEventModelMapper.mapServer(
+            Server server = ServerEventMapper.mapServer(
                     "network-1", "server-1", "", "", BASE, RUNTIME, state, null, null, TIMESTAMP);
 
             if (state.name().equals("UNRECOGNIZED") || state.name().endsWith("_UNSPECIFIED")) {
@@ -184,7 +184,7 @@ class ServerEventModelMapperTest {
 
     @Test
     void mapServer_treatsBlankIdsAsMissing() {
-        Server server = ServerEventModelMapper.mapServer(
+        Server server = ServerEventMapper.mapServer(
                 "network-1", "server-1", " ", "", BASE, RUNTIME, null, null, null, TIMESTAMP);
 
         assertNull(server.getServerGroupId());
@@ -193,7 +193,7 @@ class ServerEventModelMapperTest {
 
     @Test
     void mapServer_ignoresConfigsWithoutBaseConfig() {
-        Server server = ServerEventModelMapper.mapServer(
+        Server server = ServerEventMapper.mapServer(
                 "network-1", "server-1", "group-1", "persistent-1", BASE, RUNTIME, null,
                 ServerGroupConfig.getDefaultInstance(), PersistentServerConfig.getDefaultInstance(), TIMESTAMP);
 
@@ -339,7 +339,7 @@ class ServerEventModelMapperTest {
 
     @Test
     void eventPersistentServer_readsConfigAndRuntime() {
-        Server server = ServerEventModelMapper.mapServer(
+        Server server = ServerEventMapper.mapServer(
                 "network-1", "server-1", "", "persistent-1", BASE, RUNTIME, null, null,
                 PersistentServerConfig.newBuilder().setBaseConfig(BASE).setDeploymentHost("host-2").build(),
                 TIMESTAMP);
@@ -399,7 +399,7 @@ class ServerEventModelMapperTest {
             ServerRuntimeInfo runtime,
             ServerGroupConfig groupConfig
     ) {
-        return ServerEventModelMapper.mapServer(
+        return ServerEventMapper.mapServer(
                 "network-1", "server-1", "group-1", "", config, runtime, null, groupConfig, null, TIMESTAMP);
     }
 
@@ -416,7 +416,7 @@ class ServerEventModelMapperTest {
                 .setBaseConfig(base)
                 .setDeploymentHost(deploymentHost)
                 .build();
-        return ServerEventModelMapper.mapServer(
+        return ServerEventMapper.mapServer(
                 "network-1", "server-1", "", "persistent-1", base, runtime, null, null, config, TIMESTAMP
         ).getPersistentServer();
     }

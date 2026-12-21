@@ -11,54 +11,54 @@ import java.util.Set;
 
 public final class NatsSession implements NatsClient, AutoCloseable {
 
-    private final SharedNatsConnection connection;
+    private final SharedNatsConnection sharedConnection;
     private final Set<Long> dispatcherIds = new LinkedHashSet<>();
     private volatile boolean closed;
 
-    NatsSession(SharedNatsConnection connection) {
-        this.connection = connection;
+    NatsSession(SharedNatsConnection sharedConnection) {
+        this.sharedConnection = sharedConnection;
     }
 
     @Override
     public boolean isConnected() {
-        return !closed && connection.status() == Connection.Status.CONNECTED;
+        return !closed && sharedConnection.getStatus() == Connection.Status.CONNECTED;
     }
 
     @Override
     public void publish(String subject, byte[] data) {
         requireOpen();
-        connection.current().publish(subject, data);
+        sharedConnection.requireConnection().publish(subject, data);
     }
 
     @Override
     public Message request(String subject, byte[] data, Duration timeout) throws InterruptedException {
         requireOpen();
-        return connection.current().request(subject, data, timeout);
+        return sharedConnection.requireConnection().request(subject, data, timeout);
     }
 
     @Override
     public synchronized NatsDispatcher openDispatcher() {
         requireOpen();
-        long id = connection.openDispatcher();
+        long id = sharedConnection.openDispatcher();
         dispatcherIds.add(id);
         return new SessionDispatcher(this, id);
     }
 
     Subscription subscribe(long id, String subject, MessageHandler handler) {
         requireOpen();
-        return connection.subscribe(id, subject, handler);
+        return sharedConnection.subscribe(id, subject, handler);
     }
 
     synchronized void closeDispatcher(long id) {
         dispatcherIds.remove(id);
-        connection.closeDispatcher(id);
+        sharedConnection.closeDispatcher(id);
     }
 
     @Override
     public synchronized void close() {
         closed = true;
         for (long id : dispatcherIds) {
-            connection.closeDispatcher(id);
+            sharedConnection.closeDispatcher(id);
         }
         dispatcherIds.clear();
     }

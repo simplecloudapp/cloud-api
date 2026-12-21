@@ -17,9 +17,9 @@ final class NatsReconnector {
     private static final Logger LOGGER = Logger.getLogger(NatsReconnector.class.getName());
     private static final Duration MAX_RETRY_DELAY = Duration.ofSeconds(30);
 
-    private final SharedNatsConnection connection;
+    private final SharedNatsConnection sharedConnection;
     private final NatsConnector connector;
-    private final Duration replacementDelay;
+    private final Duration failoverReconnectAfter;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("simplecloud-nats-failover-reconnect").factory()
     );
@@ -27,10 +27,10 @@ final class NatsReconnector {
     private long disconnectedSince;
     private volatile Duration retryDelay = Duration.ofSeconds(1);
 
-    NatsReconnector(SharedNatsConnection connection, NatsConnector connector, Duration replacementDelay) {
-        this.connection = connection;
+    NatsReconnector(SharedNatsConnection sharedConnection, NatsConnector connector, Duration failoverReconnectAfter) {
+        this.sharedConnection = sharedConnection;
         this.connector = connector;
-        this.replacementDelay = replacementDelay == null ? Duration.ofSeconds(30) : replacementDelay;
+        this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
     }
 
     void start() {
@@ -42,7 +42,7 @@ final class NatsReconnector {
     }
 
     private void connectIfNeeded() {
-        if (connection.status() == Status.CONNECTED) {
+        if (sharedConnection.getStatus() == Status.CONNECTED) {
             resumeMonitoring();
             return;
         }
@@ -69,7 +69,7 @@ final class NatsReconnector {
         Connection candidate = connector.connect();
         RetiredConnection previous;
         try {
-            previous = connection.bindAndSwitch(candidate);
+            previous = sharedConnection.bindAndSwitch(candidate);
         } catch (RuntimeException failure) {
             candidate.close();
             throw failure;
@@ -98,7 +98,7 @@ final class NatsReconnector {
     private void checkConnection() {
         Status status;
         try {
-            status = connection.status();
+            status = sharedConnection.getStatus();
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to monitor NATS connection state", e);
             scheduleCheck();
@@ -124,8 +124,8 @@ final class NatsReconnector {
             disconnectedSince = now;
         }
         Duration outage = Duration.ofNanos(now - disconnectedSince);
-        if (replacementDelay.isPositive() && outage.compareTo(replacementDelay) >= 0) {
-            LOGGER.warning("Forcing full NATS reconnect: connection stayed " + status + " for at least " + replacementDelay);
+        if (failoverReconnectAfter.isPositive() && outage.compareTo(failoverReconnectAfter) >= 0) {
+            LOGGER.warning("Forcing full NATS reconnect: connection stayed " + status + " for at least " + failoverReconnectAfter);
             connectIfNeeded();
             return;
         }

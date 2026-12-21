@@ -16,16 +16,16 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class ControllerCallsTest {
+class ControllerRequestRunnerTest {
 
-    private final ControllerCalls controller = new ControllerCalls(Runnable::run);
+    private final ControllerRequestRunner requestRunner = new ControllerRequestRunner(Runnable::run);
 
     @Test
     void call_runsOnlyOnTheGivenExecutor() {
         List<Runnable> queued = new ArrayList<>();
-        ControllerCalls queuedController = new ControllerCalls(queued::add);
+        ControllerRequestRunner queuedRequestRunner = new ControllerRequestRunner(queued::add);
 
-        CompletableFuture<String> answer = queuedController.call(() -> "answer");
+        CompletableFuture<String> answer = queuedRequestRunner.call(() -> "answer");
 
         assertFalse(answer.isDone());
         queued.getFirst().run();
@@ -34,7 +34,7 @@ class ControllerCallsTest {
 
     @Test
     void call_withControllerNotFound_failsAsNotFound() {
-        CompletableFuture<String> answer = controller.call(() -> {
+        CompletableFuture<String> answer = requestRunner.call(() -> {
             throw controllerError(404);
         });
 
@@ -45,7 +45,7 @@ class ControllerCallsTest {
     void call_withOtherException_failsWithItUnchanged() {
         IllegalArgumentException invalid = new IllegalArgumentException("limit");
 
-        CompletableFuture<String> answer = controller.call(() -> {
+        CompletableFuture<String> answer = requestRunner.call(() -> {
             throw invalid;
         });
 
@@ -55,7 +55,7 @@ class ControllerCallsTest {
 
     @Test
     void run_withControllerError_failsLikeCall() {
-        CompletableFuture<Void> answer = controller.run(() -> {
+        CompletableFuture<Void> answer = requestRunner.run(() -> {
             throw controllerError(409);
         });
 
@@ -66,9 +66,9 @@ class ControllerCallsTest {
     void run_cancelledBeforeItStarts_doesNotExecute() {
         List<Runnable> queued = new ArrayList<>();
         List<String> executed = new ArrayList<>();
-        ControllerCalls queuedController = new ControllerCalls(queued::add);
+        ControllerRequestRunner queuedRequestRunner = new ControllerRequestRunner(queued::add);
 
-        queuedController.run(() -> executed.add("request")).cancel(false);
+        queuedRequestRunner.run(() -> executed.add("request")).cancel(false);
         queued.getFirst().run();
 
         assertEquals(List.of(), executed);
@@ -76,7 +76,7 @@ class ControllerCallsTest {
 
     @Test
     void callOrEmptyIfNotFound_withControllerNotFound_answersEmpty() {
-        CompletableFuture<Optional<String>> answer = controller.callOrEmptyIfNotFound(() -> {
+        CompletableFuture<Optional<String>> answer = requestRunner.callOrEmptyIfNotFound(() -> {
             throw controllerError(404);
         });
 
@@ -85,14 +85,14 @@ class ControllerCallsTest {
 
     @Test
     void callOrEmptyIfNotFound_withNull_answersEmpty() {
-        CompletableFuture<Optional<String>> answer = controller.callOrEmptyIfNotFound(() -> null);
+        CompletableFuture<Optional<String>> answer = requestRunner.callOrEmptyIfNotFound(() -> null);
 
         assertEquals(Optional.empty(), answer.join());
     }
 
     @Test
     void callOrEmptyIfNotFound_withOtherControllerError_fails() {
-        CompletableFuture<Optional<String>> answer = controller.callOrEmptyIfNotFound(() -> {
+        CompletableFuture<Optional<String>> answer = requestRunner.callOrEmptyIfNotFound(() -> {
             throw controllerError(503);
         });
 

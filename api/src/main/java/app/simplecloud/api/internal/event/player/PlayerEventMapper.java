@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.event.player;
 
-import app.simplecloud.api.internal.ProtoConversionUtil;
+import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.player.CloudPlayerImpl;
 import app.simplecloud.api.player.CloudPlayer;
@@ -12,9 +12,9 @@ import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 import java.time.Instant;
 import java.util.UUID;
 
-final class PlayerEventModelMapper {
+final class PlayerEventMapper {
 
-    private PlayerEventModelMapper() {
+    private PlayerEventMapper() {
     }
 
     static CloudPlayer mapPlayer(
@@ -54,9 +54,9 @@ final class PlayerEventModelMapper {
 
     static PlayerClientSettings mapClientSettings(build.buf.gen.simplecloud.player.v2.PlayerClientSettings proto) {
         PlayerClientSettings settings = new PlayerClientSettings();
-        settings.setChatMode(PlayerClientSettings.ChatMode.parse(ProtoConversionUtil.convertChatModeToString(proto.getChatMode())));
+        settings.setChatMode(PlayerClientSettings.ChatMode.parse(ProtoEnumMapper.mapChatModeName(proto.getChatMode())));
         settings.setLocale(emptyToNull(proto.getLocale()));
-        settings.setMainHand(PlayerClientSettings.MainHand.parse(ProtoConversionUtil.convertMainHandToString(proto.getMainHand())));
+        settings.setMainHand(PlayerClientSettings.MainHand.parse(ProtoEnumMapper.mapMainHandName(proto.getMainHand())));
         settings.setViewDistance(proto.getViewDistance());
         settings.setChatColors(proto.getChatColors());
         settings.setClientListingAllowed(proto.getClientListingAllowed());

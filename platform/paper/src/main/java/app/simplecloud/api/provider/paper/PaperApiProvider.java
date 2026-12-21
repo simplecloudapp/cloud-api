@@ -2,7 +2,7 @@ package app.simplecloud.api.provider.paper;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.PlatformClient;
-import app.simplecloud.api.internal.integration.adventure.AdventureIntegration;
+import app.simplecloud.api.internal.integration.adventure.AdventureActionHandler;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
@@ -11,25 +11,25 @@ import org.bukkit.plugin.java.JavaPlugin;
 public class PaperApiProvider extends JavaPlugin {
 
     private PlatformClient client;
-    private AdventureIntegration adventureIntegration;
+    private AdventureActionHandler adventureActionHandler;
     private HeapUsageReporter heapUsageReporter;
 
     @Override
     public void onEnable() {
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.nats();
-        String networkId = client.api().getNetworkId();
+        NatsClient nats = client.getNatsClient();
+        String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
-        this.adventureIntegration = new AdventureIntegration(
+        this.adventureActionHandler = new AdventureActionHandler(
                 nats,
                 networkId,
                 new PaperPlayerAudiences(),
                 serverId,
                 groupName
         );
-        adventureIntegration.start();
+        adventureActionHandler.start();
 
         this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
         heapUsageReporter.start();
@@ -42,8 +42,8 @@ public class PaperApiProvider extends JavaPlugin {
         if (heapUsageReporter != null) {
             heapUsageReporter.stop();
         }
-        if (adventureIntegration != null) {
-            adventureIntegration.stop();
+        if (adventureActionHandler != null) {
+            adventureActionHandler.stop();
         }
         if (client != null) {
             client.close();

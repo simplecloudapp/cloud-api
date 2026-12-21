@@ -26,7 +26,7 @@ final class GroupReader {
         ModelsListServerGroupsResponse response = serverGroupsApi.listServerGroups(
                 networkId, null, null, type, request.tag(), null, null, null, request.limit(), null
         );
-        return summariesIn(response).stream()
+        return extractSummaries(response).stream()
                 .<Group>map(GroupImpl::new)
                 .toList();
     }
@@ -75,10 +75,10 @@ final class GroupReader {
         ModelsListServerGroupsResponse response = serverGroupsApi.listServerGroups(
                 networkId, id, name, null, null, null, null, null, null, null
         );
-        return summariesIn(response);
+        return extractSummaries(response);
     }
 
-    private static List<ModelsServerGroupSummary> summariesIn(ModelsListServerGroupsResponse response) {
+    private static List<ModelsServerGroupSummary> extractSummaries(ModelsListServerGroupsResponse response) {
         List<ModelsServerGroupSummary> groups = response.getServerGroups();
         return groups != null ? groups : List.of();
     }

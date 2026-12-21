@@ -35,7 +35,7 @@ class ServerStoppedEventImpl implements ServerStoppedEvent {
             if (!delegate.hasConfig() && !delegate.hasGroupConfig() && !delegate.hasPersistentServerConfig()) {
                 throw new IllegalStateException("Server data is not available in ServerStoppedEvent");
             }
-            server = ServerEventModelMapper.mapServer(
+            server = ServerEventMapper.mapServer(
                     delegate.getNetworkId(),
                     delegate.getServerId(),
                     delegate.getServerGroupId(),

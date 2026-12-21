@@ -488,7 +488,7 @@ class SharedResourcesTest {
     }
 
     private static Connection currentBrokerConnection(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Object connection = field(manager, "connection", Object.class);
+        Object connection = field(manager, "sharedConnection", Object.class);
         return field(connection, "current", Connection.class);
     }
 
@@ -497,7 +497,7 @@ class SharedResourcesTest {
     }
 
     private static int dispatcherCount(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Object connection = field(manager, "connection", Object.class);
+        Object connection = field(manager, "sharedConnection", Object.class);
         synchronized (connection) {
             return field(connection, "dispatchers", Map.class).size();
         }
@@ -505,7 +505,7 @@ class SharedResourcesTest {
 
     private static OkHttpClient httpClient(CloudApi api) throws ReflectiveOperationException {
         ClientResources resources = field(api, "resources", ClientResources.class);
-        return resources.http().getHttpClient();
+        return resources.getApiClient().getHttpClient();
     }
 
     private static <T> T field(Object owner, String name, Class<T> type) throws ReflectiveOperationException {

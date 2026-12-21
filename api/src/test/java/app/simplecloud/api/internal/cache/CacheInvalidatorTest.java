@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class CacheEventListenerTest {
+class CacheInvalidatorTest {
 
     private static final long LONG_WINDOW_MS = 60_000;
     private static final long SHORT_WINDOW_MS = 50;
@@ -88,7 +88,7 @@ class CacheEventListenerTest {
     void event_invalidatesItsEntityAndLists(String handler, Set<QueryKey> expectedKeys, Set<QueryKey> expectedPatterns) {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(cache, LONG_WINDOW_MS);
         listener.subscribeTo(eventApi);
 
         eventApi.fire(handler);
@@ -102,7 +102,7 @@ class CacheEventListenerTest {
     void subscribesToEveryCacheRelevantEvent() {
         FakeEventApi eventApi = new FakeEventApi();
 
-        CacheEventListener listener = new CacheEventListener(new RecordingCache(), LONG_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(new RecordingCache(), LONG_WINDOW_MS);
         listener.subscribeTo(eventApi);
 
         Set<String> expectedHandlers = eventsAndTheirInvalidations()
@@ -116,7 +116,7 @@ class CacheEventListenerTest {
     void eventsInsideOneWindow_areAppliedOnce() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(cache, LONG_WINDOW_MS);
         listener.subscribeTo(eventApi);
 
         eventApi.fire("server.onUpdated");
@@ -140,7 +140,7 @@ class CacheEventListenerTest {
         // one sleep overshoots by the whole window.
         long batchWindowMs = 300;
         long eventIntervalMs = 10;
-        CacheEventListener listener = new CacheEventListener(cache, batchWindowMs);
+        CacheInvalidator listener = new CacheInvalidator(cache, batchWindowMs);
         listener.subscribeTo(eventApi);
 
         long giveUpAfterMs = 5_000;
@@ -159,7 +159,7 @@ class CacheEventListenerTest {
     void shutdown_flushesInvalidationsQueuedBeforeShutdown() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(cache, LONG_WINDOW_MS);
         listener.subscribeTo(eventApi);
 
         eventApi.fire("server.onUpdated");
@@ -173,7 +173,7 @@ class CacheEventListenerTest {
     void shutdown_ignoresEventCallbackAlreadyQueuedByDispatcher() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, SHORT_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(cache, SHORT_WINDOW_MS);
         listener.subscribeTo(eventApi);
 
         listener.shutdown();
@@ -187,7 +187,7 @@ class CacheEventListenerTest {
     void shutdownFlushesPendingChangesEvenIfUnsubscribingFails() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi events = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(cache, LONG_WINDOW_MS);
         listener.subscribeTo(events);
         events.fire("server.onUpdated");
         events.failOnClose = true;
@@ -200,7 +200,7 @@ class CacheEventListenerTest {
     @Test
     void shutdown_closesEverySubscription() {
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(new RecordingCache(), LONG_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(new RecordingCache(), LONG_WINDOW_MS);
         listener.subscribeTo(eventApi);
 
         listener.shutdown();
@@ -211,7 +211,7 @@ class CacheEventListenerTest {
     @Test
     void shutdown_calledTwice_closesSubscriptionsOnce() {
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(new RecordingCache(), LONG_WINDOW_MS);
+        CacheInvalidator listener = new CacheInvalidator(new RecordingCache(), LONG_WINDOW_MS);
         listener.subscribeTo(eventApi);
 
         listener.shutdown();

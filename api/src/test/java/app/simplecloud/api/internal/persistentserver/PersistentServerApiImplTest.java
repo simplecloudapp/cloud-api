@@ -6,7 +6,7 @@ import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -134,7 +134,7 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        InlineBlueprintSupport.ServerUrlResolver manifest = (software, version) -> {
+        InlineBlueprintLifecycle.ServerUrlResolver manifest = (software, version) -> {
             if ("velocity".equals(software) && "3.4.0-SNAPSHOT".equals(version)) {
                 return "https://example.com/velocity-3.4.0-SNAPSHOT.jar";
             }
@@ -144,7 +144,7 @@ class PersistentServerApiImplTest {
                 options(),
                 new NoOpQueryCache(),
                 persistentServersApi,
-                new InlineBlueprintSupport(options(), blueprintsApi, manifest),
+                new InlineBlueprintLifecycle(options(), blueprintsApi, manifest),
                 ForkJoinPool.commonPool()
         );
 
@@ -346,7 +346,7 @@ class PersistentServerApiImplTest {
                 options(),
                 new NoOpQueryCache(),
                 persistentServersApi,
-                new InlineBlueprintSupport(options(), blueprintsApi),
+                new InlineBlueprintLifecycle(options(), blueprintsApi),
                 ForkJoinPool.commonPool()
         );
     }

@@ -2,7 +2,7 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.WorkflowsConfig;
-import app.simplecloud.api.internal.config.ConfigWriteMapper;
+import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -45,9 +45,9 @@ final class PersistentServerWriteMapper {
         result.setServerhostId(request.getServerhostId());
         result.setProperties(defaults.defaultProperties(request.getProperties()));
         result.setTags(defaults.defaultTags(request.getName(), request.getTags()));
-        result.setWorkflows(ConfigWriteMapper.mapWorkflows(workflows));
+        result.setWorkflows(RequestConfigMapper.mapWorkflows(workflows));
         if (request.getSource() != null) {
-            result.setSource(ConfigWriteMapper.mapSource(request.getSource()));
+            result.setSource(RequestConfigMapper.mapSource(request.getSource()));
         }
         return result;
     }
@@ -68,10 +68,10 @@ final class PersistentServerWriteMapper {
             patch.setType(ModelsPatchPersistentServerRequest.TypeEnum.valueOf(request.getType().name()));
         }
         if (request.getSource() != null) {
-            patch.setSource(ConfigWriteMapper.mapSource(request.getSource()));
+            patch.setSource(RequestConfigMapper.mapSource(request.getSource()));
         }
         if (request.getWorkflows() != null) {
-            patch.setWorkflows(ConfigWriteMapper.mapWorkflows(request.getWorkflows()));
+            patch.setWorkflows(RequestConfigMapper.mapWorkflows(request.getWorkflows()));
         }
         return patch;
     }

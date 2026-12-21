@@ -9,14 +9,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** One ordered group of handlers. Several callers may subscribe to the same subject. */
-final class DispatcherSubscriptions {
+final class BoundDispatcher {
 
     private final Map<NatsRegistration, Subscription> subscriptions = new LinkedHashMap<>();
     private final Connection connection;
     private Dispatcher dispatcher;
     private volatile boolean delivering;
 
-    DispatcherSubscriptions(Connection connection) {
+    BoundDispatcher(Connection connection) {
         this.connection = connection;
     }
 
@@ -46,8 +46,8 @@ final class DispatcherSubscriptions {
         }
     }
 
-    DispatcherSubscriptions bindTo(Connection connection) {
-        DispatcherSubscriptions replacement = new DispatcherSubscriptions(connection);
+    BoundDispatcher rebindTo(Connection connection) {
+        BoundDispatcher replacement = new BoundDispatcher(connection);
         for (NatsRegistration registration : subscriptions.keySet()) {
             replacement.bind(registration);
         }

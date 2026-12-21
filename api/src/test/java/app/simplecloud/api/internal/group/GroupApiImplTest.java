@@ -16,7 +16,7 @@ import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.group.UpdateGroupRequest;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.web.ApiException;
@@ -197,7 +197,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        InlineBlueprintSupport.ServerUrlResolver manifest = (software, version) -> {
+        InlineBlueprintLifecycle.ServerUrlResolver manifest = (software, version) -> {
             if ("paper".equals(software) && "1.21.11".equals(version)) {
                 return "https://example.com/paper-1.21.11.jar";
             }
@@ -207,7 +207,7 @@ class GroupApiImplTest {
                 options(),
                 new NoOpQueryCache(),
                 serverGroupsApi,
-                new InlineBlueprintSupport(options(), blueprintsApi, manifest),
+                new InlineBlueprintLifecycle(options(), blueprintsApi, manifest),
                 ForkJoinPool.commonPool()
         );
 
@@ -488,7 +488,7 @@ class GroupApiImplTest {
         GroupApiImpl api = groupApi(cache, serverGroupsApi, blueprintsApi);
 
         CompletionException failure = assertThrows(CompletionException.class, () -> api.deleteGroup(GROUP_ID).join());
-        cache.shutdown();
+        cache.close();
 
         assertSame(blueprintsApi.deleteFailure, failure.getCause().getCause());
         assertEquals(1, serverGroupsApi.deleteCalls);
@@ -535,7 +535,7 @@ class GroupApiImplTest {
                 options(),
                 cache,
                 serverGroupsApi,
-                new InlineBlueprintSupport(options(), blueprintsApi),
+                new InlineBlueprintLifecycle(options(), blueprintsApi),
                 ForkJoinPool.commonPool()
         );
     }

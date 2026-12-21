@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Adventure integration for server plugins.
  * Handles adventure actions (messages, titles, sounds, boss bars) from remote sources.
  */
-public class AdventureIntegration {
+public class AdventureActionHandler {
 
     private final NatsClient nats;
     private final String networkId;
@@ -34,7 +34,7 @@ public class AdventureIntegration {
     /**
      * Creates an integration for actions sent to a player on this server, to this server, or to its group.
      */
-    public AdventureIntegration(
+    public AdventureActionHandler(
             NatsClient nats, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName
     ) {
         this.nats = nats;

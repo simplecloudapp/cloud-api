@@ -36,11 +36,11 @@ class FlushBeforeCloseIntegrationTest {
             NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
-            try (NatsSession connection = manager.openSession()) {
-                awaitConnected(connection);
+            try (NatsSession session = manager.openSession()) {
+                awaitConnected(session);
                 byte[] payload = new byte[MESSAGE_SIZE];
                 for (int i = 0; i < MESSAGE_COUNT; i++) {
-                    connection.publish(subject, payload);
+                    session.publish(subject, payload);
                 }
             } finally {
                 manager.shutdown();
@@ -67,17 +67,17 @@ class FlushBeforeCloseIntegrationTest {
                     .disableCache()
                     .build();
             try (PlatformClient client = PlatformClient.open(options)) {
-                NatsClient connection = client.nats();
-                awaitConnected(connection);
+                NatsClient natsClient = client.getNatsClient();
+                awaitConnected(natsClient);
                 CountDownLatch taskStarted = new CountDownLatch(1);
-                client.executor().execute(() -> {
+                client.getExecutor().execute(() -> {
                     taskStarted.countDown();
                     try {
                         Thread.sleep(PUBLISH_DELAY);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
-                    connection.publish(subject, new byte[]{1});
+                    natsClient.publish(subject, new byte[]{1});
                 });
                 assertTrue(taskStarted.await(5, TimeUnit.SECONDS));
             }
@@ -99,11 +99,11 @@ class FlushBeforeCloseIntegrationTest {
         }
     }
 
-    private static void awaitConnected(NatsClient connection) throws InterruptedException {
+    private static void awaitConnected(NatsClient natsClient) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (!connection.isConnected() && System.nanoTime() < deadline) {
+        while (!natsClient.isConnected() && System.nanoTime() < deadline) {
             Thread.sleep(10);
         }
-        assertTrue(connection.isConnected(), "NATS connection timed out");
+        assertTrue(natsClient.isConnected(), "NATS connection timed out");
     }
 }

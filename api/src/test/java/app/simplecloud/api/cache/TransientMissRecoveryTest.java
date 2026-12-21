@@ -39,7 +39,7 @@ class TransientMissRecoveryTest {
 
     @AfterEach
     void shutdownCache() {
-        cache.shutdown();
+        cache.close();
     }
 
     /**
@@ -271,7 +271,7 @@ class TransientMissRecoveryTest {
 
             assertInstanceOf(CloudApiException.class, error.getCause());
         } finally {
-            shortTimeoutCache.shutdown();
+            shortTimeoutCache.close();
         }
     }
 
@@ -302,7 +302,7 @@ class TransientMissRecoveryTest {
             assertNull(serversDisabledCache.get(KEY));
             assertEquals(0, stats.getHitCount() + stats.getStaleHitCount() + stats.getMissCount());
         } finally {
-            serversDisabledCache.shutdown();
+            serversDisabledCache.close();
         }
     }
 

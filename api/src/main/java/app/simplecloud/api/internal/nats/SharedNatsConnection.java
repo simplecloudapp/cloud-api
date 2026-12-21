@@ -11,7 +11,7 @@ import java.util.Map;
 final class SharedNatsConnection {
 
     private final String url;
-    private Map<Long, DispatcherSubscriptions> dispatchers = new LinkedHashMap<>();
+    private Map<Long, BoundDispatcher> dispatchers = new LinkedHashMap<>();
     private volatile Connection current;
     private long nextDispatcherId;
     private boolean closed;
@@ -20,12 +20,12 @@ final class SharedNatsConnection {
         this.url = url;
     }
 
-    Connection.Status status() {
+    Connection.Status getStatus() {
         Connection connection = current;
         return connection == null ? Connection.Status.DISCONNECTED : connection.getStatus();
     }
 
-    Connection current() {
+    Connection requireConnection() {
         Connection connection = current;
         if (connection == null) {
             throw new CloudApiException(CloudApiException.Reason.UNAVAILABLE,
@@ -37,7 +37,7 @@ final class SharedNatsConnection {
     synchronized long openDispatcher() {
         requireOpen();
         long id = nextDispatcherId++;
-        DispatcherSubscriptions dispatcher = new DispatcherSubscriptions(current);
+        BoundDispatcher dispatcher = new BoundDispatcher(current);
         dispatcher.startDelivery();
         dispatchers.put(id, dispatcher);
         return id;
@@ -45,7 +45,7 @@ final class SharedNatsConnection {
 
     synchronized Subscription subscribe(long dispatcherId, String subject, MessageHandler handler) {
         requireOpen();
-        DispatcherSubscriptions dispatcher = dispatchers.get(dispatcherId);
+        BoundDispatcher dispatcher = dispatchers.get(dispatcherId);
         if (dispatcher == null) {
             throw new IllegalStateException("Dispatcher is closed");
         }
@@ -54,14 +54,14 @@ final class SharedNatsConnection {
     }
 
     private synchronized void unsubscribe(long dispatcherId, NatsRegistration registration) {
-        DispatcherSubscriptions dispatcher = dispatchers.get(dispatcherId);
+        BoundDispatcher dispatcher = dispatchers.get(dispatcherId);
         if (dispatcher != null) {
             dispatcher.unsubscribe(registration);
         }
     }
 
     synchronized void closeDispatcher(long dispatcherId) {
-        DispatcherSubscriptions removed = dispatchers.remove(dispatcherId);
+        BoundDispatcher removed = dispatchers.remove(dispatcherId);
         if (removed != null) {
             removed.close();
         }
@@ -70,21 +70,21 @@ final class SharedNatsConnection {
     // Registration and cancellation use the same lock. A failed bind leaves the old dispatchers in place.
     synchronized RetiredConnection bindAndSwitch(Connection candidate) {
         requireOpen();
-        Map<Long, DispatcherSubscriptions> replacements = new LinkedHashMap<>();
+        Map<Long, BoundDispatcher> replacements = new LinkedHashMap<>();
         for (var entry : dispatchers.entrySet()) {
-            replacements.put(entry.getKey(), entry.getValue().bindTo(candidate));
+            replacements.put(entry.getKey(), entry.getValue().rebindTo(candidate));
         }
         RetiredConnection previous = new RetiredConnection(current);
         dispatchers = replacements;
         // A handler on the new connection can send a reply as soon as it starts.
         current = candidate;
-        for (DispatcherSubscriptions dispatcher : dispatchers.values()) {
+        for (BoundDispatcher dispatcher : dispatchers.values()) {
             dispatcher.startDelivery();
         }
         return previous;
     }
 
-    synchronized RetiredConnection stopAcceptingConnections() {
+    synchronized RetiredConnection retireConnection() {
         closed = true;
         return new RetiredConnection(current);
     }

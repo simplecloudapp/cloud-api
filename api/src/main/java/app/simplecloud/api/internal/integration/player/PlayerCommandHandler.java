@@ -99,7 +99,7 @@ public class PlayerCommandHandler {
             // Every proxy receives the request; only the proxy holding the player answers.
             if (player.isEmpty()) return;
 
-            Optional<String> proxyServerName = proxyServerNameOf(request);
+            Optional<String> proxyServerName = findProxyServerName(request);
             if (proxyServerName.isEmpty()) {
                 sendConnectResponse(msg, CloudPlayer.ConnectResult.SERVER_NOT_FOUND);
                 return;
@@ -119,7 +119,7 @@ public class PlayerCommandHandler {
      * Returns the name under which this proxy registered the requested server.
      * A server ID is mapped through {@link ProxyServerNames}; if both an ID and a name are set, the ID wins.
      */
-    private static Optional<String> proxyServerNameOf(ConnectPlayerRequest request) {
+    private static Optional<String> findProxyServerName(ConnectPlayerRequest request) {
         if (request.getServerId().isEmpty()) {
             return Optional.of(request.getServerName());
         }

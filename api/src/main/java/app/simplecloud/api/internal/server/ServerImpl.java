@@ -3,8 +3,8 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.internal.ProtoConversionUtil;
-import app.simplecloud.api.internal.config.ConfigEventMapper;
+import app.simplecloud.api.internal.ProtoEnumMapper;
+import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -92,8 +92,8 @@ public class ServerImpl implements Server {
         if (config != null) {
             this.minMemory = config.getMinMemory();
             this.maxMemory = config.getMaxMemory();
-            this.maxPlayers = ConfigEventMapper.selectMaxPlayers(config, runtimeInfo);
-            this.properties = ConfigEventMapper.mapProperties(config);
+            this.maxPlayers = EventConfigMapper.selectMaxPlayers(config, runtimeInfo);
+            this.properties = EventConfigMapper.mapProperties(config);
         } else {
             this.minMemory = null;
             this.maxMemory = null;
@@ -314,10 +314,10 @@ public class ServerImpl implements Server {
             @Nullable ServerRuntimeInfo runtimeInfo
     ) {
         if (eventState != null) {
-            return ProtoConversionUtil.convertServerState(eventState);
+            return ProtoEnumMapper.mapServerState(eventState);
         }
         if (runtimeInfo != null) {
-            return ProtoConversionUtil.convertServerState(runtimeInfo.getState());
+            return ProtoEnumMapper.mapServerState(runtimeInfo.getState());
         }
         return null;
     }
