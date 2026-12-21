@@ -37,10 +37,10 @@ public final class NatsFailoverConnectionManager {
     private final String networkId;
     private final String networkSecret;
     private final Duration failoverReconnectAfter;
-    private final SimpleCloudNatsListener natsListener;
 
-    private final CompletableFuture<Void> firstConnection = new CompletableFuture<>();
-    private final AtomicReference<Connection> connectionRef;
+    private final ActiveNatsConnection activeConnection = new ActiveNatsConnection();
+    private final NatsConnectionLifecycle lifecycle = new NatsConnectionLifecycle(activeConnection);
+    private final SimpleCloudNatsListener natsListener = new SimpleCloudNatsListener(lifecycle);
     private final Connection connectionProxy;
     private final List<DispatcherProxyState> dispatchers = new CopyOnWriteArrayList<>();
     private final Object bindLock = new Object();
@@ -73,8 +73,6 @@ public final class NatsFailoverConnectionManager {
         this.networkSecret = networkSecret;
         this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
         this.natsThreads = natsThreads;
-        this.connectionRef = new AtomicReference<>(null);
-        this.natsListener = new SimpleCloudNatsListener(connectionRef);
         this.connectionProxy = createConnectionProxy();
 
         this.monitorExecutor = Executors.newSingleThreadScheduledExecutor(daemonFactory("simplecloud-nats-failover-monitor"));
@@ -103,12 +101,11 @@ public final class NatsFailoverConnectionManager {
     }
 
     public NatsBrokerConnection getBrokerConnection() {
-        return natsListener;
+        return activeConnection;
     }
 
     public void startSubscriber(NatsSubscriber subscriber) {
-        natsListener.startSubscriber(subscriber, connectionProxy);
-        firstConnection.thenRunAsync(subscriber::onFirstConnection, Thread::startVirtualThread);
+        lifecycle.startSubscriber(subscriber, connectionProxy);
     }
 
     public void shutdown() {
@@ -117,10 +114,10 @@ public final class NatsFailoverConnectionManager {
         Connection connection;
         synchronized (bindLock) {
             shutdown = true;
-            connection = connectionRef.get();
+            connection = activeConnection.current();
         }
         try {
-            natsListener.closeSubscribers();
+            lifecycle.closeSubscribers();
         } finally {
             closeConnectionAndThreads(connection);
         }
@@ -166,7 +163,7 @@ public final class NatsFailoverConnectionManager {
 
     private void monitorConnection() {
         try {
-            Connection connection = connectionRef.get();
+            Connection connection = activeConnection.current();
             if (connection == null) {
                 reconnectingSince.set(-1);
                 scheduleReconnect("no NATS connection has been established", false);
@@ -252,7 +249,7 @@ public final class NatsFailoverConnectionManager {
     }
 
     private void connectIfNeeded(boolean initialConnection) throws IOException, InterruptedException {
-        if (natsListener.isConnected()) {
+        if (activeConnection.isConnected()) {
             return;
         }
 
@@ -265,7 +262,7 @@ public final class NatsFailoverConnectionManager {
                 return;
             }
             // jnats can recover the original connection while we open its replacement.
-            if (natsListener.isConnected()) {
+            if (activeConnection.isConnected()) {
                 newConnection.close();
                 return;
             }
@@ -275,10 +272,12 @@ public final class NatsFailoverConnectionManager {
                 newConnection.close();
                 throw rebindException;
             }
-            oldConnection = natsListener.switchTo(newConnection);
+            oldConnection = lifecycle.switchTo(newConnection);
         }
 
-        firstConnection.complete(null);
+        if (oldConnection == null) {
+            lifecycle.onFirstConnection();
+        }
         // Draining flushes the old connection, which blocks while it is down, so it must not hold bindLock.
         drainQuietly(previousDispatchers);
         if (oldConnection != null && oldConnection != newConnection) {
@@ -354,7 +353,7 @@ public final class NatsFailoverConnectionManager {
                         // A failover must not replace or close the connection while it removes this dispatcher.
                         synchronized (bindLock) {
                             Dispatcher delegate = dispatcherState.close();
-                            Connection connection = connectionRef.get();
+                            Connection connection = activeConnection.current();
                             if (delegate != null && connection != null) {
                                 connection.closeDispatcher(delegate);
                             }
@@ -369,7 +368,7 @@ public final class NatsFailoverConnectionManager {
                 return null;
             }
 
-            Connection connection = connectionRef.get();
+            Connection connection = activeConnection.current();
             if (connection == null) {
                 return switch (method.getName()) {
                     case "getStatus" -> Connection.Status.DISCONNECTED;
@@ -417,7 +416,7 @@ public final class NatsFailoverConnectionManager {
 
         private DispatcherProxyState(MessageHandler messageHandler) {
             this.messageHandler = messageHandler;
-            Connection connection = connectionRef.get();
+            Connection connection = activeConnection.current();
             this.delegateRef = new AtomicReference<>(
                     connection == null ? null : connection.createDispatcher(messageHandler)
             );

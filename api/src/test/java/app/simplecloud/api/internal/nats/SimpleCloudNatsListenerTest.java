@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -25,8 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SimpleCloudNatsListenerTest {
 
-    private final AtomicReference<Connection> currentConnection = new AtomicReference<>();
-    private final SimpleCloudNatsListener listener = new SimpleCloudNatsListener(currentConnection);
+    private final ActiveNatsConnection activeConnection = new ActiveNatsConnection();
+    private final NatsConnectionLifecycle lifecycle = new NatsConnectionLifecycle(activeConnection);
+    private final SimpleCloudNatsListener listener = new SimpleCloudNatsListener(lifecycle);
 
     @Test
     void recognizesRoutineReadChannelClosure() {
@@ -65,7 +65,7 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void suppressesRoutineReadChannelClosureInsteadOfUsingDefaultErrorLogger() {
-        List<LogRecord> records = captureDefaultErrorLogger(() ->
+        List<LogRecord> records = captureLogs(ErrorListenerLoggerImpl.class, () ->
                 listener.exceptionOccurred(
                         null,
                         new IOException("Read channel closed.")
@@ -77,7 +77,7 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void retainsDefaultLoggingForUnexpectedExceptions() {
-        List<LogRecord> records = captureDefaultErrorLogger(() ->
+        List<LogRecord> records = captureLogs(ErrorListenerLoggerImpl.class, () ->
                 listener.exceptionOccurred(
                         null,
                         new IOException("Unexpected transport failure")
@@ -110,22 +110,28 @@ class SimpleCloudNatsListenerTest {
     void onlyEventsFromTheCurrentConnectionInterruptTheSubscriber(ConnectionListener.Events event) {
         Connection oldConnection = FakeNatsConnection.withoutRequests().connection();
         Connection replacement = FakeNatsConnection.withoutRequests().connection();
-        listener.switchTo(oldConnection);
-        RecordingSubscriber subscriber = new RecordingSubscriber(1);
-        listener.startSubscriber(subscriber, oldConnection);
+        RecordingSubscriber subscriber = new RecordingSubscriber(2);
+        lifecycle.startSubscriber(subscriber, oldConnection);
 
-        listener.switchTo(replacement);
+        lifecycle.switchTo(oldConnection);
+        assertEquals(0, subscriber.connectionChangeCount.get());
+
+        lifecycle.switchTo(replacement);
         assertEquals(1, subscriber.connectionChangeCount.get());
 
-        listener.connectionEvent(oldConnection, event);
+        List<LogRecord> staleLogs = captureLogs(SimpleCloudNatsListener.class, () ->
+                listener.connectionEvent(oldConnection, event));
+        assertTrue(staleLogs.isEmpty());
         assertEquals(1, subscriber.connectionChangeCount.get());
 
-        listener.connectionEvent(replacement, event);
+        List<LogRecord> currentLogs = captureLogs(SimpleCloudNatsListener.class, () ->
+                listener.connectionEvent(replacement, event));
+        assertEquals(1, currentLogs.size());
         assertEquals(2, subscriber.connectionChangeCount.get());
     }
 
-    private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {
-        Logger logger = Logger.getLogger(ErrorListenerLoggerImpl.class.getName());
+    private static List<LogRecord> captureLogs(Class<?> source, Runnable action) {
+        Logger logger = Logger.getLogger(source.getName());
         List<LogRecord> records = new ArrayList<>();
         Handler handler = new Handler() {
             @Override

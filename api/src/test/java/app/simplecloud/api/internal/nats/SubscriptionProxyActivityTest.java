@@ -7,11 +7,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -21,14 +19,11 @@ class SubscriptionProxyActivityTest {
     private NatsFailoverConnectionManager manager;
 
     @BeforeEach
-    void connectToAFakeBroker() throws ReflectiveOperationException {
+    void connectToAFakeBroker() {
         // Nothing listens on port 1, so the manager's own connect attempts fail and leave the fake in place.
         manager = new NatsFailoverConnectionManager("nats://127.0.0.1:1", "network-1", "secret", Duration.ofSeconds(30));
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("connectionRef");
-        field.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        AtomicReference<Connection> connectionRef = (AtomicReference<Connection>) field.get(manager);
-        connectionRef.set(fakeBroker(Connection.class));
+        ActiveNatsConnection activeConnection = (ActiveNatsConnection) manager.getBrokerConnection();
+        activeConnection.setCurrent(fakeBroker(Connection.class));
     }
 
     @AfterEach

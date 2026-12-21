@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Timeout;
 
 import java.time.Duration;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildPulseAtRevision5;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,15 +44,17 @@ class NetworkStateHandoverTest {
             controller.enqueue(snapshot());
             controller.enqueue(snapshot());
             controller.enqueue(new MockResponse().setResponseCode(500));
-            var listener = new SimpleCloudNatsListener(new AtomicReference<>(original));
-            var copy = new NetworkCopy(listener);
+            var activeConnection = new ActiveNatsConnection();
+            var lifecycle = new NatsConnectionLifecycle(activeConnection);
+            lifecycle.switchTo(original);
+            var copy = new NetworkCopy(activeConnection);
             var loader = new NetworkSnapshotLoader(new OkHttpClient(), controller.url("/").toString(), networkId, "");
             var synchronizer = new NetworkCopySynchronizer(copy, loader);
-            var subscriber = new NetworkStateSubscriber(networkId, listener, copy, synchronizer);
+            var subscriber = new NetworkStateSubscriber(networkId, activeConnection, copy, synchronizer);
 
             // Queue real broker messages, then control when each dispatcher delivers them.
             FakeNatsConnection dispatcher = FakeNatsConnection.withoutRequests();
-            listener.startSubscriber(subscriber, dispatcher.connection());
+            lifecycle.startSubscriber(subscriber, dispatcher.connection());
             byte[] answer = buildPulseAtRevision5().toByteArray();
             byte[] off = buildPulseAtRevision5().toBuilder().setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF)
                     .build().toByteArray();
@@ -62,7 +63,7 @@ class NetworkStateHandoverTest {
             Message lateOff = receive(original, pulse, off);
             Message lateBatch = receive(original, batch, new byte[]{(byte) 0xff});
 
-            listener.switchTo(replacement);
+            lifecycle.switchTo(replacement);
             assertFalse(copy.canAnswerReads());
             dispatcher.deliver(pulse, receive(replacement, pulse, answer));
             assertTrue(copy.canAnswerReads());
@@ -72,7 +73,7 @@ class NetworkStateHandoverTest {
             assertTrue(copy.canAnswerReads());
             dispatcher.deliver(pulse, receive(replacement, pulse, answer));
             assertEquals(2, controller.getRequestCount());
-            listener.closeSubscribers();
+            lifecycle.closeSubscribers();
         }
     }
 

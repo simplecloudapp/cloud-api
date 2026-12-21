@@ -49,9 +49,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
+import static app.simplecloud.api.internal.nats.NatsTestConnections.currentBrokerConnection;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStatePersistentServer;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.buildStateServerGroup;
 import static app.simplecloud.api.internal.networkcopy.StateMessages.toUuidBytes;
@@ -555,7 +555,7 @@ class SharedResourcesTest {
 
                     @Override
                     public void onConnectionChanged() {
-                        connectionsAtNotification.add(currentBrokerConnectionOrFail(manager));
+                        connectionsAtNotification.add(currentBrokerConnection(manager));
                     }
                 });
                 awaitCondition(() -> firstConnectionCount.get() == 1);
@@ -737,22 +737,6 @@ class SharedResourcesTest {
         field.setAccessible(true);
         AtomicBoolean reconnecting = (AtomicBoolean) field.get(manager);
         return reconnecting.get();
-    }
-
-    private static Connection currentBrokerConnection(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("connectionRef");
-        field.setAccessible(true);
-        AtomicReference<?> connectionRef = (AtomicReference<?>) field.get(manager);
-        return (Connection) connectionRef.get();
-    }
-
-    // For a listener, which may not throw a checked exception.
-    private static Connection currentBrokerConnectionOrFail(NatsFailoverConnectionManager manager) {
-        try {
-            return currentBrokerConnection(manager);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
     }
 
     private static int dispatcherCount(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
