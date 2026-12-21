@@ -12,7 +12,7 @@ final class NatsConnector {
     private final String networkId;
     private final String networkSecret;
     private final NatsThreads natsThreads;
-    private final NatsEventLogger listener = new NatsEventLogger();
+    private final NatsEventLogger eventLogger = new NatsEventLogger();
 
     NatsConnector(String natsUrl, String networkId, String networkSecret, NatsThreads natsThreads) {
         this.natsUrl = natsUrl;
@@ -31,8 +31,8 @@ final class NatsConnector {
                 .userInfo(networkId, networkSecret)
                 .inboxPrefix(networkId + "._INBOX")
                 .maxReconnects(-1)
-                .errorListener(listener)
-                .connectionListener(listener);
+                .errorListener(eventLogger)
+                .connectionListener(eventLogger);
         natsThreads.applyTo(options);
         return options.build();
     }

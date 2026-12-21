@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.event.Subscription;
 import io.nats.client.Connection;
 import io.nats.client.MessageHandler;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -76,7 +77,7 @@ final class SharedNatsConnection {
         for (var entry : dispatchers.entrySet()) {
             replacements.put(entry.getKey(), entry.getValue().rebindTo(candidate));
         }
-        Optional<RetiredConnection> previous = retireCurrent();
+        Optional<RetiredConnection> previous = asRetired(current);
         dispatchers = replacements;
         // A handler on the new connection can send a reply as soon as it starts.
         current = candidate;
@@ -89,11 +90,11 @@ final class SharedNatsConnection {
     /** Ends all use of NATS. Returns the last connection, or empty if none was ever established. */
     synchronized Optional<RetiredConnection> close() {
         closed = true;
-        return retireCurrent();
+        return asRetired(current);
     }
 
-    private Optional<RetiredConnection> retireCurrent() {
-        return Optional.ofNullable(current).map(RetiredConnection::new);
+    private static Optional<RetiredConnection> asRetired(@Nullable Connection connection) {
+        return Optional.ofNullable(connection).map(RetiredConnection::new);
     }
 
     private void requireOpen() {

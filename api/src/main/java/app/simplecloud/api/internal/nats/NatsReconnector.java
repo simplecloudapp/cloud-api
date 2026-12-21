@@ -26,7 +26,7 @@ final class NatsReconnector {
     );
 
     private long disconnectedSince;
-    private volatile Duration retryDelay = Duration.ofSeconds(1);
+    private Duration retryDelay = Duration.ofSeconds(1);
 
     NatsReconnector(SharedNatsConnection sharedConnection, NatsConnector connector, Duration failoverReconnectAfter) {
         this.sharedConnection = sharedConnection;
