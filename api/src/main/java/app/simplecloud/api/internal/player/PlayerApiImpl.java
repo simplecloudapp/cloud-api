@@ -80,7 +80,6 @@ public class PlayerApiImpl implements PlayerApi {
         this.networkId = options.getNetworkId();
         this.nats = nats;
         this.playersApi = playersApi;
-        this.playersApi.setCustomBaseUrl(options.getControllerUrl());
         this.controller = new ControllerCalls(executor);
         this.playerProxy = new PlayerProxyClient(nats, networkId);
         this.executor = executor;

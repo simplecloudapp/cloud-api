@@ -49,7 +49,7 @@ public final class NatsFailoverConnectionManager {
 
     public void shutdown() {
         reconnector.stop();
-        PreviousConnection last = connection.stopAcceptingConnections();
+        RetiredConnection last = connection.stopAcceptingConnections();
         try {
             last.flushAndClose();
         } finally {

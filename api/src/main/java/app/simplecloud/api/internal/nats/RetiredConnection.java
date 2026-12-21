@@ -6,9 +6,9 @@ import java.time.Duration;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-record PreviousConnection(Connection connection) {
+record RetiredConnection(Connection connection) {
 
-    private static final Logger LOGGER = Logger.getLogger(PreviousConnection.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(RetiredConnection.class.getName());
     private static final Duration FLUSH_BEFORE_CLOSE_TIMEOUT = Duration.ofSeconds(1);
 
     void flushAndClose() {

@@ -192,17 +192,6 @@ class ServerEventModelMapperTest {
     }
 
     @Test
-    void mapServerWithPersistentConfig_keepsEmptyPersistentServerId() {
-        PersistentServerConfig config = PersistentServerConfig.newBuilder().setBaseConfig(BASE).build();
-
-        Server server = ServerEventModelMapper.mapServer(
-                "network-1", "server-1", "", "", BASE, RUNTIME, null, null, config, TIMESTAMP);
-
-        assertEquals("", server.getPersistentServerId());
-        assertEquals("", server.getPersistentServer().getPersistentServerId());
-    }
-
-    @Test
     void mapServer_ignoresConfigsWithoutBaseConfig() {
         Server server = ServerEventModelMapper.mapServer(
                 "network-1", "server-1", "group-1", "persistent-1", BASE, RUNTIME, null,

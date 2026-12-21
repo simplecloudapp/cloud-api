@@ -43,12 +43,8 @@ public class ServerApiImpl implements ServerApi {
     private final ControllerCalls controller;
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
-        this(options, cache, createServersApi(options, httpClient), executor);
-    }
-
-    private ServerApiImpl(CloudApiOptions options, QueryCache cache, ServersApi serversApi, Executor executor) {
         this.networkId = options.getNetworkId();
-        this.serversApi = serversApi;
+        this.serversApi = new ServersApi(httpClient);
         this.serverReader = new ServerReader(serversApi, networkId);
         this.emptyServerListLog = new EmptyServerListLog(options);
         this.cache = cache;
@@ -189,11 +185,5 @@ public class ServerApiImpl implements ServerApi {
 
     private void invalidateServerLookups() {
         ServerCacheKeys.LOOKUPS.forEach(cache::invalidateAll);
-    }
-
-    private static ServersApi createServersApi(CloudApiOptions options, ApiClient httpClient) {
-        ServersApi serversApi = new ServersApi(httpClient);
-        serversApi.setCustomBaseUrl(options.getControllerUrl());
-        return serversApi;
     }
 }

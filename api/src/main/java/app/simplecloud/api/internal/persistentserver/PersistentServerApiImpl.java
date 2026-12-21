@@ -57,8 +57,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         this(
                 options,
                 cache,
-                createPersistentServersApi(options, httpClient),
-                new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
+                new PersistentServersApi(httpClient),
+                new InlineBlueprintSupport(options, new BlueprintsApi(httpClient)),
                 executor
         );
     }
@@ -240,17 +240,5 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     private void invalidatePersistentServerLookups() {
         PersistentServerCacheKeys.LOOKUPS.forEach(cache::invalidateAll);
-    }
-
-    private static PersistentServersApi createPersistentServersApi(CloudApiOptions options, ApiClient httpClient) {
-        PersistentServersApi api = new PersistentServersApi(httpClient);
-        api.setCustomBaseUrl(options.getControllerUrl());
-        return api;
-    }
-
-    private static BlueprintsApi createBlueprintsApi(CloudApiOptions options, ApiClient httpClient) {
-        BlueprintsApi api = new BlueprintsApi(httpClient);
-        api.setCustomBaseUrl(options.getControllerUrl());
-        return api;
     }
 }

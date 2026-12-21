@@ -68,13 +68,13 @@ final class SharedNatsConnection {
     }
 
     // Registration and cancellation use the same lock. A failed bind leaves the old dispatchers in place.
-    synchronized PreviousConnection bindAndSwitch(Connection candidate) {
+    synchronized RetiredConnection bindAndSwitch(Connection candidate) {
         requireOpen();
         Map<Long, DispatcherSubscriptions> replacements = new LinkedHashMap<>();
         for (var entry : dispatchers.entrySet()) {
             replacements.put(entry.getKey(), entry.getValue().bindTo(candidate));
         }
-        PreviousConnection previous = new PreviousConnection(current);
+        RetiredConnection previous = new RetiredConnection(current);
         dispatchers = replacements;
         // A handler on the new connection can send a reply as soon as it starts.
         current = candidate;
@@ -84,9 +84,9 @@ final class SharedNatsConnection {
         return previous;
     }
 
-    synchronized PreviousConnection stopAcceptingConnections() {
+    synchronized RetiredConnection stopAcceptingConnections() {
         closed = true;
-        return new PreviousConnection(current);
+        return new RetiredConnection(current);
     }
 
     private void requireOpen() {

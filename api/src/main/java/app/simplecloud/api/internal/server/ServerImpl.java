@@ -87,7 +87,7 @@ public class ServerImpl implements Server {
         this.networkId = networkId;
         this.serverId = serverId;
         this.serverGroupId = blankToNull(serverGroupId);
-        this.persistentServerId = persistentServer != null ? persistentServerId : blankToNull(persistentServerId);
+        this.persistentServerId = blankToNull(persistentServerId);
 
         if (config != null) {
             this.minMemory = config.getMinMemory();

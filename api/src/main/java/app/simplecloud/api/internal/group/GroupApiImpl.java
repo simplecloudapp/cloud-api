@@ -60,8 +60,8 @@ public class GroupApiImpl implements GroupApi {
         this(
                 options,
                 cache,
-                createServerGroupsApi(options, httpClient),
-                new InlineBlueprintSupport(options, createBlueprintsApi(options, httpClient)),
+                new ServerGroupsApi(httpClient),
+                new InlineBlueprintSupport(options, new BlueprintsApi(httpClient)),
                 executor
         );
     }
@@ -266,17 +266,5 @@ public class GroupApiImpl implements GroupApi {
 
     private void invalidateGroupLookups() {
         GroupCacheKeys.LOOKUPS.forEach(cache::invalidateAll);
-    }
-
-    private static ServerGroupsApi createServerGroupsApi(CloudApiOptions options, ApiClient httpClient) {
-        ServerGroupsApi api = new ServerGroupsApi(httpClient);
-        api.setCustomBaseUrl(options.getControllerUrl());
-        return api;
-    }
-
-    private static BlueprintsApi createBlueprintsApi(CloudApiOptions options, ApiClient httpClient) {
-        BlueprintsApi api = new BlueprintsApi(httpClient);
-        api.setCustomBaseUrl(options.getControllerUrl());
-        return api;
     }
 }

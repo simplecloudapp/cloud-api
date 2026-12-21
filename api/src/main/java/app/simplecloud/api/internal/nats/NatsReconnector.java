@@ -67,7 +67,7 @@ final class NatsReconnector {
 
     private void replaceConnection() throws IOException, InterruptedException {
         Connection candidate = connector.connect();
-        PreviousConnection previous;
+        RetiredConnection previous;
         try {
             previous = connection.bindAndSwitch(candidate);
         } catch (RuntimeException failure) {
