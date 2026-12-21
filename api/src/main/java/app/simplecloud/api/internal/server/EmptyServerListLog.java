@@ -1,8 +1,10 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.runtime.SimpleCloudRuntime;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.logging.Logger;
 
 /** Warns about empty server lists while {@code SIMPLECLOUD_CLOUD_API_DEBUG} is on. */
@@ -21,10 +23,10 @@ final class EmptyServerListLog {
             return;
         }
         LOGGER.warning(() -> "getAllServers returned an empty result"
-                + " [runtimeServer=" + runtimeServerName()
-                + ", uniqueId=" + envValue("SIMPLECLOUD_UNIQUE_ID")
-                + ", group=" + envValue("SIMPLECLOUD_GROUP")
-                + ", numericalId=" + envValue("SIMPLECLOUD_NUMERICAL_ID")
+                + " [runtimeServer=" + SimpleCloudRuntime.serverName()
+                + ", uniqueId=" + SimpleCloudRuntime.serverId()
+                + ", group=" + SimpleCloudRuntime.groupName()
+                + ", numericalId=" + SimpleCloudRuntime.numericalId()
                 + ", component=" + (options.getComponent() == null ? "" : options.getComponent())
                 + ", controllerUrl=" + options.getControllerUrl()
                 + ", request=" + request
@@ -32,26 +34,10 @@ final class EmptyServerListLog {
     }
 
     private static boolean isEnabled() {
-        return switch (envValue("SIMPLECLOUD_CLOUD_API_DEBUG").toLowerCase(Locale.ROOT)) {
+        String debug = Objects.requireNonNullElse(System.getenv("SIMPLECLOUD_CLOUD_API_DEBUG"), "");
+        return switch (debug.trim().toLowerCase(Locale.ROOT)) {
             case "true", "1", "yes", "on" -> true;
             default -> false;
         };
-    }
-
-    private static String runtimeServerName() {
-        String groupName = envValue("SIMPLECLOUD_GROUP");
-        String numericalId = envValue("SIMPLECLOUD_NUMERICAL_ID");
-        if (!groupName.isBlank() && !numericalId.isBlank()) {
-            return groupName + "-" + numericalId;
-        }
-        if (!groupName.isBlank()) {
-            return groupName;
-        }
-        return envValue("SIMPLECLOUD_UNIQUE_ID");
-    }
-
-    private static String envValue(String key) {
-        String value = System.getenv(key);
-        return value == null ? "" : value.trim();
     }
 }
