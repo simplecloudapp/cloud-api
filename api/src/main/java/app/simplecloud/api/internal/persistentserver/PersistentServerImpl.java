@@ -2,97 +2,145 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
-import app.simplecloud.api.group.SourceType;
-import app.simplecloud.api.group.WorkflowWhen;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.ProtoConversionUtil;
+import app.simplecloud.api.internal.group.HttpConfigMapper;
+import app.simplecloud.api.internal.group.ProtoConfigMapper;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
+import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
+import build.buf.gen.simplecloud.controller.v2.PersistentServerConfig;
+import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 public class PersistentServerImpl implements PersistentServer {
-    private final ModelsPersistentServerSummary summaryDelegate;
-    private final ModelsPersistentServerInfo infoDelegate;
-    private SourceConfig source;
-    private WorkflowsConfig workflows;
+    private final String persistentServerId;
+    private final String name;
+    private final String type;
+    private final Integer minMemory;
+    private final Integer maxMemory;
+    private final Integer maxPlayers;
+    private final int playerCount;
+    private final Boolean active;
+    private final Integer priority;
+    private final String serverhostId;
+    private final SourceConfig source;
+    private final WorkflowsConfig workflows;
+    private final Map<String, Object> properties;
+    private final List<String> tags;
+    private final String createdAt;
+    private final String updatedAt;
 
-    public PersistentServerImpl(ModelsPersistentServerSummary delegate) {
-        this.summaryDelegate = delegate;
-        this.infoDelegate = null;
+    public PersistentServerImpl(ModelsPersistentServerSummary summary) {
+        Integer reportedPlayerCount = summary.getPlayerCount();
+        this.persistentServerId = summary.getPersistentServerId();
+        this.name = summary.getName();
+        this.type = summary.getType();
+        this.minMemory = summary.getMinMemory();
+        this.maxMemory = summary.getMaxMemory();
+        this.maxPlayers = summary.getMaxPlayers();
+        this.playerCount = reportedPlayerCount != null ? Math.max(reportedPlayerCount, 0) : 0;
+        this.active = summary.getActive();
+        this.priority = summary.getPriority();
+        this.serverhostId = summary.getServerhostId();
+        this.source = HttpConfigMapper.toSource(summary.getSource());
+        this.workflows = HttpConfigMapper.toWorkflows(summary.getWorkflows());
+        this.properties = summary.getProperties();
+        this.tags = summary.getTags();
+        this.createdAt = summary.getCreatedAt();
+        this.updatedAt = summary.getUpdatedAt();
     }
 
-    public PersistentServerImpl(ModelsPersistentServerInfo delegate) {
-        this.summaryDelegate = null;
-        this.infoDelegate = delegate;
+    /**
+     * Creates the persistent server embedded in a server response, which has no priority or player
+     * count.
+     */
+    public PersistentServerImpl(ModelsPersistentServerInfo info) {
+        this.persistentServerId = info.getId();
+        this.name = info.getName();
+        this.type = info.getType();
+        this.minMemory = info.getMinMemory();
+        this.maxMemory = info.getMaxMemory();
+        this.maxPlayers = info.getMaxPlayers();
+        this.playerCount = 0;
+        this.active = info.getActive();
+        this.priority = null;
+        this.serverhostId = info.getServerhostId();
+        this.source = HttpConfigMapper.toSource(info.getSource());
+        this.workflows = HttpConfigMapper.toWorkflows(info.getWorkflows());
+        this.properties = info.getProperties();
+        this.tags = info.getTags();
+        this.createdAt = info.getCreatedAt();
+        this.updatedAt = info.getUpdatedAt();
+    }
+
+    /**
+     * Creates the persistent server carried by a server event. Priority and player count stay
+     * empty, as for a persistent server embedded in a server response, although the event has them.
+     */
+    public PersistentServerImpl(
+            String persistentServerId,
+            PersistentServerConfig config,
+            @Nullable ServerRuntimeInfo runtimeInfo,
+            String eventTime
+    ) {
+        BaseServerConfig base = config.getBaseConfig();
+        this.persistentServerId = persistentServerId;
+        this.name = base.getName();
+        this.type = ProtoConversionUtil.convertServerTypeToString(base.getType());
+        this.minMemory = base.getMinMemory();
+        this.maxMemory = base.getMaxMemory();
+        this.maxPlayers = ProtoConfigMapper.selectMaxPlayers(base, runtimeInfo);
+        this.playerCount = 0;
+        this.active = base.getActive();
+        this.priority = null;
+        this.serverhostId = selectServerhostId(config, runtimeInfo);
+        this.source = ProtoConfigMapper.toSource(base);
+        this.workflows = convertWorkflows(base);
+        this.properties = ProtoConfigMapper.toProperties(base);
+        this.tags = new ArrayList<>(base.getTagsList());
+        this.createdAt = eventTime;
+        this.updatedAt = eventTime;
     }
 
     @Override
     public String getPersistentServerId() {
-        if (summaryDelegate != null) {
-            String id = summaryDelegate.getPersistentServerId();
-            if (id == null) {
-                throw new IllegalStateException("Persistent server ID is null");
-            }
-            return id;
+        if (persistentServerId == null) {
+            throw new IllegalStateException("Persistent server ID is null");
         }
-        if (infoDelegate != null) {
-            String id = infoDelegate.getId();
-            if (id == null) {
-                throw new IllegalStateException("Persistent server ID is null");
-            }
-            return id;
-        }
-        throw new IllegalStateException("No delegate available");
+        return persistentServerId;
     }
 
     @Override
     @Nullable
     public Boolean isActive() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getActive();
-        }
-        return infoDelegate != null ? infoDelegate.getActive() : null;
+        return active;
     }
 
     @Override
     @Nullable
     public Integer getPriority() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getPriority();
-        }
-        return null;
+        return priority;
     }
 
     @Override
     public int getPlayerCount() {
-        if (summaryDelegate != null) {
-            Integer count = summaryDelegate.getPlayerCount();
-            return count != null ? Math.max(count, 0) : 0;
-        }
-
-        return 0;
+        return playerCount;
     }
 
     @Override
     @Nullable
     public String getServerhostId() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getServerhostId();
-        }
-        return infoDelegate != null ? infoDelegate.getServerhostId() : null;
+        return serverhostId;
     }
 
     @Override
     public String getName() {
-        String name = null;
-        if (summaryDelegate != null) {
-            name = summaryDelegate.getName();
-        } else if (infoDelegate != null) {
-            name = infoDelegate.getName();
-        }
         if (name == null) {
             throw new IllegalStateException("Persistent server name is null");
         }
@@ -102,108 +150,59 @@ public class PersistentServerImpl implements PersistentServer {
     @Override
     @Nullable
     public Integer getMinMemory() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getMinMemory();
-        }
-        return infoDelegate != null ? infoDelegate.getMinMemory() : null;
+        return minMemory;
     }
 
     @Override
     @Nullable
     public Integer getMaxMemory() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getMaxMemory();
-        }
-        return infoDelegate != null ? infoDelegate.getMaxMemory() : null;
+        return maxMemory;
     }
 
     @Override
     @Nullable
     public Integer getMaxPlayers() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getMaxPlayers();
-        }
-        return infoDelegate != null ? infoDelegate.getMaxPlayers() : null;
+        return maxPlayers;
     }
 
     @Override
     @Nullable
     public SourceConfig getSource() {
-        if (source == null) {
-            app.simplecloud.api.web.models.ModelsSourceConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getSource();
-            } else if (infoDelegate != null) {
-                config = infoDelegate.getSource();
-            }
-            if (config != null) {
-                source = convertSourceConfig(config);
-            }
-        }
         return source;
     }
 
     @Override
     @Nullable
     public WorkflowsConfig getWorkflows() {
-        if (workflows == null) {
-            app.simplecloud.api.web.models.ModelsWorkflowsConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getWorkflows();
-            } else if (infoDelegate != null) {
-                config = infoDelegate.getWorkflows();
-            }
-            if (config != null) {
-                workflows = convertWorkflowsConfig(config);
-            }
-        }
         return workflows;
     }
 
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getProperties();
-        }
-        return infoDelegate != null ? infoDelegate.getProperties() : null;
+        return properties;
     }
 
     @Override
     @Nullable
     public List<String> getTags() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getTags();
-        }
-        return infoDelegate != null ? infoDelegate.getTags() : null;
+        return tags;
     }
 
     @Override
     public GroupServerType getType() {
-        String typeStr = null;
-        if (summaryDelegate != null) {
-            typeStr = summaryDelegate.getType();
-        } else if (infoDelegate != null) {
-            typeStr = infoDelegate.getType();
-        }
-        if (typeStr == null) {
+        if (type == null) {
             throw new IllegalStateException("Persistent server type is null");
         }
         try {
-            return GroupServerType.valueOf(typeStr);
+            return GroupServerType.valueOf(type);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Invalid persistent server type: " + typeStr, e);
+            throw new IllegalStateException("Invalid persistent server type: " + type, e);
         }
     }
 
     @Override
     public String getCreatedAt() {
-        String createdAt = null;
-        if (summaryDelegate != null) {
-            createdAt = summaryDelegate.getCreatedAt();
-        } else if (infoDelegate != null) {
-            createdAt = infoDelegate.getCreatedAt();
-        }
         if (createdAt == null) {
             throw new IllegalStateException("Created at timestamp is null");
         }
@@ -212,41 +211,31 @@ public class PersistentServerImpl implements PersistentServer {
 
     @Override
     public String getUpdatedAt() {
-        String updatedAt = null;
-        if (summaryDelegate != null) {
-            updatedAt = summaryDelegate.getUpdatedAt();
-        } else if (infoDelegate != null) {
-            updatedAt = infoDelegate.getUpdatedAt();
-        }
         if (updatedAt == null) {
             throw new IllegalStateException("Updated at timestamp is null");
         }
         return updatedAt;
     }
 
-    private SourceConfig convertSourceConfig(app.simplecloud.api.web.models.ModelsSourceConfig config) {
-        SourceConfig result = new SourceConfig();
-        String typeStr = config.getType() == null ? null : config.getType().getValue();
-        if (typeStr != null) {
-            try {
-                result.setType(SourceType.valueOf(typeStr.toUpperCase()));
-            } catch (IllegalArgumentException ignored) {
-            }
+    @Nullable
+    private static String selectServerhostId(
+            PersistentServerConfig config,
+            @Nullable ServerRuntimeInfo runtimeInfo
+    ) {
+        if (!config.getDeploymentHost().isBlank()) {
+            return config.getDeploymentHost();
         }
-        result.setBlueprint(config.getBlueprint());
-        result.setImage(config.getImage());
-        return result;
+        if (runtimeInfo != null && !runtimeInfo.getServerhostId().isBlank()) {
+            return runtimeInfo.getServerhostId();
+        }
+        return null;
     }
 
-    private WorkflowsConfig convertWorkflowsConfig(app.simplecloud.api.web.models.ModelsWorkflowsConfig config) {
-        WorkflowsConfig result = new WorkflowsConfig();
-        result.setManual(config.getManual());
-        if (config.getWhen() != null) {
-            WorkflowWhen when = new WorkflowWhen();
-            when.setStart(config.getWhen().getStart());
-            when.setStop(config.getWhen().getStop());
-            result.setWhen(when);
+    @Nullable
+    private static WorkflowsConfig convertWorkflows(BaseServerConfig config) {
+        if (config.getWorkflows().getManualCount() == 0 && !config.getWorkflows().hasWhen()) {
+            return null;
         }
-        return result;
+        return ProtoConfigMapper.toWorkflows(config);
     }
 }
