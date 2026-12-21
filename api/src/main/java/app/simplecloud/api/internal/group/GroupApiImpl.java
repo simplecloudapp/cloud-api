@@ -15,11 +15,11 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ConfigRequestMapper;
 import app.simplecloud.api.internal.web.ControllerCalls;
 import app.simplecloud.api.internal.web.Identifiers;
+import app.simplecloud.api.internal.web.SubmittedCopy;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.BlueprintsApi;
@@ -43,7 +43,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class GroupApiImpl implements GroupApi {
 
@@ -55,14 +54,6 @@ public class GroupApiImpl implements GroupApi {
     private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
     private final QueryCache cache;
     private final ControllerCalls controller;
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
 
     public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this(
@@ -77,29 +68,8 @@ public class GroupApiImpl implements GroupApi {
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
-                 BlueprintsApi blueprintsApi) {
-        this(options, cache, serverGroupsApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
-    }
-
-    GroupApiImpl(CloudApiOptions options,
-                 QueryCache cache,
-                 ServerGroupsApi serverGroupsApi,
-                 BlueprintsApi blueprintsApi,
-                 InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
-        this(
-                options,
-                cache,
-                serverGroupsApi,
-                new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
-                ForkJoinPool.commonPool()
-        );
-    }
-
-    private GroupApiImpl(CloudApiOptions options,
-                         QueryCache cache,
-                         ServerGroupsApi serverGroupsApi,
-                         InlineBlueprintSupport inlineBlueprintSupport,
-                         Executor executor) {
+                 InlineBlueprintSupport inlineBlueprintSupport,
+                 Executor executor) {
         this.networkId = options.getNetworkId();
         this.serverGroupsApi = serverGroupsApi;
         this.groupReader = new GroupReader(serverGroupsApi, networkId);
@@ -208,8 +178,8 @@ public class GroupApiImpl implements GroupApi {
             ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(networkId, id, patch);
             Group group = writeMapper.mapUpdatedGroup(response);
 
+            invalidateEditedGroup(id);
             cache.set(GroupCacheKeys.byId(id), group);
-            invalidateGroupLookups();
             return group;
         });
     }
@@ -219,7 +189,8 @@ public class GroupApiImpl implements GroupApi {
         return controller.run(() -> {
             String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(groupReader.findGroupSource(id));
             serverGroupsApi.deleteServerGroup(networkId, id);
-            invalidateGroup(id);
+            cache.invalidate(GroupCacheKeys.byId(id));
+            invalidateGroupLookups();
 
             // If this fails the caller gets the error, but the group stays deleted.
             inlineBlueprintSupport.deleteBlueprint(blueprintId);
@@ -228,20 +199,22 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties) {
+        SubmittedCopy<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
-            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(properties);
+            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(networkId, id, request);
-            invalidateGroup(id);
+            invalidateEditedGroup(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys) {
+        SubmittedCopy<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
         return controller.call(() -> {
-            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(keys);
+            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(networkId, id, request);
-            invalidateGroup(id);
+            invalidateEditedGroup(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
@@ -279,9 +252,9 @@ public class GroupApiImpl implements GroupApi {
         }
     }
 
-    private void invalidateGroup(String id) {
+    private void invalidateEditedGroup(String id) {
         cache.invalidate(GroupCacheKeys.byId(id));
-        invalidateGroupLookups();
+        GroupCacheKeys.OUTDATED_BY_EDIT.forEach(cache::invalidateAll);
     }
 
     private void invalidateGroupLookups() {

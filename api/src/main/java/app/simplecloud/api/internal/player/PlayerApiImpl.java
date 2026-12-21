@@ -3,10 +3,10 @@ package app.simplecloud.api.internal.player;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsClient;
-import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerCalls;
 import app.simplecloud.api.internal.web.Identifiers;
+import app.simplecloud.api.internal.web.SubmittedCopy;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectTarget;
@@ -59,7 +59,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class PlayerApiImpl implements PlayerApi {
 
@@ -72,20 +71,8 @@ public class PlayerApiImpl implements PlayerApi {
     private final PlayerProxyClient playerProxy;
     private final Executor executor;
 
-    public PlayerApiImpl(CloudApiOptions options, NatsClient nats) {
-        this(options, nats, ApiClients.create(options));
-    }
-
-    public PlayerApiImpl(CloudApiOptions options, NatsClient nats, ApiClient httpClient) {
-        this(options, nats, httpClient, ForkJoinPool.commonPool());
-    }
-
     public PlayerApiImpl(CloudApiOptions options, NatsClient nats, ApiClient httpClient, Executor executor) {
         this(options, nats, new PlayersApi(httpClient), executor);
-    }
-
-    PlayerApiImpl(CloudApiOptions options, NatsClient nats, PlayersApi playersApi) {
-        this(options, nats, playersApi, ForkJoinPool.commonPool());
     }
 
     PlayerApiImpl(CloudApiOptions options, NatsClient nats, PlayersApi playersApi, Executor executor) {
@@ -248,9 +235,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> setPlayerProperties(UUID uniqueId, Map<String, String> properties) {
+        SubmittedCopy<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
-            request.setProperties(properties);
+            request.setProperties(submittedProperties.getOrThrow());
 
             ModelsUpdatePlayerPropertiesResponse response = playersApi.updatePlayerProperties(
                     networkId,
@@ -263,9 +251,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> updatePlayerProperties(UUID uniqueId, Map<String, String> properties) {
+        SubmittedCopy<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
-            request.setProperties(properties);
+            request.setProperties(submittedProperties.getOrThrow());
 
             ModelsUpdatePlayerPropertiesResponse response = playersApi.patchPlayerProperties(
                     networkId,
@@ -278,9 +267,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> deletePlayerProperties(UUID uniqueId, List<String> keys) {
+        SubmittedCopy<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
         return controller.call(() -> {
             ModelsDeletePlayerPropertiesRequest request = new ModelsDeletePlayerPropertiesRequest();
-            request.setKeys(keys);
+            request.setKeys(submittedKeys.getOrThrow());
 
             playersApi.deletePlayerProperties(
                     networkId,

@@ -5,10 +5,10 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
-import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerCalls;
 import app.simplecloud.api.internal.web.Identifiers;
+import app.simplecloud.api.internal.web.SubmittedCopy;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.server.ServerQuery;
@@ -31,7 +31,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class ServerApiImpl implements ServerApi {
 
@@ -41,14 +40,6 @@ public class ServerApiImpl implements ServerApi {
     private final EmptyServerListLog emptyServerListLog;
     private final QueryCache cache;
     private final ControllerCalls controller;
-
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
 
     public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this(options, cache, createServersApi(options, httpClient), executor);
@@ -170,8 +161,9 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties) {
+        SubmittedCopy<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
-            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(properties);
+            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = serversApi.patchServerProperties(networkId, id, request);
             invalidateServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
@@ -180,8 +172,9 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys) {
+        SubmittedCopy<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
         return controller.call(() -> {
-            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(keys);
+            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = serversApi.deleteServerProperties(networkId, id, request);
             invalidateServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);

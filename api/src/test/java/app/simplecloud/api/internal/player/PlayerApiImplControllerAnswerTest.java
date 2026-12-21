@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ForkJoinPool;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -129,7 +130,7 @@ class PlayerApiImplControllerAnswerTest {
                 .networkId("network")
                 .networkSecret("secret")
                 .build();
-        return new PlayerApiImpl(options, null, ApiClients.create(options));
+        return new PlayerApiImpl(options, null, ApiClients.create(options), ForkJoinPool.commonPool());
     }
 
     private static MockResponse jsonAnswer(String body) {

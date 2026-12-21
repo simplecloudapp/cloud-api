@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.persistentserver;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -45,7 +47,7 @@ class PersistentServerApiImplTest {
     void getPersistentServerById_usesControllerIdFilter() {
         AtomicInteger order = new AtomicInteger();
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order));
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, new FakeBlueprintsApi(order));
 
         api.getPersistentServerById(PERSISTENT_SERVER_ID).join();
 
@@ -57,7 +59,7 @@ class PersistentServerApiImplTest {
     void getPersistentServerByName_usesControllerNameFilter() {
         AtomicInteger order = new AtomicInteger();
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order));
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, new FakeBlueprintsApi(order));
 
         api.getPersistentServerByName("Lobby-1").join();
 
@@ -70,7 +72,7 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
 
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
@@ -97,7 +99,7 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
 
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Proxy-1")
@@ -128,17 +130,18 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
+        InlineBlueprintSupport.ServerUrlResolver manifest = request -> {
+            if ("velocity".equals(request.getServerSoftware()) && "3.4.0-SNAPSHOT".equals(request.getSoftwareVersion())) {
+                return "https://example.com/velocity-3.4.0-SNAPSHOT.jar";
+            }
+            return null;
+        };
         PersistentServerApiImpl api = new PersistentServerApiImpl(
                 options(),
                 new NoOpQueryCache(),
                 persistentServersApi,
-                blueprintsApi,
-                request -> {
-                    if ("velocity".equals(request.getServerSoftware()) && "3.4.0-SNAPSHOT".equals(request.getSoftwareVersion())) {
-                        return "https://example.com/velocity-3.4.0-SNAPSHOT.jar";
-                    }
-                    return null;
-                }
+                new InlineBlueprintSupport(options(), blueprintsApi, manifest),
+                ForkJoinPool.commonPool()
         );
 
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
@@ -161,7 +164,7 @@ class PersistentServerApiImplTest {
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
         persistentServersApi.postFailure = new ApiException(400, "bad request");
 
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -182,7 +185,7 @@ class PersistentServerApiImplTest {
         persistentServersApi.postFailure = new ApiException(400, "bad request");
         blueprintsApi.deleteFailure = new ApiException(403, "delete forbidden");
 
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -203,7 +206,7 @@ class PersistentServerApiImplTest {
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
         persistentServersApi.postFailure = new ApiException(500, "controller unavailable");
 
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
                 .name("Lobby-1")
                 .createBlueprint(CreateBlueprintRequest.builder().build())
@@ -220,7 +223,7 @@ class PersistentServerApiImplTest {
     void updatePersistentServer_partialRequest_usesPatch() {
         AtomicInteger order = new AtomicInteger();
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, new FakeBlueprintsApi(order));
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, new FakeBlueprintsApi(order));
 
         PersistentServer persistentServer = api.updatePersistentServer(
                 PERSISTENT_SERVER_ID,
@@ -243,7 +246,7 @@ class PersistentServerApiImplTest {
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
         persistentServersApi.listResponse = listResponseWithPersistentServer("bp-1");
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
 
         api.deletePersistentServer(PERSISTENT_SERVER_ID).join();
 
@@ -257,12 +260,22 @@ class PersistentServerApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        PersistentServerApiImpl api = new PersistentServerApiImpl(options(), new NoOpQueryCache(), persistentServersApi, blueprintsApi);
+        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
 
         api.deletePersistentServer(PERSISTENT_SERVER_ID).join();
 
         assertEquals(1, persistentServersApi.deleteCalls);
         assertEquals(List.of(), blueprintsApi.deletedBlueprintIds);
+    }
+
+    private static PersistentServerApiImpl persistentServerApi(PersistentServersApi persistentServersApi, BlueprintsApi blueprintsApi) {
+        return new PersistentServerApiImpl(
+                options(),
+                new NoOpQueryCache(),
+                persistentServersApi,
+                new InlineBlueprintSupport(options(), blueprintsApi),
+                ForkJoinPool.commonPool()
+        );
     }
 
     private static CloudApiOptions options() {

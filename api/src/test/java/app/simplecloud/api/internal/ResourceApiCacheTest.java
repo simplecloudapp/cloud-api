@@ -13,6 +13,7 @@ import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
+import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.server.UpdateServerRequest;
@@ -136,6 +137,8 @@ class ResourceApiCacheTest {
         Set<QueryKey> groupLookups = Set.of(QueryKey.of("groups"), QueryKey.of("group", "name", "Lobby"));
         Set<QueryKey> persistentServerLookups = Set.of(
                 QueryKey.of("persistentServers"), QueryKey.of("persistentServer", "name", "Lobby"));
+        // Every server embeds its group or persistent server, so an edit of either outdates all of them.
+        Set<QueryKey> allServers = with(serverLookups, server, QueryKey.of("server", "other-id"));
         return Stream.of(
                 write("stop server", apis -> apis.server().stopServer(ID), with(serverLookups, server)),
                 write("update server", apis -> apis.server().updateServer(ID, new UpdateServerRequest()), serverLookups),
@@ -144,51 +147,99 @@ class ResourceApiCacheTest {
                 write("delete server properties", apis -> apis.server().deleteServerProperties(ID, List.of("key")),
                         with(serverLookups, server)),
                 write("create group", apis -> apis.group().createGroup(new CreateGroupRequest("Lobby")), groupLookups),
-                write("update group", apis -> apis.group().updateGroup(ID, UpdateGroupRequest.builder().build()), groupLookups),
+                write("update group", apis -> apis.group().updateGroup(ID, UpdateGroupRequest.builder().build()),
+                        union(groupLookups, allServers)),
                 write("delete group", apis -> apis.group().deleteGroup(ID), with(groupLookups, group)),
                 write("update group properties", apis -> apis.group().updateGroupProperties(ID, Map.of()),
-                        with(groupLookups, group)),
+                        union(with(groupLookups, group), allServers)),
                 write("delete group properties", apis -> apis.group().deleteGroupProperties(ID, List.of("key")),
-                        with(groupLookups, group)),
+                        union(with(groupLookups, group), allServers)),
                 write("create persistent server",
                         apis -> apis.persistentServer().createPersistentServer(
                                 CreatePersistentServerRequest.builder().name("Lobby").build()),
                         persistentServerLookups),
                 write("delete persistent server", apis -> apis.persistentServer().deletePersistentServer(ID),
                         with(persistentServerLookups, persistentServer)),
+                // The update reads the persistent server back, which caches it again under its ID.
+                write("update persistent server",
+                        apis -> apis.persistentServer().updatePersistentServer(
+                                ID, UpdatePersistentServerRequest.builder().build()),
+                        union(persistentServerLookups, allServers)),
                 write("update persistent server properties",
                         apis -> apis.persistentServer().updatePersistentServerProperties(ID, Map.of()),
-                        with(persistentServerLookups, persistentServer)),
+                        union(with(persistentServerLookups, persistentServer), allServers)),
                 write("delete persistent server properties",
                         apis -> apis.persistentServer().deletePersistentServerProperties(ID, List.of("key")),
-                        with(persistentServerLookups, persistentServer))
+                        union(with(persistentServerLookups, persistentServer), allServers))
         );
     }
 
-    private static Set<QueryKey> with(Set<QueryKey> keys, QueryKey additional) {
-        Set<QueryKey> all = new HashSet<>(keys);
-        all.add(additional);
+    private static Set<QueryKey> with(Set<QueryKey> keys, QueryKey... additional) {
+        return union(keys, Set.of(additional));
+    }
+
+    private static Set<QueryKey> union(Set<QueryKey> first, Set<QueryKey> second) {
+        Set<QueryKey> all = new HashSet<>(first);
+        all.addAll(second);
         return all;
     }
 
+    private static final Set<QueryKey> SEEDED = Set.of(
+            QueryKey.of("server", ID), QueryKey.of("server", "other-id"), QueryKey.of("servers"),
+            QueryKey.of("servers", "group", "Lobby"), QueryKey.of("server", "numerical", "Lobby", 1),
+            QueryKey.of("group", ID), QueryKey.of("group", "other-id"), QueryKey.of("groups"),
+            QueryKey.of("group", "name", "Lobby"),
+            QueryKey.of("persistentServer", ID), QueryKey.of("persistentServer", "other-id"),
+            QueryKey.of("persistentServers"), QueryKey.of("persistentServer", "name", "Lobby"),
+            QueryKey.of("player", ID)
+    );
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("writesAndTheEntriesTheyDrop")
-    void write_dropsItsResourceAndLookupsOnly(String name, Function<Apis, CompletableFuture<?>> write, Set<QueryKey> dropped) {
-        Set<QueryKey> seeded = Set.of(
-                QueryKey.of("server", ID), QueryKey.of("server", "other-id"), QueryKey.of("servers"),
-                QueryKey.of("servers", "group", "Lobby"), QueryKey.of("server", "numerical", "Lobby", 1),
-                QueryKey.of("group", ID), QueryKey.of("group", "other-id"), QueryKey.of("groups"),
-                QueryKey.of("group", "name", "Lobby"),
-                QueryKey.of("persistentServer", ID), QueryKey.of("persistentServer", "other-id"),
-                QueryKey.of("persistentServers"), QueryKey.of("persistentServer", "name", "Lobby")
-        );
-        seeded.forEach(key -> cache.set(key, "seeded"));
+    void write_dropsOnlyTheEntriesItOutdates(String name, Function<Apis, CompletableFuture<?>> write, Set<QueryKey> dropped) {
+        SEEDED.forEach(key -> cache.set(key, "seeded"));
 
         write.apply(apisOn(Runnable::run)).join();
 
-        Set<QueryKey> missing = new HashSet<>(seeded);
+        Set<QueryKey> missing = new HashSet<>(SEEDED);
         missing.removeAll(cache.getKeys());
         assertEquals(dropped, missing);
+    }
+
+    @Test
+    void rejectedEdits_dropNothing() {
+        for (String endpoint : List.of("PATCH /v0/server-groups", "PATCH /v0/server-groups/properties",
+                "DELETE /v0/server-groups/properties", "PATCH /v0/persistent-servers",
+                "PATCH /v0/persistent-servers/properties", "DELETE /v0/persistent-servers/properties")) {
+            controller.answer(endpoint, 409, "{}");
+        }
+        SEEDED.forEach(key -> cache.set(key, "seeded"));
+        Apis apis = apisOn(Runnable::run);
+
+        List<CompletableFuture<?>> edits = List.of(
+                apis.group().updateGroup(ID, UpdateGroupRequest.builder().build()),
+                apis.group().updateGroupProperties(ID, Map.of()),
+                apis.group().deleteGroupProperties(ID, List.of("key")),
+                apis.persistentServer().updatePersistentServer(ID, UpdatePersistentServerRequest.builder().build()),
+                apis.persistentServer().updatePersistentServerProperties(ID, Map.of()),
+                apis.persistentServer().deletePersistentServerProperties(ID, List.of("key"))
+        );
+
+        edits.forEach(edit -> assertTrue(edit.isCompletedExceptionally()));
+        assertEquals(SEEDED, Set.copyOf(cache.getKeys()));
+    }
+
+    /** The server read started before the edit, so its answer can still embed the old group. */
+    @Test
+    void serverReadRunningDuringAGroupEdit_isNotCached() {
+        Queue<Runnable> waiting = new ArrayDeque<>();
+        CompletableFuture<?> read = apisOn(waiting::add).server().getServerById(ID);
+
+        apisOn(Runnable::run).group().updateGroup(ID, UpdateGroupRequest.builder().build()).join();
+        waiting.remove().run();
+        read.join();
+
+        assertEquals(Set.of(QueryKey.of("group", ID)), Set.copyOf(cache.getKeys()));
     }
 
     private static ServerQuery everyServerFilter() {

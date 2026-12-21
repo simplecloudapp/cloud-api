@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,8 +79,8 @@ class ComponentHeaderIsolationTest {
 
     @Test
     void generatedRequestsKeepEachInstancesNetworkCredential() throws Exception {
-        PlayerApiImpl first = new PlayerApiImpl(options(null, "network-1", "secret-1"), null);
-        PlayerApiImpl second = new PlayerApiImpl(options(null, "network-2", "secret-2"), null);
+        PlayerApiImpl first = playerApi(options(null, "network-1", "secret-1"));
+        PlayerApiImpl second = playerApi(options(null, "network-2", "secret-2"));
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
 
@@ -116,14 +117,14 @@ class ComponentHeaderIsolationTest {
 
     @Test
     void constructingAnyFacadeDoesNotTagOtherInstancesOrTheGeneratedDefaultClient() throws Exception {
-        PlayerApiImpl untagged = new PlayerApiImpl(options(null), null);
+        PlayerApiImpl untagged = playerApi(options(null));
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
-                options -> new ServerApiImpl(options, new NoOpQueryCache()),
-                options -> new GroupApiImpl(options, new NoOpQueryCache()),
-                options -> new PersistentServerApiImpl(options, new NoOpQueryCache()),
-                options -> new PlayerApiImpl(options, null)
+                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
+                options -> new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
+                options -> new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
+                ComponentHeaderIsolationTest::playerApi
         );
 
         for (Consumer<CloudApiOptions> constructor : constructors) {
@@ -133,6 +134,10 @@ class ComponentHeaderIsolationTest {
         }
 
         assertEquals(Collections.nCopies(constructors.size() * 2, null), components);
+    }
+
+    private static PlayerApiImpl playerApi(CloudApiOptions options) {
+        return new PlayerApiImpl(options, null, ApiClients.create(options), ForkJoinPool.commonPool());
     }
 
     private CloudApiOptions options(String component) {

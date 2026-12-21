@@ -9,11 +9,11 @@ import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
-import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ConfigRequestMapper;
 import app.simplecloud.api.internal.web.ControllerCalls;
 import app.simplecloud.api.internal.web.Identifiers;
+import app.simplecloud.api.internal.web.SubmittedCopy;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerApi;
@@ -39,7 +39,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
 
 public class PersistentServerApiImpl implements PersistentServerApi {
 
@@ -52,14 +51,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final QueryCache cache;
     private final ControllerCalls controller;
     private final Executor executor;
-
-    public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache) {
-        this(options, cache, ApiClients.create(options));
-    }
-
-    public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient) {
-        this(options, cache, httpClient, ForkJoinPool.commonPool());
-    }
 
     public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this(
@@ -74,29 +65,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     PersistentServerApiImpl(CloudApiOptions options,
                             QueryCache cache,
                             PersistentServersApi persistentServersApi,
-                            BlueprintsApi blueprintsApi) {
-        this(options, cache, persistentServersApi, new InlineBlueprintSupport(options, blueprintsApi), ForkJoinPool.commonPool());
-    }
-
-    PersistentServerApiImpl(CloudApiOptions options,
-                            QueryCache cache,
-                            PersistentServersApi persistentServersApi,
-                            BlueprintsApi blueprintsApi,
-                            InlineBlueprintSupport.ServerUrlResolver serverUrlResolver) {
-        this(
-                options,
-                cache,
-                persistentServersApi,
-                new InlineBlueprintSupport(options, blueprintsApi, serverUrlResolver),
-                ForkJoinPool.commonPool()
-        );
-    }
-
-    private PersistentServerApiImpl(CloudApiOptions options,
-                                    QueryCache cache,
-                                    PersistentServersApi persistentServersApi,
-                                    InlineBlueprintSupport inlineBlueprintSupport,
-                                    Executor executor) {
+                            InlineBlueprintSupport inlineBlueprintSupport,
+                            Executor executor) {
         this.networkId = options.getNetworkId();
         this.persistentServersApi = persistentServersApi;
         this.persistentServerReader = new PersistentServerReader(persistentServersApi, networkId);
@@ -212,7 +182,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         try {
             ModelsPatchPersistentServerRequest patch = writeMapper.mapPatchRequest(request);
             persistentServersApi.patchPersistentServer(networkId, id, patch);
-            invalidatePersistentServer(id);
+            invalidateEditedPersistentServer(id);
         } catch (ApiException e) {
             throw ApiErrors.from(e);
         }
@@ -228,7 +198,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                     persistentServerReader.findPersistentServerSource(id)
             );
             persistentServersApi.deletePersistentServer(networkId, id);
-            invalidatePersistentServer(id);
+            cache.invalidate(PersistentServerCacheKeys.byId(id));
+            invalidatePersistentServerLookups();
 
             // If this fails the caller gets the error, but the persistent server stays deleted.
             inlineBlueprintSupport.deleteBlueprint(blueprintId);
@@ -237,35 +208,37 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updatePersistentServerProperties(String id, Map<String, Object> properties) {
+        SubmittedCopy<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
-            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(properties);
+            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = persistentServersApi.patchPersistentServerProperties(
                     networkId,
                     id,
                     request
             );
-            invalidatePersistentServer(id);
+            invalidateEditedPersistentServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
 
     @Override
     public CompletableFuture<Map<String, Object>> deletePersistentServerProperties(String id, List<String> keys) {
+        SubmittedCopy<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
         return controller.call(() -> {
-            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(keys);
+            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = persistentServersApi.deletePersistentServerProperties(
                     networkId,
                     id,
                     request
             );
-            invalidatePersistentServer(id);
+            invalidateEditedPersistentServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
 
-    private void invalidatePersistentServer(String id) {
+    private void invalidateEditedPersistentServer(String id) {
         cache.invalidate(PersistentServerCacheKeys.byId(id));
-        invalidatePersistentServerLookups();
+        PersistentServerCacheKeys.OUTDATED_BY_EDIT.forEach(cache::invalidateAll);
     }
 
     private void invalidatePersistentServerLookups() {
