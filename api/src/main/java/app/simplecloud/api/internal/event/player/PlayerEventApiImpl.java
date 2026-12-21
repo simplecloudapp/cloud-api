@@ -29,43 +29,49 @@ public class PlayerEventApiImpl implements PlayerEventApi {
 
     @Override
     public Subscription onLogin(Consumer<PlayerLoginEvent> handler) {
-        return eventSubscriber.subscribe("login", "PlayerLoginEvent",
-                build.buf.gen.simplecloud.player.v2.PlayerLoginEvent.parser(),
-                payload -> new PlayerLoginEventImpl(payload, playerFactory), handler);
+        return eventSubscriber.subscribe("login", "PlayerLoginEvent", data -> {
+            var payload = build.buf.gen.simplecloud.player.v2.PlayerLoginEvent.parseFrom(data);
+            handler.accept(new PlayerLoginEventImpl(payload, playerFactory));
+        });
     }
 
     @Override
     public Subscription onDisconnect(Consumer<PlayerDisconnectEvent> handler) {
-        return eventSubscriber.subscribe("disconnect", "PlayerDisconnectEvent",
-                build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent.parser(),
-                payload -> new PlayerDisconnectEventImpl(payload, playerFactory), handler);
+        return eventSubscriber.subscribe("disconnect", "PlayerDisconnectEvent", data -> {
+            var payload = build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent.parseFrom(data);
+            handler.accept(new PlayerDisconnectEventImpl(payload, playerFactory));
+        });
     }
 
     @Override
     public Subscription onServerSwitch(Consumer<PlayerServerSwitchEvent> handler) {
-        return eventSubscriber.subscribe("server-switch", "PlayerServerSwitchEvent",
-                build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent.parser(),
-                payload -> new PlayerServerSwitchEventImpl(payload, playerFactory), handler);
+        return eventSubscriber.subscribe("server-switch", "PlayerServerSwitchEvent", data -> {
+            var payload = build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent.parseFrom(data);
+            handler.accept(new PlayerServerSwitchEventImpl(payload, playerFactory));
+        });
     }
 
     @Override
     public Subscription onKick(Consumer<PlayerKickEvent> handler) {
-        return eventSubscriber.subscribe("kick", "PlayerKickEvent",
-                build.buf.gen.simplecloud.player.v2.PlayerKickEvent.parser(),
-                payload -> new PlayerKickEventImpl(payload, playerFactory), handler);
+        return eventSubscriber.subscribe("kick", "PlayerKickEvent", data -> {
+            var payload = build.buf.gen.simplecloud.player.v2.PlayerKickEvent.parseFrom(data);
+            handler.accept(new PlayerKickEventImpl(payload, playerFactory));
+        });
     }
 
     @Override
     public Subscription onProfileChanged(Consumer<PlayerProfileChangedEvent> handler) {
-        return eventSubscriber.subscribe("profile-changed", "PlayerProfileChangedEvent",
-                build.buf.gen.simplecloud.player.v2.PlayerProfileChangedEvent.parser(),
-                PlayerProfileChangedEventImpl::new, handler);
+        return eventSubscriber.subscribe("profile-changed", "PlayerProfileChangedEvent", data -> {
+            var payload = build.buf.gen.simplecloud.player.v2.PlayerProfileChangedEvent.parseFrom(data);
+            handler.accept(new PlayerProfileChangedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onClientSettingsUpdated(Consumer<PlayerClientSettingsUpdatedEvent> handler) {
-        return eventSubscriber.subscribe("client-settings-updated", "PlayerClientSettingsUpdatedEvent",
-                build.buf.gen.simplecloud.player.v2.PlayerClientSettingsUpdatedEvent.parser(),
-                PlayerClientSettingsUpdatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("client-settings-updated", "PlayerClientSettingsUpdatedEvent", data -> {
+            var payload = build.buf.gen.simplecloud.player.v2.PlayerClientSettingsUpdatedEvent.parseFrom(data);
+            handler.accept(new PlayerClientSettingsUpdatedEventImpl(payload));
+        });
     }
 }

@@ -25,31 +25,41 @@ public class ServerEventApiImpl implements ServerEventApi {
 
     @Override
     public Subscription onStarted(Consumer<app.simplecloud.api.event.server.ServerStartedEvent> handler) {
-        return eventSubscriber.subscribe("started", "ServerStartedEvent",
-                ServerStartedEvent.parser(), ServerStartedEventImpl::new, handler);
+        return eventSubscriber.subscribe("started", "ServerStartedEvent", data -> {
+            ServerStartedEvent payload = ServerStartedEvent.parseFrom(data);
+            handler.accept(new ServerStartedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onStopped(Consumer<app.simplecloud.api.event.server.ServerStoppedEvent> handler) {
-        return eventSubscriber.subscribe("stopped", "ServerStoppedEvent",
-                ServerStoppedEvent.parser(), ServerStoppedEventImpl::new, handler);
+        return eventSubscriber.subscribe("stopped", "ServerStoppedEvent", data -> {
+            ServerStoppedEvent payload = ServerStoppedEvent.parseFrom(data);
+            handler.accept(new ServerStoppedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onStateChanged(Consumer<app.simplecloud.api.event.server.ServerStateChangedEvent> handler) {
-        return eventSubscriber.subscribe("state-changed", "ServerStateChangedEvent",
-                ServerStateChangedEvent.parser(), ServerStateChangedEventImpl::new, handler);
+        return eventSubscriber.subscribe("state-changed", "ServerStateChangedEvent", data -> {
+            ServerStateChangedEvent payload = ServerStateChangedEvent.parseFrom(data);
+            handler.accept(new ServerStateChangedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onDeleted(Consumer<app.simplecloud.api.event.server.ServerDeletedEvent> handler) {
-        return eventSubscriber.subscribe("deleted", "ServerDeletedEvent",
-                ServerDeletedEvent.parser(), ServerDeletedEventImpl::new, handler);
+        return eventSubscriber.subscribe("deleted", "ServerDeletedEvent", data -> {
+            ServerDeletedEvent payload = ServerDeletedEvent.parseFrom(data);
+            handler.accept(new ServerDeletedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onUpdated(Consumer<app.simplecloud.api.event.server.ServerUpdatedEvent> handler) {
-        return eventSubscriber.subscribe("updated", "ServerUpdatedEvent",
-                ServerUpdatedEvent.parser(), ServerUpdatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("updated", "ServerUpdatedEvent", data -> {
+            ServerUpdatedEvent payload = ServerUpdatedEvent.parseFrom(data);
+            handler.accept(new ServerUpdatedEventImpl(payload));
+        });
     }
 }

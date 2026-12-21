@@ -26,19 +26,25 @@ public class GroupEventApiImpl implements GroupEventApi {
 
     @Override
     public Subscription onCreated(Consumer<GroupCreatedEvent> handler) {
-        return eventSubscriber.subscribe("created", "ServerGroupCreatedEvent",
-                ServerGroupCreatedEvent.parser(), GroupCreatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("created", "ServerGroupCreatedEvent", data -> {
+            ServerGroupCreatedEvent payload = ServerGroupCreatedEvent.parseFrom(data);
+            handler.accept(new GroupCreatedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onUpdated(Consumer<GroupUpdatedEvent> handler) {
-        return eventSubscriber.subscribe("updated", "ServerGroupUpdatedEvent",
-                ServerGroupUpdatedEvent.parser(), GroupUpdatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("updated", "ServerGroupUpdatedEvent", data -> {
+            ServerGroupUpdatedEvent payload = ServerGroupUpdatedEvent.parseFrom(data);
+            handler.accept(new GroupUpdatedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onDeleted(Consumer<GroupDeletedEvent> handler) {
-        return eventSubscriber.subscribe("deleted", "ServerGroupDeletedEvent",
-                ServerGroupDeletedEvent.parser(), GroupDeletedEventImpl::new, handler);
+        return eventSubscriber.subscribe("deleted", "ServerGroupDeletedEvent", data -> {
+            ServerGroupDeletedEvent payload = ServerGroupDeletedEvent.parseFrom(data);
+            handler.accept(new GroupDeletedEventImpl(payload));
+        });
     }
 }

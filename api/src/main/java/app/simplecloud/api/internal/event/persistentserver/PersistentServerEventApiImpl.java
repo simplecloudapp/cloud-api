@@ -25,31 +25,41 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
 
     @Override
     public Subscription onCreated(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerCreatedEvent> handler) {
-        return eventSubscriber.subscribe("created", "PersistentServerCreatedEvent",
-                PersistentServerCreatedEvent.parser(), PersistentServerCreatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("created", "PersistentServerCreatedEvent", data -> {
+            PersistentServerCreatedEvent payload = PersistentServerCreatedEvent.parseFrom(data);
+            handler.accept(new PersistentServerCreatedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onStarted(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerStartedEvent> handler) {
-        return eventSubscriber.subscribe("started", "PersistentServerStartedEvent",
-                PersistentServerStartedEvent.parser(), PersistentServerStartedEventImpl::new, handler);
+        return eventSubscriber.subscribe("started", "PersistentServerStartedEvent", data -> {
+            PersistentServerStartedEvent payload = PersistentServerStartedEvent.parseFrom(data);
+            handler.accept(new PersistentServerStartedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onStopped(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerStoppedEvent> handler) {
-        return eventSubscriber.subscribe("stopped", "PersistentServerStoppedEvent",
-                PersistentServerStoppedEvent.parser(), PersistentServerStoppedEventImpl::new, handler);
+        return eventSubscriber.subscribe("stopped", "PersistentServerStoppedEvent", data -> {
+            PersistentServerStoppedEvent payload = PersistentServerStoppedEvent.parseFrom(data);
+            handler.accept(new PersistentServerStoppedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onUpdated(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerUpdatedEvent> handler) {
-        return eventSubscriber.subscribe("updated", "PersistentServerUpdatedEvent",
-                PersistentServerUpdatedEvent.parser(), PersistentServerUpdatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("updated", "PersistentServerUpdatedEvent", data -> {
+            PersistentServerUpdatedEvent payload = PersistentServerUpdatedEvent.parseFrom(data);
+            handler.accept(new PersistentServerUpdatedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onDeleted(Consumer<app.simplecloud.api.event.persistentserver.PersistentServerDeletedEvent> handler) {
-        return eventSubscriber.subscribe("deleted", "PersistentServerDeletedEvent",
-                PersistentServerDeletedEvent.parser(), PersistentServerDeletedEventImpl::new, handler);
+        return eventSubscriber.subscribe("deleted", "PersistentServerDeletedEvent", data -> {
+            PersistentServerDeletedEvent payload = PersistentServerDeletedEvent.parseFrom(data);
+            handler.accept(new PersistentServerDeletedEventImpl(payload));
+        });
     }
 }

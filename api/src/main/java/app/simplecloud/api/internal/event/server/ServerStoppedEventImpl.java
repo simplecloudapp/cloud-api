@@ -32,23 +32,27 @@ class ServerStoppedEventImpl implements ServerStoppedEvent {
     @Override
     public Server getServer() {
         if (server == null) {
-            if (!delegate.hasConfig() && !delegate.hasGroupConfig() && !delegate.hasPersistentServerConfig()) {
-                throw new IllegalStateException("Server data is not available in ServerStoppedEvent");
-            }
-            server = ServerEventMapper.mapServer(
-                    delegate.getNetworkId(),
-                    delegate.getServerId(),
-                    delegate.getServerGroupId(),
-                    delegate.getPersistentServerId(),
-                    delegate.hasConfig() ? delegate.getConfig() : null,
-                    delegate.hasRuntimeInfo() ? delegate.getRuntimeInfo() : null,
-                    null,
-                    delegate.hasGroupConfig() ? delegate.getGroupConfig() : null,
-                    delegate.hasPersistentServerConfig() ? delegate.getPersistentServerConfig() : null,
-                    delegate.getTimestamp()
-            );
+            server = createServer();
         }
         return server;
+    }
+
+    private Server createServer() {
+        if (!delegate.hasConfig() && !delegate.hasGroupConfig() && !delegate.hasPersistentServerConfig()) {
+            throw new IllegalStateException("Server data is not available in ServerStoppedEvent");
+        }
+        return ServerEventMapper.mapServer(
+                delegate.getNetworkId(),
+                delegate.getServerId(),
+                delegate.getServerGroupId(),
+                delegate.getPersistentServerId(),
+                delegate.hasConfig() ? delegate.getConfig() : null,
+                delegate.hasRuntimeInfo() ? delegate.getRuntimeInfo() : null,
+                null,
+                delegate.hasGroupConfig() ? delegate.getGroupConfig() : null,
+                delegate.hasPersistentServerConfig() ? delegate.getPersistentServerConfig() : null,
+                delegate.getTimestamp()
+        );
     }
 
     @Override

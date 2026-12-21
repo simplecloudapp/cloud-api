@@ -2,10 +2,7 @@ package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
-import com.google.protobuf.Parser;
 
-import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -22,18 +19,10 @@ public final class EventSubscriber {
         this.logger = logger;
     }
 
-    public <P, E> Subscription subscribe(
-            String action,
-            String eventName,
-            Parser<P> parser,
-            Function<P, E> toEvent,
-            Consumer<E> handler
-    ) {
+    public Subscription subscribe(String action, String eventName, EventHandler handler) {
         return dispatcher.subscribe(subjectPrefix + action, message -> {
             try {
-                P payload = parser.parseFrom(message.getData());
-                E event = toEvent.apply(payload);
-                handler.accept(event);
+                handler.handle(message.getData());
             } catch (Exception e) {
                 logger.log(Level.SEVERE, "Error handling " + eventName, e);
             }

@@ -23,19 +23,25 @@ public class BlueprintEventApiImpl implements BlueprintEventApi {
 
     @Override
     public Subscription onCreated(Consumer<app.simplecloud.api.event.blueprint.BlueprintCreatedEvent> handler) {
-        return eventSubscriber.subscribe("created", "BlueprintCreatedEvent",
-                BlueprintCreatedEvent.parser(), BlueprintCreatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("created", "BlueprintCreatedEvent", data -> {
+            BlueprintCreatedEvent payload = BlueprintCreatedEvent.parseFrom(data);
+            handler.accept(new BlueprintCreatedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onUpdated(Consumer<app.simplecloud.api.event.blueprint.BlueprintUpdatedEvent> handler) {
-        return eventSubscriber.subscribe("updated", "BlueprintUpdatedEvent",
-                BlueprintUpdatedEvent.parser(), BlueprintUpdatedEventImpl::new, handler);
+        return eventSubscriber.subscribe("updated", "BlueprintUpdatedEvent", data -> {
+            BlueprintUpdatedEvent payload = BlueprintUpdatedEvent.parseFrom(data);
+            handler.accept(new BlueprintUpdatedEventImpl(payload));
+        });
     }
 
     @Override
     public Subscription onDeleted(Consumer<app.simplecloud.api.event.blueprint.BlueprintDeletedEvent> handler) {
-        return eventSubscriber.subscribe("deleted", "BlueprintDeletedEvent",
-                BlueprintDeletedEvent.parser(), BlueprintDeletedEventImpl::new, handler);
+        return eventSubscriber.subscribe("deleted", "BlueprintDeletedEvent", data -> {
+            BlueprintDeletedEvent payload = BlueprintDeletedEvent.parseFrom(data);
+            handler.accept(new BlueprintDeletedEventImpl(payload));
+        });
     }
 }
