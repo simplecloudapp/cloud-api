@@ -114,6 +114,10 @@ public class CloudApiImpl implements CloudApi {
         return playerApi;
     }
 
+    public boolean isNatsConnected() {
+        return getNatsConnection().getStatus() == Connection.Status.CONNECTED;
+    }
+
     /**
      * Returns this instance's NATS connection, on top of a connection it may share with other instances.
      * Closing or draining it closes only the dispatchers and subscriptions this instance created.

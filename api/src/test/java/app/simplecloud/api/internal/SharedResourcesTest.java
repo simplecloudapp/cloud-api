@@ -350,12 +350,16 @@ class SharedResourcesTest {
             closedBeforeReconnect.close();
             natsServer.kill();
             awaitCondition(() -> isForcingReconnect(sharedManager));
+            assertFalse(remaining.isNatsConnected());
+
             natsServer.start();
             awaitCondition(() -> currentBrokerConnection(sharedManager) != firstBrokerConnection);
             // jnats reconnects the first connection itself and resubscribes there, so it gets messages until closed.
             awaitCondition(() -> firstBrokerConnection.getStatus() == Connection.Status.CLOSED);
             Connection newBrokerConnection = currentBrokerConnection(sharedManager);
             closedAfterReconnect.close();
+            assertFalse(closedAfterReconnect.isNatsConnected());
+            assertTrue(remaining.isNatsConnected());
             newBrokerConnection.flush(Duration.ofSeconds(5));
 
             try (Connection publisher = Nats.connect(natsServer.url())) {
