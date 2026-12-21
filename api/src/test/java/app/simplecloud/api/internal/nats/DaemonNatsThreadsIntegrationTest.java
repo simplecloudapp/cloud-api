@@ -1,6 +1,5 @@
 package app.simplecloud.api.internal.nats;
 
-import io.nats.client.Connection;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -8,8 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class DaemonNatsThreadsIntegrationTest {
@@ -24,11 +26,13 @@ class DaemonNatsThreadsIntegrationTest {
         NatsFailoverConnectionManager manager = NatsFailoverConnectionManager.createOnDaemonThreads(
                 url, "network-1", "secret", Duration.ofSeconds(30)
         );
-        try {
-            Connection connection = manager.getConnection();
+        try (NatsSession connection = manager.openSession()) {
             awaitConnected(connection);
-            connection.publish("network-1.test." + UUID.randomUUID(), new byte[0]);
-            connection.flush(Duration.ofSeconds(5));
+            String subject = "network-1.test." + UUID.randomUUID();
+            CountDownLatch received = new CountDownLatch(1);
+            connection.openDispatcher().subscribe(subject, message -> received.countDown());
+            connection.publish(subject, new byte[0]);
+            assertTrue(received.await(5, TimeUnit.SECONDS), "loopback message timed out");
 
             assertEquals(List.of(), findNewNonDaemonThreadNames(threadsBeforeConnecting));
         } finally {
@@ -46,11 +50,11 @@ class DaemonNatsThreadsIntegrationTest {
         return nonDaemonThreadNames;
     }
 
-    private static void awaitConnected(Connection connection) throws InterruptedException {
+    private static void awaitConnected(NatsClient connection) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (connection.getStatus() != Connection.Status.CONNECTED && System.nanoTime() < deadline) {
+        while (!connection.isConnected() && System.nanoTime() < deadline) {
             Thread.sleep(10);
         }
-        assertEquals(Connection.Status.CONNECTED, connection.getStatus());
+        assertTrue(connection.isConnected(), "NATS connection timed out");
     }
 }

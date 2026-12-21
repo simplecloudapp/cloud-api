@@ -95,7 +95,7 @@ class AdventureIntegrationTest {
     private void startIntegration() {
         PlayerAudiences playerAudiences = new FakePlayerAudiences(Map.of(PLAYER_ID, player), allPlayers);
         AdventureIntegration integration = new AdventureIntegration(
-                nats.connection(), NETWORK_ID, playerAudiences, SERVER_ID, GROUP_NAME);
+                nats, NETWORK_ID, playerAudiences, SERVER_ID, GROUP_NAME);
         integration.start();
     }
 

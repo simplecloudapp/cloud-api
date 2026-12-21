@@ -1,12 +1,13 @@
 package app.simplecloud.api.platform.velocity;
 
-import app.simplecloud.api.CloudApi;
-import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.PlatformClient;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.integration.player.PlayerCommandHandler;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
@@ -37,7 +38,7 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
 
     private final Logger logger;
     private final ProxyServer proxyServer;
-    private final CloudApiImpl cloudApi;
+    private final PlatformClient client;
     private final String proxyName;
     private final PlayerSessionReporter playerSessionReporter;
     private final PlayerCommandHandler playerCommandHandler;
@@ -54,18 +55,18 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
     ) {
         this.logger = logger;
         this.proxyServer = proxyServer;
-        this.cloudApi = (CloudApiImpl) CloudApi.create();
+        this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
+        NatsClient messaging = client.messaging();
+        String networkId = client.api().getNetworkId();
+        String serverId = SimpleCloudRuntime.serverId();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(cloudApi);
-        this.playerCommandHandler = new PlayerCommandHandler(cloudApi, new VelocityPlayers(proxyServer));
-        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
-        this.proxyPresenceResponder = new ProxyPresenceResponder(
-                cloudApi.getNatsConnection(),
-                cloudApi.getNetworkId(),
-                SimpleCloudRuntime.serverId(),
-                this
+        this.playerSessionReporter = new PlayerSessionReporter(messaging, networkId, client.executor());
+        this.playerCommandHandler = new PlayerCommandHandler(
+                messaging, networkId, client.executor(), new VelocityPlayers(proxyServer)
         );
-        this.heapUsageReporter = new HeapUsageReporter(cloudApi);
+        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
+        this.proxyPresenceResponder = new ProxyPresenceResponder(messaging, networkId, serverId, this);
+        this.heapUsageReporter = new HeapUsageReporter(messaging, networkId, serverId);
     }
 
     @Subscribe
@@ -91,7 +92,7 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
         heapUsageReporter.stop();
         proxyPresenceResponder.stop();
         playerCommandHandler.stop();
-        cloudApi.close();
+        client.close();
     }
 
     private LuckPermsSynchronizer startLuckPermsSynchronizer() {
@@ -100,7 +101,7 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
         }
         try {
             LuckPermsPrimaryGroupSynchronizer primaryGroupSynchronizer = new LuckPermsPrimaryGroupSynchronizer(
-                    cloudApi,
+                    client.api(),
                     LuckPermsProvider.get(),
                     this,
                     playerId -> proxyServer.getPlayer(playerId).isPresent(),

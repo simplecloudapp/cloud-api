@@ -333,7 +333,7 @@ class PlayerCommandHandlerTest {
 
     private static void startCommandHandler(FakeNatsConnection nats, FakeProxyPlayers proxyPlayers) {
         // Runs the kick on the calling thread, so the reply is published before deliver returns.
-        PlayerCommandHandler commandHandler = new PlayerCommandHandler(nats.connection(), NETWORK_ID, Runnable::run, proxyPlayers);
+        PlayerCommandHandler commandHandler = new PlayerCommandHandler(nats, NETWORK_ID, Runnable::run, proxyPlayers);
         commandHandler.start();
     }
 

@@ -5,12 +5,14 @@ import io.nats.client.Message;
 import io.nats.client.Nats;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -32,12 +34,19 @@ class NetworkScopedInboxIntegrationTest {
             NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
-            try {
-                Connection connection = manager.getConnection();
+            try (NatsSession connection = manager.openSession()) {
                 awaitConnected(connection);
                 assertScopedRequest(connection, subject);
-                connection.forceReconnect();
+
+                Connection first = physicalConnection(manager);
+                first.forceReconnect();
                 awaitConnected(connection);
+                assertSame(first, physicalConnection(manager));
+                assertScopedRequest(connection, subject);
+
+                first.close();
+                awaitConnected(connection);
+                assertNotSame(first, physicalConnection(manager));
                 assertScopedRequest(connection, subject);
             } finally {
                 manager.shutdown();
@@ -45,18 +54,24 @@ class NetworkScopedInboxIntegrationTest {
         }
     }
 
-    private static void assertScopedRequest(Connection connection, String subject) throws Exception {
-        assertTrue(connection.createInbox().startsWith("network-1._INBOX."));
+    private static Connection physicalConnection(NatsFailoverConnectionManager manager) throws Exception {
+        Field field = NatsFailoverConnectionManager.class.getDeclaredField("connection");
+        field.setAccessible(true);
+        SharedNatsConnection shared = (SharedNatsConnection) field.get(manager);
+        return shared.current();
+    }
+
+    private static void assertScopedRequest(NatsClient connection, String subject) throws Exception {
         Message response = connection.request(subject, new byte[0], Duration.ofSeconds(5));
         assertNotNull(response, "request timed out");
         assertTrue(new String(response.getData(), StandardCharsets.UTF_8).startsWith("network-1._INBOX."));
     }
 
-    private static void awaitConnected(Connection connection) throws InterruptedException {
+    private static void awaitConnected(NatsClient connection) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (connection.getStatus() != Connection.Status.CONNECTED && System.nanoTime() < deadline) {
+        while (!connection.isConnected() && System.nanoTime() < deadline) {
             Thread.sleep(10);
         }
-        assertEquals(Connection.Status.CONNECTED, connection.getStatus());
+        assertTrue(connection.isConnected(), "NATS connection timed out");
     }
 }

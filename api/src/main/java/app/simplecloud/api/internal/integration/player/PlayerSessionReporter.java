@@ -1,9 +1,8 @@
 package app.simplecloud.api.internal.integration.player;
 
-import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.player.PlayerClientSettings;
 import build.buf.gen.simplecloud.player.v2.*;
-import io.nats.client.Connection;
 import io.nats.client.Message;
 
 import java.time.Duration;
@@ -20,16 +19,12 @@ public class PlayerSessionReporter {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
-    private final Connection natsConnection;
+    private final NatsClient messaging;
     private final String networkId;
     private final Executor executor;
 
-    public PlayerSessionReporter(CloudApiImpl cloudApi) {
-        this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), cloudApi.getExecutor());
-    }
-
-    PlayerSessionReporter(Connection natsConnection, String networkId, Executor executor) {
-        this.natsConnection = natsConnection;
+    public PlayerSessionReporter(NatsClient messaging, String networkId, Executor executor) {
+        this.messaging = messaging;
         this.networkId = networkId;
         this.executor = executor;
     }
@@ -53,7 +48,7 @@ public class PlayerSessionReporter {
                 if (login.texture() != null) builder.setTexture(login.texture());
 
                 String subject = networkId + ".player.login";
-                Message response = natsConnection.request(subject, builder.build().toByteArray(), REQUEST_TIMEOUT);
+                Message response = messaging.request(subject, builder.build().toByteArray(), REQUEST_TIMEOUT);
 
                 if (response == null) {
                     return LoginResult.failure("Request timeout");
@@ -83,7 +78,7 @@ public class PlayerSessionReporter {
                         .build();
 
                 String subject = networkId + ".player.disconnect";
-                Message response = natsConnection.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                Message response = messaging.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
                 if (response == null) {
                     throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
                 }
@@ -112,7 +107,7 @@ public class PlayerSessionReporter {
                         .build();
 
                 String subject = networkId + ".player.switch";
-                Message response = natsConnection.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                Message response = messaging.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
                 if (response == null) {
                     throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
                 }
@@ -153,7 +148,7 @@ public class PlayerSessionReporter {
                         .build();
 
                 String subject = networkId + ".player.settings";
-                natsConnection.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                messaging.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
             } catch (Exception ignored) {
             }
         }, executor);

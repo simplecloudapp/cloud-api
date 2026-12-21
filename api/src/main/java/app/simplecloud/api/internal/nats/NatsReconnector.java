@@ -1,0 +1,126 @@
+package app.simplecloud.api.internal.nats;
+
+import io.nats.client.Connection;
+import io.nats.client.Connection.Status;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/** jnats retries the existing connection. A fresh connection can resolve a changed broker address. */
+final class NatsReconnector {
+
+    private static final Logger LOGGER = Logger.getLogger(NatsReconnector.class.getName());
+    private static final Duration MAX_RETRY_DELAY = Duration.ofSeconds(30);
+
+    private final SharedNatsConnection connection;
+    private final NatsConnector connector;
+    private final Duration replacementDelay;
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("simplecloud-nats-failover-reconnect").factory()
+    );
+
+    private long disconnectedSince;
+    private volatile Duration retryDelay = Duration.ofSeconds(1);
+
+    NatsReconnector(SharedNatsConnection connection, NatsConnector connector, Duration replacementDelay) {
+        this.connection = connection;
+        this.connector = connector;
+        this.replacementDelay = replacementDelay == null ? Duration.ofSeconds(30) : replacementDelay;
+    }
+
+    void start() {
+        worker.execute(this::connect);
+    }
+
+    void stop() {
+        worker.shutdownNow();
+    }
+
+    private void connect() {
+        try {
+            replaceConnection();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (Exception failure) {
+            scheduleRetry(failure);
+            return;
+        }
+        disconnectedSince = 0;
+        retryDelay = Duration.ofSeconds(1);
+        scheduleCheck();
+    }
+
+    private void replaceConnection() throws IOException, InterruptedException {
+        Connection candidate = connector.connect();
+        PreviousConnection previous;
+        try {
+            previous = connection.bindAndSwitch(candidate);
+        } catch (RuntimeException failure) {
+            candidate.close();
+            throw failure;
+        }
+        previous.drainDispatchers();
+        previous.flushAndClose();
+        if (previous.connection() == null) {
+            LOGGER.fine("Initial NATS connection established");
+        } else {
+            LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
+        }
+    }
+
+    private void scheduleRetry(Exception failure) {
+        if (worker.isShutdown()) {
+            return;
+        }
+        LOGGER.warning("Failed to establish NATS connection, retrying in " + retryDelay + ": " + failure.getMessage());
+        worker.schedule(this::connect, retryDelay.toSeconds(), TimeUnit.SECONDS);
+        retryDelay = Duration.ofSeconds(Math.min(retryDelay.toSeconds() * 2, MAX_RETRY_DELAY.toSeconds()));
+    }
+
+    private void scheduleCheck() {
+        worker.schedule(this::checkConnection, 2, TimeUnit.SECONDS);
+    }
+
+    private void checkConnection() {
+        Status status;
+        try {
+            status = connection.status();
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to monitor NATS connection state", e);
+            scheduleCheck();
+            return;
+        }
+
+        if (status == Status.CLOSED) {
+            LOGGER.warning("Forcing full NATS reconnect: connection is CLOSED");
+            connect();
+            return;
+        }
+        if (status == Status.DISCONNECTED || status == Status.RECONNECTING) {
+            checkOutage(status);
+            return;
+        }
+        disconnectedSince = 0;
+        scheduleCheck();
+    }
+
+    private void checkOutage(Status status) {
+        long now = System.nanoTime();
+        if (disconnectedSince == 0) {
+            disconnectedSince = now;
+        }
+        Duration outage = Duration.ofNanos(now - disconnectedSince);
+        if (replacementDelay.isPositive() && outage.compareTo(replacementDelay) >= 0) {
+            LOGGER.warning("Forcing full NATS reconnect: connection stayed " + status + " for at least " + replacementDelay);
+            connect();
+            return;
+        }
+        scheduleCheck();
+    }
+}

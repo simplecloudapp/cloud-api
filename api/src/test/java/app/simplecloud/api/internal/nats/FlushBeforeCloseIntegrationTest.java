@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.internal.PlatformClient;
 import io.nats.client.Connection;
 import io.nats.client.Nats;
 import org.junit.jupiter.api.Test;
@@ -36,13 +36,15 @@ class FlushBeforeCloseIntegrationTest {
             NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
-            Connection connection = manager.getConnection();
-            awaitConnected(connection);
-            byte[] payload = new byte[MESSAGE_SIZE];
-            for (int i = 0; i < MESSAGE_COUNT; i++) {
-                connection.publish(subject, payload);
+            try (NatsSession connection = manager.openSession()) {
+                awaitConnected(connection);
+                byte[] payload = new byte[MESSAGE_SIZE];
+                for (int i = 0; i < MESSAGE_COUNT; i++) {
+                    connection.publish(subject, payload);
+                }
+            } finally {
+                manager.shutdown();
             }
-            manager.shutdown();
 
             awaitCount(received, MESSAGE_COUNT);
             assertEquals(MESSAGE_COUNT, received.get());
@@ -58,26 +60,27 @@ class FlushBeforeCloseIntegrationTest {
             subscriber.createDispatcher(message -> received.countDown()).subscribe(subject);
             subscriber.flush(Duration.ofSeconds(5));
 
-            CloudApiImpl cloudApi = new CloudApiImpl(CloudApiOptions.builder()
+            CloudApiOptions options = CloudApiOptions.builder()
                     .natsUrl(url)
                     .networkId("network-1")
                     .networkSecret("secret")
                     .disableCache()
-                    .build());
-            Connection connection = cloudApi.getNatsConnection();
-            awaitConnected(connection);
-            CountDownLatch taskStarted = new CountDownLatch(1);
-            cloudApi.getExecutor().execute(() -> {
-                taskStarted.countDown();
-                try {
-                    Thread.sleep(PUBLISH_DELAY);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                connection.publish(subject, new byte[]{1});
-            });
-            assertTrue(taskStarted.await(5, TimeUnit.SECONDS));
-            cloudApi.close();
+                    .build();
+            try (PlatformClient client = PlatformClient.open(options)) {
+                NatsClient connection = client.messaging();
+                awaitConnected(connection);
+                CountDownLatch taskStarted = new CountDownLatch(1);
+                client.executor().execute(() -> {
+                    taskStarted.countDown();
+                    try {
+                        Thread.sleep(PUBLISH_DELAY);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    connection.publish(subject, new byte[]{1});
+                });
+                assertTrue(taskStarted.await(5, TimeUnit.SECONDS));
+            }
 
             assertTrue(received.await(5, TimeUnit.SECONDS), "message from the running task was lost");
         }
@@ -96,11 +99,11 @@ class FlushBeforeCloseIntegrationTest {
         }
     }
 
-    private static void awaitConnected(Connection connection) throws InterruptedException {
+    private static void awaitConnected(NatsClient connection) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (connection.getStatus() != Connection.Status.CONNECTED && System.nanoTime() < deadline) {
+        while (!connection.isConnected() && System.nanoTime() < deadline) {
             Thread.sleep(10);
         }
-        assertEquals(Connection.Status.CONNECTED, connection.getStatus());
+        assertTrue(connection.isConnected(), "NATS connection timed out");
     }
 }

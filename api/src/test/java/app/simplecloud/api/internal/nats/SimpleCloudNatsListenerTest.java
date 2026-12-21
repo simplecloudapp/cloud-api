@@ -84,17 +84,13 @@ class SimpleCloudNatsListenerTest {
 
     @Test
     void failoverConnectionsUseNetworkInboxesAndSimpleCloudListeners() {
-        SimpleCloudNatsListener listener = new SimpleCloudNatsListener();
-        Options options = NatsFailoverConnectionManager.createOptions(
-                "nats://localhost:4222",
-                "network",
-                "secret",
-                listener,
-                NatsThreads.JNATS_DEFAULT
+        NatsConnector connector = new NatsConnector(
+                "nats://localhost:4222", "network", "secret", NatsThreads.JNATS_DEFAULT
         );
+        Options options = connector.createOptions();
 
-        assertSame(listener, options.getErrorListener());
-        assertSame(listener, options.getConnectionListener());
+        assertTrue(options.getErrorListener() instanceof SimpleCloudNatsListener);
+        assertSame(options.getErrorListener(), options.getConnectionListener());
         assertEquals("network._INBOX.", options.getInboxPrefix());
     }
 

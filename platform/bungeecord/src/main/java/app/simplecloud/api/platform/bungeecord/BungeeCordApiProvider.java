@@ -1,12 +1,13 @@
 package app.simplecloud.api.platform.bungeecord;
 
-import app.simplecloud.api.CloudApi;
-import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.PlatformClient;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.integration.player.PlayerCommandHandler;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
@@ -22,7 +23,7 @@ import java.util.Locale;
 
 public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayerProvider {
 
-    private CloudApiImpl cloudApi;
+    private PlatformClient client;
     private String proxyName;
     private PlayerSessionReporter playerSessionReporter;
     private PlayerCommandHandler playerCommandHandler;
@@ -35,22 +36,22 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
 
     @Override
     public void onEnable() {
-        this.cloudApi = (CloudApiImpl) CloudApi.create();
-        // Started right after the CloudApi and stopped first in onDisable, so onDisable stops it
-        // even if a later step of onEnable fails.
+        this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
+        NatsClient messaging = client.messaging();
+        String networkId = client.api().getNetworkId();
+        String serverId = SimpleCloudRuntime.serverId();
+
+        // Stop LuckPerms first on disable, even if a later startup step fails.
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
-        this.heapUsageReporter = new HeapUsageReporter(cloudApi);
+        this.heapUsageReporter = new HeapUsageReporter(messaging, networkId, serverId);
         heapUsageReporter.start();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(cloudApi);
-        this.playerCommandHandler = new PlayerCommandHandler(cloudApi, new BungeeCordPlayers(getProxy()));
-        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
-        this.proxyPresenceResponder = new ProxyPresenceResponder(
-                cloudApi.getNatsConnection(),
-                cloudApi.getNetworkId(),
-                SimpleCloudRuntime.serverId(),
-                this
+        this.playerSessionReporter = new PlayerSessionReporter(messaging, networkId, client.executor());
+        this.playerCommandHandler = new PlayerCommandHandler(
+                messaging, networkId, client.executor(), new BungeeCordPlayers(getProxy())
         );
+        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
+        this.proxyPresenceResponder = new ProxyPresenceResponder(messaging, networkId, serverId, this);
 
         this.bungeeAudiences = BungeeAudiences.create(this);
 
@@ -78,7 +79,7 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
         if (bungeeAudiences != null) {
             bungeeAudiences.close();
         }
-        cloudApi.close();
+        client.close();
     }
 
     private LuckPermsSynchronizer startLuckPermsSynchronizer() {
@@ -87,7 +88,7 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
         }
         try {
             LuckPermsPrimaryGroupSynchronizer primaryGroupSynchronizer = new LuckPermsPrimaryGroupSynchronizer(
-                    cloudApi,
+                    client.api(),
                     LuckPermsProvider.get(),
                     this,
                     playerId -> getProxy().getPlayer(playerId) != null,

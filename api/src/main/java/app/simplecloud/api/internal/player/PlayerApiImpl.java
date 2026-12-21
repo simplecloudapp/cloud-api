@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.player;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -16,8 +17,8 @@ import app.simplecloud.api.player.PlayerQuery;
 import app.simplecloud.api.player.PlayerSession;
 import app.simplecloud.api.player.ServerSelectionMode;
 import app.simplecloud.api.player.UpdateClientSettingsRequest;
-import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.ApiClient;
+import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.PlayersApi;
 import app.simplecloud.api.web.models.ModelsConnectPlayerRequest;
 import app.simplecloud.api.web.models.ModelsConnectPlayerResponse;
@@ -45,7 +46,6 @@ import app.simplecloud.api.web.models.ModelsUpdatePlayerPropertiesResponse;
 import build.buf.gen.simplecloud.player.v2.ConnectPlayerRequest;
 import build.buf.gen.simplecloud.player.v2.ConnectPlayerResponse;
 import com.google.protobuf.InvalidProtocolBufferException;
-import io.nats.client.Connection;
 import io.nats.client.Message;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
@@ -72,29 +72,29 @@ public class PlayerApiImpl implements PlayerApi {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final CloudApiOptions options;
-    private final Connection natsConnection;
+    private final NatsClient nats;
     private final PlayersApi playersApi;
     private final Executor executor;
 
-    public PlayerApiImpl(CloudApiOptions options, Connection natsConnection) {
-        this(options, natsConnection, ApiClients.create(options));
+    public PlayerApiImpl(CloudApiOptions options, NatsClient nats) {
+        this(options, nats, ApiClients.create(options));
     }
 
-    public PlayerApiImpl(CloudApiOptions options, Connection natsConnection, ApiClient httpClient) {
-        this(options, natsConnection, httpClient, ForkJoinPool.commonPool());
+    public PlayerApiImpl(CloudApiOptions options, NatsClient nats, ApiClient httpClient) {
+        this(options, nats, httpClient, ForkJoinPool.commonPool());
     }
 
-    public PlayerApiImpl(CloudApiOptions options, Connection natsConnection, ApiClient httpClient, Executor executor) {
-        this(options, natsConnection, new PlayersApi(httpClient), executor);
+    public PlayerApiImpl(CloudApiOptions options, NatsClient nats, ApiClient httpClient, Executor executor) {
+        this(options, nats, new PlayersApi(httpClient), executor);
     }
 
-    PlayerApiImpl(CloudApiOptions options, Connection natsConnection, PlayersApi playersApi) {
-        this(options, natsConnection, playersApi, ForkJoinPool.commonPool());
+    PlayerApiImpl(CloudApiOptions options, NatsClient nats, PlayersApi playersApi) {
+        this(options, nats, playersApi, ForkJoinPool.commonPool());
     }
 
-    PlayerApiImpl(CloudApiOptions options, Connection natsConnection, PlayersApi playersApi, Executor executor) {
+    PlayerApiImpl(CloudApiOptions options, NatsClient nats, PlayersApi playersApi, Executor executor) {
         this.options = options;
-        this.natsConnection = natsConnection;
+        this.nats = nats;
         this.playersApi = playersApi;
         this.playersApi.setCustomBaseUrl(options.getControllerUrl());
         this.executor = executor;
@@ -535,7 +535,7 @@ public class PlayerApiImpl implements PlayerApi {
     private Message sendToProxy(UUID uniqueId, String subject, ConnectPlayerRequest request) {
         Message answer;
         try {
-            answer = natsConnection.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+            answer = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             String message = "The connect for player '" + uniqueId + "' was interrupted; "
@@ -619,7 +619,7 @@ public class PlayerApiImpl implements PlayerApi {
         assert player.getId() != null;
         return new CloudPlayerImpl(
                 this,
-                natsConnection,
+                nats,
                 options.getNetworkId(),
                 UUID.fromString(player.getId()),
                 player.getName(),
@@ -638,7 +638,7 @@ public class PlayerApiImpl implements PlayerApi {
     private CloudPlayer convertPlayerResponse(ModelsPlayerResponse player) {
         return new CloudPlayerImpl(
                 this,
-                natsConnection,
+                nats,
                 options.getNetworkId(),
                 UUID.fromString(player.getId()),
                 player.getName(),

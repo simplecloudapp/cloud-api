@@ -11,7 +11,11 @@ import java.util.function.Supplier;
  * A no-op cache implementation used when caching is disabled.
  * All operations pass through to the underlying fetcher without caching.
  */
-public class NoOpQueryCache implements QueryCache {
+public class NoOpQueryCache implements ManagedQueryCache {
+
+    @Override
+    public void shutdown() {
+    }
 
     @Override
     public <T> CompletableFuture<T> fetch(QueryKey key, Supplier<CompletableFuture<T>> fetcher) {

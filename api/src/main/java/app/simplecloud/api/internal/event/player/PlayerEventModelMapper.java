@@ -1,13 +1,13 @@
 package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.internal.ProtoConversionUtil;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.player.CloudPlayerImpl;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerProfile;
 import build.buf.gen.simplecloud.player.v2.PlayerConfig;
-import io.nats.client.Connection;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -19,14 +19,14 @@ final class PlayerEventModelMapper {
 
     static CloudPlayer mapPlayer(
             PlayerApi playerApi,
-            Connection natsConnection,
+            NatsClient nats,
             String networkId,
             PlayerConfig config,
             boolean online
     ) {
         return new CloudPlayerImpl(
                 playerApi,
-                natsConnection,
+                nats,
                 networkId,
                 UUID.fromString(config.getUniqueId()),
                 config.getName(),

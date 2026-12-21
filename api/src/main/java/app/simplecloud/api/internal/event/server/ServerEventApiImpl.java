@@ -2,105 +2,54 @@ package app.simplecloud.api.internal.event.server;
 
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.server.ServerEventApi;
-import app.simplecloud.api.internal.event.SubscriptionImpl;
+import app.simplecloud.api.internal.event.EventSubscriptions;
+import app.simplecloud.api.internal.nats.NatsClient;
 import build.buf.gen.simplecloud.controller.v2.ServerDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerStartedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerStoppedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerUpdatedEvent;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
-import io.nats.client.Message;
 
 import java.util.function.Consumer;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class ServerEventApiImpl implements ServerEventApi {
 
     private static final Logger LOGGER = Logger.getLogger(ServerEventApiImpl.class.getName());
 
-    private final String networkId;
-    private final Dispatcher dispatcher;
+    private final EventSubscriptions events;
 
-    public ServerEventApiImpl(Connection natsConnection, String networkId) {
-        this.networkId = networkId;
-        this.dispatcher = natsConnection.createDispatcher(null);
+    public ServerEventApiImpl(NatsClient nats, String networkId) {
+        this.events = new EventSubscriptions(nats.openDispatcher(), networkId, "server", LOGGER);
     }
 
     @Override
     public Subscription onStarted(Consumer<app.simplecloud.api.event.server.ServerStartedEvent> handler) {
-        String subject = networkId + ".event.server.started";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
-            try {
-                ServerStartedEvent protoEvent = ServerStartedEvent.parseFrom(msg.getData());
-                app.simplecloud.api.event.server.ServerStartedEvent event = new ServerStartedEventImpl(protoEvent);
-                handler.accept(event);
-            } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Error handling ServerStartedEvent", e);
-            }
-        });
-        return new SubscriptionImpl(natsSub);
+        return events.subscribe("started", "ServerStartedEvent",
+                ServerStartedEvent.parser(), ServerStartedEventImpl::new, handler);
     }
 
     @Override
     public Subscription onStopped(Consumer<app.simplecloud.api.event.server.ServerStoppedEvent> handler) {
-        String subject = networkId + ".event.server.stopped";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
-            try {
-                ServerStoppedEvent protoEvent = ServerStoppedEvent.parseFrom(msg.getData());
-                app.simplecloud.api.event.server.ServerStoppedEvent event = new ServerStoppedEventImpl(protoEvent);
-                handler.accept(event);
-            } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Error handling ServerStoppedEvent", e);
-            }
-        });
-        return new SubscriptionImpl(natsSub);
+        return events.subscribe("stopped", "ServerStoppedEvent",
+                ServerStoppedEvent.parser(), ServerStoppedEventImpl::new, handler);
     }
 
     @Override
     public Subscription onStateChanged(Consumer<app.simplecloud.api.event.server.ServerStateChangedEvent> handler) {
-        String subject = networkId + ".event.server.state-changed";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
-            try {
-                ServerStateChangedEvent protoEvent = ServerStateChangedEvent.parseFrom(msg.getData());
-                app.simplecloud.api.event.server.ServerStateChangedEvent event = new ServerStateChangedEventImpl(protoEvent);
-                handler.accept(event);
-            } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Error handling ServerStateChangedEvent", e);
-            }
-        });
-        return new SubscriptionImpl(natsSub);
+        return events.subscribe("state-changed", "ServerStateChangedEvent",
+                ServerStateChangedEvent.parser(), ServerStateChangedEventImpl::new, handler);
     }
 
     @Override
     public Subscription onDeleted(Consumer<app.simplecloud.api.event.server.ServerDeletedEvent> handler) {
-        String subject = networkId + ".event.server.deleted";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
-            try {
-                ServerDeletedEvent protoEvent = ServerDeletedEvent.parseFrom(msg.getData());
-                app.simplecloud.api.event.server.ServerDeletedEvent event = new ServerDeletedEventImpl(protoEvent);
-                handler.accept(event);
-            } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Error handling ServerDeletedEvent", e);
-            }
-        });
-        return new SubscriptionImpl(natsSub);
+        return events.subscribe("deleted", "ServerDeletedEvent",
+                ServerDeletedEvent.parser(), ServerDeletedEventImpl::new, handler);
     }
 
     @Override
     public Subscription onUpdated(Consumer<app.simplecloud.api.event.server.ServerUpdatedEvent> handler) {
-        String subject = networkId + ".event.server.updated";
-        io.nats.client.Subscription natsSub = dispatcher.subscribe(subject, (Message msg) -> {
-            try {
-                ServerUpdatedEvent protoEvent = ServerUpdatedEvent.parseFrom(msg.getData());
-                app.simplecloud.api.event.server.ServerUpdatedEvent event = new ServerUpdatedEventImpl(protoEvent);
-                handler.accept(event);
-            } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Error handling ServerUpdatedEvent", e);
-            }
-        });
-        return new SubscriptionImpl(natsSub);
+        return events.subscribe("updated", "ServerUpdatedEvent",
+                ServerUpdatedEvent.parser(), ServerUpdatedEventImpl::new, handler);
     }
-
 }

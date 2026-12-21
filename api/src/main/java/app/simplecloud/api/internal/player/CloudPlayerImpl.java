@@ -2,12 +2,12 @@ package app.simplecloud.api.internal.player;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.integration.adventure.RemoteAudience;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectTarget;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.player.ServerSelectionMode;
-import io.nats.client.Connection;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.audience.ForwardingAudience;
 import net.kyori.adventure.text.Component;
@@ -38,7 +38,7 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
 
     public CloudPlayerImpl(
             PlayerApi playerApi,
-            Connection natsConnection,
+            NatsClient nats,
             String networkId,
             UUID uniqueId,
             String name,
@@ -53,7 +53,7 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
             Map<String, String> properties
     ) {
         this.playerApi = playerApi;
-        this.audience = RemoteAudience.builder(natsConnection, networkId).forPlayer(uniqueId);
+        this.audience = RemoteAudience.forPlayer(nats, networkId, uniqueId);
         this.uniqueId = uniqueId;
         this.name = name;
         this.displayName = displayName;

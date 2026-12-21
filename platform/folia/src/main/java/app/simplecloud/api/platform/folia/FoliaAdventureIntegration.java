@@ -1,7 +1,7 @@
 package app.simplecloud.api.platform.folia;
 
-import app.simplecloud.api.internal.CloudApiImpl;
-import app.simplecloud.api.runtime.SimpleCloudRuntime;
+import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.nats.NatsDispatcher;
 import build.buf.gen.simplecloud.adventure.v1.AdventureBook;
 import build.buf.gen.simplecloud.adventure.v1.AdventureBossBar;
 import build.buf.gen.simplecloud.adventure.v1.AdventureComponent;
@@ -23,8 +23,6 @@ import build.buf.gen.simplecloud.adventure.v1.SendTitleTimesRequest;
 import build.buf.gen.simplecloud.adventure.v1.SoundCoordinates;
 import build.buf.gen.simplecloud.adventure.v1.SoundSource;
 import build.buf.gen.simplecloud.adventure.v1.TitleTimes;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.inventory.Book;
@@ -43,53 +41,45 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public final class FoliaAdventureIntegration {
 
     private final JavaPlugin plugin;
-    private final Connection natsConnection;
+    private final NatsClient messaging;
     private final String networkId;
     private final String serverId;
     private final String groupName;
-    private final AtomicBoolean running = new AtomicBoolean(false);
     private final Map<String, Map<UUID, BossBar>> activeBossBars = new ConcurrentHashMap<>();
 
-    private Dispatcher dispatcher;
+    private NatsDispatcher dispatcher;
 
-    public FoliaAdventureIntegration(JavaPlugin plugin, CloudApiImpl cloudApi) {
+    public FoliaAdventureIntegration(
+            JavaPlugin plugin, NatsClient messaging, String networkId, String serverId, String groupName
+    ) {
         this.plugin = plugin;
-        this.natsConnection = cloudApi.getNatsConnection();
-        this.networkId = cloudApi.getNetworkId();
-        this.serverId = SimpleCloudRuntime.serverId();
-        String runtimeGroupName = SimpleCloudRuntime.groupName();
-        this.groupName = runtimeGroupName != null ? runtimeGroupName : serverId;
+        this.messaging = messaging;
+        this.networkId = networkId;
+        this.serverId = serverId;
+        this.groupName = groupName;
     }
 
-    public void start() {
-        if (!running.compareAndSet(false, true)) {
+    public synchronized void start() {
+        if (dispatcher != null) {
             return;
         }
 
-        dispatcher = natsConnection.createDispatcher(null);
+        dispatcher = messaging.openDispatcher();
 
         subscribeActions(networkId + ".adventure.player.*.", this::handlePlayerMessage);
         subscribeActions(networkId + ".adventure.server." + serverId + ".", this::handleBroadcastMessage);
         subscribeActions(networkId + ".adventure.group." + groupName + ".", this::handleBroadcastMessage);
     }
 
-    public void stop() {
-        if (!running.compareAndSet(true, false)) {
-            return;
-        }
-
+    public synchronized void stop() {
         if (dispatcher != null) {
-            try {
-                dispatcher.drain(Duration.ofSeconds(1));
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
+            dispatcher.drain();
+            dispatcher = null;
         }
         activeBossBars.clear();
     }

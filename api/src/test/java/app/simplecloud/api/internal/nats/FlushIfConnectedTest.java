@@ -17,7 +17,7 @@ class FlushIfConnectedTest {
         AtomicInteger flushCalls = new AtomicInteger();
         Connection connection = connectionWithStatus(Connection.Status.CONNECTED, flushCalls);
 
-        NatsFailoverConnectionManager.flushIfConnected(connection);
+        PreviousConnection.flushIfConnected(connection);
 
         assertEquals(1, flushCalls.get());
     }
@@ -27,7 +27,7 @@ class FlushIfConnectedTest {
         AtomicInteger flushCalls = new AtomicInteger();
         Connection connection = connectionWithStatus(Connection.Status.RECONNECTING, flushCalls);
 
-        NatsFailoverConnectionManager.flushIfConnected(connection);
+        PreviousConnection.flushIfConnected(connection);
 
         assertEquals(0, flushCalls.get());
     }
@@ -44,7 +44,7 @@ class FlushIfConnectedTest {
                 }
         );
 
-        assertDoesNotThrow(() -> NatsFailoverConnectionManager.flushIfConnected(connection));
+        assertDoesNotThrow(() -> PreviousConnection.flushIfConnected(connection));
     }
 
     private static Connection connectionWithStatus(Connection.Status status, AtomicInteger flushCalls) {

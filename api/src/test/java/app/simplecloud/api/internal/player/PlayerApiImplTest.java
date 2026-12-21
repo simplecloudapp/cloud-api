@@ -146,7 +146,7 @@ class PlayerApiImplTest {
             return connectResponse(ConnectResult.CONNECT_RESULT_SUCCESS);
         });
         FakePlayersApi playersApi = new FakePlayersApi();
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), playersApi);
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, playersApi);
 
         ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby")).join();
 
@@ -166,7 +166,7 @@ class PlayerApiImplTest {
     })
     void connectTo_withRegisteredServerName_mapsTheProxyResult(ConnectResult proxyResult, ConnectStatus expected) {
         FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> connectResponse(proxyResult));
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
 
         ConnectOutcome outcome = api.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby")).join();
 
@@ -180,7 +180,7 @@ class PlayerApiImplTest {
         FakeNatsConnection nats = FakeNatsConnection.answering(
                 (subject, data, timeout) -> FakeNatsConnection.reply(response.toByteArray())
         );
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
         ConnectTarget target = ConnectTarget.registeredServerName("lobby");
 
         CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
@@ -195,7 +195,7 @@ class PlayerApiImplTest {
         FakeNatsConnection nats = FakeNatsConnection.answering(
                 (subject, data, timeout) -> FakeNatsConnection.reply(notAProtobufMessage)
         );
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
         ConnectTarget target = ConnectTarget.registeredServerName("lobby");
 
         CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
@@ -209,7 +209,7 @@ class PlayerApiImplTest {
         FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
             throw new InterruptedException();
         });
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
         ConnectTarget target = ConnectTarget.registeredServerName("lobby");
 
         CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
@@ -221,7 +221,7 @@ class PlayerApiImplTest {
     @Test
     void connectTo_withRegisteredServerName_withoutReply_failsAsUnavailable() {
         FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> null);
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
         ConnectTarget target = ConnectTarget.registeredServerName("lobby");
 
         CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
@@ -235,7 +235,7 @@ class PlayerApiImplTest {
         FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> {
             throw new IllegalStateException("Connection is Closed");
         });
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
         ConnectTarget target = ConnectTarget.registeredServerName("lobby");
 
         CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, target).join());
@@ -252,7 +252,7 @@ class PlayerApiImplTest {
             requests.add(ConnectPlayerRequest.parseFrom(data));
             return connectResponse(ConnectResult.CONNECT_RESULT_SERVER_NOT_FOUND);
         });
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
 
         CloudPlayer.ConnectResult result = api.connectDirect(PLAYER_ID, "lobby-1").join();
 
@@ -264,7 +264,7 @@ class PlayerApiImplTest {
     @SuppressWarnings("deprecation") // the released connectDirect never fails its future
     void connectDirect_withoutReply_answersConnectionFailed() {
         FakeNatsConnection nats = FakeNatsConnection.answering((subject, data, timeout) -> null);
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
 
         CloudPlayer.ConnectResult result = api.connectDirect(PLAYER_ID, "lobby-1").join();
 
@@ -282,7 +282,7 @@ class PlayerApiImplTest {
             return connectResponse(ConnectResult.CONNECT_RESULT_ALREADY_CONNECTED);
         });
         FakePlayersApi playersApi = new FakePlayersApi();
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), playersApi);
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, playersApi);
 
         CloudPlayer.ConnectResult result = api.connect(PLAYER_ID, "lobby-2").join();
 
@@ -336,7 +336,7 @@ class PlayerApiImplTest {
     @SuppressWarnings("deprecation") // the deprecated connects reject a null player like connectTo
     void connects_withNullPlayerOrTarget_throwRightAway() {
         FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), new FakePlayersApi());
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, new FakePlayersApi());
         ConnectTarget target = ConnectTarget.serverName("lobby-1");
 
         assertThrows(NullPointerException.class, () -> api.connectTo(null, target));
@@ -521,7 +521,7 @@ class PlayerApiImplTest {
         });
         FakePlayersApi playersApi = new FakePlayersApi();
         playersApi.connectResult = ModelsConnectResult.ConnectResultSuccess;
-        PlayerApiImpl api = new PlayerApiImpl(options(), nats.connection(), playersApi);
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, playersApi);
         CloudPlayer player = cloudPlayer(api);
 
         player.connectTo(ConnectTarget.groupId(GROUP_ID, ServerSelectionMode.FIRST)).join();

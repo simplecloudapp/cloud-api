@@ -1,11 +1,10 @@
 package app.simplecloud.api.internal.integration.player;
 
-import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.nats.NatsDispatcher;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.proxy.ProxyServerNames;
 import build.buf.gen.simplecloud.player.v2.*;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
@@ -14,7 +13,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Handles kick requests from the controller and connect requests from the controller or a plugin
@@ -22,20 +20,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class PlayerCommandHandler {
 
-    private final Connection natsConnection;
+    private final NatsClient messaging;
     private final String networkId;
     private final Executor executor;
     private final ProxyPlayers proxyPlayers;
-    private final AtomicBoolean running = new AtomicBoolean(false);
 
-    private Dispatcher requestDispatcher;
+    private NatsDispatcher requestDispatcher;
 
-    public PlayerCommandHandler(CloudApiImpl cloudApi, ProxyPlayers proxyPlayers) {
-        this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), cloudApi.getExecutor(), proxyPlayers);
-    }
-
-    PlayerCommandHandler(Connection natsConnection, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
-        this.natsConnection = natsConnection;
+    public PlayerCommandHandler(NatsClient messaging, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
+        this.messaging = messaging;
         this.networkId = networkId;
         this.executor = executor;
         this.proxyPlayers = proxyPlayers;
@@ -44,10 +37,12 @@ public class PlayerCommandHandler {
     /**
      * Starts listening for kick and connect requests.
      */
-    public void start() {
-        if (!running.compareAndSet(false, true)) return;
+    public synchronized void start() {
+        if (requestDispatcher != null) {
+            return;
+        }
 
-        requestDispatcher = natsConnection.createDispatcher(null);
+        requestDispatcher = messaging.openDispatcher();
         requestDispatcher.subscribe(networkId + ".player.*.kick", this::handleKickRequest);
         requestDispatcher.subscribe(networkId + ".player.*.connect", this::handleConnectRequest);
     }
@@ -55,12 +50,10 @@ public class PlayerCommandHandler {
     /**
      * Stops listening for kick and connect requests.
      */
-    public void stop() {
-        if (!running.compareAndSet(true, false)) return;
-
+    public synchronized void stop() {
         if (requestDispatcher != null) {
-            requestDispatcher.unsubscribe(networkId + ".player.*.kick");
-            requestDispatcher.unsubscribe(networkId + ".player.*.connect");
+            requestDispatcher.close();
+            requestDispatcher = null;
         }
     }
 
@@ -92,7 +85,7 @@ public class PlayerCommandHandler {
         if (msg.getReplyTo() != null) {
             try {
                 KickPlayerResponse response = KickPlayerResponse.newBuilder().setSuccess(success).build();
-                natsConnection.publish(msg.getReplyTo(), response.toByteArray());
+                messaging.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }
@@ -139,7 +132,7 @@ public class PlayerCommandHandler {
                 ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder()
                         .setResult(toProtoConnectResult(result))
                         .build();
-                natsConnection.publish(msg.getReplyTo(), response.toByteArray());
+                messaging.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }

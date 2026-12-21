@@ -1,12 +1,10 @@
 package app.simplecloud.api.internal.nats;
 
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
+import app.simplecloud.api.event.Subscription;
 import io.nats.client.Message;
 import io.nats.client.MessageHandler;
 import io.nats.client.impl.NatsMessage;
 
-import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * A NATS connection for tests. Requests are answered by a handler, subscriptions and publishes are recorded.
  */
-public final class FakeNatsConnection {
+public final class FakeNatsConnection implements NatsClient {
 
     @FunctionalInterface
     public interface RequestHandler {
@@ -24,17 +22,13 @@ public final class FakeNatsConnection {
     }
 
     private final RequestHandler requestHandler;
-    private final Map<String, MessageHandler> subscriptions = new ConcurrentHashMap<>();
+    private final List<FakeDispatcher> dispatchers = new CopyOnWriteArrayList<>();
     private final List<Message> published = new CopyOnWriteArrayList<>();
-    private final Connection connection;
+    private boolean connected = true;
+    private Throwable publishFailure;
 
     private FakeNatsConnection(RequestHandler requestHandler) {
         this.requestHandler = requestHandler;
-        this.connection = (Connection) Proxy.newProxyInstance(
-                Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> handleConnectionCall(method.getName(), args)
-        );
     }
 
     public static FakeNatsConnection answering(RequestHandler requestHandler) {
@@ -51,60 +45,87 @@ public final class FakeNatsConnection {
         return NatsMessage.builder().subject("reply").data(data).build();
     }
 
-    public Connection connection() {
-        return connection;
+    public void disconnect() {
+        connected = false;
     }
 
-    /**
-     * Delivers a message to the handler subscribed to {@code subscribedSubject}.
-     */
-    public void deliver(String subscribedSubject, Message message) throws InterruptedException {
-        MessageHandler handler = subscriptions.get(subscribedSubject);
-        if (handler == null) {
-            throw new AssertionError("No subscription on " + subscribedSubject);
+    @Override
+    public boolean isConnected() {
+        return connected;
+    }
+
+    public void failPublishWith(RuntimeException failure) {
+        publishFailure = failure;
+    }
+
+    public void failPublishWith(Error failure) {
+        publishFailure = failure;
+    }
+
+    @Override
+    public void publish(String subject, byte[] data) {
+        if (publishFailure instanceof RuntimeException exception) {
+            throw exception;
         }
-        handler.onMessage(message);
+        if (publishFailure instanceof Error error) {
+            throw error;
+        }
+        published.add(NatsMessage.builder().subject(subject).data(data).build());
     }
 
     public List<Message> published() {
         return published;
     }
 
-    private Object handleConnectionCall(String methodName, Object[] args) throws Exception {
-        if (methodName.equals("request") && args.length == 3 && args[2] instanceof Duration timeout) {
-            return requestHandler.request((String) args[0], (byte[]) args[1], timeout);
+    @Override
+    public Message request(String subject, byte[] data, Duration timeout) throws InterruptedException {
+        try {
+            return requestHandler.request(subject, data, timeout);
+        } catch (InterruptedException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AssertionError("Failed to handle request on " + subject, e);
         }
-        if (methodName.equals("publish") && args.length == 2 && args[1] instanceof byte[] data) {
-            Message message = NatsMessage.builder().subject((String) args[0]).data(data).build();
-            published.add(message);
-            return null;
-        }
-        if (methodName.equals("createDispatcher")) {
-            return createDispatcher();
-        }
-        if (methodName.equals("getStatus")) {
-            return Connection.Status.CONNECTED;
-        }
-        throw new AssertionError("Unexpected connection call: " + methodName);
     }
 
-    private Dispatcher createDispatcher() {
-        return (Dispatcher) Proxy.newProxyInstance(
-                Dispatcher.class.getClassLoader(),
-                new Class<?>[]{Dispatcher.class},
-                (dispatcher, method, args) -> handleDispatcherCall(dispatcher, method.getName(), args)
-        );
+    @Override
+    public NatsDispatcher openDispatcher() {
+        FakeDispatcher dispatcher = new FakeDispatcher();
+        dispatchers.add(dispatcher);
+        return dispatcher;
     }
 
-    private Object handleDispatcherCall(Object dispatcher, String methodName, Object[] args) {
-        if (methodName.equals("subscribe") && args.length == 2 && args[1] instanceof MessageHandler handler) {
-            subscriptions.put((String) args[0], handler);
-            return null;
+    public void deliver(String subscribedSubject, Message message) throws InterruptedException {
+        boolean delivered = false;
+        for (FakeDispatcher dispatcher : dispatchers) {
+            MessageHandler handler = dispatcher.subscriptions.get(subscribedSubject);
+            if (handler != null) {
+                handler.onMessage(message);
+                delivered = true;
+            }
         }
-        if (methodName.equals("unsubscribe") && args.length == 1 && args[0] instanceof String subject) {
-            subscriptions.remove(subject);
-            return dispatcher;
+        if (!delivered) {
+            throw new AssertionError("No subscription on " + subscribedSubject);
         }
-        throw new AssertionError("Unexpected dispatcher call: " + methodName);
+    }
+
+    private static final class FakeDispatcher implements NatsDispatcher {
+        private final Map<String, MessageHandler> subscriptions = new ConcurrentHashMap<>();
+
+        @Override
+        public Subscription subscribe(String subject, MessageHandler handler) {
+            subscriptions.put(subject, handler);
+            return () -> subscriptions.remove(subject, handler);
+        }
+
+        @Override
+        public void drain() {
+            close();
+        }
+
+        @Override
+        public void close() {
+            subscriptions.clear();
+        }
     }
 }

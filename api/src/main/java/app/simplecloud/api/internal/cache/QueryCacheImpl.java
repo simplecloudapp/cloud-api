@@ -19,7 +19,7 @@ import java.util.logging.Logger;
 /**
  * Caffeine-backed implementation of QueryCache with stale-while-revalidate semantics.
  */
-public class QueryCacheImpl implements QueryCache {
+public class QueryCacheImpl implements ManagedQueryCache {
 
     private static final Logger LOGGER = Logger.getLogger(QueryCacheImpl.class.getName());
     private static final Duration DEFAULT_IN_FLIGHT_TIMEOUT = Duration.ofSeconds(30);
@@ -308,6 +308,7 @@ public class QueryCacheImpl implements QueryCache {
      * Shuts down the background revalidation executor.
      * Call this when the CloudApi is being shut down.
      */
+    @Override
     public void shutdown() {
         revalidationExecutor.shutdown();
         try {

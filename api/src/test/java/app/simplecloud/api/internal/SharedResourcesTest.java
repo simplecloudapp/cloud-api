@@ -4,14 +4,10 @@ import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
-import app.simplecloud.api.web.ApiClient;
+import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import com.sun.net.httpserver.HttpServer;
 import io.nats.client.Connection;
-import io.nats.client.ConnectionListener;
-import io.nats.client.Dispatcher;
-import io.nats.client.MessageHandler;
 import io.nats.client.Nats;
-import io.nats.client.Subscription;
 import okhttp3.ConnectionPool;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
@@ -30,20 +26,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,7 +46,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class SharedResourcesTest {
 
-    private static final String SUBJECT = "shared-test";
     private static final String NATS_SERVER = "nats-server";
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
@@ -87,8 +81,8 @@ class SharedResourcesTest {
     void instancesWithEqualSettingsShareOneConnection() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
 
-        try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(sharedOptions);
-             CloudApiImpl second = (CloudApiImpl) CloudApi.create(sharedOptions)) {
+        try (CloudApi first = CloudApi.create(sharedOptions);
+             CloudApi second = CloudApi.create(sharedOptions)) {
             assertSame(natsConnectionManager(first), natsConnectionManager(second));
             assertSame(httpClient(first).connectionPool(), httpClient(second).connectionPool());
         }
@@ -117,12 +111,12 @@ class SharedResourcesTest {
     @Test
     void theSharedNatsConnectionStaysOpenUntilTheLastInstanceCloses() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
-        CloudApiImpl platformPlugin = (CloudApiImpl) CloudApi.create(sharedOptions);
-        CloudApiImpl otherPlugin = (CloudApiImpl) CloudApi.create(sharedOptions);
+        CloudApi platformPlugin = CloudApi.create(sharedOptions);
+        CloudApi otherPlugin = CloudApi.create(sharedOptions);
         NatsFailoverConnectionManager sharedManager = natsConnectionManager(platformPlugin);
 
         platformPlugin.close();
-        CloudApiImpl reenabledPlatformPlugin = (CloudApiImpl) CloudApi.create(sharedOptions);
+        CloudApi reenabledPlatformPlugin = CloudApi.create(sharedOptions);
         assertSame(sharedManager, natsConnectionManager(reenabledPlatformPlugin));
         assertFalse(isShutDown(sharedManager));
 
@@ -130,7 +124,7 @@ class SharedResourcesTest {
         assertFalse(isShutDown(sharedManager));
         reenabledPlatformPlugin.close();
         assertTrue(isShutDown(sharedManager));
-        try (CloudApiImpl afterRestart = (CloudApiImpl) CloudApi.create(sharedOptions)) {
+        try (CloudApi afterRestart = CloudApi.create(sharedOptions)) {
             assertNotSame(sharedManager, natsConnectionManager(afterRestart));
         }
     }
@@ -139,9 +133,9 @@ class SharedResourcesTest {
     void closingAnInstanceTwiceReleasesTheSharedConnectionOnce() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
 
-        try (CloudApiImpl remaining = (CloudApiImpl) CloudApi.create(sharedOptions)) {
+        try (CloudApi remaining = CloudApi.create(sharedOptions)) {
             NatsFailoverConnectionManager sharedManager = natsConnectionManager(remaining);
-            CloudApiImpl closingTwice = (CloudApiImpl) CloudApi.create(sharedOptions);
+            CloudApi closingTwice = CloudApi.create(sharedOptions);
 
             closingTwice.close();
             closingTwice.close();
@@ -154,28 +148,16 @@ class SharedResourcesTest {
     void closingAnInstanceClosesOnlyItsOwnEventDispatchers() throws Exception {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
 
-        try (CloudApiImpl remaining = (CloudApiImpl) CloudApi.create(sharedOptions)) {
+        try (CloudApi remaining = CloudApi.create(sharedOptions)) {
             NatsFailoverConnectionManager sharedManager = natsConnectionManager(remaining);
             int remainingDispatchers = dispatcherCount(sharedManager);
-            CloudApiImpl closing = (CloudApiImpl) CloudApi.create(sharedOptions);
+            CloudApi closing = CloudApi.create(sharedOptions);
             assertTrue(dispatcherCount(sharedManager) > remainingDispatchers);
 
             closing.close();
 
             assertEquals(remainingDispatchers, dispatcherCount(sharedManager));
         }
-    }
-
-    @Test
-    void closedInstanceReportsItsNatsConnectionClosedAndRejectsPublishes() {
-        CloudApiImpl closed = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()));
-        Connection connection = closed.getNatsConnection();
-
-        closed.close();
-
-        byte[] payload = new byte[0];
-        assertEquals(Connection.Status.CLOSED, connection.getStatus());
-        assertThrows(IllegalStateException.class, () -> connection.publish("closed-test", payload));
     }
 
     @Test
@@ -223,7 +205,7 @@ class SharedResourcesTest {
 
     @Test
     void failedConstructionReleasesTheSharedConnections() throws Exception {
-        CloudApiImpl open = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()));
+        CloudApi open = CloudApi.create(options(UnaryOperator.identity()));
         NatsFailoverConnectionManager natsManager = natsConnectionManager(open);
         ExecutorService httpDispatcher = httpClient(open).dispatcher().executorService();
         CloudApiOptions failingOptions = options(builder -> builder.cache(null));
@@ -232,14 +214,14 @@ class SharedResourcesTest {
         open.close();
 
         assertTrue(httpDispatcher.isShutdown());
-        try (CloudApiImpl next = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()))) {
+        try (CloudApi next = CloudApi.create(options(UnaryOperator.identity()))) {
             assertNotSame(natsManager, natsConnectionManager(next));
         }
     }
 
     @Test
     void constructionThatFailsAfterCreatingEventDispatchersClosesThem() throws Exception {
-        try (CloudApiImpl open = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()))) {
+        try (CloudApi open = CloudApi.create(options(UnaryOperator.identity()))) {
             NatsFailoverConnectionManager sharedManager = natsConnectionManager(open);
             int openDispatchers = dispatcherCount(sharedManager);
             CacheConfig missingBatchWindow = CacheConfig.builder()
@@ -261,69 +243,56 @@ class SharedResourcesTest {
     void instancesWithEqualNatsSettingsUseOneBrokerConnection() throws Exception {
         CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()));
 
-        try (CloudApiImpl first = (CloudApiImpl) CloudApi.create(brokerOptions);
-             CloudApiImpl second = (CloudApiImpl) CloudApi.create(brokerOptions)) {
-            assertEquals(awaitClientId(first), awaitClientId(second));
+        try (CloudApi first = CloudApi.create(brokerOptions);
+             CloudApi second = CloudApi.create(brokerOptions)) {
+            assertSame(awaitBrokerConnection(first), awaitBrokerConnection(second));
         }
     }
 
     @Test
     void closingAnInstanceStopsOnlyItsOwnSubscriptions() throws Exception {
         String url = natsTestUrl();
-        CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(url));
+        CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(url).disableCache());
         BlockingQueue<String> remainingMessages = new ArrayBlockingQueue<>(10);
         BlockingQueue<String> closingMessages = new ArrayBlockingQueue<>(10);
 
         try (Connection publisher = Nats.connect(url);
-             CloudApiImpl remaining = (CloudApiImpl) CloudApi.create(brokerOptions)) {
-            CloudApiImpl closing = (CloudApiImpl) CloudApi.create(brokerOptions);
-            awaitClientId(remaining);
-            subscribeThroughDispatcher(remaining.getNatsConnection(), remainingMessages);
-            subscribeThroughDispatcher(closing.getNatsConnection(), closingMessages);
-            Subscription closingDirectSubscription = closing.getNatsConnection().subscribe(SUBJECT);
-            remaining.getNatsConnection().flush(Duration.ofSeconds(5));
+             CloudApi remaining = CloudApi.create(brokerOptions);
+             CloudApi closing = CloudApi.create(brokerOptions)) {
+            Connection broker = awaitBrokerConnection(remaining);
+            listenForGroups(remaining, remainingMessages);
+            listenForGroups(closing, closingMessages);
+            broker.flush(Duration.ofSeconds(5));
+
+            publishGroupCreated(publisher, "before-close");
+            assertEquals("before-close", remainingMessages.poll(5, TimeUnit.SECONDS));
+            assertEquals("before-close", closingMessages.poll(5, TimeUnit.SECONDS));
 
             closing.close();
-            publish(publisher, "after-close");
-
+            broker.flush(Duration.ofSeconds(5));
+            publishGroupCreated(publisher, "after-close");
             assertEquals("after-close", remainingMessages.poll(5, TimeUnit.SECONDS));
-            remaining.getNatsConnection().flush(Duration.ofSeconds(5));
-            assertNull(closingMessages.poll(500, TimeUnit.MILLISECONDS));
-            assertFalse(closingDirectSubscription.isActive());
-            assertEquals(Connection.Status.CONNECTED, remaining.getNatsConnection().getStatus());
+            broker.flush(Duration.ofSeconds(5));
+
+            // Two deliveries before close and one after. A queued callback cannot hide a leaked subscription.
+            assertEquals(3, broker.getStatistics().getInMsgs());
+            assertTrue(closingMessages.isEmpty());
+            assertEquals(Connection.Status.CONNECTED, broker.getStatus());
         }
     }
 
     @Test
     void theLastCloseClosesTheBrokerConnection() throws Exception {
         CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()));
-        CloudApiImpl first = (CloudApiImpl) CloudApi.create(brokerOptions);
-        CloudApiImpl last = (CloudApiImpl) CloudApi.create(brokerOptions);
-        awaitClientId(first);
-        Connection sharedConnection = natsConnectionManager(first).getConnection();
+        try (CloudApi first = CloudApi.create(brokerOptions);
+             CloudApi last = CloudApi.create(brokerOptions)) {
+            Connection sharedConnection = awaitBrokerConnection(first);
+            first.close();
+            assertEquals(Connection.Status.CONNECTED, sharedConnection.getStatus());
 
-        first.close();
-        assertEquals(Connection.Status.CONNECTED, sharedConnection.getStatus());
-
-        last.close();
-        assertEquals(Connection.Status.CLOSED, sharedConnection.getStatus());
-    }
-
-    @Test
-    void closingTheLastInstanceDoesNotNotifyListenersOfAnAlreadyClosedInstance() throws Exception {
-        CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()));
-        CloudApiImpl closedFirst = (CloudApiImpl) CloudApi.create(brokerOptions);
-        CloudApiImpl last = (CloudApiImpl) CloudApi.create(brokerOptions);
-        awaitClientId(last);
-        Connection sharedConnection = natsConnectionManager(last).getConnection();
-        List<ConnectionListener.Events> closedInstanceEvents = new CopyOnWriteArrayList<>();
-        closedFirst.getNatsConnection().addConnectionListener((connection, type) -> closedInstanceEvents.add(type));
-
-        closedFirst.close();
-        last.close();
-
-        assertEquals(Connection.Status.CLOSED, sharedConnection.getStatus());
-        assertTrue(closedInstanceEvents.isEmpty());
+            last.close();
+            assertEquals(Connection.Status.CLOSED, sharedConnection.getStatus());
+        }
     }
 
     @Test
@@ -335,66 +304,68 @@ class SharedResourcesTest {
 
         try (NatsServerProcess natsServer = NatsServerProcess.startOnFreePort()) {
             CloudApiOptions brokerOptions = options(builder -> builder
+                    .disableCache()
                     .natsUrl(natsServer.url())
                     .natsFailoverReconnectAfter(Duration.ofSeconds(1)));
-            CloudApiImpl closedBeforeReconnect = (CloudApiImpl) CloudApi.create(brokerOptions);
-            CloudApiImpl remaining = (CloudApiImpl) CloudApi.create(brokerOptions);
-            CloudApiImpl closedAfterReconnect = (CloudApiImpl) CloudApi.create(brokerOptions);
-            awaitClientId(remaining);
-            NatsFailoverConnectionManager sharedManager = natsConnectionManager(remaining);
-            Connection firstBrokerConnection = currentBrokerConnection(sharedManager);
-            subscribeThroughDispatcher(closedBeforeReconnect.getNatsConnection(), closedInstanceMessages);
-            subscribeThroughDispatcher(remaining.getNatsConnection(), remainingMessages);
-            subscribeThroughDispatcher(closedAfterReconnect.getNatsConnection(), closedInstanceMessages);
+            try (CloudApi closedBeforeReconnect = CloudApi.create(brokerOptions);
+                 CloudApiImpl remaining = new CloudApiImpl(brokerOptions);
+                 CloudApiImpl closedAfterReconnect = new CloudApiImpl(brokerOptions)) {
+                NatsFailoverConnectionManager manager = natsConnectionManager(remaining);
+                Connection first = awaitBrokerConnection(remaining);
+                listenForGroups(closedBeforeReconnect, closedInstanceMessages);
+                listenForGroups(remaining, remainingMessages);
+                listenForGroups(closedAfterReconnect, closedInstanceMessages);
+                first.flush(Duration.ofSeconds(5));
 
-            closedBeforeReconnect.close();
-            natsServer.kill();
-            awaitCondition(() -> isForcingReconnect(sharedManager));
-            assertFalse(remaining.isNatsConnected());
+                closedBeforeReconnect.close();
+                natsServer.kill();
+                // Wait for a failed replacement attempt so jnats cannot recover the original connection first.
+                awaitCondition(() -> replacementRetryScheduled(manager));
+                assertNotEquals(Connection.Status.CONNECTED, first.getStatus());
+                assertFalse(remaining.isNatsConnected());
 
-            natsServer.start();
-            awaitCondition(() -> currentBrokerConnection(sharedManager) != firstBrokerConnection);
-            // jnats reconnects the first connection itself and resubscribes there, so it gets messages until closed.
-            awaitCondition(() -> firstBrokerConnection.getStatus() == Connection.Status.CLOSED);
-            Connection newBrokerConnection = currentBrokerConnection(sharedManager);
-            closedAfterReconnect.close();
-            assertFalse(closedAfterReconnect.isNatsConnected());
-            assertTrue(remaining.isNatsConnected());
-            newBrokerConnection.flush(Duration.ofSeconds(5));
+                natsServer.start();
+                awaitCondition(() -> currentBrokerConnection(manager) != first);
+                awaitCondition(() -> first.getStatus() == Connection.Status.CLOSED);
+                Connection replacement = awaitBrokerConnection(remaining);
+                closedAfterReconnect.close();
+                assertFalse(closedAfterReconnect.isNatsConnected());
+                assertTrue(remaining.isNatsConnected());
+                replacement.flush(Duration.ofSeconds(5));
 
-            try (Connection publisher = Nats.connect(natsServer.url())) {
-                publish(publisher, "after-reconnect");
-                publisher.flush(Duration.ofSeconds(5));
+                try (Connection publisher = Nats.connect(natsServer.url())) {
+                    publishGroupCreated(publisher, "after-reconnect");
+                }
+                assertEquals("after-reconnect", remainingMessages.poll(5, TimeUnit.SECONDS));
+                replacement.flush(Duration.ofSeconds(5));
+                assertEquals(1, replacement.getStatistics().getInMsgs());
+                assertTrue(closedInstanceMessages.isEmpty());
+
+                remaining.close();
+                assertEquals(Connection.Status.CLOSED, replacement.getStatus());
             }
-            newBrokerConnection.flush(Duration.ofSeconds(5));
-
-            assertEquals("after-reconnect", remainingMessages.poll(5, TimeUnit.SECONDS));
-            // After both flushes the connection has read every delivery, so one means no other subscription matched.
-            assertEquals(1, newBrokerConnection.getStatistics().getInMsgs());
-            assertTrue(closedInstanceMessages.isEmpty());
-
-            remaining.close();
-            assertEquals(Connection.Status.CLOSED, newBrokerConnection.getStatus());
         }
     }
 
     private void assertGetsItsOwnConnection(CloudApiOptions otherOptions) throws Exception {
-        try (CloudApiImpl base = (CloudApiImpl) CloudApi.create(options(UnaryOperator.identity()));
-             CloudApiImpl other = (CloudApiImpl) CloudApi.create(otherOptions)) {
+        try (CloudApi base = CloudApi.create(options(UnaryOperator.identity()));
+             CloudApi other = CloudApi.create(otherOptions)) {
             assertNotSame(natsConnectionManager(base), natsConnectionManager(other));
             assertNotSame(httpClient(base).connectionPool(), httpClient(other).connectionPool());
         }
     }
 
-    // With the handler on the subscription, because the failover manager resubscribes only those after a reconnect.
-    private static void subscribeThroughDispatcher(Connection connection, BlockingQueue<String> received) {
-        MessageHandler handler = message -> received.add(new String(message.getData(), StandardCharsets.UTF_8));
-        Dispatcher dispatcher = connection.createDispatcher();
-        dispatcher.subscribe(SUBJECT, handler);
+    private static void listenForGroups(CloudApi api, BlockingQueue<String> received) {
+        api.event().group().onCreated(event -> received.add(event.getServerGroupId()));
     }
 
-    private static void publish(Connection publisher, String message) {
-        publisher.publish(SUBJECT, message.getBytes(StandardCharsets.UTF_8));
+    private void publishGroupCreated(Connection publisher, String groupId) throws Exception {
+        ServerGroupCreatedEvent event = ServerGroupCreatedEvent.newBuilder()
+                .setNetworkId(networkId)
+                .setServerGroupId(groupId)
+                .build();
+        publisher.publish(networkId + ".event.group.created", event.toByteArray());
+        publisher.flush(Duration.ofSeconds(5));
     }
 
     private static String natsTestUrl() {
@@ -420,10 +391,13 @@ class SharedResourcesTest {
         return false;
     }
 
-    private static int awaitClientId(CloudApiImpl api) throws Exception {
-        Connection connection = api.getNatsConnection();
-        awaitCondition(() -> connection.getStatus() == Connection.Status.CONNECTED);
-        return connection.getServerInfo().getClientId();
+    private static Connection awaitBrokerConnection(CloudApi api) throws Exception {
+        NatsFailoverConnectionManager manager = natsConnectionManager(api);
+        awaitCondition(() -> {
+            Connection broker = currentBrokerConnection(manager);
+            return broker != null && broker.getStatus() == Connection.Status.CONNECTED;
+        });
+        return currentBrokerConnection(manager);
     }
 
     private static void awaitCondition(Condition condition) throws Exception {
@@ -438,48 +412,45 @@ class SharedResourcesTest {
         boolean holds() throws Exception;
     }
 
-    private static NatsFailoverConnectionManager natsConnectionManager(CloudApiImpl api) throws ReflectiveOperationException {
-        Field sharedResourcesField = CloudApiImpl.class.getDeclaredField("sharedResources");
-        sharedResourcesField.setAccessible(true);
-        SharedResources sharedResources = (SharedResources) sharedResourcesField.get(api);
-        Field managerField = SharedResources.class.getDeclaredField("natsConnectionManager");
-        managerField.setAccessible(true);
-        return (NatsFailoverConnectionManager) managerField.get(sharedResources);
+    // The SDK exposes events and requests. Only these lifecycle checks need the underlying objects.
+    private static NatsFailoverConnectionManager natsConnectionManager(CloudApi api) throws ReflectiveOperationException {
+        ClientResources resources = field(api, "resources", ClientResources.class);
+        SharedResources shared = field(resources, "shared", SharedResources.class);
+        return field(shared, "natsConnectionManager", NatsFailoverConnectionManager.class);
     }
 
     private static boolean isShutDown(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("monitorExecutor");
-        field.setAccessible(true);
-        ExecutorService monitorExecutor = (ExecutorService) field.get(manager);
-        return monitorExecutor.isShutdown();
+        Object reconnector = field(manager, "reconnector", Object.class);
+        return field(reconnector, "worker", ExecutorService.class).isShutdown();
     }
 
-    private static boolean isForcingReconnect(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("reconnecting");
-        field.setAccessible(true);
-        AtomicBoolean reconnecting = (AtomicBoolean) field.get(manager);
-        return reconnecting.get();
+    private static boolean replacementRetryScheduled(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+        Object reconnector = field(manager, "reconnector", Object.class);
+        Duration delay = field(reconnector, "retryDelay", Duration.class);
+        return delay.compareTo(Duration.ofSeconds(1)) > 0;
     }
 
     private static Connection currentBrokerConnection(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("connectionRef");
-        field.setAccessible(true);
-        AtomicReference<?> connectionRef = (AtomicReference<?>) field.get(manager);
-        return (Connection) connectionRef.get();
+        Object connection = field(manager, "connection", Object.class);
+        return field(connection, "current", Connection.class);
     }
 
     private static int dispatcherCount(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("dispatchers");
-        field.setAccessible(true);
-        List<?> dispatchers = (List<?>) field.get(manager);
-        return dispatchers.size();
+        Object connection = field(manager, "connection", Object.class);
+        synchronized (connection) {
+            return field(connection, "dispatchers", Map.class).size();
+        }
     }
 
     private static OkHttpClient httpClient(CloudApi api) throws ReflectiveOperationException {
-        Field field = CloudApiImpl.class.getDeclaredField("apiClient");
+        ClientResources resources = field(api, "resources", ClientResources.class);
+        return resources.http().getHttpClient();
+    }
+
+    private static <T> T field(Object owner, String name, Class<T> type) throws ReflectiveOperationException {
+        Field field = owner.getClass().getDeclaredField(name);
         field.setAccessible(true);
-        ApiClient apiClient = (ApiClient) field.get(api);
-        return apiClient.getHttpClient();
+        return type.cast(field.get(owner));
     }
 
     private CloudApiOptions options(UnaryOperator<CloudApiOptions.Builder> customizer) {

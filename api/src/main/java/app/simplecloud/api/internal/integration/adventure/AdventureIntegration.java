@@ -1,9 +1,8 @@
 package app.simplecloud.api.internal.integration.adventure;
 
-import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.nats.NatsDispatcher;
 import build.buf.gen.simplecloud.adventure.v1.*;
-import io.nats.client.Connection;
-import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 import io.nats.client.MessageHandler;
 import net.kyori.adventure.audience.Audience;
@@ -21,7 +20,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Adventure integration for server plugins.
@@ -46,27 +44,23 @@ public class AdventureIntegration {
             "open-book"
     );
 
-    private final Connection natsConnection;
+    private final NatsClient messaging;
     private final String networkId;
     private final PlayerAudiences playerAudiences;
     private final String serverId;
     private final String groupName;
 
-    private final AtomicBoolean running = new AtomicBoolean(false);
     private final Map<String, BossBar> activeBossBars = new ConcurrentHashMap<>();
 
-    private Dispatcher dispatcher;
+    private NatsDispatcher dispatcher;
 
     /**
      * Creates an integration for actions sent to a player on this server, to this server, or to its group.
      */
-    public AdventureIntegration(CloudApiImpl cloudApi, PlayerAudiences playerAudiences, String serverId, String groupName) {
-        this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), playerAudiences, serverId, groupName);
-    }
-
-    AdventureIntegration(Connection natsConnection, String networkId, PlayerAudiences playerAudiences,
-                         String serverId, String groupName) {
-        this.natsConnection = natsConnection;
+    public AdventureIntegration(
+            NatsClient messaging, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName
+    ) {
+        this.messaging = messaging;
         this.networkId = networkId;
         this.playerAudiences = playerAudiences;
         this.serverId = serverId;
@@ -76,10 +70,12 @@ public class AdventureIntegration {
     /**
      * Starts listening for adventure actions.
      */
-    public void start() {
-        if (!running.compareAndSet(false, true)) return;
+    public synchronized void start() {
+        if (dispatcher != null) {
+            return;
+        }
 
-        dispatcher = natsConnection.createDispatcher(null);
+        dispatcher = messaging.openDispatcher();
 
         String playerPrefix = networkId + ".adventure.player.*.";
         subscribeActions(playerPrefix, this::handlePlayerMessage);
@@ -100,15 +96,10 @@ public class AdventureIntegration {
     /**
      * Stops listening for adventure actions.
      */
-    public void stop() {
-        if (!running.compareAndSet(true, false)) return;
-
+    public synchronized void stop() {
         if (dispatcher != null) {
-            try {
-                dispatcher.drain(Duration.ofSeconds(1));
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
+            dispatcher.drain();
+            dispatcher = null;
         }
     }
 
