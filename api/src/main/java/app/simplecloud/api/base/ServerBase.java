@@ -90,14 +90,19 @@ public interface ServerBase {
     /**
      * Returns the timestamp when this was created (ISO 8601 format).
      *
-     * @return the creation timestamp
+     * <p>For the group or persistent server of a server taken from an event, this is the time of
+     * that event. Look the group or persistent server up by its ID to get its creation time.
+     *
+     * @return the creation timestamp, or the event time if this came with an event
+     * @throws IllegalStateException if the timestamp is not available
      */
     String getCreatedAt();
 
     /**
      * Returns the timestamp when this was last updated (ISO 8601 format).
      *
-     * @return the update timestamp
+     * @return the update timestamp, or the event time if this came with an event
+     * @throws IllegalStateException if the timestamp is not available
      */
     String getUpdatedAt();
 
