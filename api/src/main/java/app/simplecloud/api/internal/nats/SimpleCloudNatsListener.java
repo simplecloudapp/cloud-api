@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.nats;
 
 import io.nats.client.Connection;
 import io.nats.client.ConnectionListener;
+import io.nats.client.Message;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
 
 import java.io.IOException;
@@ -12,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements ConnectionListener {
+final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements ConnectionListener, NatsBrokerConnection {
 
     private static final Logger LOGGER = Logger.getLogger(SimpleCloudNatsListener.class.getName());
     private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
@@ -43,7 +44,28 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
         subscribers.clear();
     }
 
-    void reportConnectionChange() {
+    @Override
+    public boolean isConnected() {
+        Connection connection = currentConnection.get();
+        return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
+    }
+
+    // Invalidate the old copy before readers can see a connected replacement.
+    synchronized Connection switchTo(Connection connection) {
+        Connection previous = currentConnection.get();
+        if (previous != null) {
+            reportConnectionChange();
+        }
+        currentConnection.set(connection);
+        return previous;
+    }
+
+    @Override
+    public synchronized boolean isFromCurrentConnection(Message message) {
+        return message.getConnection() == currentConnection.get();
+    }
+
+    private void reportConnectionChange() {
         for (NatsSubscriber subscriber : subscribers) {
             subscriber.onConnectionChanged();
         }
@@ -60,7 +82,7 @@ final class SimpleCloudNatsListener extends ErrorListenerLoggerImpl implements C
     }
 
     @Override
-    public void connectionEvent(Connection connection, Events event) {
+    public synchronized void connectionEvent(Connection connection, Events event) {
         // A forced failover closes the old connection after installing its replacement.
         if (connection != currentConnection.get()) {
             return;

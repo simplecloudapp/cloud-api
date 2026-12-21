@@ -526,7 +526,7 @@ class SharedResourcesTest {
     }
 
     @Test
-    void forcedFailoverNotifiesSubscribersAfterSwitchingConnections() throws Exception {
+    void forcedFailoverNotifiesSubscribersBeforeExposingTheReplacement() throws Exception {
         assumeBrokerTestsEnabled();
         assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-failover test");
 
@@ -566,11 +566,15 @@ class SharedResourcesTest {
                 awaitCondition(() -> isForcingReconnect(manager));
                 assertFalse(brokerConnection.isConnected());
                 firstBrokerConnection.close();
+                connectionsAtNotification.clear();
                 natsServer.start();
                 awaitCondition(() -> currentBrokerConnection(manager) != firstBrokerConnection);
-                Connection newBrokerConnection = currentBrokerConnection(manager);
+                awaitCondition(() -> !isForcingReconnect(manager));
 
-                awaitCondition(() -> connectionsAtNotification.contains(newBrokerConnection));
+                assertFalse(connectionsAtNotification.isEmpty());
+                for (Connection observed : connectionsAtNotification) {
+                    assertSame(firstBrokerConnection, observed);
+                }
                 assertEquals(1, firstConnectionCount.get());
                 assertTrue(brokerConnection.isConnected());
             } finally {

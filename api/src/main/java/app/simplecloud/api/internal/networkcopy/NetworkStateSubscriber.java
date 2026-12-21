@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.internal.nats.NatsBrokerConnection;
 import app.simplecloud.api.internal.nats.NatsSubscriber;
 import app.simplecloud.api.internal.web.Identifiers;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
@@ -21,28 +22,32 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
     private static final Duration WARNING_INTERVAL = Duration.ofMinutes(1);
 
     private final String networkId;
+    private final NatsBrokerConnection brokerConnection;
     private final NetworkCopyLifecycle copyLifecycle;
     private final NetworkCopySynchronizer synchronizer;
     private final Clock clock;
-    private volatile @Nullable Long lastWarningAtNanos;
+    private @Nullable Long lastWarningAtNanos;
     private Connection connection;
     private volatile Dispatcher dispatcher;
 
     public NetworkStateSubscriber(
             String networkId,
+            NatsBrokerConnection brokerConnection,
             NetworkCopyLifecycle copyLifecycle,
             NetworkCopySynchronizer synchronizer
     ) {
-        this(networkId, copyLifecycle, synchronizer, new SystemClock());
+        this(networkId, brokerConnection, copyLifecycle, synchronizer, new SystemClock());
     }
 
     NetworkStateSubscriber(
             String networkId,
+            NatsBrokerConnection brokerConnection,
             NetworkCopyLifecycle copyLifecycle,
             NetworkCopySynchronizer synchronizer,
             Clock clock
     ) {
         this.networkId = networkId.toLowerCase(Locale.ROOT);
+        this.brokerConnection = brokerConnection;
         this.copyLifecycle = copyLifecycle;
         this.synchronizer = synchronizer;
         this.clock = clock;
@@ -107,7 +112,11 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
         }
     }
 
-    private void handlePulseMessage(Message message) {
+    // Old and new dispatchers can overlap. Finish an admitted message before checking the next one.
+    private synchronized void handlePulseMessage(Message message) {
+        if (!brokerConnection.isFromCurrentConnection(message)) {
+            return;
+        }
         try {
             StatePulse pulse = StatePulse.parseFrom(message.getData());
             synchronizer.handlePulse(pulse);
@@ -116,7 +125,10 @@ public final class NetworkStateSubscriber implements NatsSubscriber {
         }
     }
 
-    private void handleBatchMessage(Message message) {
+    private synchronized void handleBatchMessage(Message message) {
+        if (!brokerConnection.isFromCurrentConnection(message)) {
+            return;
+        }
         try {
             StateBatch batch = StateBatch.parseFrom(message.getData());
             synchronizer.handleBatch(batch);

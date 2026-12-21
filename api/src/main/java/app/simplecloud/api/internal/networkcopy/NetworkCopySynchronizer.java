@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.util.logging.Logger;
 
-// During failover the old and new dispatchers can overlap, so both lock the synchronizer.
+// The first snapshot can overlap with messages from the broker.
 public final class NetworkCopySynchronizer {
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
 

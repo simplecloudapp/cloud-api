@@ -1,7 +1,6 @@
 package app.simplecloud.api.internal.nats;
 
 import app.simplecloud.api.CloudApiException;
-import app.simplecloud.api.internal.connection.BrokerConnection;
 import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.MessageHandler;
@@ -42,7 +41,6 @@ public final class NatsFailoverConnectionManager {
 
     private final CompletableFuture<Void> firstConnection = new CompletableFuture<>();
     private final AtomicReference<Connection> connectionRef;
-    private final BrokerConnection brokerConnection;
     private final Connection connectionProxy;
     private final List<DispatcherProxyState> dispatchers = new CopyOnWriteArrayList<>();
     private final Object bindLock = new Object();
@@ -76,7 +74,6 @@ public final class NatsFailoverConnectionManager {
         this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
         this.natsThreads = natsThreads;
         this.connectionRef = new AtomicReference<>(null);
-        this.brokerConnection = new NatsBrokerConnection(connectionRef);
         this.natsListener = new SimpleCloudNatsListener(connectionRef);
         this.connectionProxy = createConnectionProxy();
 
@@ -105,16 +102,8 @@ public final class NatsFailoverConnectionManager {
         return connectionProxy;
     }
 
-    public BrokerConnection getBrokerConnection() {
-        return brokerConnection;
-    }
-
-    private record NatsBrokerConnection(AtomicReference<Connection> current) implements BrokerConnection {
-        @Override
-        public boolean isConnected() {
-            Connection connection = current.get();
-            return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
-        }
+    public NatsBrokerConnection getBrokerConnection() {
+        return natsListener;
     }
 
     public void startSubscriber(NatsSubscriber subscriber) {
@@ -263,7 +252,7 @@ public final class NatsFailoverConnectionManager {
     }
 
     private void connectIfNeeded(boolean initialConnection) throws IOException, InterruptedException {
-        if (brokerConnection.isConnected()) {
+        if (natsListener.isConnected()) {
             return;
         }
 
@@ -276,7 +265,7 @@ public final class NatsFailoverConnectionManager {
                 return;
             }
             // jnats can recover the original connection while we open its replacement.
-            if (brokerConnection.isConnected()) {
+            if (natsListener.isConnected()) {
                 newConnection.close();
                 return;
             }
@@ -286,7 +275,7 @@ public final class NatsFailoverConnectionManager {
                 newConnection.close();
                 throw rebindException;
             }
-            oldConnection = connectionRef.getAndSet(newConnection);
+            oldConnection = natsListener.switchTo(newConnection);
         }
 
         firstConnection.complete(null);
@@ -300,8 +289,6 @@ public final class NatsFailoverConnectionManager {
             LOGGER.fine("Initial NATS connection established");
         } else {
             LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
-            // After the old connection closed, so what it delivered counts as before the interruption.
-            natsListener.reportConnectionChange();
         }
     }
 

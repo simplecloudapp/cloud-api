@@ -65,7 +65,7 @@ public final class LocalControllerWithCopy implements Closeable {
         networkCopy = new NetworkCopy(clock, natsConnection, NetworkCopy.REVISION_WAIT_LIMIT);
         var loadPolicy = new SnapshotLoadPolicy(clock, new Random(1));
         var synchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
-        subscriber = new NetworkStateSubscriber(networkId, networkCopy, synchronizer, clock);
+        subscriber = new NetworkStateSubscriber(networkId, natsConnection, networkCopy, synchronizer, clock);
         subscriber.start(natsConnection.connection());
         // These tests drive the copy with pulses and do not simulate the initial NATS connection.
         networkCopy.finishInitialization();

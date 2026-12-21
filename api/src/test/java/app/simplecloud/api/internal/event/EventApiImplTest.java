@@ -52,7 +52,7 @@ class EventApiImplTest {
         NetworkSnapshotLoader loader = new NetworkSnapshotLoader(new OkHttpClient(), controllerUrl, NETWORK_ID, "");
         networkCopy = new NetworkCopy(natsConnection);
         var synchronizer = new NetworkCopySynchronizer(networkCopy, loader);
-        var subscriber = new NetworkStateSubscriber(NETWORK_ID, networkCopy, synchronizer);
+        var subscriber = new NetworkStateSubscriber(NETWORK_ID, natsConnection, networkCopy, synchronizer);
         subscriber.start(natsConnection.connection());
         deliver(NETWORK_ID + ".state.v1.pulse", buildPulseAtRevision5().toByteArray(), null);
     }

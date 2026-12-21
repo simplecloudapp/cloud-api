@@ -110,16 +110,18 @@ class SimpleCloudNatsListenerTest {
     void onlyEventsFromTheCurrentConnectionInterruptTheSubscriber(ConnectionListener.Events event) {
         Connection oldConnection = FakeNatsConnection.withoutRequests().connection();
         Connection replacement = FakeNatsConnection.withoutRequests().connection();
-        currentConnection.set(oldConnection);
+        listener.switchTo(oldConnection);
         RecordingSubscriber subscriber = new RecordingSubscriber(1);
         listener.startSubscriber(subscriber, oldConnection);
 
-        currentConnection.set(replacement);
+        listener.switchTo(replacement);
+        assertEquals(1, subscriber.connectionChangeCount.get());
+
         listener.connectionEvent(oldConnection, event);
-        assertEquals(0, subscriber.connectionChangeCount.get());
+        assertEquals(1, subscriber.connectionChangeCount.get());
 
         listener.connectionEvent(replacement, event);
-        assertEquals(1, subscriber.connectionChangeCount.get());
+        assertEquals(2, subscriber.connectionChangeCount.get());
     }
 
     private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {

@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.connection.BrokerConnection;
+import app.simplecloud.api.internal.nats.NatsBrokerConnection;
 import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
@@ -36,9 +36,9 @@ final class SharedResources {
         this.httpClient = createHttpClient();
         this.natsConnectionManager = connectToNats();
         try {
-            BrokerConnection brokerConnection = natsConnectionManager.getBrokerConnection();
+            NatsBrokerConnection brokerConnection = natsConnectionManager.getBrokerConnection();
             this.networkCopy = new NetworkCopy(brokerConnection);
-            startNetworkSynchronization();
+            startNetworkSynchronization(brokerConnection);
         } catch (RuntimeException | Error failure) {
             close();
             throw failure;
@@ -60,10 +60,10 @@ final class SharedResources {
         );
     }
 
-    private void startNetworkSynchronization() {
+    private void startNetworkSynchronization(NatsBrokerConnection brokerConnection) {
         var snapshotLoader = createSnapshotLoader();
         var synchronizer = new NetworkCopySynchronizer(networkCopy, snapshotLoader);
-        var subscriber = new NetworkStateSubscriber(sharingKey.networkId(), networkCopy, synchronizer);
+        var subscriber = new NetworkStateSubscriber(sharingKey.networkId(), brokerConnection, networkCopy, synchronizer);
         natsConnectionManager.startSubscriber(subscriber);
     }
 

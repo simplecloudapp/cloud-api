@@ -51,7 +51,7 @@ class NetworkStateSubscriberTest {
         networkCopy = new NetworkCopy(clock, nats, NetworkCopy.REVISION_WAIT_LIMIT);
         var loadPolicy = new SnapshotLoadPolicy(clock, new Random(1));
         synchronizer = new NetworkCopySynchronizer(networkCopy, loader, loadPolicy);
-        subscriber = new NetworkStateSubscriber(NETWORK_ID, networkCopy, synchronizer, clock);
+        subscriber = new NetworkStateSubscriber(NETWORK_ID, nats, networkCopy, synchronizer, clock);
     }
 
     @AfterEach
@@ -65,7 +65,7 @@ class NetworkStateSubscriberTest {
         var firstRead = networkCopy.awaitReadMode();
         assertFalse(firstRead.isDone());
 
-        var invalidSubscriber = new NetworkStateSubscriber("lobby-network", networkCopy, synchronizer);
+        var invalidSubscriber = new NetworkStateSubscriber("lobby-network", nats, networkCopy, synchronizer);
         invalidSubscriber.start(nats.connection());
 
         assertTrue(nats.subscribedSubjects().isEmpty());
@@ -96,7 +96,7 @@ class NetworkStateSubscriberTest {
 
     @Test
     void upperCaseNetworkIdUsesLowerCaseSubjectsUntilClose() {
-        var upperCaseSubscriber = new NetworkStateSubscriber(NETWORK_ID.toUpperCase(), networkCopy, synchronizer);
+        var upperCaseSubscriber = new NetworkStateSubscriber(NETWORK_ID.toUpperCase(), nats, networkCopy, synchronizer);
         upperCaseSubscriber.start(nats.connection());
         assertEquals(Set.of(SUBJECT + "pulse", SUBJECT + "batch"), nats.subscribedSubjects());
 
