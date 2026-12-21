@@ -160,7 +160,7 @@ class ResourceApiCacheTest {
                         persistentServerLookups),
                 write("delete persistent server", apis -> apis.persistentServer().deletePersistentServer(ID),
                         with(persistentServerLookups, persistentServer)),
-                // The update reads the persistent server back, which caches it again under its ID.
+                // The update caches the persistent server from its answer under its ID.
                 write("update persistent server",
                         apis -> apis.persistentServer().updatePersistentServer(
                                 ID, UpdatePersistentServerRequest.builder().build()),

@@ -480,7 +480,7 @@ class PersistentServerApiImplTest {
                                                                               ModelsPatchPersistentServerRequest request) {
             patchCalls++;
             lastPatchRequest = request;
-            return new ModelsUpdatePersistentServerResponse();
+            return new ModelsUpdatePersistentServerResponse().persistentServerId(persistentServerId);
         }
 
         @Override

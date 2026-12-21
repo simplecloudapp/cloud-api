@@ -30,6 +30,7 @@ import app.simplecloud.api.web.models.ModelsPatchPersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
 import app.simplecloud.api.web.models.ModelsSourceConfig;
+import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -50,7 +51,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
     private final QueryCache cache;
     private final ControllerCalls controller;
-    private final Executor executor;
 
     public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
         this(
@@ -74,7 +74,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         this.inlineBlueprintSupport = inlineBlueprintSupport;
         this.cache = cache;
         this.controller = new ControllerCalls(executor);
-        this.executor = executor;
     }
 
     @Override
@@ -175,22 +174,15 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<PersistentServer> updatePersistentServer(String id, UpdatePersistentServerRequest request) {
-        // The patch and the read back share one stage, so cancelling it before it starts prevents both.
-        return CompletableFuture.completedFuture(request)
-                .thenComposeAsync(pending -> patchAndReadBack(id, pending), executor);
-    }
-
-    private CompletableFuture<PersistentServer> patchAndReadBack(String id, UpdatePersistentServerRequest request) {
-        try {
+        return controller.call(() -> {
             ModelsPatchPersistentServerRequest patch = writeMapper.mapPatchRequest(request);
-            persistentServersApi.patchPersistentServer(networkId, id, patch);
-            invalidateEditedPersistentServer(id);
-        } catch (ApiException e) {
-            throw ApiErrors.from(e);
-        }
+            ModelsUpdatePersistentServerResponse response = persistentServersApi.patchPersistentServer(networkId, id, patch);
+            PersistentServer persistentServer = writeMapper.mapUpdatedPersistentServer(response);
 
-        // If this fails the caller gets the error, but the patch stays applied.
-        return getPersistentServerById(id);
+            invalidateEditedPersistentServer(id);
+            cache.set(PersistentServerCacheKeys.byId(id), persistentServer);
+            return persistentServer;
+        });
     }
 
     @Override
