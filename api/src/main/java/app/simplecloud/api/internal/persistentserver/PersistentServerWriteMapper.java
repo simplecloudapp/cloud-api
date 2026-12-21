@@ -25,7 +25,7 @@ final class PersistentServerWriteMapper {
     }
 
     /**
-     * Leaves the source unset, because an inline blueprint has no ID before the controller created it.
+     * Maps the requested source. An inline blueprint has no ID yet, so its source replaces this one later.
      */
     ModelsCreatePersistentServerRequest mapCreateRequest(
             CreatePersistentServerRequest request,
@@ -45,6 +45,9 @@ final class PersistentServerWriteMapper {
         result.setProperties(defaults.defaultProperties(request.getProperties()));
         result.setTags(defaults.defaultTags(request.getName(), request.getTags()));
         result.setWorkflows(ConfigRequestMapper.mapWorkflows(workflows));
+        if (request.getSource() != null) {
+            result.setSource(ConfigRequestMapper.mapSource(request.getSource()));
+        }
         return result;
     }
 

@@ -3,7 +3,6 @@ package app.simplecloud.api.internal.persistentserver;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.ExactLookups;
@@ -30,6 +29,7 @@ import app.simplecloud.api.web.models.ModelsDeletePropertiesResponse;
 import app.simplecloud.api.web.models.ModelsPatchPersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
+import app.simplecloud.api.web.models.ModelsSourceConfig;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -123,10 +123,10 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<PersistentServer> createPersistentServer(CreatePersistentServerRequest request) {
-        return controller.call(() -> createPersistentServerWithBlueprint(request));
+        return controller.call(() -> validateAndCreatePersistentServer(request));
     }
 
-    private PersistentServer createPersistentServerWithBlueprint(
+    private PersistentServer validateAndCreatePersistentServer(
             CreatePersistentServerRequest request
     ) throws ApiException {
         WorkflowsConfig workflows = createRequestDefaults.defaultWorkflows(request.getWorkflows());
@@ -139,35 +139,37 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         ModelsCreatePersistentServerRequest serverRequest = writeMapper.mapCreateRequest(request, workflows);
         inlineBlueprintSupport.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
-        String createdBlueprintId = inlineBlueprintSupport.createBlueprint(request.getName(), inlineBlueprint);
-        SourceConfig source = createdBlueprintId != null
-                ? inlineBlueprintSupport.buildInlineBlueprintSource(request.getSource(), createdBlueprintId)
-                : request.getSource();
-        if (source != null) {
-            serverRequest.setSource(ConfigRequestMapper.mapSource(source));
-        }
-
         ModelsCreatePersistentServerResponse response;
-        try {
+        if (inlineBlueprint == null) {
             response = persistentServersApi.createPersistentServer(networkId, serverRequest);
-        } catch (ApiException e) {
-            throw inlineBlueprintSupport.rollBackAfterCreateFailure(
-                    "persistent server",
-                    createdBlueprintId,
-                    e,
-                    () -> persistentServerExistsWithBlueprint(request.getName(), createdBlueprintId)
-            );
+        } else {
+            response = createPersistentServerWithInlineBlueprint(serverRequest, inlineBlueprint);
         }
 
         invalidatePersistentServerLookups();
         return writeMapper.mapCreatedPersistentServer(response);
     }
 
-    private boolean persistentServerExistsWithBlueprint(String name, String blueprintId) {
+    private ModelsCreatePersistentServerResponse createPersistentServerWithInlineBlueprint(
+            ModelsCreatePersistentServerRequest serverRequest,
+            CreateBlueprintRequest inlineBlueprint
+    ) throws ApiException {
+        String name = serverRequest.getName();
+        String blueprintId = inlineBlueprintSupport.createBlueprint(name, inlineBlueprint);
+        serverRequest.setSource(ConfigRequestMapper.mapBlueprintSource(blueprintId));
+
         try {
-            return persistentServerReader.persistentServerExistsWithBlueprint(name, blueprintId);
-        } catch (ApiException e) {
-            throw ApiErrors.from(e);
+            return persistentServersApi.createPersistentServer(networkId, serverRequest);
+        } catch (ApiException createFailure) {
+            boolean confirmedNotCreated = inlineBlueprintSupport.confirmNotCreated(
+                    createFailure,
+                    () -> persistentServerReader.persistentServerExistsWithBlueprint(name, blueprintId)
+            );
+            if (confirmedNotCreated) {
+                // If this also fails, the caller gets the rollback error with createFailure as its cause.
+                inlineBlueprintSupport.rollBackBlueprint("persistent server", blueprintId, createFailure);
+            }
+            throw createFailure;
         }
     }
 
@@ -194,15 +196,17 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     @Override
     public CompletableFuture<Void> deletePersistentServer(String id) {
         return controller.run(() -> {
-            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(
-                    persistentServerReader.findPersistentServerSource(id)
-            );
+            ModelsSourceConfig source = persistentServerReader.findPersistentServerSource(id);
+            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(source);
+
             persistentServersApi.deletePersistentServer(networkId, id);
             cache.invalidate(PersistentServerCacheKeys.byId(id));
             invalidatePersistentServerLookups();
 
-            // If this fails the caller gets the error, but the persistent server stays deleted.
-            inlineBlueprintSupport.deleteBlueprint(blueprintId);
+            if (blueprintId != null) {
+                // If this fails the caller gets the error, but the persistent server stays deleted.
+                inlineBlueprintSupport.deleteBlueprintIfUnused(blueprintId);
+            }
         });
     }
 

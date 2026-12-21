@@ -14,6 +14,7 @@ import app.simplecloud.api.group.ScaleDownConfig;
 import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.SourceConfig;
+import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
@@ -196,8 +197,8 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        InlineBlueprintSupport.ServerUrlResolver manifest = request -> {
-            if ("paper".equals(request.getServerSoftware()) && "1.21.11".equals(request.getMinecraftVersion())) {
+        InlineBlueprintSupport.ServerUrlResolver manifest = (software, version) -> {
+            if ("paper".equals(software) && "1.21.11".equals(version)) {
                 return "https://example.com/paper-1.21.11.jar";
             }
             return null;
@@ -410,6 +411,29 @@ class GroupApiImplTest {
         assertSame(serverGroupsApi.listFailure, suppressed[0].getCause());
         assertEquals(1, serverGroupsApi.getCalls);
         assertEquals(List.of(), blueprintsApi.deletedBlueprintIds);
+    }
+
+    @Test
+    void createGroup_withoutInlineBlueprint_sendsRequestedSourceAndNeverTouchesBlueprints() {
+        AtomicInteger order = new AtomicInteger();
+        FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
+        FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
+        serverGroupsApi.postFailure = new ApiException(500, "controller unavailable");
+
+        GroupApiImpl api = groupApi(new NoOpQueryCache(), serverGroupsApi, blueprintsApi);
+        CreateGroupRequest request = CreateGroupRequest.builder()
+                .name("Lobby")
+                .source(SourceConfig.builder().type(SourceType.BLUEPRINT).blueprint("bp-existing").build())
+                .build();
+
+        CompletionException failure = assertThrows(CompletionException.class, () -> api.createGroup(request).join());
+
+        assertEquals("bp-existing", serverGroupsApi.lastCreateRequest.getSource().getBlueprint());
+        assertEquals(ModelsSourceConfig.TypeEnum.BLUEPRINT, serverGroupsApi.lastCreateRequest.getSource().getType());
+        assertSame(serverGroupsApi.postFailure, failure.getCause().getCause());
+        assertEquals(0, blueprintsApi.postCalls);
+        assertEquals(0, blueprintsApi.deleteCalls);
+        assertEquals(0, serverGroupsApi.getCalls);
     }
 
     @Test

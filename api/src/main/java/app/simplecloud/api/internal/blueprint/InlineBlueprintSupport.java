@@ -59,17 +59,14 @@ public final class InlineBlueprintSupport {
         }
     }
 
-    @Nullable
-    public String createBlueprint(String blueprintName, @Nullable CreateBlueprintRequest request) throws ApiException {
-        if (request == null) {
-            return null;
-        }
-
-        ModelsCreateBlueprintRequest apiRequest = convertCreateBlueprintRequest(blueprintName, request);
-        ModelsCreateBlueprintResponse response = blueprintsApi.createBlueprint(
-                options.getNetworkId(),
-                apiRequest
-        );
+    /**
+     * Creates the blueprint and returns its ID. Looks up the download link in the server version manifest first
+     * if the request names a software and version but no server URL.
+     */
+    public String createBlueprint(String blueprintName, CreateBlueprintRequest request) throws ApiException {
+        String serverUrl = resolveServerUrl(request);
+        ModelsCreateBlueprintRequest apiRequest = mapCreateRequest(blueprintName, request, serverUrl);
+        ModelsCreateBlueprintResponse response = blueprintsApi.createBlueprint(options.getNetworkId(), apiRequest);
 
         String blueprintId = response.getBlueprintId();
         if (blueprintId == null || blueprintId.isBlank()) {
@@ -78,39 +75,26 @@ public final class InlineBlueprintSupport {
         return blueprintId;
     }
 
-    public SourceConfig buildInlineBlueprintSource(@Nullable SourceConfig requestedSource, String blueprintId) {
-        SourceConfig source = new SourceConfig();
-        if (requestedSource != null && requestedSource.getType() != null) {
-            source.setType(requestedSource.getType());
-        } else {
-            source.setType(SourceType.BLUEPRINT);
-        }
-        source.setBlueprint(blueprintId);
-        return source;
-    }
-
     @Nullable
     public String getReferencedBlueprintId(@Nullable ModelsSourceConfig source) {
         return source == null ? null : normalize(source.getBlueprint());
     }
 
-    public void deleteBlueprint(@Nullable String blueprintId) throws ApiException {
-        String normalizedBlueprintId = normalize(blueprintId);
-        if (normalizedBlueprintId == null) {
-            return;
-        }
-
+    /**
+     * Deletes the blueprint, retrying when the controller is unavailable. Keeps it without an error if another
+     * group or persistent server still uses it.
+     */
+    public void deleteBlueprintIfUnused(String blueprintId) throws ApiException {
         ApiException lastDeleteFailure = null;
         for (int attempt = 1; attempt <= DELETE_MAX_ATTEMPTS; attempt++) {
             try {
-                blueprintsApi.deleteBlueprint(
-                        options.getNetworkId(),
-                        normalizedBlueprintId
-                );
+                blueprintsApi.deleteBlueprint(options.getNetworkId(), blueprintId.trim());
                 return;
             } catch (ApiException deleteFailure) {
                 int statusCode = deleteFailure.getCode();
-                if (statusCode == 404 || statusCode == 409) {
+                boolean alreadyDeleted = statusCode == 404;
+                boolean stillInUse = statusCode == 409;
+                if (alreadyDeleted || stillInUse) {
                     return;
                 }
                 if (!isRetryable(statusCode)) {
@@ -127,36 +111,38 @@ public final class InlineBlueprintSupport {
     }
 
     /**
-     * Deletes the inline blueprint after creating the resource that references it failed,
-     * and returns the exception the caller throws.
-     * Keeps the blueprint if the resource may have been created and either turns out to exist or can't be checked.
+     * Finds out whether a failed create request left no resource behind. If the failure alone doesn't tell, looks
+     * for the resource several times, with a wait in between.
      *
-     * @param resourceKind names the resource in the failure message, for example {@code "group"}
-     * @return the create failure converted to a {@link CloudApiException}, or a rollback failure wrapping it if
-     * the blueprint could not be deleted
+     * @return false if the resource exists, or if the lookup failed. A lookup failure is added to
+     * {@code createFailure} as suppressed.
      */
-    public CloudApiException rollBackAfterCreateFailure(String resourceKind,
-                                                        @Nullable String blueprintId,
-                                                        ApiException createFailure,
-                                                        CreatedResourceCheck createdResource) {
-        if (blueprintId == null) {
-            return ApiErrors.from(createFailure);
-        }
-
-        if (failureMayHaveCreatedResource(createFailure)) {
-            try {
-                if (resourceExistsAfterReconciliation(createdResource)) {
-                    return ApiErrors.from(createFailure);
-                }
-            } catch (RuntimeException reconcileFailure) {
-                createFailure.addSuppressed(reconcileFailure);
-                return ApiErrors.from(createFailure);
-            }
+    public boolean confirmNotCreated(ApiException createFailure, CreatedResourceCheck createdResource) {
+        if (!mayHaveCreatedResource(createFailure)) {
+            return true;
         }
 
         try {
-            deleteBlueprint(blueprintId);
-            return ApiErrors.from(createFailure);
+            boolean resourceExists = waitForResource(createdResource);
+            return !resourceExists;
+        } catch (ApiException lookupFailure) {
+            createFailure.addSuppressed(ApiErrors.from(lookupFailure));
+            return false;
+        } catch (RuntimeException lookupFailure) {
+            createFailure.addSuppressed(lookupFailure);
+            return false;
+        }
+    }
+
+    /**
+     * Deletes the inline blueprint of a resource that was not created.
+     *
+     * @param resourceKind names the resource in the failure message, for example {@code "group"}
+     * @throws CloudApiException if the blueprint could not be deleted, with {@code createFailure} as the cause
+     */
+    public void rollBackBlueprint(String resourceKind, String blueprintId, ApiException createFailure) {
+        try {
+            deleteBlueprintIfUnused(blueprintId);
         } catch (ApiException deleteFailure) {
             createFailure.addSuppressed(deleteFailure);
             CloudApiException rollbackFailure = ApiErrors.from(
@@ -164,11 +150,11 @@ public final class InlineBlueprintSupport {
                     createFailure
             );
             rollbackFailure.addSuppressed(deleteFailure);
-            return rollbackFailure;
+            throw rollbackFailure;
         }
     }
 
-    private boolean failureMayHaveCreatedResource(ApiException createFailure) {
+    private boolean mayHaveCreatedResource(ApiException createFailure) {
         int statusCode = createFailure.getCode();
         return statusCode <= 0 || statusCode == 408 || statusCode >= 500;
     }
@@ -177,9 +163,10 @@ public final class InlineBlueprintSupport {
         return statusCode <= 0 || statusCode == 408 || statusCode == 429 || statusCode >= 500;
     }
 
-    private boolean resourceExistsAfterReconciliation(CreatedResourceCheck createdResource) {
+    private boolean waitForResource(CreatedResourceCheck createdResource) throws ApiException {
         for (int attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt++) {
-            if (createdResource.resourceExists()) {
+            boolean resourceExists = createdResource.resourceExists();
+            if (resourceExists) {
                 return true;
             }
             if (attempt < RECONCILE_MAX_ATTEMPTS) {
@@ -189,13 +176,17 @@ public final class InlineBlueprintSupport {
         return false;
     }
 
-    private ModelsCreateBlueprintRequest convertCreateBlueprintRequest(String blueprintName, CreateBlueprintRequest request) {
+    private ModelsCreateBlueprintRequest mapCreateRequest(
+            String blueprintName,
+            CreateBlueprintRequest request,
+            @Nullable String serverUrl
+    ) {
         ModelsCreateBlueprintRequest apiRequest = new ModelsCreateBlueprintRequest();
         apiRequest.setName(blueprintName);
         apiRequest.setConfigurator(request.getConfigurator());
         apiRequest.setMinecraftVersion(request.getMinecraftVersion());
         apiRequest.setServerSoftware(request.getServerSoftware());
-        apiRequest.setServerUrl(resolveServerUrl(request));
+        apiRequest.setServerUrl(serverUrl);
         apiRequest.setSoftwareVersion(request.getSoftwareVersion());
         apiRequest.setWorkflowSteps(request.getWorkflowSteps());
 
@@ -224,7 +215,7 @@ public final class InlineBlueprintSupport {
             return null;
         }
 
-        String resolvedServerUrl = normalize(serverUrlResolver.resolve(request));
+        String resolvedServerUrl = normalize(serverUrlResolver.resolve(software, version));
         if (resolvedServerUrl == null) {
             throw new IllegalArgumentException(
                     "No manifest download link found for software '" + software + "' and version '" + version + "'"
@@ -262,7 +253,7 @@ public final class InlineBlueprintSupport {
 
     @FunctionalInterface
     public interface ServerUrlResolver {
-        @Nullable String resolve(CreateBlueprintRequest request);
+        @Nullable String resolve(String software, String version);
     }
 
     /**
@@ -270,6 +261,6 @@ public final class InlineBlueprintSupport {
      */
     @FunctionalInterface
     public interface CreatedResourceCheck {
-        boolean resourceExists();
+        boolean resourceExists() throws ApiException;
     }
 }

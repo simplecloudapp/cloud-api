@@ -36,7 +36,7 @@ final class GroupWriteMapper {
     }
 
     /**
-     * Leaves the source unset, because an inline blueprint has no ID before the controller created it.
+     * Maps the requested source. An inline blueprint has no ID yet, so its source replaces this one later.
      *
      * @throws IllegalArgumentException if the controller does not support a requested setting
      */
@@ -58,6 +58,9 @@ final class GroupWriteMapper {
         result.setDeployment(mapDeployment(deployment));
         result.setScaling(mapScaling(scaling));
         result.setWorkflows(ConfigRequestMapper.mapWorkflows(workflows));
+        if (request.getSource() != null) {
+            result.setSource(ConfigRequestMapper.mapSource(request.getSource()));
+        }
         return result;
     }
 

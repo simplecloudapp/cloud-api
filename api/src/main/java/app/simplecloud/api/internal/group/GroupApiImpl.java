@@ -8,7 +8,6 @@ import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupApi;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupStartQueue;
-import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
@@ -33,6 +32,7 @@ import app.simplecloud.api.web.models.ModelsPatchPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
 import app.simplecloud.api.web.models.ModelsPatchServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsQueueServerGroupStartRequest;
+import app.simplecloud.api.web.models.ModelsSourceConfig;
 import app.simplecloud.api.web.models.ModelsUpdateServerGroupResponse;
 import org.jetbrains.annotations.Nullable;
 
@@ -125,10 +125,10 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Group> createGroup(CreateGroupRequest request) {
-        return controller.call(() -> createGroupWithBlueprint(request));
+        return controller.call(() -> validateAndCreateGroup(request));
     }
 
-    private Group createGroupWithBlueprint(CreateGroupRequest request) throws ApiException {
+    private Group validateAndCreateGroup(CreateGroupRequest request) throws ApiException {
         WorkflowsConfig workflows = createRequestDefaults.defaultWorkflows(request.getWorkflows());
         CreateBlueprintRequest inlineBlueprint = createRequestDefaults.defaultInlineBlueprint(
                 request.getCreateBlueprint(),
@@ -139,35 +139,37 @@ public class GroupApiImpl implements GroupApi {
         ModelsCreateServerGroupRequest groupRequest = writeMapper.mapCreateRequest(request, workflows);
         inlineBlueprintSupport.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
-        String createdBlueprintId = inlineBlueprintSupport.createBlueprint(request.getName(), inlineBlueprint);
-        SourceConfig source = createdBlueprintId != null
-                ? inlineBlueprintSupport.buildInlineBlueprintSource(request.getSource(), createdBlueprintId)
-                : request.getSource();
-        if (source != null) {
-            groupRequest.setSource(ConfigRequestMapper.mapSource(source));
-        }
-
         ModelsCreateServerGroupResponse response;
-        try {
+        if (inlineBlueprint == null) {
             response = serverGroupsApi.createServerGroup(networkId, groupRequest);
-        } catch (ApiException e) {
-            throw inlineBlueprintSupport.rollBackAfterCreateFailure(
-                    "group",
-                    createdBlueprintId,
-                    e,
-                    () -> groupExistsWithBlueprint(request.getName(), createdBlueprintId)
-            );
+        } else {
+            response = createGroupWithInlineBlueprint(groupRequest, inlineBlueprint);
         }
 
         invalidateGroupLookups();
         return writeMapper.mapCreatedGroup(response);
     }
 
-    private boolean groupExistsWithBlueprint(String name, String blueprintId) {
+    private ModelsCreateServerGroupResponse createGroupWithInlineBlueprint(
+            ModelsCreateServerGroupRequest groupRequest,
+            CreateBlueprintRequest inlineBlueprint
+    ) throws ApiException {
+        String name = groupRequest.getName();
+        String blueprintId = inlineBlueprintSupport.createBlueprint(name, inlineBlueprint);
+        groupRequest.setSource(ConfigRequestMapper.mapBlueprintSource(blueprintId));
+
         try {
-            return groupReader.groupExistsWithBlueprint(name, blueprintId);
-        } catch (ApiException e) {
-            throw ApiErrors.from(e);
+            return serverGroupsApi.createServerGroup(networkId, groupRequest);
+        } catch (ApiException createFailure) {
+            boolean confirmedNotCreated = inlineBlueprintSupport.confirmNotCreated(
+                    createFailure,
+                    () -> groupReader.groupExistsWithBlueprint(name, blueprintId)
+            );
+            if (confirmedNotCreated) {
+                // If this also fails, the caller gets the rollback error with createFailure as its cause.
+                inlineBlueprintSupport.rollBackBlueprint("group", blueprintId, createFailure);
+            }
+            throw createFailure;
         }
     }
 
@@ -187,13 +189,17 @@ public class GroupApiImpl implements GroupApi {
     @Override
     public CompletableFuture<Void> deleteGroup(String id) {
         return controller.run(() -> {
-            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(groupReader.findGroupSource(id));
+            ModelsSourceConfig source = groupReader.findGroupSource(id);
+            String blueprintId = inlineBlueprintSupport.getReferencedBlueprintId(source);
+
             serverGroupsApi.deleteServerGroup(networkId, id);
             cache.invalidate(GroupCacheKeys.byId(id));
             invalidateGroupLookups();
 
-            // If this fails the caller gets the error, but the group stays deleted.
-            inlineBlueprintSupport.deleteBlueprint(blueprintId);
+            if (blueprintId != null) {
+                // If this fails the caller gets the error, but the group stays deleted.
+                inlineBlueprintSupport.deleteBlueprintIfUnused(blueprintId);
+            }
         });
     }
 

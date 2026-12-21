@@ -23,6 +23,10 @@ public final class ConfigRequestMapper {
         return result;
     }
 
+    public static ModelsSourceConfig mapBlueprintSource(String blueprintId) {
+        return new ModelsSourceConfig().type(ModelsSourceConfig.TypeEnum.BLUEPRINT).blueprint(blueprintId);
+    }
+
     public static ModelsWorkflowsConfig mapWorkflows(WorkflowsConfig workflows) {
         ModelsWorkflowsConfig result = new ModelsWorkflowsConfig();
         result.setManual(workflows.getManual());

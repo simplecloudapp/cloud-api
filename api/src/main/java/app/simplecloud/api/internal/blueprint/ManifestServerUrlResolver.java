@@ -2,7 +2,6 @@ package app.simplecloud.api.internal.blueprint;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
@@ -79,15 +78,9 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
     }
 
     @Override
-    public @Nullable String resolve(CreateBlueprintRequest request) {
-        String softwareName = normalize(request.getServerSoftware());
-        String version = resolveRequestedVersion(request);
-        if (softwareName == null || version == null) {
-            return null;
-        }
-
+    public @Nullable String resolve(String software, String version) {
         return loadManifest().stream()
-                .filter(entry -> softwareName.equalsIgnoreCase(normalize(entry.name)))
+                .filter(entry -> software.equalsIgnoreCase(normalize(entry.name)))
                 .flatMap(entry -> safeList(entry.downloadLinks).stream())
                 .filter(downloadLink -> version.equals(normalize(downloadLink.version)))
                 .map(downloadLink -> normalize(downloadLink.link))
@@ -181,9 +174,14 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
             throw fetchFailure("empty response body");
         }
 
+        if (body.contentLength() > MAX_MANIFEST_BYTES) {
+            throw fetchFailure("response exceeds " + MAX_MANIFEST_BYTES + " bytes");
+        }
+
         // Content-Length may be absent or lie, so also probe the stream for one byte past the limit.
         BufferedSource source = body.source();
-        if (body.contentLength() > MAX_MANIFEST_BYTES || source.request(MAX_MANIFEST_BYTES + 1)) {
+        boolean exceedsLimit = source.request(MAX_MANIFEST_BYTES + 1);
+        if (exceedsLimit) {
             throw fetchFailure("response exceeds " + MAX_MANIFEST_BYTES + " bytes");
         }
 
@@ -215,14 +213,6 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
                 .fragment(null)
                 .build()
                 .toString();
-    }
-
-    private static @Nullable String resolveRequestedVersion(CreateBlueprintRequest request) {
-        String minecraftVersion = normalize(request.getMinecraftVersion());
-        if (minecraftVersion != null) {
-            return minecraftVersion;
-        }
-        return normalize(request.getSoftwareVersion());
     }
 
     private static <T> List<T> safeList(@Nullable List<T> values) {
