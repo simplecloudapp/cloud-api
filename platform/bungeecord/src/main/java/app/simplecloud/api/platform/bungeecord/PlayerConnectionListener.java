@@ -54,15 +54,34 @@ public class PlayerConnectionListener implements Listener {
     @EventHandler(priority = EventPriority.LOW)
     public void onPlayerJoin(PostLoginEvent event) {
         ProxiedPlayer player = event.getPlayer();
-        PendingConnection connection = player.getPendingConnection();
-        UUID playerId = player.getUniqueId();
-        proxyPresenceTracker.trackLogin(playerId.toString());
+        proxyPresenceTracker.trackLogin(player.getUniqueId().toString());
 
+        CompletableFuture<Void> registration = registerLogin(player);
+        // Keep the initial backend connection behind controller registration.
+        event.registerIntent(plugin);
+        // The wait ends on a copy, so a login failure after it is still logged.
+        CompletableFuture<Void> registrationOrTimeout =
+                registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
+        registrationOrTimeout.whenComplete((ignored, failure) -> event.completeIntent(plugin));
+    }
+
+    private CompletableFuture<Void> registerLogin(ProxiedPlayer player) {
+        PlayerLogin login = toPlayerLogin(player);
+        CompletableFuture<LoginResult> loginReport = playerSessionReporter.reportLogin(login);
+        CompletableFuture<Void> loginApplied = loginReport.thenAccept(result -> applyLoginResult(player, result));
+        return loginApplied.exceptionally(failure -> {
+            logger.log(Level.SEVERE, "Failed to send login event for " + player.getName(), failure);
+            return null;
+        });
+    }
+
+    private PlayerLogin toPlayerLogin(ProxiedPlayer player) {
+        PendingConnection connection = player.getPendingConnection();
         String connectedProxyName = proxyName != null && !proxyName.isBlank() ? proxyName : "unknown";
         String addressHash = String.valueOf(connection.getSocketAddress().hashCode());
         String clientLanguage = player.getLocale() != null ? player.getLocale().toString() : "en_US";
-        PlayerLogin login = new PlayerLogin(
-                playerId,
+        return new PlayerLogin(
+                player.getUniqueId(),
                 player.getName(),
                 player.getDisplayName(),
                 connectedProxyName,
@@ -72,18 +91,6 @@ public class PlayerConnectionListener implements Listener {
                 connection.isOnlineMode(),
                 null
         );
-
-        CompletableFuture<LoginResult> loginReport = playerSessionReporter.reportLogin(login);
-        // Keep the initial backend connection behind controller registration.
-        event.registerIntent(plugin);
-        CompletableFuture<Void> loginApplied = loginReport.thenAccept(result -> applyLoginResult(player, result));
-        CompletableFuture<Void> registration = loginApplied.exceptionally(failure -> {
-            logger.log(Level.SEVERE, "Failed to send login event for " + player.getName(), failure);
-            return null;
-        });
-        CompletableFuture<Void> registrationOrTimeout =
-                registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
-        registrationOrTimeout.whenComplete((ignored, failure) -> event.completeIntent(plugin));
     }
 
     private void applyLoginResult(ProxiedPlayer player, LoginResult result) {
@@ -129,15 +136,16 @@ public class PlayerConnectionListener implements Listener {
     @EventHandler
     public void onServerSwitch(ServerSwitchEvent event) {
         ProxiedPlayer player = event.getPlayer();
-        String newServer = player.getServer() != null ? player.getServer().getInfo().getName() : null;
-
-        if (newServer != null) {
-            playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServer)
-                    .exceptionally(e -> {
-                        logger.log(Level.SEVERE, "Failed to send server switch event for " + player.getName(), e);
-                        return null;
-                    });
+        if (player.getServer() == null) {
+            return;
         }
+
+        String newServer = player.getServer().getInfo().getName();
+        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServer)
+                .exceptionally(e -> {
+                    logger.log(Level.SEVERE, "Failed to send server switch event for " + player.getName(), e);
+                    return null;
+                });
     }
 
     private void sendClientSettings(ProxiedPlayer player, String sessionId) {

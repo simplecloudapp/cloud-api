@@ -15,6 +15,8 @@ import com.velocitypowered.api.event.player.ServerConnectedEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.player.PlayerSettings;
 import com.velocitypowered.api.proxy.player.SkinParts;
+import com.velocitypowered.api.util.GameProfile;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,22 +51,32 @@ public class PlayerConnectionListener {
     @Subscribe(priority = 100)
     public EventTask onPlayerJoin(PostLoginEvent event) {
         Player player = event.getPlayer();
-        UUID playerId = player.getUniqueId();
-        proxyPresenceTracker.trackLogin(playerId.toString());
+        proxyPresenceTracker.trackLogin(player.getUniqueId().toString());
 
-        String texture = null;
-        var texturesProperty = player.getGameProfile().getProperties().stream()
-                .filter(p -> p.getName().equals("textures"))
-                .findFirst();
-        if (texturesProperty.isPresent()) {
-            texture = texturesProperty.get().getValue();
-        }
+        // Keep later login listeners and the initial backend connection behind registration.
+        CompletableFuture<Void> registration = registerLogin(player);
+        // The wait ends on a copy, so a login failure after it is still logged.
+        CompletableFuture<Void> registrationOrTimeout =
+                registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
+        return EventTask.resumeWhenComplete(registrationOrTimeout);
+    }
 
+    private CompletableFuture<Void> registerLogin(Player player) {
+        PlayerLogin login = toPlayerLogin(player);
+        CompletableFuture<LoginResult> loginReport = playerSessionReporter.reportLogin(login);
+        CompletableFuture<Void> loginApplied = loginReport.thenAccept(result -> applyLoginResult(player, result));
+        return loginApplied.exceptionally(failure -> {
+            logger.error("Failed to send login event for {}: {}", player.getUsername(), failure.getMessage());
+            return null;
+        });
+    }
+
+    private PlayerLogin toPlayerLogin(Player player) {
         String connectedProxyName = proxyName != null && !proxyName.isBlank() ? proxyName : "unknown";
         String addressHash = String.valueOf(player.getRemoteAddress().hashCode());
         String clientLanguage = player.getEffectiveLocale() != null ? player.getEffectiveLocale().toString() : "en_US";
-        PlayerLogin login = new PlayerLogin(
-                playerId,
+        return new PlayerLogin(
+                player.getUniqueId(),
                 player.getUsername(),
                 player.getUsername(),
                 connectedProxyName,
@@ -72,20 +84,17 @@ public class PlayerConnectionListener {
                 clientLanguage,
                 player.getProtocolVersion().getProtocol(),
                 player.isOnlineMode(),
-                texture
+                findTexture(player)
         );
+    }
 
-        CompletableFuture<LoginResult> loginReport = playerSessionReporter.reportLogin(login);
-        CompletableFuture<Void> loginApplied = loginReport.thenAccept(result -> applyLoginResult(player, result));
-        CompletableFuture<Void> registration = loginApplied.exceptionally(failure -> {
-            logger.error("Failed to send login event for {}: {}", player.getUsername(), failure.getMessage());
-            return null;
-        });
-
-        // Keep later login listeners and the initial backend connection behind registration.
-        CompletableFuture<Void> registrationOrTimeout =
-                registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
-        return EventTask.resumeWhenComplete(registrationOrTimeout);
+    private static @Nullable String findTexture(Player player) {
+        for (GameProfile.Property property : player.getGameProfile().getProperties()) {
+            if (property.getName().equals("textures")) {
+                return property.getValue();
+            }
+        }
+        return null;
     }
 
     private void applyLoginResult(Player player, LoginResult result) {

@@ -12,6 +12,8 @@ import app.simplecloud.api.player.PlayerSession;
 import app.simplecloud.api.player.UpdateClientSettingsRequest;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.models.ModelsConnectPlayerResponse;
+import app.simplecloud.api.web.models.ModelsListPlayerProfilesResponse;
+import app.simplecloud.api.web.models.ModelsListPlayerSessionsResponse;
 import app.simplecloud.api.web.models.ModelsOnlinePlayerResponse;
 import app.simplecloud.api.web.models.ModelsPlayerClientSettingsResponse;
 import app.simplecloud.api.web.models.ModelsPlayerProfileResponse;
@@ -20,6 +22,8 @@ import app.simplecloud.api.web.models.ModelsPlayerSessionResponse;
 import app.simplecloud.api.web.models.ModelsUpdateClientSettingsRequest;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -74,6 +78,17 @@ final class PlayerHttpMapper {
         );
     }
 
+    static List<PlayerProfile> mapProfiles(ModelsListPlayerProfilesResponse response) {
+        List<PlayerProfile> profiles = new ArrayList<>();
+        if (response.getProfiles() == null) {
+            return profiles;
+        }
+        for (ModelsPlayerProfileResponse profile : response.getProfiles()) {
+            profiles.add(mapProfile(profile));
+        }
+        return profiles;
+    }
+
     static PlayerProfile mapProfile(ModelsPlayerProfileResponse response) {
         PlayerProfile result = new PlayerProfile();
         result.setId(response.getId());
@@ -82,6 +97,17 @@ final class PlayerHttpMapper {
         result.setTexture(emptyToNull(response.getTexture()));
         result.setCreatedAt(response.getCreatedAt());
         return result;
+    }
+
+    static List<PlayerSession> mapSessions(ModelsListPlayerSessionsResponse response) {
+        List<PlayerSession> sessions = new ArrayList<>();
+        if (response.getSessions() == null) {
+            return sessions;
+        }
+        for (ModelsPlayerSessionResponse session : response.getSessions()) {
+            sessions.add(mapSession(session, null));
+        }
+        return sessions;
     }
 
     static PlayerSession mapSession(

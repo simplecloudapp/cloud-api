@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.integration.player;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.player.PlayerClientSettings;
 import build.buf.gen.simplecloud.player.v2.*;
+import com.google.protobuf.MessageLite;
 import io.nats.client.Message;
 
 import java.time.Duration;
@@ -29,129 +30,125 @@ public class PlayerSessionReporter {
         this.executor = executor;
     }
 
-    /**
-     * Notifies the controller that a player logged in.
-     */
+    /** Answers a failed login result, and does not fail the future, when the login can't be reported. */
     public CompletableFuture<LoginResult> reportLogin(PlayerLogin login) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                PlayerLoginRequest.Builder builder = PlayerLoginRequest.newBuilder()
-                        .setUniqueId(login.playerId().toString())
-                        .setName(login.name())
-                        .setDisplayName(login.displayName())
-                        .setConnectedProxyName(login.connectedProxyName())
-                        .setAddressHash(login.addressHash())
-                        .setClientLanguage(login.clientLanguage())
-                        .setClientVersion(login.clientVersion())
-                        .setOnlineMode(login.onlineMode());
-
-                if (login.texture() != null) builder.setTexture(login.texture());
-
-                String subject = networkId + ".player.login";
-                Message response = nats.request(subject, builder.build().toByteArray(), REQUEST_TIMEOUT);
-
-                if (response == null) {
-                    return LoginResult.failure("Request timeout");
-                }
-
-                PlayerLoginResponse protoResponse = PlayerLoginResponse.parseFrom(response.getData());
-                if (protoResponse.getSuccess()) {
-                    return LoginResult.success(protoResponse.getSessionId());
-                } else {
-                    return LoginResult.failure(protoResponse.getErrorMessage());
-                }
-            } catch (Exception e) {
-                return LoginResult.failure(e.getMessage());
-            }
-        }, executor);
+        return CompletableFuture.supplyAsync(() -> sendLogin(login), executor);
     }
 
-    /**
-     * Notifies the controller that a player disconnected.
-     * Completes exceptionally if the controller rejects the request or no valid reply is received.
-     */
+    /** Fails the future if the controller rejects the request or no valid reply is received. */
     public CompletableFuture<Void> reportDisconnect(UUID playerId) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                PlayerDisconnectRequest request = PlayerDisconnectRequest.newBuilder()
-                        .setPlayerId(playerId.toString())
-                        .build();
-
-                String subject = networkId + ".player.disconnect";
-                Message response = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
-                if (response == null) {
-                    throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
-                }
-                if (!PlayerDisconnectResponse.parseFrom(response.getData()).getSuccess()) {
-                    throw new IllegalStateException("Controller rejected the disconnect request");
-                }
-            } catch (Exception e) {
-                if (e instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
-                throw new CompletionException("Failed to disconnect player " + playerId + ": " + e.getMessage(), e);
-            }
-        }, executor);
+        return CompletableFuture.runAsync(() -> sendDisconnect(playerId), executor);
     }
 
-    /**
-     * Notifies the controller that a player switched servers.
-     * Completes exceptionally if the controller rejects the request or no valid reply is received.
-     */
+    /** Fails the future if the controller rejects the request or no valid reply is received. */
     public CompletableFuture<Void> reportServerSwitch(UUID playerId, String newServerName) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                PlayerServerSwitchRequest request = PlayerServerSwitchRequest.newBuilder()
-                        .setPlayerId(playerId.toString())
-                        .setNewServerName(newServerName)
-                        .build();
-
-                String subject = networkId + ".player.switch";
-                Message response = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
-                if (response == null) {
-                    throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
-                }
-                if (!PlayerServerSwitchResponse.parseFrom(response.getData()).getSuccess()) {
-                    throw new IllegalStateException("Controller rejected the server-switch request");
-                }
-            } catch (Exception e) {
-                if (e instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
-                throw new CompletionException("Failed to switch player " + playerId + " to server "
-                        + newServerName + ": " + e.getMessage(), e);
-            }
-        }, executor);
+        return CompletableFuture.runAsync(() -> sendServerSwitch(playerId, newServerName), executor);
     }
 
-    /**
-     * Notifies the controller that a player's client settings changed.
-     */
     public CompletableFuture<Void> reportClientSettings(String sessionId, PlayerClientSettings settings) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                build.buf.gen.simplecloud.player.v2.PlayerClientSettings.Builder settingsBuilder =
-                        build.buf.gen.simplecloud.player.v2.PlayerClientSettings.newBuilder()
-                                .setSessionId(sessionId)
-                                .setChatMode(toProtoChatMode(settings.getChatMode()))
-                                .setMainHand(toProtoMainHand(settings.getMainHand()))
-                                .setViewDistance(settings.getViewDistance())
-                                .setChatColors(settings.hasChatColors())
-                                .setClientListingAllowed(settings.isClientListingAllowed())
-                                .addAllSkinParts(settings.getSkinParts());
+        return CompletableFuture.runAsync(() -> sendClientSettings(sessionId, settings), executor);
+    }
 
-                if (settings.getLocale() != null) settingsBuilder.setLocale(settings.getLocale());
-
-                UpdateClientSettingsRequest request = UpdateClientSettingsRequest.newBuilder()
-                        .setSessionId(sessionId)
-                        .setSettings(settingsBuilder)
-                        .build();
-
-                String subject = networkId + ".player.settings";
-                nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
-            } catch (Exception ignored) {
+    private LoginResult sendLogin(PlayerLogin login) {
+        try {
+            byte[] reply = request("login", toLoginRequest(login));
+            PlayerLoginResponse response = PlayerLoginResponse.parseFrom(reply);
+            if (!response.getSuccess()) {
+                return LoginResult.failure(response.getErrorMessage());
             }
-        }, executor);
+            return LoginResult.success(response.getSessionId());
+        } catch (Exception failure) {
+            return LoginResult.failure(failure.getMessage());
+        }
+    }
+
+    private void sendDisconnect(UUID playerId) {
+        PlayerDisconnectRequest request = PlayerDisconnectRequest.newBuilder()
+                .setPlayerId(playerId.toString())
+                .build();
+        try {
+            byte[] reply = request("disconnect", request);
+            PlayerDisconnectResponse response = PlayerDisconnectResponse.parseFrom(reply);
+            if (!response.getSuccess()) {
+                throw new IllegalStateException("Controller rejected the disconnect request");
+            }
+        } catch (Exception failure) {
+            throw reportFailure("Failed to disconnect player " + playerId, failure);
+        }
+    }
+
+    private void sendServerSwitch(UUID playerId, String newServerName) {
+        PlayerServerSwitchRequest request = PlayerServerSwitchRequest.newBuilder()
+                .setPlayerId(playerId.toString())
+                .setNewServerName(newServerName)
+                .build();
+        try {
+            byte[] reply = request("switch", request);
+            PlayerServerSwitchResponse response = PlayerServerSwitchResponse.parseFrom(reply);
+            if (!response.getSuccess()) {
+                throw new IllegalStateException("Controller rejected the server-switch request");
+            }
+        } catch (Exception failure) {
+            throw reportFailure("Failed to switch player " + playerId + " to server " + newServerName, failure);
+        }
+    }
+
+    private void sendClientSettings(String sessionId, PlayerClientSettings settings) {
+        try {
+            request("settings", toClientSettingsRequest(sessionId, settings));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Sends the request to the controller, and blocks until it answers. */
+    private byte[] request(String action, MessageLite request) throws InterruptedException, TimeoutException {
+        String subject = networkId + ".player." + action;
+        Message reply = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+        if (reply == null) {
+            throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
+        }
+        return reply.getData();
+    }
+
+    private static CompletionException reportFailure(String message, Exception failure) {
+        if (failure instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+        }
+        return new CompletionException(message + ": " + failure.getMessage(), failure);
+    }
+
+    private static PlayerLoginRequest toLoginRequest(PlayerLogin login) {
+        PlayerLoginRequest.Builder request = PlayerLoginRequest.newBuilder()
+                .setUniqueId(login.playerId().toString())
+                .setName(login.name())
+                .setDisplayName(login.displayName())
+                .setConnectedProxyName(login.connectedProxyName())
+                .setAddressHash(login.addressHash())
+                .setClientLanguage(login.clientLanguage())
+                .setClientVersion(login.clientVersion())
+                .setOnlineMode(login.onlineMode());
+        if (login.texture() != null) {
+            request.setTexture(login.texture());
+        }
+        return request.build();
+    }
+
+    private static UpdateClientSettingsRequest toClientSettingsRequest(String sessionId, PlayerClientSettings settings) {
+        var protoSettings = build.buf.gen.simplecloud.player.v2.PlayerClientSettings.newBuilder()
+                .setSessionId(sessionId)
+                .setChatMode(toProtoChatMode(settings.getChatMode()))
+                .setMainHand(toProtoMainHand(settings.getMainHand()))
+                .setViewDistance(settings.getViewDistance())
+                .setChatColors(settings.hasChatColors())
+                .setClientListingAllowed(settings.isClientListingAllowed())
+                .addAllSkinParts(settings.getSkinParts());
+        if (settings.getLocale() != null) {
+            protoSettings.setLocale(settings.getLocale());
+        }
+        return UpdateClientSettingsRequest.newBuilder()
+                .setSessionId(sessionId)
+                .setSettings(protoSettings)
+                .build();
     }
 
     private static ChatMode toProtoChatMode(PlayerClientSettings.ChatMode chatMode) {

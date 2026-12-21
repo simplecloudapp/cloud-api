@@ -16,13 +16,10 @@ import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerProfile;
 import app.simplecloud.api.player.PlayerQuery;
 import app.simplecloud.api.player.PlayerSession;
-import app.simplecloud.api.player.ServerSelectionMode;
 import app.simplecloud.api.player.UpdateClientSettingsRequest;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.PlayersApi;
-import app.simplecloud.api.web.models.ModelsConnectPlayerRequest;
-import app.simplecloud.api.web.models.ModelsConnectPlayerResponse;
 import app.simplecloud.api.web.models.ModelsCurrentSessionResponse;
 import app.simplecloud.api.web.models.ModelsDeletePlayerPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsKickPlayerRequest;
@@ -39,7 +36,6 @@ import app.simplecloud.api.web.models.ModelsPlayerOnlineTimeResponse;
 import app.simplecloud.api.web.models.ModelsPlayerProfileResponse;
 import app.simplecloud.api.web.models.ModelsPlayerPropertiesResponse;
 import app.simplecloud.api.web.models.ModelsPlayerResponse;
-import app.simplecloud.api.web.models.ModelsPlayerSessionResponse;
 import app.simplecloud.api.web.models.ModelsUpdateClientSettingsRequest;
 import app.simplecloud.api.web.models.ModelsUpdateClientSettingsResponse;
 import app.simplecloud.api.web.models.ModelsUpdatePlayerPropertiesRequest;
@@ -69,8 +65,7 @@ public class PlayerApiImpl implements PlayerApi {
     private final NatsClient nats;
     private final PlayersApi playersApi;
     private final ControllerRequestRunner requestRunner;
-    private final PlayerProxyClient playerProxyClient;
-    private final Executor executor;
+    private final PlayerConnector playerConnector;
 
     public PlayerApiImpl(CloudApiOptions options, NatsClient nats, ApiClient httpClient, Executor executor) {
         this(options, nats, new PlayersApi(httpClient), executor);
@@ -81,8 +76,8 @@ public class PlayerApiImpl implements PlayerApi {
         this.nats = nats;
         this.playersApi = playersApi;
         this.requestRunner = new ControllerRequestRunner(executor);
-        this.playerProxyClient = new PlayerProxyClient(nats, networkId);
-        this.executor = executor;
+        PlayerProxyClient playerProxyClient = new PlayerProxyClient(nats, networkId);
+        this.playerConnector = new PlayerConnector(networkId, playersApi, playerProxyClient, requestRunner, executor);
     }
 
     @Override
@@ -125,53 +120,56 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<List<CloudPlayer>> getOnlinePlayers(@Nullable String serverName) {
-        return requestRunner.call(() -> {
-            ModelsOnlinePlayersResponse response = playersApi.listOnlinePlayers(networkId, serverName);
-            if (response.getPlayers() == null) {
-                return List.of();
-            }
+        return requestRunner.call(() -> listOnlinePlayers(serverName));
+    }
 
-            List<CloudPlayer> players = new ArrayList<>();
-            for (ModelsOnlinePlayerResponse player : response.getPlayers()) {
-                players.add(PlayerHttpMapper.mapPlayer(this, nats, networkId, player));
-            }
-            return players;
-        });
+    private List<CloudPlayer> listOnlinePlayers(@Nullable String serverName) throws ApiException {
+        ModelsOnlinePlayersResponse response = playersApi.listOnlinePlayers(networkId, serverName);
+        if (response.getPlayers() == null) {
+            return List.of();
+        }
+
+        List<CloudPlayer> players = new ArrayList<>();
+        for (ModelsOnlinePlayerResponse player : response.getPlayers()) {
+            players.add(PlayerHttpMapper.mapPlayer(this, nats, networkId, player));
+        }
+        return players;
     }
 
     @Override
     public CompletableFuture<List<CloudPlayer>> list(@Nullable PlayerQuery query) {
         PlayerListRequest request = PlayerListRequest.capture(query);
-        return requestRunner.call(() -> {
-            Integer onlineTimeMin = toControllerOnlineTimeSeconds(request.onlineTimeSecondsMin());
-            Integer onlineTimeMax = toControllerOnlineTimeSeconds(request.onlineTimeSecondsMax());
-            ModelsListPlayersResponse response = playersApi.listPlayers(
-                    networkId,
-                    request.online(),
-                    request.serverName(),
-                    request.proxyName(),
-                    request.playerIds(),
-                    toOffsetDateTime(request.firstSeenFrom()),
-                    toOffsetDateTime(request.firstSeenTo()),
-                    toOffsetDateTime(request.lastSeenFrom()),
-                    toOffsetDateTime(request.lastSeenTo()),
-                    onlineTimeMin,
-                    onlineTimeMax,
-                    request.search(),
-                    request.sortBy(),
-                    request.sortOrder(),
-                    request.limit(),
-                    request.offset()
-            );
+        return requestRunner.call(() -> listPlayers(request));
+    }
 
-            List<CloudPlayer> players = new ArrayList<>();
-            if (response.getPlayers() != null) {
-                for (ModelsPlayerResponse player : response.getPlayers()) {
-                    players.add(toCloudPlayer(player));
-                }
-            }
+    private List<CloudPlayer> listPlayers(PlayerListRequest request) throws ApiException {
+        ModelsListPlayersResponse response = playersApi.listPlayers(
+                networkId,
+                request.online(),
+                request.serverName(),
+                request.proxyName(),
+                request.playerIds(),
+                toOffsetDateTime(request.firstSeenFrom()),
+                toOffsetDateTime(request.firstSeenTo()),
+                toOffsetDateTime(request.lastSeenFrom()),
+                toOffsetDateTime(request.lastSeenTo()),
+                toControllerOnlineTimeSeconds(request.onlineTimeSecondsMin()),
+                toControllerOnlineTimeSeconds(request.onlineTimeSecondsMax()),
+                request.search(),
+                request.sortBy(),
+                request.sortOrder(),
+                request.limit(),
+                request.offset()
+        );
+
+        List<CloudPlayer> players = new ArrayList<>();
+        if (response.getPlayers() == null) {
             return players;
-        });
+        }
+        for (ModelsPlayerResponse player : response.getPlayers()) {
+            players.add(toCloudPlayer(player));
+        }
+        return players;
     }
 
     @Override
@@ -291,14 +289,7 @@ public class PlayerApiImpl implements PlayerApi {
                     limit,
                     offset
             );
-
-            List<PlayerProfile> profiles = new ArrayList<>();
-            if (response.getProfiles() != null) {
-                for (ModelsPlayerProfileResponse profile : response.getProfiles()) {
-                    profiles.add(PlayerHttpMapper.mapProfile(profile));
-                }
-            }
-            return profiles;
+            return PlayerHttpMapper.mapProfiles(response);
         });
     }
 
@@ -330,14 +321,7 @@ public class PlayerApiImpl implements PlayerApi {
                     limit,
                     offset
             );
-
-            List<PlayerSession> sessions = new ArrayList<>();
-            if (response.getSessions() != null) {
-                for (ModelsPlayerSessionResponse session : response.getSessions()) {
-                    sessions.add(PlayerHttpMapper.mapSession(session, null));
-                }
-            }
-            return sessions;
+            return PlayerHttpMapper.mapSessions(response);
         });
     }
 
@@ -382,122 +366,59 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<PlayerClientSettings> updateClientSettings(UUID uniqueId, UpdateClientSettingsRequest request) {
-        return requestRunner.call(() -> {
-            if (request == null) {
-                throw new IllegalArgumentException("request must not be null");
-            }
+        return requestRunner.call(() -> patchClientSettings(uniqueId, request));
+    }
 
-            ModelsUpdateClientSettingsRequest body = PlayerHttpMapper.mapClientSettingsUpdate(request);
-            ModelsUpdateClientSettingsResponse response = playersApi.updateClientSettings(
-                    networkId,
-                    uniqueId.toString(),
-                    body
+    private PlayerClientSettings patchClientSettings(
+            UUID uniqueId,
+            UpdateClientSettingsRequest request
+    ) throws ApiException {
+        if (request == null) {
+            throw new IllegalArgumentException("request must not be null");
+        }
+
+        ModelsUpdateClientSettingsRequest update = PlayerHttpMapper.mapClientSettingsUpdate(request);
+        ModelsUpdateClientSettingsResponse response = playersApi.updateClientSettings(
+                networkId,
+                uniqueId.toString(),
+                update
+        );
+        if (response.getSettings() == null) {
+            throw new CloudApiException(
+                    CloudApiException.Reason.UNKNOWN,
+                    "Controller did not return updated client settings: " + response.getMessage()
             );
-            if (response.getSettings() == null) {
-                throw new CloudApiException(
-                        CloudApiException.Reason.UNKNOWN,
-                        "Controller did not return updated client settings: " + response.getMessage()
-                );
-            }
-            return PlayerHttpMapper.mapClientSettings(response.getSettings());
-        });
+        }
+        return PlayerHttpMapper.mapClientSettings(response.getSettings());
     }
 
     @Override
     public CompletableFuture<Boolean> kick(UUID uniqueId, @Nullable Component reason) {
-        return requestRunner.call(() -> {
-            ModelsKickPlayerRequest request = new ModelsKickPlayerRequest();
-            if (reason != null) {
-                request.setReason(GsonComponentSerializer.gson().serialize(reason));
-            }
+        return requestRunner.call(() -> kickPlayer(uniqueId, reason));
+    }
 
-            try {
-                ModelsKickPlayerResponse response = playersApi.kickPlayer(
-                        networkId,
-                        uniqueId.toString(),
-                        request
-                );
-                return Boolean.TRUE.equals(response.getSuccess());
-            } catch (ApiException e) {
-                if (e.getCode() == 404) {
-                    return false;
-                }
-                throw e;
+    private boolean kickPlayer(UUID uniqueId, @Nullable Component reason) throws ApiException {
+        ModelsKickPlayerRequest request = new ModelsKickPlayerRequest();
+        if (reason != null) {
+            request.setReason(GsonComponentSerializer.gson().serialize(reason));
+        }
+
+        try {
+            ModelsKickPlayerResponse response = playersApi.kickPlayer(networkId, uniqueId.toString(), request);
+            return Boolean.TRUE.equals(response.getSuccess());
+        } catch (ApiException e) {
+            if (e.getCode() == 404) {
+                return false;
             }
-        });
+            throw e;
+        }
     }
 
     @Override
     public CompletableFuture<ConnectOutcome> connectTo(UUID uniqueId, ConnectTarget target) {
         Objects.requireNonNull(uniqueId, "uniqueId");
         Objects.requireNonNull(target, "target");
-        ConnectTargetImpl targetImpl = requireFactoryTarget(target);
-        String nameOrId = targetImpl.nameOrId();
-        String selectionMode = selectionModeName(targetImpl);
-        return switch (targetImpl.kind()) {
-            case REGISTERED_SERVER_NAME -> connectViaProxy(uniqueId, nameOrId);
-            case SERVER_ID -> connectViaController(
-                    uniqueId,
-                    new ModelsConnectPlayerRequest().serverId(nameOrId)
-            );
-            case SERVER_NAME -> connectViaController(
-                    uniqueId,
-                    new ModelsConnectPlayerRequest().serverName(nameOrId)
-            );
-            case GROUP_ID -> connectViaController(
-                    uniqueId,
-                    new ModelsConnectPlayerRequest().serverGroupId(nameOrId).selectionMode(selectionMode)
-            );
-            case GROUP_NAME -> connectViaController(
-                    uniqueId,
-                    new ModelsConnectPlayerRequest().serverGroupName(nameOrId).selectionMode(selectionMode)
-            );
-            case PERSISTENT_SERVER_ID -> connectViaController(
-                    uniqueId,
-                    new ModelsConnectPlayerRequest().persistentServerId(nameOrId)
-            );
-        };
-    }
-
-    /**
-     * Returns the target as the record the factory methods create. Plugins don't implement ConnectTarget.
-     */
-    private static ConnectTargetImpl requireFactoryTarget(ConnectTarget target) {
-        if (target instanceof ConnectTargetImpl targetImpl) {
-            return targetImpl;
-        }
-        String message = "A ConnectTarget must come from its factory methods, but was "
-                + target.getClass().getName();
-        throw new IllegalArgumentException(message);
-    }
-
-    /**
-     * Returns the target's selection mode for the request, or null, which leaves the choice to the controller.
-     */
-    private static @Nullable String selectionModeName(ConnectTargetImpl target) {
-        ServerSelectionMode selectionMode = target.selectionMode();
-        return selectionMode != null ? selectionMode.name() : null;
-    }
-
-    private CompletableFuture<ConnectOutcome> connectViaProxy(UUID uniqueId, String registeredServerName) {
-        return CompletableFuture.supplyAsync(
-                () -> playerProxyClient.requestConnect(uniqueId, registeredServerName),
-                executor
-        );
-    }
-
-    private CompletableFuture<ConnectOutcome> connectViaController(UUID uniqueId, ModelsConnectPlayerRequest request) {
-        return requestRunner.call(() -> {
-            try {
-                ModelsConnectPlayerResponse response = playersApi.connectPlayer(networkId, uniqueId.toString(), request);
-                return PlayerHttpMapper.mapConnectOutcome(response);
-            } catch (ApiException e) {
-                if (e.getCode() == 404) {
-                    return PlayerHttpMapper.mapConnectNotFound(e);
-                }
-                throw e;
-            }
-        });
+        return playerConnector.connect(uniqueId, target);
     }
 
     private CloudPlayer toCloudPlayer(ModelsPlayerResponse response) {

@@ -5,6 +5,7 @@ import app.simplecloud.api.internal.nats.NatsDispatcher;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.proxy.ProxyServerNames;
 import build.buf.gen.simplecloud.player.v2.*;
+import com.google.protobuf.MessageLite;
 import io.nats.client.Message;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
@@ -34,9 +35,6 @@ public class PlayerCommandHandler {
         this.proxyPlayers = proxyPlayers;
     }
 
-    /**
-     * Starts listening for kick and connect requests.
-     */
     public synchronized void start() {
         if (requestDispatcher != null) {
             return;
@@ -47,9 +45,6 @@ public class PlayerCommandHandler {
         requestDispatcher.subscribe(networkId + ".player.*.connect", this::handleConnectRequest);
     }
 
-    /**
-     * Stops listening for kick and connect requests.
-     */
     public synchronized void stop() {
         if (requestDispatcher != null) {
             requestDispatcher.close();
@@ -82,13 +77,8 @@ public class PlayerCommandHandler {
     }
 
     private void sendKickResponse(Message msg, boolean success) {
-        if (msg.getReplyTo() != null) {
-            try {
-                KickPlayerResponse response = KickPlayerResponse.newBuilder().setSuccess(success).build();
-                nats.publish(msg.getReplyTo(), response.toByteArray());
-            } catch (Exception ignored) {
-            }
-        }
+        KickPlayerResponse response = KickPlayerResponse.newBuilder().setSuccess(success).build();
+        sendResponse(msg, response);
     }
 
     private void handleConnectRequest(Message msg) {
@@ -127,14 +117,19 @@ public class PlayerCommandHandler {
     }
 
     private void sendConnectResponse(Message msg, CloudPlayer.ConnectResult result) {
-        if (msg.getReplyTo() != null) {
-            try {
-                ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder()
-                        .setResult(toProtoConnectResult(result))
-                        .build();
-                nats.publish(msg.getReplyTo(), response.toByteArray());
-            } catch (Exception ignored) {
-            }
+        ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder()
+                .setResult(toProtoConnectResult(result))
+                .build();
+        sendResponse(msg, response);
+    }
+
+    private void sendResponse(Message msg, MessageLite response) {
+        if (msg.getReplyTo() == null) {
+            return;
+        }
+        try {
+            nats.publish(msg.getReplyTo(), response.toByteArray());
+        } catch (Exception ignored) {
         }
     }
 
