@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
@@ -204,7 +205,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updatePersistentServerProperties(String id, Map<String, Object> properties) {
-        SubmittedCopy<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
+        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = persistentServersApi.patchPersistentServerProperties(
@@ -219,7 +220,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deletePersistentServerProperties(String id, List<String> keys) {
-        SubmittedCopy<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
+        ValueOrFailure<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
         return controller.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = persistentServersApi.deletePersistentServerProperties(

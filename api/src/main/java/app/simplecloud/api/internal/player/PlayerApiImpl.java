@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.player;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerCalls;
@@ -235,7 +236,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> setPlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        SubmittedCopy<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
+        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
             request.setProperties(submittedProperties.getOrThrow());
@@ -251,7 +252,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> updatePlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        SubmittedCopy<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
+        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
             request.setProperties(submittedProperties.getOrThrow());
@@ -267,7 +268,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> deletePlayerProperties(UUID uniqueId, List<String> keys) {
-        SubmittedCopy<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
+        ValueOrFailure<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
         return controller.call(() -> {
             ModelsDeletePlayerPropertiesRequest request = new ModelsDeletePlayerPropertiesRequest();
             request.setKeys(submittedKeys.getOrThrow());

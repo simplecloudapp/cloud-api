@@ -10,6 +10,7 @@ import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupStartQueue;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintSupport;
 import app.simplecloud.api.internal.cache.ExactLookups;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
@@ -205,7 +206,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties) {
-        SubmittedCopy<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
+        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCopy.ofMap(properties);
         return controller.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
             ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(networkId, id, request);
@@ -216,7 +217,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys) {
-        SubmittedCopy<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
+        ValueOrFailure<List<String>> submittedKeys = SubmittedCopy.ofList(keys);
         return controller.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
             ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(networkId, id, request);

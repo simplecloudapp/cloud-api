@@ -7,6 +7,7 @@ import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ProtoConversionUtil;
+import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
@@ -26,10 +27,11 @@ public class GroupImpl implements Group {
     private final Integer maxPlayers;
     private final Boolean active;
     private final Integer priority;
-    private final ConvertedConfig<DeploymentConfig> deployment;
-    private final ConvertedConfig<ScalingConfig> scaling;
-    private final ConvertedConfig<SourceConfig> source;
-    private final ConvertedConfig<WorkflowsConfig> workflows;
+    // An invalid config must not hide the group, or the server that carries it. Only reading that config fails.
+    private final ValueOrFailure<DeploymentConfig> deployment;
+    private final ValueOrFailure<ScalingConfig> scaling;
+    private final ValueOrFailure<SourceConfig> source;
+    private final ValueOrFailure<WorkflowsConfig> workflows;
     private final Map<String, Object> properties;
     private final List<String> tags;
     private final String createdAt;
@@ -44,10 +46,10 @@ public class GroupImpl implements Group {
         this.maxPlayers = summary.getMaxPlayers();
         this.active = summary.getActive();
         this.priority = summary.getPriority();
-        this.deployment = convertDeployment(summary);
-        this.scaling = ConvertedConfig.valid(HttpConfigMapper.toScaling(summary.getScaling()));
-        this.source = ConvertedConfig.valid(HttpConfigMapper.toSource(summary.getSource()));
-        this.workflows = ConvertedConfig.valid(HttpConfigMapper.toWorkflows(summary.getWorkflows()));
+        this.deployment = ValueOrFailure.of(() -> HttpConfigMapper.toDeployment(summary.getDeployment()));
+        this.scaling = ValueOrFailure.of(() -> HttpConfigMapper.toScaling(summary.getScaling()));
+        this.source = ValueOrFailure.of(() -> HttpConfigMapper.toSource(summary.getSource()));
+        this.workflows = ValueOrFailure.of(() -> HttpConfigMapper.toWorkflows(summary.getWorkflows()));
         this.properties = summary.getProperties();
         this.tags = summary.getTags();
         this.createdAt = summary.getCreatedAt();
@@ -67,10 +69,10 @@ public class GroupImpl implements Group {
         this.maxPlayers = null;
         this.active = null;
         this.priority = null;
-        this.deployment = convertDeployment(info);
-        this.scaling = convertScaling(info);
-        this.source = convertSource(info);
-        this.workflows = convertWorkflows(info);
+        this.deployment = ValueOrFailure.of(() -> HttpConfigMapper.toEmbeddedDeployment(info));
+        this.scaling = ValueOrFailure.of(() -> HttpConfigMapper.toEmbeddedScaling(info));
+        this.source = ValueOrFailure.of(() -> HttpConfigMapper.toEmbeddedSource(info));
+        this.workflows = ValueOrFailure.of(() -> HttpConfigMapper.toEmbeddedWorkflows(info));
         this.properties = info.getProperties();
         this.tags = info.getTags();
         this.createdAt = info.getCreatedAt();
@@ -91,10 +93,10 @@ public class GroupImpl implements Group {
         this.maxPlayers = null;
         this.active = null;
         this.priority = null;
-        this.deployment = ConvertedConfig.valid(ProtoConfigMapper.toDeployment(config));
-        this.scaling = convertScaling(config);
-        this.source = convertSource(base);
-        this.workflows = ConvertedConfig.valid(ProtoConfigMapper.toWorkflows(base));
+        this.deployment = ValueOrFailure.of(() -> ProtoConfigMapper.toDeployment(config));
+        this.scaling = ValueOrFailure.of(() -> ProtoConfigMapper.toScaling(config));
+        this.source = ValueOrFailure.of(() -> ProtoConfigMapper.toSource(base));
+        this.workflows = ValueOrFailure.of(() -> ProtoConfigMapper.toWorkflows(base));
         this.properties = ProtoConfigMapper.toProperties(base);
         this.tags = new ArrayList<>(base.getTagsList());
         this.createdAt = eventTime;
@@ -209,61 +211,5 @@ public class GroupImpl implements Group {
             throw new IllegalStateException("Updated at timestamp is null");
         }
         return updatedAt;
-    }
-
-    private static ConvertedConfig<DeploymentConfig> convertDeployment(ModelsServerGroupSummary summary) {
-        try {
-            return ConvertedConfig.valid(HttpConfigMapper.toDeployment(summary.getDeployment()));
-        } catch (RuntimeException e) {
-            return ConvertedConfig.invalid(e);
-        }
-    }
-
-    private static ConvertedConfig<DeploymentConfig> convertDeployment(ModelsServerGroupInfo info) {
-        try {
-            return ConvertedConfig.valid(HttpConfigMapper.toEmbeddedDeployment(info));
-        } catch (RuntimeException e) {
-            return ConvertedConfig.invalid(e);
-        }
-    }
-
-    private static ConvertedConfig<ScalingConfig> convertScaling(ModelsServerGroupInfo info) {
-        try {
-            return ConvertedConfig.valid(HttpConfigMapper.toEmbeddedScaling(info));
-        } catch (RuntimeException e) {
-            return ConvertedConfig.invalid(e);
-        }
-    }
-
-    private static ConvertedConfig<SourceConfig> convertSource(ModelsServerGroupInfo info) {
-        try {
-            return ConvertedConfig.valid(HttpConfigMapper.toEmbeddedSource(info));
-        } catch (RuntimeException e) {
-            return ConvertedConfig.invalid(e);
-        }
-    }
-
-    private static ConvertedConfig<WorkflowsConfig> convertWorkflows(ModelsServerGroupInfo info) {
-        try {
-            return ConvertedConfig.valid(HttpConfigMapper.toEmbeddedWorkflows(info));
-        } catch (RuntimeException e) {
-            return ConvertedConfig.invalid(e);
-        }
-    }
-
-    private static ConvertedConfig<ScalingConfig> convertScaling(ServerGroupConfig config) {
-        try {
-            return ConvertedConfig.valid(ProtoConfigMapper.toScaling(config));
-        } catch (IllegalArgumentException e) {
-            return ConvertedConfig.invalid(e);
-        }
-    }
-
-    private static ConvertedConfig<SourceConfig> convertSource(BaseServerConfig base) {
-        try {
-            return ConvertedConfig.valid(ProtoConfigMapper.toSource(base));
-        } catch (IllegalArgumentException e) {
-            return ConvertedConfig.invalid(e);
-        }
     }
 }

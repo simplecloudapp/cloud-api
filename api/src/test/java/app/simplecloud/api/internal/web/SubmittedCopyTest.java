@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.web;
 
+import app.simplecloud.api.internal.ValueOrFailure;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -22,7 +23,7 @@ class SubmittedCopyTest {
         original.put(null, "value");
         original.put("a", null);
 
-        SubmittedCopy<Map<String, Object>> submitted = SubmittedCopy.ofMap(original);
+        ValueOrFailure<Map<String, Object>> submitted = SubmittedCopy.ofMap(original);
         original.clear();
 
         Map<String, Object> copy = submitted.getOrThrow();
