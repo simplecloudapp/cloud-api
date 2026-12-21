@@ -58,7 +58,7 @@ class NatsSessionTest {
             publishAndWaitForDelivery(session, dispatcher);
             assertEquals(2, deliveries.get());
 
-            RetiredConnection previous = shared.bindAndSwitch(replacement);
+            RetiredConnection previous = shared.bindAndSwitch(replacement).orElseThrow();
             previous.flushAndClose();
             cancelledAfterSwitch.unsubscribe();
             cancelledAfterSwitch.unsubscribe();
@@ -118,7 +118,7 @@ class NatsSessionTest {
             assertTrue(blocked.await(5, TimeUnit.SECONDS));
             assertEquals(3, first.getStatistics().getInMsgs());
 
-            RetiredConnection previous = shared.bindAndSwitch(replacement);
+            RetiredConnection previous = shared.bindAndSwitch(replacement).orElseThrow();
             cancelled.unsubscribe();
             resume.countDown();
 

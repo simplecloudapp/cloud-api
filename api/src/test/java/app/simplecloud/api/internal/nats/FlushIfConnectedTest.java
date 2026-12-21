@@ -17,7 +17,7 @@ class FlushIfConnectedTest {
         AtomicInteger flushCalls = new AtomicInteger();
         Connection connection = connectionWithStatus(Connection.Status.CONNECTED, flushCalls);
 
-        RetiredConnection.flushIfConnected(connection);
+        new RetiredConnection(connection).flushIfConnected();
 
         assertEquals(1, flushCalls.get());
     }
@@ -27,7 +27,7 @@ class FlushIfConnectedTest {
         AtomicInteger flushCalls = new AtomicInteger();
         Connection connection = connectionWithStatus(Connection.Status.RECONNECTING, flushCalls);
 
-        RetiredConnection.flushIfConnected(connection);
+        new RetiredConnection(connection).flushIfConnected();
 
         assertEquals(0, flushCalls.get());
     }
@@ -44,7 +44,7 @@ class FlushIfConnectedTest {
                 }
         );
 
-        assertDoesNotThrow(() -> RetiredConnection.flushIfConnected(connection));
+        assertDoesNotThrow(() -> new RetiredConnection(connection).flushIfConnected());
     }
 
     private static Connection connectionWithStatus(Connection.Status status, AtomicInteger flushCalls) {

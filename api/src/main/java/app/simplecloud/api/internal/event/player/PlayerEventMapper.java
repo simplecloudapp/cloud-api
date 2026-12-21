@@ -1,13 +1,8 @@
 package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.internal.ProtoEnumMapper;
-import app.simplecloud.api.internal.nats.NatsClient;
-import app.simplecloud.api.internal.player.CloudPlayerImpl;
-import app.simplecloud.api.player.CloudPlayer;
-import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.player.PlayerClientSettings;
 import app.simplecloud.api.player.PlayerProfile;
-import build.buf.gen.simplecloud.player.v2.PlayerConfig;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -15,31 +10,6 @@ import java.util.UUID;
 final class PlayerEventMapper {
 
     private PlayerEventMapper() {
-    }
-
-    static CloudPlayer mapPlayer(
-            PlayerApi playerApi,
-            NatsClient nats,
-            String networkId,
-            PlayerConfig config,
-            boolean online
-    ) {
-        return new CloudPlayerImpl(
-                playerApi,
-                nats,
-                networkId,
-                UUID.fromString(config.getUniqueId()),
-                config.getName(),
-                emptyToNull(config.getDisplayName()),
-                emptyToNull(config.getConnectedProxyName()),
-                emptyToNull(config.getConnectedServerName()),
-                config.hasConnection() ? config.getConnection().getOnline() : online,
-                config.getOnlineTimeSeconds(),
-                emptyToNull(config.getSessionId()),
-                toIsoTimestamp(config.getFirstSeen()),
-                toIsoTimestamp(config.getLastSeen()),
-                config.getPropertiesMap()
-        );
     }
 
     static PlayerProfile mapProfile(build.buf.gen.simplecloud.player.v2.PlayerProfile proto) {

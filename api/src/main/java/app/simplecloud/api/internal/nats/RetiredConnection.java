@@ -12,10 +12,7 @@ record RetiredConnection(Connection connection) {
     private static final Duration FLUSH_BEFORE_CLOSE_TIMEOUT = Duration.ofSeconds(1);
 
     void flushAndClose() {
-        if (connection == null) {
-            return;
-        }
-        flushIfConnected(connection);
+        flushIfConnected();
         try {
             connection.close();
         } catch (InterruptedException e) {
@@ -25,7 +22,7 @@ record RetiredConnection(Connection connection) {
     }
 
     // jnats discards queued messages on close. A disconnected flush would just wait for a reconnect.
-    static void flushIfConnected(Connection connection) {
+    void flushIfConnected() {
         if (connection.getStatus() != Connection.Status.CONNECTED) {
             return;
         }

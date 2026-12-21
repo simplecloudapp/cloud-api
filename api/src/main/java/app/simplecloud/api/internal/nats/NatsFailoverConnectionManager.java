@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
 import java.time.Duration;
+import java.util.Optional;
 
 public final class NatsFailoverConnectionManager {
 
@@ -49,9 +50,9 @@ public final class NatsFailoverConnectionManager {
 
     public void shutdown() {
         reconnector.stop();
-        RetiredConnection last = sharedConnection.retireConnection();
+        Optional<RetiredConnection> last = sharedConnection.close();
         try {
-            last.flushAndClose();
+            last.ifPresent(RetiredConnection::flushAndClose);
         } finally {
             natsThreads.shutdown();
         }

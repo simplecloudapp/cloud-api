@@ -5,6 +5,7 @@ import io.nats.client.Connection.Status;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -67,19 +68,19 @@ final class NatsReconnector {
 
     private void replaceConnection() throws IOException, InterruptedException {
         Connection candidate = connector.connect();
-        RetiredConnection previous;
+        Optional<RetiredConnection> previous;
         try {
             previous = sharedConnection.bindAndSwitch(candidate);
         } catch (RuntimeException failure) {
             candidate.close();
             throw failure;
         }
-        previous.flushAndClose();
-        if (previous.connection() == null) {
+        if (previous.isEmpty()) {
             LOGGER.fine("Initial NATS connection established");
-        } else {
-            LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
+            return;
         }
+        previous.get().flushAndClose();
+        LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
     }
 
     private void scheduleRetry(Exception failure) {

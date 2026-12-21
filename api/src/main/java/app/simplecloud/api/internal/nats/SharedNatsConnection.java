@@ -7,6 +7,7 @@ import io.nats.client.MessageHandler;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 final class SharedNatsConnection {
 
@@ -68,13 +69,14 @@ final class SharedNatsConnection {
     }
 
     // Registration and cancellation use the same lock. A failed bind leaves the old dispatchers in place.
-    synchronized RetiredConnection bindAndSwitch(Connection candidate) {
+    // Returns the replaced connection, or empty if this is the first one.
+    synchronized Optional<RetiredConnection> bindAndSwitch(Connection candidate) {
         requireOpen();
         Map<Long, BoundDispatcher> replacements = new LinkedHashMap<>();
         for (var entry : dispatchers.entrySet()) {
             replacements.put(entry.getKey(), entry.getValue().rebindTo(candidate));
         }
-        RetiredConnection previous = new RetiredConnection(current);
+        Optional<RetiredConnection> previous = retireCurrent();
         dispatchers = replacements;
         // A handler on the new connection can send a reply as soon as it starts.
         current = candidate;
@@ -84,9 +86,14 @@ final class SharedNatsConnection {
         return previous;
     }
 
-    synchronized RetiredConnection retireConnection() {
+    /** Ends all use of NATS. Returns the last connection, or empty if none was ever established. */
+    synchronized Optional<RetiredConnection> close() {
         closed = true;
-        return new RetiredConnection(current);
+        return retireCurrent();
+    }
+
+    private Optional<RetiredConnection> retireCurrent() {
+        return Optional.ofNullable(current).map(RetiredConnection::new);
     }
 
     private void requireOpen() {

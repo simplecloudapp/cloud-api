@@ -1,23 +1,19 @@
 package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.event.player.PlayerLoginEvent;
-import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.player.CloudPlayer;
-import app.simplecloud.api.player.PlayerApi;
 
 import java.time.Instant;
 import java.util.UUID;
 
 class PlayerLoginEventImpl implements PlayerLoginEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate;
-    private final PlayerApi playerApi;
-    private final NatsClient nats;
+    private final EventPlayerFactory playerFactory;
     private CloudPlayer player;
 
-    PlayerLoginEventImpl(build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate, PlayerApi playerApi, NatsClient nats) {
+    PlayerLoginEventImpl(build.buf.gen.simplecloud.player.v2.PlayerLoginEvent delegate, EventPlayerFactory playerFactory) {
         this.delegate = delegate;
-        this.playerApi = playerApi;
-        this.nats = nats;
+        this.playerFactory = playerFactory;
     }
 
     @Override
@@ -62,7 +58,7 @@ class PlayerLoginEventImpl implements PlayerLoginEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = PlayerEventMapper.mapPlayer(playerApi, nats, delegate.getNetworkId(), delegate.getConfig(), true);
+            player = playerFactory.createPlayer(delegate.getNetworkId(), delegate.getConfig(), true);
         }
         return player;
     }

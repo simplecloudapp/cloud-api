@@ -19,13 +19,11 @@ public class PlayerEventApiImpl implements PlayerEventApi {
 
     private static final Logger LOGGER = Logger.getLogger(PlayerEventApiImpl.class.getName());
 
-    private final NatsClient nats;
-    private final PlayerApi playerApi;
+    private final EventPlayerFactory playerFactory;
     private final EventSubscriber eventSubscriber;
 
     public PlayerEventApiImpl(NatsClient nats, String networkId, PlayerApi playerApi) {
-        this.nats = nats;
-        this.playerApi = playerApi;
+        this.playerFactory = new EventPlayerFactory(playerApi, nats);
         this.eventSubscriber = new EventSubscriber(nats.openDispatcher(), networkId, "player", LOGGER);
     }
 
@@ -33,28 +31,28 @@ public class PlayerEventApiImpl implements PlayerEventApi {
     public Subscription onLogin(Consumer<PlayerLoginEvent> handler) {
         return eventSubscriber.subscribe("login", "PlayerLoginEvent",
                 build.buf.gen.simplecloud.player.v2.PlayerLoginEvent.parser(),
-                payload -> new PlayerLoginEventImpl(payload, playerApi, nats), handler);
+                payload -> new PlayerLoginEventImpl(payload, playerFactory), handler);
     }
 
     @Override
     public Subscription onDisconnect(Consumer<PlayerDisconnectEvent> handler) {
         return eventSubscriber.subscribe("disconnect", "PlayerDisconnectEvent",
                 build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent.parser(),
-                payload -> new PlayerDisconnectEventImpl(payload, playerApi, nats), handler);
+                payload -> new PlayerDisconnectEventImpl(payload, playerFactory), handler);
     }
 
     @Override
     public Subscription onServerSwitch(Consumer<PlayerServerSwitchEvent> handler) {
         return eventSubscriber.subscribe("server-switch", "PlayerServerSwitchEvent",
                 build.buf.gen.simplecloud.player.v2.PlayerServerSwitchEvent.parser(),
-                payload -> new PlayerServerSwitchEventImpl(payload, playerApi, nats), handler);
+                payload -> new PlayerServerSwitchEventImpl(payload, playerFactory), handler);
     }
 
     @Override
     public Subscription onKick(Consumer<PlayerKickEvent> handler) {
         return eventSubscriber.subscribe("kick", "PlayerKickEvent",
                 build.buf.gen.simplecloud.player.v2.PlayerKickEvent.parser(),
-                payload -> new PlayerKickEventImpl(payload, playerApi, nats), handler);
+                payload -> new PlayerKickEventImpl(payload, playerFactory), handler);
     }
 
     @Override

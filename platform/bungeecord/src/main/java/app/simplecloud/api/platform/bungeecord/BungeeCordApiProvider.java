@@ -8,20 +8,15 @@ import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
 import app.simplecloud.api.internal.nats.NatsClient;
-import app.simplecloud.api.presence.ProxyPresencePlayer;
-import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import app.simplecloud.api.platform.shared.LuckPermsPrimaryGroupSynchronizer;
 import app.simplecloud.api.platform.shared.LuckPermsSynchronizer;
 import net.kyori.adventure.platform.bungeecord.BungeeAudiences;
-import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.luckperms.api.LuckPermsProvider;
 
-import java.util.List;
-import java.util.Locale;
 
-public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayerProvider {
+public class BungeeCordApiProvider extends Plugin {
 
     private PlatformClient client;
     private String proxyName;
@@ -51,7 +46,9 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
                 nats, networkId, client.getExecutor(), new BungeeCordPlayers(getProxy())
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
-        this.proxyPresenceResponder = new ProxyPresenceResponder(nats, networkId, serverId, this);
+        this.proxyPresenceResponder = new ProxyPresenceResponder(
+                nats, networkId, serverId, new BungeeCordPresencePlayers(getProxy(), proxyPresenceTracker)
+        );
 
         this.bungeeAudiences = BungeeAudiences.create(this);
 
@@ -101,28 +98,5 @@ public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayer
             getLogger().log(java.util.logging.Level.WARNING, "LuckPerms is present but its API is not available", exception);
             return LuckPermsSynchronizer.DISABLED;
         }
-    }
-
-    @Override
-    public List<ProxyPresencePlayer> getProxyPresencePlayers() {
-        return getProxy().getPlayers().stream()
-                .map(this::toPresencePlayer)
-                .toList();
-    }
-
-    private ProxyPresencePlayer toPresencePlayer(ProxiedPlayer player) {
-        String connectedServerName = player.getServer() != null ? player.getServer().getInfo().getName() : "";
-        Locale locale = player.getLocale();
-        var pendingConnection = player.getPendingConnection();
-
-        return proxyPresenceTracker.createSnapshot(
-                player.getUniqueId().toString(),
-                player.getName(),
-                player.getDisplayName(),
-                connectedServerName,
-                locale != null ? locale.toString() : "en_US",
-                pendingConnection != null ? pendingConnection.getVersion() : 0,
-                pendingConnection != null && pendingConnection.isOnlineMode()
-        );
     }
 }
