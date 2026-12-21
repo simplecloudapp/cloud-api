@@ -4,6 +4,8 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.RuntimeConfig;
 import app.simplecloud.api.blueprint.RuntimeType;
+import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.CreateGroupRequest;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupServerType;
@@ -13,6 +15,7 @@ import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
+import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
@@ -443,6 +446,25 @@ class GroupApiImplTest {
         assertEquals(1, serverGroupsApi.deleteCalls);
         assertEquals(List.of("bp-1"), blueprintsApi.deletedBlueprintIds);
         assertTrue(serverGroupsApi.deleteOrder < blueprintsApi.deleteOrder);
+    }
+
+    @Test
+    void deleteGroup_failedBlueprintDelete_reachesTheCallerAfterTheGroupLeftTheCache() {
+        AtomicInteger order = new AtomicInteger();
+        FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
+        blueprintsApi.deleteFailure = new ApiException(403, "delete forbidden");
+        FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
+        serverGroupsApi.listResponse = listResponseWithGroup("Lobby", "bp-1");
+        QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
+        cache.set(QueryKey.of("group", GROUP_ID), "deleted group");
+        GroupApiImpl api = new GroupApiImpl(options(), cache, serverGroupsApi, blueprintsApi);
+
+        CompletionException failure = assertThrows(CompletionException.class, () -> api.deleteGroup(GROUP_ID).join());
+        cache.shutdown();
+
+        assertSame(blueprintsApi.deleteFailure, failure.getCause().getCause());
+        assertEquals(1, serverGroupsApi.deleteCalls);
+        assertNull(cache.get(QueryKey.of("group", GROUP_ID)));
     }
 
     @Test

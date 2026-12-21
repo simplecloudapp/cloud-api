@@ -76,36 +76,23 @@ public class CacheEventListener {
     }
 
     private void queueServerInvalidation(String serverId) {
-        queueKey(QueryKey.of("server", serverId));
-        queuePattern(QueryKey.of("servers"));
-        queuePattern(QueryKey.of("server", "numerical"));
+        queueInvalidation(ServerCacheKeys.byId(serverId), ServerCacheKeys.LOOKUPS);
     }
 
     private void queueGroupInvalidation(String groupId) {
-        queueKey(QueryKey.of("group", groupId));
-        queuePattern(QueryKey.of("groups"));
-        queuePattern(QueryKey.of("group", "name"));
+        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.LOOKUPS);
     }
 
     private void queuePersistentServerInvalidation(String persistentServerId) {
-        queueKey(QueryKey.of("persistentServer", persistentServerId));
-        queuePattern(QueryKey.of("persistentServers"));
-        queuePattern(QueryKey.of("persistentServer", "name"));
+        queueInvalidation(PersistentServerCacheKeys.byId(persistentServerId), PersistentServerCacheKeys.LOOKUPS);
     }
 
-    private synchronized void queueKey(QueryKey key) {
+    private synchronized void queueInvalidation(QueryKey key, List<QueryKey> patterns) {
         if (shutdown) {
             return;
         }
         pendingKeys.add(key);
-        scheduleFlushIfNoneScheduled();
-    }
-
-    private synchronized void queuePattern(QueryKey pattern) {
-        if (shutdown) {
-            return;
-        }
-        pendingPatterns.add(pattern);
+        pendingPatterns.addAll(patterns);
         scheduleFlushIfNoneScheduled();
     }
 

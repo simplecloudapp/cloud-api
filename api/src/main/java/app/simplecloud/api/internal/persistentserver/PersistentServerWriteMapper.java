@@ -1,0 +1,95 @@
+package app.simplecloud.api.internal.persistentserver;
+
+import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.web.ConfigRequestMapper;
+import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
+import app.simplecloud.api.persistentserver.PersistentServer;
+import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
+import app.simplecloud.api.web.models.ModelsCreatePersistentServerRequest;
+import app.simplecloud.api.web.models.ModelsCreatePersistentServerResponse;
+import app.simplecloud.api.web.models.ModelsPatchPersistentServerRequest;
+import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
+
+/**
+ * Translates persistent server writes into the controller's request models, and its create answer
+ * into a persistent server.
+ */
+final class PersistentServerWriteMapper {
+
+    private final CreateRequestDefaults defaults;
+
+    PersistentServerWriteMapper(CreateRequestDefaults defaults) {
+        this.defaults = defaults;
+    }
+
+    /**
+     * Leaves the source unset, because an inline blueprint has no ID before the controller created it.
+     */
+    ModelsCreatePersistentServerRequest mapCreateRequest(
+            CreatePersistentServerRequest request,
+            WorkflowsConfig workflows
+    ) {
+        GroupServerType type = defaults.defaultType(request.getType());
+
+        ModelsCreatePersistentServerRequest result = new ModelsCreatePersistentServerRequest();
+        result.setName(request.getName());
+        result.setType(ModelsCreatePersistentServerRequest.TypeEnum.valueOf(type.name()));
+        result.setMinMemory(request.getMinMemory());
+        result.setMaxMemory(request.getMaxMemory());
+        result.setMaxPlayers(defaults.defaultMaxPlayers(request.getMaxPlayers()));
+        result.setActive(defaults.defaultActive(request.getActive()));
+        result.setPriority(request.getPriority());
+        result.setServerhostId(request.getServerhostId());
+        result.setProperties(defaults.defaultProperties(request.getProperties()));
+        result.setTags(defaults.defaultTags(request.getName(), request.getTags()));
+        result.setWorkflows(ConfigRequestMapper.mapWorkflows(workflows));
+        return result;
+    }
+
+    ModelsPatchPersistentServerRequest mapPatchRequest(UpdatePersistentServerRequest request) {
+        ModelsPatchPersistentServerRequest patch = new ModelsPatchPersistentServerRequest();
+        patch.setName(request.getName());
+        patch.setMinMemory(request.getMinMemory());
+        patch.setMaxMemory(request.getMaxMemory());
+        patch.setMaxPlayers(request.getMaxPlayers());
+        patch.setActive(request.getActive());
+        patch.setPriority(request.getPriority());
+        patch.setServerhostId(request.getServerhostId());
+        patch.setProperties(request.getProperties());
+        patch.setTags(request.getTags());
+
+        if (request.getType() != null) {
+            patch.setType(ModelsPatchPersistentServerRequest.TypeEnum.valueOf(request.getType().name()));
+        }
+        if (request.getSource() != null) {
+            patch.setSource(ConfigRequestMapper.mapSource(request.getSource()));
+        }
+        if (request.getWorkflows() != null) {
+            patch.setWorkflows(ConfigRequestMapper.mapWorkflows(request.getWorkflows()));
+        }
+        return patch;
+    }
+
+    PersistentServer mapCreatedPersistentServer(ModelsCreatePersistentServerResponse response) {
+        ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
+        summary.setPersistentServerId(response.getPersistentServerId());
+        summary.setName(response.getName());
+        summary.setType(response.getType());
+        summary.setMinMemory(response.getMinMemory());
+        summary.setMaxMemory(response.getMaxMemory());
+        summary.setMaxPlayers(response.getMaxPlayers());
+        summary.setActive(response.getActive());
+        summary.setPriority(response.getPriority());
+        summary.setPlayerCount(response.getPlayerCount());
+        summary.setServerhostId(response.getServerhostId());
+        summary.setSource(response.getSource());
+        summary.setWorkflows(response.getWorkflows());
+        summary.setProperties(response.getProperties());
+        summary.setTags(response.getTags());
+        summary.setCreatedAt(response.getCreatedAt());
+        summary.setUpdatedAt(response.getUpdatedAt());
+        return new PersistentServerImpl(summary);
+    }
+}

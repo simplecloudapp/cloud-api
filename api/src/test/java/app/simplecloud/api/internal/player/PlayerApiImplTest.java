@@ -16,6 +16,8 @@ import app.simplecloud.api.web.apis.PlayersApi;
 import app.simplecloud.api.web.models.ModelsConnectPlayerRequest;
 import app.simplecloud.api.web.models.ModelsConnectPlayerResponse;
 import app.simplecloud.api.web.models.ModelsConnectResult;
+import app.simplecloud.api.web.models.ModelsKickPlayerRequest;
+import app.simplecloud.api.web.models.ModelsKickPlayerResponse;
 import app.simplecloud.api.web.models.ModelsPatchPlayerRequest;
 import app.simplecloud.api.web.models.ModelsPlayerOnlineTimeResponse;
 import app.simplecloud.api.web.models.ModelsPlayerResponse;
@@ -31,10 +33,12 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -134,6 +138,47 @@ class PlayerApiImplTest {
 
         assertInstanceOf(IllegalArgumentException.class, negative.getCause());
         assertInstanceOf(IllegalArgumentException.class, tooLarge.getCause());
+    }
+
+    @Test
+    void kick_withPlayerOffline_answersFalse() {
+        FakePlayersApi playersApi = new FakePlayersApi();
+        playersApi.kickError = new ApiException(404, "Not Found", null, PLAYER_OFFLINE_BODY);
+        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+
+        assertFalse(api.kick(PLAYER_ID, null).join());
+    }
+
+    @Test
+    void kick_withControllerError_fails() {
+        FakePlayersApi playersApi = new FakePlayersApi();
+        playersApi.kickError = new ApiException(503, "Unavailable", null, "{\"error\":\"failed\"}");
+        PlayerApiImpl api = new PlayerApiImpl(options(), null, playersApi);
+
+        CompletionException error = assertThrows(CompletionException.class, () -> api.kick(PLAYER_ID, null).join());
+
+        CloudApiException cause = assertInstanceOf(CloudApiException.class, error.getCause());
+        assertEquals(CloudApiException.Reason.UNAVAILABLE, cause.getReason());
+    }
+
+    @Test
+    void connectTo_runsBothRoutesOnTheGivenExecutor() {
+        List<Runnable> queued = new ArrayList<>();
+        FakeNatsConnection nats = FakeNatsConnection.answering(
+                (subject, data, timeout) -> connectResponse(ConnectResult.CONNECT_RESULT_SUCCESS)
+        );
+        FakePlayersApi playersApi = new FakePlayersApi();
+        playersApi.connectResult = ModelsConnectResult.ConnectResultSuccess;
+        PlayerApiImpl api = new PlayerApiImpl(options(), nats, playersApi, queued::add);
+
+        CompletableFuture<ConnectOutcome> viaProxy = api.connectTo(PLAYER_ID, ConnectTarget.registeredServerName("lobby"));
+        CompletableFuture<ConnectOutcome> viaController = api.connectTo(PLAYER_ID, ConnectTarget.serverName("lobby-1"));
+
+        assertFalse(viaProxy.isDone());
+        assertFalse(viaController.isDone());
+        queued.forEach(Runnable::run);
+        assertEquals(ConnectStatus.SUCCESS, viaProxy.join().getStatus());
+        assertEquals(ConnectStatus.SUCCESS, viaController.join().getStatus());
     }
 
     @Test
@@ -625,6 +670,7 @@ class PlayerApiImplTest {
         private ModelsConnectResult connectResult;
         private String connectServerName;
         private ApiException connectError;
+        private ApiException kickError;
         private String lastConnectPlayerId;
         private final List<ModelsConnectPlayerRequest> connectRequests = new ArrayList<>();
 
@@ -643,6 +689,15 @@ class PlayerApiImplTest {
             response.setResult(connectResult);
             response.setServerName(connectServerName);
             return response;
+        }
+
+        @Override
+        public ModelsKickPlayerResponse kickPlayer(
+                String xNetworkID,
+                String playerId,
+                ModelsKickPlayerRequest modelsKickPlayerRequest
+        ) throws ApiException {
+            throw kickError;
         }
 
         @Override
