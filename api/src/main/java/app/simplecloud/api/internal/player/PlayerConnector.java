@@ -40,15 +40,29 @@ final class PlayerConnector {
     CompletableFuture<ConnectOutcome> connect(UUID uniqueId, ConnectTarget target) {
         ConnectTargetImpl factoryTarget = requireFactoryTarget(target);
         String nameOrId = factoryTarget.nameOrId();
-        ModelsConnectPlayerRequest request = new ModelsConnectPlayerRequest()
-                .selectionMode(selectionModeName(factoryTarget));
+        String selectionMode = selectionModeName(factoryTarget);
         return switch (factoryTarget.kind()) {
             case REGISTERED_SERVER_NAME -> connectThroughProxy(uniqueId, nameOrId);
-            case SERVER_ID -> connectThroughController(uniqueId, request.serverId(nameOrId));
-            case SERVER_NAME -> connectThroughController(uniqueId, request.serverName(nameOrId));
-            case GROUP_ID -> connectThroughController(uniqueId, request.serverGroupId(nameOrId));
-            case GROUP_NAME -> connectThroughController(uniqueId, request.serverGroupName(nameOrId));
-            case PERSISTENT_SERVER_ID -> connectThroughController(uniqueId, request.persistentServerId(nameOrId));
+            case SERVER_ID -> connectThroughController(
+                    uniqueId,
+                    new ModelsConnectPlayerRequest().serverId(nameOrId)
+            );
+            case SERVER_NAME -> connectThroughController(
+                    uniqueId,
+                    new ModelsConnectPlayerRequest().serverName(nameOrId)
+            );
+            case GROUP_ID -> connectThroughController(
+                    uniqueId,
+                    new ModelsConnectPlayerRequest().serverGroupId(nameOrId).selectionMode(selectionMode)
+            );
+            case GROUP_NAME -> connectThroughController(
+                    uniqueId,
+                    new ModelsConnectPlayerRequest().serverGroupName(nameOrId).selectionMode(selectionMode)
+            );
+            case PERSISTENT_SERVER_ID -> connectThroughController(
+                    uniqueId,
+                    new ModelsConnectPlayerRequest().persistentServerId(nameOrId)
+            );
         };
     }
 

@@ -109,8 +109,10 @@ public final class CreateRequestDefaults {
     }
 
     @Nullable
-    public CreateBlueprintRequest applyInlineBlueprintDefaults(@Nullable CreateBlueprintRequest createBlueprint,
-                                                         WorkflowsConfig workflows) {
+    public CreateBlueprintRequest applyInlineBlueprintDefaults(
+            @Nullable CreateBlueprintRequest createBlueprint,
+            WorkflowsConfig workflows
+    ) {
         if (createBlueprint == null) {
             return null;
         }

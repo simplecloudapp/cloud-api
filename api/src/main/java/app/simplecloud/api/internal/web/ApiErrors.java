@@ -80,17 +80,20 @@ public final class ApiErrors {
 
     /** Returns null when the body is not the controller's usual {@code {"error": "..."}}. */
     private static @Nullable String findReportedError(String body) {
-        JsonElement error;
         try {
-            error = JsonParser.parseString(body).getAsJsonObject().get("error");
-        } catch (RuntimeException notAnObject) {
+            JsonElement json = JsonParser.parseString(body);
+            if (!json.isJsonObject()) {
+                return null;
+            }
+            JsonElement error = json.getAsJsonObject().get("error");
+            if (error == null || !error.isJsonPrimitive()) {
+                return null;
+            }
+            String message = error.getAsString();
+            return message.isBlank() ? null : message;
+        } catch (RuntimeException invalidJson) {
             return null;
         }
-        if (error == null || !error.isJsonPrimitive()) {
-            return null;
-        }
-        String message = error.getAsString();
-        return message.isBlank() ? null : message;
     }
 
     private static String causeMessage(ApiException exception) {

@@ -87,7 +87,7 @@ public final class InlineBlueprintLifecycle {
     public void deleteBlueprintIfUnused(String blueprintId) throws ApiException {
         for (int attempt = 1; attempt < DELETE_MAX_ATTEMPTS; attempt++) {
             try {
-                deleteBlueprintUnlessInUse(blueprintId);
+                tryDeleteBlueprint(blueprintId);
                 return;
             } catch (ApiException deleteFailure) {
                 if (!isRetryable(deleteFailure.getCode())) {
@@ -96,10 +96,10 @@ public final class InlineBlueprintLifecycle {
             }
             sleepQuietly(DELETE_RETRY_DELAY);
         }
-        deleteBlueprintUnlessInUse(blueprintId);
+        tryDeleteBlueprint(blueprintId);
     }
 
-    private void deleteBlueprintUnlessInUse(String blueprintId) throws ApiException {
+    private void tryDeleteBlueprint(String blueprintId) throws ApiException {
         try {
             blueprintsApi.deleteBlueprint(options.getNetworkId(), blueprintId.trim());
         } catch (ApiException deleteFailure) {

@@ -63,33 +63,38 @@ public class PlayerSessionReporter {
     }
 
     private void sendDisconnect(UUID playerId) {
-        PlayerDisconnectRequest request = PlayerDisconnectRequest.newBuilder()
-                .setPlayerId(playerId.toString())
-                .build();
         try {
+            PlayerDisconnectRequest request = PlayerDisconnectRequest.newBuilder()
+                    .setPlayerId(playerId.toString())
+                    .build();
             byte[] reply = request("disconnect", request);
             PlayerDisconnectResponse response = PlayerDisconnectResponse.parseFrom(reply);
             if (!response.getSuccess()) {
                 throw new IllegalStateException("Controller rejected the disconnect request");
             }
         } catch (Exception failure) {
-            throw reportFailure("Failed to disconnect player " + playerId, failure);
+            restoreInterrupt(failure);
+            String message = "Failed to disconnect player " + playerId + ": " + failure.getMessage();
+            throw new CompletionException(message, failure);
         }
     }
 
     private void sendServerSwitch(UUID playerId, String newServerName) {
-        PlayerServerSwitchRequest request = PlayerServerSwitchRequest.newBuilder()
-                .setPlayerId(playerId.toString())
-                .setNewServerName(newServerName)
-                .build();
         try {
+            PlayerServerSwitchRequest request = PlayerServerSwitchRequest.newBuilder()
+                    .setPlayerId(playerId.toString())
+                    .setNewServerName(newServerName)
+                    .build();
             byte[] reply = request("switch", request);
             PlayerServerSwitchResponse response = PlayerServerSwitchResponse.parseFrom(reply);
             if (!response.getSuccess()) {
                 throw new IllegalStateException("Controller rejected the server-switch request");
             }
         } catch (Exception failure) {
-            throw reportFailure("Failed to switch player " + playerId + " to server " + newServerName, failure);
+            restoreInterrupt(failure);
+            String message = "Failed to switch player " + playerId + " to server " + newServerName + ": "
+                    + failure.getMessage();
+            throw new CompletionException(message, failure);
         }
     }
 
@@ -110,11 +115,10 @@ public class PlayerSessionReporter {
         return reply.getData();
     }
 
-    private static CompletionException reportFailure(String message, Exception failure) {
+    private static void restoreInterrupt(Exception failure) {
         if (failure instanceof InterruptedException) {
             Thread.currentThread().interrupt();
         }
-        return new CompletionException(message + ": " + failure.getMessage(), failure);
     }
 
     private static PlayerLoginRequest toLoginRequest(PlayerLogin login) {

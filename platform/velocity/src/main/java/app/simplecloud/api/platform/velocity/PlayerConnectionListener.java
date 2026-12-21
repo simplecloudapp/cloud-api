@@ -53,11 +53,11 @@ public class PlayerConnectionListener {
         Player player = event.getPlayer();
         proxyPresenceTracker.trackLogin(player.getUniqueId().toString());
 
-        // Keep later login listeners and the initial backend connection behind registration.
         CompletableFuture<Void> registration = registerLogin(player);
         // The wait ends on a copy, so a login failure after it is still logged.
         CompletableFuture<Void> registrationOrTimeout =
                 registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
+        // Keep later login listeners and the initial backend connection behind registration.
         return EventTask.resumeWhenComplete(registrationOrTimeout);
     }
 
