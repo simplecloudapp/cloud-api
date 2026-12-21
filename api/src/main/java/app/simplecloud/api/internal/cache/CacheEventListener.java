@@ -22,8 +22,9 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Invalidations are batched: the first event opens a window of {@code batchWindowMs}, events
  * arriving inside it join the batch, and the batch is applied when the window closes. Later
- * events never postpone a pending batch, so every event is applied at most one window after it
- * arrives, even while events keep coming, such as during a rolling restart.
+ * events never postpone a pending batch, so a steady stream of events, such as during a rolling
+ * restart, cannot hold it back. The window opens when this listener gets the event, which can be
+ * later than its arrival if another handler is still busy.
  */
 public class CacheEventListener {
 
@@ -63,7 +64,7 @@ public class CacheEventListener {
 
     private void subscribeToGroupEvents(GroupEventApi events) {
         subscriptions.add(events.onCreated(event -> queueGroupInvalidation(event.getServerGroupId())));
-        subscriptions.add(events.onUpdated(event -> queueGroupInvalidation(event.getServerGroupId())));
+        subscriptions.add(events.onUpdated(event -> queueEditedGroupInvalidation(event.getServerGroupId())));
         subscriptions.add(events.onDeleted(event -> queueGroupInvalidation(event.getServerGroupId())));
     }
 
@@ -71,7 +72,7 @@ public class CacheEventListener {
         subscriptions.add(events.onCreated(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
         subscriptions.add(events.onStarted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
         subscriptions.add(events.onStopped(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
-        subscriptions.add(events.onUpdated(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
+        subscriptions.add(events.onUpdated(event -> queueEditedPersistentServerInvalidation(event.getPersistentServerId())));
         subscriptions.add(events.onDeleted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
     }
 
@@ -83,8 +84,19 @@ public class CacheEventListener {
         queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.LOOKUPS);
     }
 
+    private void queueEditedGroupInvalidation(String groupId) {
+        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.OUTDATED_BY_EDIT);
+    }
+
     private void queuePersistentServerInvalidation(String persistentServerId) {
         queueInvalidation(PersistentServerCacheKeys.byId(persistentServerId), PersistentServerCacheKeys.LOOKUPS);
+    }
+
+    private void queueEditedPersistentServerInvalidation(String persistentServerId) {
+        queueInvalidation(
+                PersistentServerCacheKeys.byId(persistentServerId),
+                PersistentServerCacheKeys.OUTDATED_BY_EDIT
+        );
     }
 
     private synchronized void queueInvalidation(QueryKey key, List<QueryKey> patterns) {

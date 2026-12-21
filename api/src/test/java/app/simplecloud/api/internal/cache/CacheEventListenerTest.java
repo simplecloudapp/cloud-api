@@ -47,6 +47,11 @@ class CacheEventListenerTest {
             QueryKey.of("persistentServers"),
             QueryKey.of("persistentServer", "name")
     );
+    /** Servers embed their group or persistent server, so an edit of either outdates every server entry. */
+    private static final Set<QueryKey> ALL_SERVER_PATTERNS = Set.of(
+            QueryKey.of("servers"),
+            QueryKey.of("server")
+    );
 
     /**
      * Fired events answer every getter with the getter's own name, so the expected key names the
@@ -63,14 +68,19 @@ class CacheEventListenerTest {
                 Arguments.of("server.onDeleted", serverKey, SERVER_LIST_PATTERNS),
                 Arguments.of("server.onUpdated", serverKey, SERVER_LIST_PATTERNS),
                 Arguments.of("group.onCreated", groupKey, GROUP_LIST_PATTERNS),
-                Arguments.of("group.onUpdated", groupKey, GROUP_LIST_PATTERNS),
+                Arguments.of("group.onUpdated", groupKey, union(GROUP_LIST_PATTERNS, ALL_SERVER_PATTERNS)),
                 Arguments.of("group.onDeleted", groupKey, GROUP_LIST_PATTERNS),
                 Arguments.of("persistentServer.onCreated", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS),
                 Arguments.of("persistentServer.onStarted", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS),
                 Arguments.of("persistentServer.onStopped", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS),
-                Arguments.of("persistentServer.onUpdated", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS),
+                Arguments.of("persistentServer.onUpdated", persistentServerKey,
+                        union(PERSISTENT_SERVER_LIST_PATTERNS, ALL_SERVER_PATTERNS)),
                 Arguments.of("persistentServer.onDeleted", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS)
         );
+    }
+
+    private static Set<QueryKey> union(Set<QueryKey> first, Set<QueryKey> second) {
+        return Stream.concat(first.stream(), second.stream()).collect(Collectors.toSet());
     }
 
     @ParameterizedTest(name = "{0}")

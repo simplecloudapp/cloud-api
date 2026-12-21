@@ -4,6 +4,7 @@ import app.simplecloud.api.cache.QueryKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Names the cache entries that hold persistent servers. Callers of the public cache rely on these
@@ -19,6 +20,17 @@ public final class PersistentServerCacheKeys {
             QueryKey.of("persistentServers"),
             QueryKey.of("persistentServer", "name")
     );
+
+    /**
+     * Patterns for every entry that an edited persistent server can leave outdated, besides its own. Servers
+     * are among them, because each one embeds the persistent server it runs from. Creating or deleting a
+     * persistent server leaves them alone: a new one has no servers yet, and the controller refuses to delete
+     * one that still has servers.
+     */
+    public static final List<QueryKey> OUTDATED_BY_EDIT = Stream.concat(
+            LOOKUPS.stream(),
+            ServerCacheKeys.ALL_ENTRIES.stream()
+    ).toList();
 
     private PersistentServerCacheKeys() {
     }

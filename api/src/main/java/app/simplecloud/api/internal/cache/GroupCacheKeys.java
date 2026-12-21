@@ -5,6 +5,7 @@ import app.simplecloud.api.group.GroupServerType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Names the cache entries that hold groups. Callers of the public cache rely on these keys, so
@@ -20,6 +21,17 @@ public final class GroupCacheKeys {
             QueryKey.of("groups"),
             QueryKey.of("group", "name")
     );
+
+    /**
+     * Patterns for every entry that an edited group can leave outdated, besides its own. Servers
+     * are among them, because each one embeds the group it runs from. Creating or deleting a
+     * group leaves them alone: a new one has no servers yet, and the controller refuses to delete
+     * one that still has servers.
+     */
+    public static final List<QueryKey> OUTDATED_BY_EDIT = Stream.concat(
+            LOOKUPS.stream(),
+            ServerCacheKeys.ALL_ENTRIES.stream()
+    ).toList();
 
     private GroupCacheKeys() {
     }

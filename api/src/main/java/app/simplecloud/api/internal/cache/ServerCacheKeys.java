@@ -22,6 +22,12 @@ public final class ServerCacheKeys {
             QueryKey.of("server", "numerical")
     );
 
+    /** Patterns for every entry that holds a server. */
+    static final List<QueryKey> ALL_ENTRIES = List.of(
+            QueryKey.of("servers"),
+            QueryKey.of("server")
+    );
+
     private ServerCacheKeys() {
     }
 
