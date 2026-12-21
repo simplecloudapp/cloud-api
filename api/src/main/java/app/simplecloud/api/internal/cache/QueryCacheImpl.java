@@ -5,6 +5,7 @@ import app.simplecloud.api.cache.*;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Scheduler;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +50,7 @@ public class QueryCacheImpl implements QueryCache {
         this.inFlightTimeout = inFlightTimeout;
         this.cache = Caffeine.newBuilder()
                 .maximumSize(config.getMaxEntries())
+                .scheduler(Scheduler.systemScheduler())
                 .expireAfter(new EntryExpiresAtExpiry())
                 .evictionListener((key, value, cause) -> evictionCount.incrementAndGet())
                 .build();
