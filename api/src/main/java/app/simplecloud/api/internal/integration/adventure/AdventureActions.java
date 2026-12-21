@@ -11,6 +11,8 @@ import net.kyori.adventure.sound.SoundStop;
 import net.kyori.adventure.text.Component;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The adventure actions a server listens for, and those that every platform runs the same way.
@@ -37,18 +39,40 @@ public final class AdventureActions {
     private AdventureActions() {
     }
 
-    /**
-     * Subscribes the handler to every action below the subject prefix, which ends with a dot.
-     */
-    public static void subscribeAll(NatsDispatcher dispatcher, String subjectPrefix, MessageHandler handler) {
+    public static void subscribeToPlayers(NatsDispatcher dispatcher, String networkId, MessageHandler handler) {
+        subscribeAll(dispatcher, networkId + ".adventure.player.*.", handler);
+    }
+
+    public static void subscribeToServer(
+            NatsDispatcher dispatcher, String networkId, String serverId, MessageHandler handler
+    ) {
+        subscribeAll(dispatcher, networkId + ".adventure.server." + serverId + ".", handler);
+    }
+
+    public static void subscribeToGroup(
+            NatsDispatcher dispatcher, String networkId, String groupName, MessageHandler handler
+    ) {
+        subscribeAll(dispatcher, networkId + ".adventure.group." + groupName + ".", handler);
+    }
+
+    private static void subscribeAll(NatsDispatcher dispatcher, String subjectPrefix, MessageHandler handler) {
         for (String action : ACTIONS) {
             dispatcher.subscribe(subjectPrefix + action, handler);
         }
     }
 
-    /**
-     * Returns the last token of the subject, which names the action.
-     */
+    /** Returns the player of a {@code {networkId}.adventure.player.{playerId}.{action}} subject. */
+    public static Optional<UUID> extractPlayerId(String subject) {
+        String[] tokens = subject.split("\\.");
+        String playerId = tokens[tokens.length - 2];
+        try {
+            return Optional.of(UUID.fromString(playerId));
+        } catch (IllegalArgumentException notAPlayerId) {
+            return Optional.empty();
+        }
+    }
+
+    /** Returns the last token of the subject. */
     public static String extractAction(String subject) {
         int lastDot = subject.lastIndexOf('.');
         return subject.substring(lastDot + 1);

@@ -15,6 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -46,15 +47,9 @@ public final class FoliaAdventureActionHandler {
         }
 
         dispatcher = nats.openDispatcher();
-
-        String playerPrefix = networkId + ".adventure.player.*.";
-        AdventureActions.subscribeAll(dispatcher, playerPrefix, this::handlePlayerMessage);
-
-        String serverPrefix = networkId + ".adventure.server." + serverId + ".";
-        AdventureActions.subscribeAll(dispatcher, serverPrefix, this::handleBroadcastMessage);
-
-        String groupPrefix = networkId + ".adventure.group." + groupName + ".";
-        AdventureActions.subscribeAll(dispatcher, groupPrefix, this::handleBroadcastMessage);
+        AdventureActions.subscribeToPlayers(dispatcher, networkId, this::handlePlayerMessage);
+        AdventureActions.subscribeToServer(dispatcher, networkId, serverId, this::handleBroadcastMessage);
+        AdventureActions.subscribeToGroup(dispatcher, networkId, groupName, this::handleBroadcastMessage);
     }
 
     public synchronized void stop() {
@@ -66,13 +61,13 @@ public final class FoliaAdventureActionHandler {
     }
 
     private void handlePlayerMessage(Message msg) {
-        UUID playerId = extractPlayerId(msg.getSubject());
-        if (playerId == null) {
+        Optional<UUID> playerId = AdventureActions.extractPlayerId(msg.getSubject());
+        if (playerId.isEmpty()) {
             return;
         }
 
         String action = AdventureActions.extractAction(msg.getSubject());
-        scheduleForPlayer(playerId, player -> executeAction(action, msg.getData(), player));
+        scheduleForPlayer(playerId.get(), player -> executeAction(action, msg.getData(), player));
     }
 
     private void handleBroadcastMessage(Message msg) {
@@ -97,19 +92,6 @@ public final class FoliaAdventureActionHandler {
                 player.getScheduler().run(plugin, task -> action.accept(player), null);
             }
         });
-    }
-
-    private UUID extractPlayerId(String subject) {
-        String[] parts = subject.split("\\.");
-        if (parts.length < 5 || !"player".equals(parts[2])) {
-            return null;
-        }
-
-        try {
-            return UUID.fromString(parts[3]);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
     }
 
     private void executeAction(String action, byte[] data, Player player) {

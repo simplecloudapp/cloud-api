@@ -15,10 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Adventure integration for server plugins.
- * Handles adventure actions (messages, titles, sounds, boss bars) from remote sources.
- */
+/** Runs the adventure actions that other servers and proxies send to the players on this server. */
 public class AdventureActionHandler {
 
     private final NatsClient nats;
@@ -31,9 +28,6 @@ public class AdventureActionHandler {
 
     private NatsDispatcher dispatcher;
 
-    /**
-     * Creates an integration for actions sent to a player on this server, to this server, or to its group.
-     */
     public AdventureActionHandler(
             NatsClient nats, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName
     ) {
@@ -44,29 +38,17 @@ public class AdventureActionHandler {
         this.groupName = groupName;
     }
 
-    /**
-     * Starts listening for adventure actions.
-     */
     public synchronized void start() {
         if (dispatcher != null) {
             return;
         }
 
         dispatcher = nats.openDispatcher();
-
-        String playerPrefix = networkId + ".adventure.player.*.";
-        AdventureActions.subscribeAll(dispatcher, playerPrefix, this::handlePlayerMessage);
-
-        String serverPrefix = networkId + ".adventure.server." + serverId + ".";
-        AdventureActions.subscribeAll(dispatcher, serverPrefix, this::handleBroadcastMessage);
-
-        String groupPrefix = networkId + ".adventure.group." + groupName + ".";
-        AdventureActions.subscribeAll(dispatcher, groupPrefix, this::handleBroadcastMessage);
+        AdventureActions.subscribeToPlayers(dispatcher, networkId, this::handlePlayerMessage);
+        AdventureActions.subscribeToServer(dispatcher, networkId, serverId, this::handleBroadcastMessage);
+        AdventureActions.subscribeToGroup(dispatcher, networkId, groupName, this::handleBroadcastMessage);
     }
 
-    /**
-     * Stops listening for adventure actions.
-     */
     public synchronized void stop() {
         if (dispatcher != null) {
             dispatcher.close();
@@ -75,7 +57,8 @@ public class AdventureActionHandler {
     }
 
     private void handlePlayerMessage(Message msg) {
-        Optional<Audience> player = findAddressedPlayer(msg.getSubject());
+        Optional<UUID> playerId = AdventureActions.extractPlayerId(msg.getSubject());
+        Optional<Audience> player = playerId.flatMap(playerAudiences::findPlayer);
         // Every server receives player actions; only the server holding the player runs them.
         if (player.isEmpty()) return;
 
@@ -86,18 +69,6 @@ public class AdventureActionHandler {
     private void handleBroadcastMessage(Message msg) {
         String action = AdventureActions.extractAction(msg.getSubject());
         executeAction(action, msg.getData(), playerAudiences.allPlayers());
-    }
-
-    private Optional<Audience> findAddressedPlayer(String subject) {
-        // Subject pattern: {networkId}.adventure.player.{uuid}.{action}
-        String[] parts = subject.split("\\.");
-        String playerToken = parts[parts.length - 2];
-        try {
-            UUID playerId = UUID.fromString(playerToken);
-            return playerAudiences.findPlayer(playerId);
-        } catch (IllegalArgumentException e) {
-            return Optional.empty();
-        }
     }
 
     private void executeAction(String action, byte[] data, Audience audience) {
