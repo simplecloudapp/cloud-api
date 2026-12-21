@@ -45,6 +45,7 @@ public class PlayerSessionReporter {
         return CompletableFuture.runAsync(() -> sendServerSwitch(playerId, newServerName), executor);
     }
 
+    /** Fails the future if no reply is received. */
     public CompletableFuture<Void> reportClientSettings(String sessionId, PlayerClientSettings settings) {
         return CompletableFuture.runAsync(() -> sendClientSettings(sessionId, settings), executor);
     }
@@ -101,7 +102,10 @@ public class PlayerSessionReporter {
     private void sendClientSettings(String sessionId, PlayerClientSettings settings) {
         try {
             request("settings", toClientSettingsRequest(sessionId, settings));
-        } catch (Exception ignored) {
+        } catch (Exception failure) {
+            restoreInterrupt(failure);
+            String message = "Failed to update client settings of session " + sessionId + ": " + failure.getMessage();
+            throw new CompletionException(message, failure);
         }
     }
 

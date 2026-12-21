@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.integration.player;
 
 import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.player.PlayerClientSettings;
 import build.buf.gen.simplecloud.player.v2.PlayerDisconnectRequest;
 import build.buf.gen.simplecloud.player.v2.PlayerDisconnectResponse;
 import build.buf.gen.simplecloud.player.v2.PlayerLoginRequest;
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -154,6 +156,21 @@ class PlayerSessionReporterTest {
         CompletionException failure = assertFailure(operation, operation.invoke(reporter));
 
         assertSame(interruption, failure.getCause());
+    }
+
+    @Test
+    void clientSettingsWithoutReplyFailTheFuture() {
+        PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> null);
+        PlayerClientSettings settings = new PlayerClientSettings();
+        settings.setChatMode(PlayerClientSettings.ChatMode.ENABLED);
+        settings.setMainHand(PlayerClientSettings.MainHand.RIGHT);
+        settings.setSkinParts(List.of());
+
+        CompletableFuture<Void> report = reporter.reportClientSettings("session-1", settings);
+
+        CompletionException failure = assertThrows(CompletionException.class, report::join);
+        assertInstanceOf(TimeoutException.class, failure.getCause());
+        assertTrue(failure.getMessage().contains("session-1"));
     }
 
     @Test
