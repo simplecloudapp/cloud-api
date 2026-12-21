@@ -130,8 +130,12 @@ public class QueryCacheImpl implements ManagedQueryCache {
     }
 
     private void failAfterInFlightTimeout(QueryKey key, CompletableFuture<?> request) {
-        Executor afterTimeout = CompletableFuture.delayedExecutor(inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
-        afterTimeout.execute(() -> unregisterAndFail(key, request, newTimeoutException()));
+        CompletableFuture<Void> timeout = new CompletableFuture<Void>()
+                .completeOnTimeout(null, inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        // Async: failing the request runs callers' callbacks, which must not block the JDK's one timer thread.
+        timeout.thenRunAsync(() -> unregisterAndFail(key, request, newTimeoutException()));
+        // A pending timeout keeps the request and its result in memory.
+        request.whenComplete((data, error) -> timeout.cancel(false));
     }
 
     // Unregister before failing: callers' futures fail inside completeExceptionally(), and a caller
