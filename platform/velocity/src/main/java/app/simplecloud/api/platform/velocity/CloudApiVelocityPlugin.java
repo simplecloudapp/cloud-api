@@ -56,17 +56,17 @@ public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
         this.logger = logger;
         this.proxyServer = proxyServer;
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient messaging = client.messaging();
+        NatsClient nats = client.nats();
         String networkId = client.api().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(messaging, networkId, client.executor());
+        this.playerSessionReporter = new PlayerSessionReporter(nats, networkId, client.executor());
         this.playerCommandHandler = new PlayerCommandHandler(
-                messaging, networkId, client.executor(), new VelocityPlayers(proxyServer)
+                nats, networkId, client.executor(), new VelocityPlayers(proxyServer)
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
-        this.proxyPresenceResponder = new ProxyPresenceResponder(messaging, networkId, serverId, this);
-        this.heapUsageReporter = new HeapUsageReporter(messaging, networkId, serverId);
+        this.proxyPresenceResponder = new ProxyPresenceResponder(nats, networkId, serverId, this);
+        this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
     }
 
     @Subscribe

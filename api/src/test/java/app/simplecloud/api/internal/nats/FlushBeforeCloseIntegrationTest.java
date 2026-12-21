@@ -67,7 +67,7 @@ class FlushBeforeCloseIntegrationTest {
                     .disableCache()
                     .build();
             try (PlatformClient client = PlatformClient.open(options)) {
-                NatsClient connection = client.messaging();
+                NatsClient connection = client.nats();
                 awaitConnected(connection);
                 CountDownLatch taskStarted = new CountDownLatch(1);
                 client.executor().execute(() -> {

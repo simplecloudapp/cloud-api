@@ -19,12 +19,12 @@ public class PlayerSessionReporter {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
-    private final NatsClient messaging;
+    private final NatsClient nats;
     private final String networkId;
     private final Executor executor;
 
-    public PlayerSessionReporter(NatsClient messaging, String networkId, Executor executor) {
-        this.messaging = messaging;
+    public PlayerSessionReporter(NatsClient nats, String networkId, Executor executor) {
+        this.nats = nats;
         this.networkId = networkId;
         this.executor = executor;
     }
@@ -48,7 +48,7 @@ public class PlayerSessionReporter {
                 if (login.texture() != null) builder.setTexture(login.texture());
 
                 String subject = networkId + ".player.login";
-                Message response = messaging.request(subject, builder.build().toByteArray(), REQUEST_TIMEOUT);
+                Message response = nats.request(subject, builder.build().toByteArray(), REQUEST_TIMEOUT);
 
                 if (response == null) {
                     return LoginResult.failure("Request timeout");
@@ -78,7 +78,7 @@ public class PlayerSessionReporter {
                         .build();
 
                 String subject = networkId + ".player.disconnect";
-                Message response = messaging.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                Message response = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
                 if (response == null) {
                     throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
                 }
@@ -107,7 +107,7 @@ public class PlayerSessionReporter {
                         .build();
 
                 String subject = networkId + ".player.switch";
-                Message response = messaging.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                Message response = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
                 if (response == null) {
                     throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
                 }
@@ -148,7 +148,7 @@ public class PlayerSessionReporter {
                         .build();
 
                 String subject = networkId + ".player.settings";
-                messaging.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+                nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
             } catch (Exception ignored) {
             }
         }, executor);

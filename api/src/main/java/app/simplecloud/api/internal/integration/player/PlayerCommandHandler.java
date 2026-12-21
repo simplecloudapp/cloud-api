@@ -20,15 +20,15 @@ import java.util.concurrent.Executor;
  */
 public class PlayerCommandHandler {
 
-    private final NatsClient messaging;
+    private final NatsClient nats;
     private final String networkId;
     private final Executor executor;
     private final ProxyPlayers proxyPlayers;
 
     private NatsDispatcher requestDispatcher;
 
-    public PlayerCommandHandler(NatsClient messaging, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
-        this.messaging = messaging;
+    public PlayerCommandHandler(NatsClient nats, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
+        this.nats = nats;
         this.networkId = networkId;
         this.executor = executor;
         this.proxyPlayers = proxyPlayers;
@@ -42,7 +42,7 @@ public class PlayerCommandHandler {
             return;
         }
 
-        requestDispatcher = messaging.openDispatcher();
+        requestDispatcher = nats.openDispatcher();
         requestDispatcher.subscribe(networkId + ".player.*.kick", this::handleKickRequest);
         requestDispatcher.subscribe(networkId + ".player.*.connect", this::handleConnectRequest);
     }
@@ -85,7 +85,7 @@ public class PlayerCommandHandler {
         if (msg.getReplyTo() != null) {
             try {
                 KickPlayerResponse response = KickPlayerResponse.newBuilder().setSuccess(success).build();
-                messaging.publish(msg.getReplyTo(), response.toByteArray());
+                nats.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }
@@ -132,7 +132,7 @@ public class PlayerCommandHandler {
                 ConnectPlayerResponse response = ConnectPlayerResponse.newBuilder()
                         .setResult(toProtoConnectResult(result))
                         .build();
-                messaging.publish(msg.getReplyTo(), response.toByteArray());
+                nats.publish(msg.getReplyTo(), response.toByteArray());
             } catch (Exception ignored) {
             }
         }

@@ -4,6 +4,7 @@ import io.nats.client.Message;
 
 import java.time.Duration;
 
+/** One CloudApi client's access to NATS across broker replacements. Ends when the client closes. */
 public interface NatsClient {
     boolean isConnected();
 

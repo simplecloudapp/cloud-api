@@ -50,14 +50,14 @@ final class ClientResources {
     private ClientResources(CloudApiOptions options, SharedResources shared) {
         this.shared = shared;
         this.apiClient = ApiClients.create(options, shared.getHttpClient());
-        this.nats = shared.openNatsSession();
-        this.executor = Executors.newVirtualThreadPerTaskExecutor();
         this.cache = options.getCacheConfig().isEnabled()
                 ? new QueryCacheImpl(options.getCacheConfig(), ApiClients.maxRequestDuration(options))
                 : new NoOpQueryCache();
+        this.nats = shared.openNatsSession();
+        this.executor = Executors.newVirtualThreadPerTaskExecutor();
     }
 
-    NatsClient messaging() {
+    NatsClient nats() {
         return nats;
     }
 
@@ -74,7 +74,8 @@ final class ClientResources {
     }
 
     void subscribeToCacheEvents(EventApi events, Duration batchWindow) {
-        cacheEvents = new CacheEventListener(cache, events, batchWindow.toMillis());
+        cacheEvents = new CacheEventListener(cache, batchWindow.toMillis());
+        cacheEvents.subscribeTo(events);
     }
 
     void close() {

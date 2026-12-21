@@ -38,12 +38,12 @@ public class CloudApiImpl implements CloudApi {
         this.networkId = options.getNetworkId();
         this.resources = resources;
         try {
-            NatsClient messaging = resources.messaging();
+            NatsClient nats = resources.nats();
             Executor executor = resources.executor();
             ApiClient apiClient = resources.http();
             this.cache = resources.cache();
-            this.playerApi = new PlayerApiImpl(options, messaging, apiClient, executor);
-            this.eventApi = new EventApiImpl(messaging, networkId, playerApi);
+            this.playerApi = new PlayerApiImpl(options, nats, apiClient, executor);
+            this.eventApi = new EventApiImpl(nats, networkId, playerApi);
             this.serverApi = new ServerApiImpl(options, cache, apiClient, executor);
             this.groupApi = new GroupApiImpl(options, cache, apiClient, executor);
             this.persistentServerApi = new PersistentServerApiImpl(options, cache, apiClient, executor);
@@ -84,7 +84,7 @@ public class CloudApiImpl implements CloudApi {
     }
 
     public boolean isNatsConnected() {
-        return resources.messaging().isConnected();
+        return resources.nats().isConnected();
     }
 
     public Executor getExecutor() {

@@ -9,7 +9,7 @@ import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/** Each event API uses one dispatcher so its handlers run in delivery order. */
+/** Each event API has its own dispatcher so a slow handler only delays events in its category. */
 public final class EventSubscriptions {
 
     private final NatsDispatcher dispatcher;

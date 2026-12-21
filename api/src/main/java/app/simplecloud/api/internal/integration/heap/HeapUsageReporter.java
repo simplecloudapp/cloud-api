@@ -24,7 +24,7 @@ public final class HeapUsageReporter {
     private static final long LAST_STARTUP_TICK = STARTUP_PHASE_DURATION.dividedBy(TICK_INTERVAL);
     private static final long TICKS_PER_REGULAR_REPORT = REGULAR_REPORT_INTERVAL.dividedBy(TICK_INTERVAL);
 
-    private final NatsClient messaging;
+    private final NatsClient nats;
     private final String serverId;
     private final String subject;
     private final ScheduledExecutorService tickScheduler =
@@ -32,8 +32,8 @@ public final class HeapUsageReporter {
 
     private long nextTick;
 
-    public HeapUsageReporter(NatsClient messaging, String networkId, String serverId) {
-        this.messaging = messaging;
+    public HeapUsageReporter(NatsClient nats, String networkId, String serverId) {
+        this.nats = nats;
         this.serverId = serverId;
         this.subject = networkId + ".server." + serverId + ".heap-usage";
     }
@@ -74,12 +74,12 @@ public final class HeapUsageReporter {
      * after the reconnect.
      */
     private void publishHeapUsage() {
-        if (!messaging.isConnected()) {
+        if (!nats.isConnected()) {
             return;
         }
         MemoryUsage heapMemoryUsage = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
         String heapUsedBytesText = Long.toString(heapMemoryUsage.getUsed());
-        messaging.publish(subject, heapUsedBytesText.getBytes(StandardCharsets.US_ASCII));
+        nats.publish(subject, heapUsedBytesText.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static Thread newTickThread(Runnable tickTask) {

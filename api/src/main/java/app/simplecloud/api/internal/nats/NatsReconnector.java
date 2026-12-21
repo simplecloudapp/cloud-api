@@ -34,14 +34,19 @@ final class NatsReconnector {
     }
 
     void start() {
-        worker.execute(this::connect);
+        worker.execute(this::connectIfNeeded);
     }
 
     void stop() {
         worker.shutdownNow();
     }
 
-    private void connect() {
+    private void connectIfNeeded() {
+        if (connection.status() == Status.CONNECTED) {
+            resumeMonitoring();
+            return;
+        }
+
         try {
             replaceConnection();
         } catch (InterruptedException interrupted) {
@@ -51,6 +56,10 @@ final class NatsReconnector {
             scheduleRetry(failure);
             return;
         }
+        resumeMonitoring();
+    }
+
+    private void resumeMonitoring() {
         disconnectedSince = 0;
         retryDelay = Duration.ofSeconds(1);
         scheduleCheck();
@@ -65,7 +74,6 @@ final class NatsReconnector {
             candidate.close();
             throw failure;
         }
-        previous.drainDispatchers();
         previous.flushAndClose();
         if (previous.connection() == null) {
             LOGGER.fine("Initial NATS connection established");
@@ -79,7 +87,7 @@ final class NatsReconnector {
             return;
         }
         LOGGER.warning("Failed to establish NATS connection, retrying in " + retryDelay + ": " + failure.getMessage());
-        worker.schedule(this::connect, retryDelay.toSeconds(), TimeUnit.SECONDS);
+        worker.schedule(this::connectIfNeeded, retryDelay.toSeconds(), TimeUnit.SECONDS);
         retryDelay = Duration.ofSeconds(Math.min(retryDelay.toSeconds() * 2, MAX_RETRY_DELAY.toSeconds()));
     }
 
@@ -99,7 +107,7 @@ final class NatsReconnector {
 
         if (status == Status.CLOSED) {
             LOGGER.warning("Forcing full NATS reconnect: connection is CLOSED");
-            connect();
+            connectIfNeeded();
             return;
         }
         if (status == Status.DISCONNECTED || status == Status.RECONNECTING) {
@@ -118,7 +126,7 @@ final class NatsReconnector {
         Duration outage = Duration.ofNanos(now - disconnectedSince);
         if (replacementDelay.isPositive() && outage.compareTo(replacementDelay) >= 0) {
             LOGGER.warning("Forcing full NATS reconnect: connection stayed " + status + " for at least " + replacementDelay);
-            connect();
+            connectIfNeeded();
             return;
         }
         scheduleCheck();

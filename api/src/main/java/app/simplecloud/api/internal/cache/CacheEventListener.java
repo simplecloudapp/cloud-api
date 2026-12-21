@@ -42,9 +42,12 @@ public class CacheEventListener {
     private ScheduledFuture<?> pendingFlush;
     private boolean shutdown;
 
-    public CacheEventListener(QueryCache cache, EventApi eventApi, long batchWindowMs) {
+    public CacheEventListener(QueryCache cache, long batchWindowMs) {
         this.cache = cache;
         this.batchWindowMs = batchWindowMs;
+    }
+
+    public void subscribeTo(EventApi eventApi) {
         subscribeToServerEvents(eventApi.server());
         subscribeToGroupEvents(eventApi.group());
         subscribeToPersistentServerEvents(eventApi.persistentServer());
@@ -144,19 +147,25 @@ public class CacheEventListener {
             }
         }
 
-        subscriptions.forEach(Subscription::close);
-        subscriptions.clear();
+        try {
+            subscriptions.forEach(Subscription::close);
+        } finally {
+            subscriptions.clear();
+            stopScheduler();
+            flush();
+        }
+    }
 
+    private void stopScheduler() {
         scheduler.shutdown();
         try {
-            if (!scheduler.awaitTermination(1, TimeUnit.SECONDS)) {
+            boolean terminated = scheduler.awaitTermination(1, TimeUnit.SECONDS);
+            if (!terminated) {
                 scheduler.shutdownNow();
             }
         } catch (InterruptedException e) {
             scheduler.shutdownNow();
             Thread.currentThread().interrupt();
         }
-
-        flush();
     }
 }

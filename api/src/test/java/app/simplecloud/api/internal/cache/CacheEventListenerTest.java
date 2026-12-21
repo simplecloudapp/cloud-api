@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CacheEventListenerTest {
@@ -77,7 +78,8 @@ class CacheEventListenerTest {
     void event_invalidatesItsEntityAndLists(String handler, Set<QueryKey> expectedKeys, Set<QueryKey> expectedPatterns) {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, eventApi, LONG_WINDOW_MS);
+        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        listener.subscribeTo(eventApi);
 
         eventApi.fire(handler);
         listener.shutdown();
@@ -87,22 +89,25 @@ class CacheEventListenerTest {
     }
 
     @Test
-    void constructor_subscribesToEveryCacheRelevantEvent() {
+    void subscribesToEveryCacheRelevantEvent() {
         FakeEventApi eventApi = new FakeEventApi();
 
-        new CacheEventListener(new RecordingCache(), eventApi, LONG_WINDOW_MS);
+        CacheEventListener listener = new CacheEventListener(new RecordingCache(), LONG_WINDOW_MS);
+        listener.subscribeTo(eventApi);
 
         Set<String> expectedHandlers = eventsAndTheirInvalidations()
                 .map(arguments -> (String) arguments.get()[0])
                 .collect(Collectors.toSet());
         assertEquals(expectedHandlers, eventApi.handlers.keySet());
+        listener.shutdown();
     }
 
     @Test
     void eventsInsideOneWindow_areAppliedOnce() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, eventApi, LONG_WINDOW_MS);
+        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        listener.subscribeTo(eventApi);
 
         eventApi.fire("server.onUpdated");
         eventApi.fire("server.onUpdated");
@@ -125,7 +130,8 @@ class CacheEventListenerTest {
         // one sleep overshoots by the whole window.
         long batchWindowMs = 300;
         long eventIntervalMs = 10;
-        CacheEventListener listener = new CacheEventListener(cache, eventApi, batchWindowMs);
+        CacheEventListener listener = new CacheEventListener(cache, batchWindowMs);
+        listener.subscribeTo(eventApi);
 
         long giveUpAfterMs = 5_000;
         long giveUpAt = System.currentTimeMillis() + giveUpAfterMs;
@@ -143,7 +149,8 @@ class CacheEventListenerTest {
     void shutdown_flushesInvalidationsQueuedBeforeShutdown() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, eventApi, LONG_WINDOW_MS);
+        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        listener.subscribeTo(eventApi);
 
         eventApi.fire("server.onUpdated");
         listener.shutdown();
@@ -156,7 +163,8 @@ class CacheEventListenerTest {
     void shutdown_ignoresEventCallbackAlreadyQueuedByDispatcher() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(cache, eventApi, SHORT_WINDOW_MS);
+        CacheEventListener listener = new CacheEventListener(cache, SHORT_WINDOW_MS);
+        listener.subscribeTo(eventApi);
 
         listener.shutdown();
         eventApi.fire("server.onUpdated");
@@ -166,9 +174,24 @@ class CacheEventListenerTest {
     }
 
     @Test
+    void shutdownFlushesPendingChangesEvenIfUnsubscribingFails() {
+        RecordingCache cache = new RecordingCache();
+        FakeEventApi events = new FakeEventApi();
+        CacheEventListener listener = new CacheEventListener(cache, LONG_WINDOW_MS);
+        listener.subscribeTo(events);
+        events.fire("server.onUpdated");
+        events.failOnClose = true;
+
+        assertThrows(IllegalStateException.class, listener::shutdown);
+
+        assertEquals(List.of(QueryKey.of("server", "getServerId")), cache.invalidations);
+    }
+
+    @Test
     void shutdown_closesEverySubscription() {
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(new RecordingCache(), eventApi, LONG_WINDOW_MS);
+        CacheEventListener listener = new CacheEventListener(new RecordingCache(), LONG_WINDOW_MS);
+        listener.subscribeTo(eventApi);
 
         listener.shutdown();
 
@@ -178,7 +201,8 @@ class CacheEventListenerTest {
     @Test
     void shutdown_calledTwice_closesSubscriptionsOnce() {
         FakeEventApi eventApi = new FakeEventApi();
-        CacheEventListener listener = new CacheEventListener(new RecordingCache(), eventApi, LONG_WINDOW_MS);
+        CacheEventListener listener = new CacheEventListener(new RecordingCache(), LONG_WINDOW_MS);
+        listener.subscribeTo(eventApi);
 
         listener.shutdown();
         listener.shutdown();
@@ -207,6 +231,7 @@ class CacheEventListenerTest {
      */
     private static final class FakeEventApi implements EventApi {
         private final Map<String, Consumer<Object>> handlers = new ConcurrentHashMap<>();
+        private boolean failOnClose;
         private final AtomicInteger closedSubscriptions = new AtomicInteger();
         private final ServerEventApi server = recordingProxy(ServerEventApi.class, "server");
         private final GroupEventApi group = recordingProxy(GroupEventApi.class, "group");
@@ -248,7 +273,12 @@ class CacheEventListenerTest {
 
         @SuppressWarnings("unchecked")
         private <T> T recordingProxy(Class<T> apiType, String entity) {
-            Subscription subscription = closedSubscriptions::incrementAndGet;
+            Subscription subscription = () -> {
+                if (failOnClose) {
+                    throw new IllegalStateException("Cannot unsubscribe");
+                }
+                closedSubscriptions.incrementAndGet();
+            };
             return (T) Proxy.newProxyInstance(
                     apiType.getClassLoader(),
                     new Class<?>[]{apiType},

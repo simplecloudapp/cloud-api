@@ -3,12 +3,12 @@ package app.simplecloud.api.internal.nats;
 import app.simplecloud.api.event.Subscription;
 import io.nats.client.MessageHandler;
 
-/** Delivers messages to its handlers in order. */
+/**
+ * Invokes handlers one at a time in delivery order on each broker connection.
+ * A replacement connection can start delivery while an old handler is still running.
+ */
 public interface NatsDispatcher extends AutoCloseable {
     Subscription subscribe(String subject, MessageHandler handler);
-
-    /** Stops receiving new messages and lets the queued handlers finish. */
-    void drain();
 
     @Override
     void close();

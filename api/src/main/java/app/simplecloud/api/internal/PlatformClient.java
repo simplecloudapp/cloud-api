@@ -27,8 +27,8 @@ public final class PlatformClient implements AutoCloseable {
         return api;
     }
 
-    public NatsClient messaging() {
-        return resources.messaging();
+    public NatsClient nats() {
+        return resources.nats();
     }
 
     public Executor executor() {

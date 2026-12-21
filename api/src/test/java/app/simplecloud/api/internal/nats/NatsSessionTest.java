@@ -59,7 +59,6 @@ class NatsSessionTest {
             assertEquals(2, deliveries.get());
 
             PreviousConnection previous = shared.bindAndSwitch(replacement);
-            previous.drainDispatchers();
             previous.flushAndClose();
             cancelledAfterSwitch.unsubscribe();
             cancelledAfterSwitch.unsubscribe();
@@ -79,7 +78,7 @@ class NatsSessionTest {
             AtomicInteger deliveries = new AtomicInteger();
             Subscription cancelled = dispatcher.subscribe(subject, message -> deliveries.incrementAndGet());
             dispatcher.subscribe(subject, message -> deliveries.incrementAndGet());
-            session.openDispatcher();
+            session.openDispatcher().subscribe(subject + ".second", message -> fail());
 
             Connection failingCandidate = failOnSecondDispatcher(candidate);
             assertThrows(IllegalStateException.class, () -> shared.bindAndSwitch(failingCandidate));
@@ -93,7 +92,7 @@ class NatsSessionTest {
     }
 
     @Test
-    void aSwitchPreservesQueuedMessagesOnlyForHandlersThatAreStillSubscribed() throws Exception {
+    void cancellationAlsoCoversMessagesQueuedBeforeTheOldConnectionCloses() throws Exception {
         String url = brokerUrl();
         try (Connection first = Nats.connect(url);
              Connection replacement = Nats.connect(url);
@@ -125,7 +124,7 @@ class NatsSessionTest {
 
             assertTrue(delivered.await(2, TimeUnit.SECONDS), "An active listener lost its queued message");
             assertEquals(0, cancelledDeliveries.get());
-            previous.drainDispatchers();
+            previous.flushAndClose();
         }
     }
 

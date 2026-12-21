@@ -44,7 +44,7 @@ public class AdventureIntegration {
             "open-book"
     );
 
-    private final NatsClient messaging;
+    private final NatsClient nats;
     private final String networkId;
     private final PlayerAudiences playerAudiences;
     private final String serverId;
@@ -58,9 +58,9 @@ public class AdventureIntegration {
      * Creates an integration for actions sent to a player on this server, to this server, or to its group.
      */
     public AdventureIntegration(
-            NatsClient messaging, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName
+            NatsClient nats, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName
     ) {
-        this.messaging = messaging;
+        this.nats = nats;
         this.networkId = networkId;
         this.playerAudiences = playerAudiences;
         this.serverId = serverId;
@@ -75,7 +75,7 @@ public class AdventureIntegration {
             return;
         }
 
-        dispatcher = messaging.openDispatcher();
+        dispatcher = nats.openDispatcher();
 
         String playerPrefix = networkId + ".adventure.player.*.";
         subscribeActions(playerPrefix, this::handlePlayerMessage);
@@ -98,7 +98,7 @@ public class AdventureIntegration {
      */
     public synchronized void stop() {
         if (dispatcher != null) {
-            dispatcher.drain();
+            dispatcher.close();
             dispatcher = null;
         }
     }

@@ -3,20 +3,13 @@ package app.simplecloud.api.internal.nats;
 import io.nats.client.Connection;
 
 import java.time.Duration;
-import java.util.Collection;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-record PreviousConnection(Connection connection, Collection<DispatcherSubscriptions> dispatchers) {
+record PreviousConnection(Connection connection) {
 
     private static final Logger LOGGER = Logger.getLogger(PreviousConnection.class.getName());
     private static final Duration FLUSH_BEFORE_CLOSE_TIMEOUT = Duration.ofSeconds(1);
-
-    void drainDispatchers() {
-        for (DispatcherSubscriptions group : dispatchers) {
-            group.drain();
-        }
-    }
 
     void flushAndClose() {
         if (connection == null) {

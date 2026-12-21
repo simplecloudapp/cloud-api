@@ -46,7 +46,7 @@ import java.util.function.Consumer;
 public final class FoliaAdventureIntegration {
 
     private final JavaPlugin plugin;
-    private final NatsClient messaging;
+    private final NatsClient nats;
     private final String networkId;
     private final String serverId;
     private final String groupName;
@@ -55,10 +55,10 @@ public final class FoliaAdventureIntegration {
     private NatsDispatcher dispatcher;
 
     public FoliaAdventureIntegration(
-            JavaPlugin plugin, NatsClient messaging, String networkId, String serverId, String groupName
+            JavaPlugin plugin, NatsClient nats, String networkId, String serverId, String groupName
     ) {
         this.plugin = plugin;
-        this.messaging = messaging;
+        this.nats = nats;
         this.networkId = networkId;
         this.serverId = serverId;
         this.groupName = groupName;
@@ -69,7 +69,7 @@ public final class FoliaAdventureIntegration {
             return;
         }
 
-        dispatcher = messaging.openDispatcher();
+        dispatcher = nats.openDispatcher();
 
         subscribeActions(networkId + ".adventure.player.*.", this::handlePlayerMessage);
         subscribeActions(networkId + ".adventure.server." + serverId + ".", this::handleBroadcastMessage);
@@ -78,7 +78,7 @@ public final class FoliaAdventureIntegration {
 
     public synchronized void stop() {
         if (dispatcher != null) {
-            dispatcher.drain();
+            dispatcher.close();
             dispatcher = null;
         }
         activeBossBars.clear();

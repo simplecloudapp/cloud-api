@@ -119,11 +119,6 @@ public final class FakeNatsConnection implements NatsClient {
         }
 
         @Override
-        public void drain() {
-            close();
-        }
-
-        @Override
         public void close() {
             subscriptions.clear();
         }

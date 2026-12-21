@@ -25,7 +25,7 @@ public final class ProxyPresenceResponder {
     private static final int FNV_32A_OFFSET_BASIS = 0x811c9dc5;
     private static final int FNV_32A_PRIME = 0x01000193;
 
-    private final NatsClient messaging;
+    private final NatsClient nats;
     private final String serverId;
     private final String subject;
     private final ProxyPresencePlayerProvider playerProvider;
@@ -33,12 +33,12 @@ public final class ProxyPresenceResponder {
     private NatsDispatcher dispatcher;
 
     public ProxyPresenceResponder(
-            NatsClient messaging,
+            NatsClient nats,
             String networkId,
             String serverId,
             ProxyPresencePlayerProvider playerProvider
     ) {
-        this.messaging = Objects.requireNonNull(messaging, "messaging");
+        this.nats = Objects.requireNonNull(nats, "nats");
         this.serverId = serverId == null ? "" : serverId;
         this.subject = Objects.requireNonNull(networkId, "networkId") + ".server." + this.serverId + ".presence.compare";
         this.playerProvider = playerProvider;
@@ -53,7 +53,7 @@ public final class ProxyPresenceResponder {
             return;
         }
 
-        dispatcher = messaging.openDispatcher();
+        dispatcher = nats.openDispatcher();
         dispatcher.subscribe(subject, this::handleCompareRequest);
     }
 
@@ -83,7 +83,7 @@ public final class ProxyPresenceResponder {
                 response.addAllPlayers(players.stream().map(ProxyPresencePlayer::toProto).toList());
             }
 
-            messaging.publish(replyTo, response.build().toByteArray());
+            nats.publish(replyTo, response.build().toByteArray());
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to process presence compare request for " + subject, e);
         }

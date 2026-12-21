@@ -60,8 +60,11 @@ final class SharedNatsConnection {
         }
     }
 
-    synchronized DispatcherSubscriptions removeDispatcher(long dispatcherId) {
-        return dispatchers.remove(dispatcherId);
+    synchronized void closeDispatcher(long dispatcherId) {
+        DispatcherSubscriptions removed = dispatchers.remove(dispatcherId);
+        if (removed != null) {
+            removed.close();
+        }
     }
 
     // Registration and cancellation use the same lock. A failed bind leaves the old dispatchers in place.
@@ -71,19 +74,19 @@ final class SharedNatsConnection {
         for (var entry : dispatchers.entrySet()) {
             replacements.put(entry.getKey(), entry.getValue().bindTo(candidate));
         }
-        PreviousConnection previous = new PreviousConnection(current, dispatchers.values());
+        PreviousConnection previous = new PreviousConnection(current);
         dispatchers = replacements;
+        // A handler on the new connection can send a reply as soon as it starts.
+        current = candidate;
         for (DispatcherSubscriptions dispatcher : dispatchers.values()) {
             dispatcher.startDelivery();
         }
-        // Publish the connection to senders only once all subscriptions can receive.
-        current = candidate;
         return previous;
     }
 
     synchronized PreviousConnection stopAcceptingConnections() {
         closed = true;
-        return new PreviousConnection(current, dispatchers.values());
+        return new PreviousConnection(current);
     }
 
     private void requireOpen() {

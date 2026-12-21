@@ -1,16 +1,18 @@
 package app.simplecloud.api.internal.nats;
 
+import app.simplecloud.api.event.Subscription;
 import io.nats.client.Connection;
 import io.nats.client.Message;
+import io.nats.client.MessageHandler;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class NatsSession implements NatsClient, AutoCloseable {
 
     private final SharedNatsConnection connection;
-    private final List<SessionDispatcher> dispatchers = new ArrayList<>();
+    private final Set<Long> dispatcherIds = new LinkedHashSet<>();
     private volatile boolean closed;
 
     NatsSession(SharedNatsConnection connection) {
@@ -37,18 +39,28 @@ public final class NatsSession implements NatsClient, AutoCloseable {
     @Override
     public synchronized NatsDispatcher openDispatcher() {
         requireOpen();
-        SessionDispatcher dispatcher = new SessionDispatcher(connection);
-        dispatchers.add(dispatcher);
-        return dispatcher;
+        long id = connection.openDispatcher();
+        dispatcherIds.add(id);
+        return new SessionDispatcher(this, id);
+    }
+
+    Subscription subscribe(long id, String subject, MessageHandler handler) {
+        requireOpen();
+        return connection.subscribe(id, subject, handler);
+    }
+
+    synchronized void closeDispatcher(long id) {
+        dispatcherIds.remove(id);
+        connection.closeDispatcher(id);
     }
 
     @Override
     public synchronized void close() {
         closed = true;
-        for (SessionDispatcher dispatcher : dispatchers) {
-            dispatcher.close();
+        for (long id : dispatcherIds) {
+            connection.closeDispatcher(id);
         }
-        dispatchers.clear();
+        dispatcherIds.clear();
     }
 
     private void requireOpen() {

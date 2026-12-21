@@ -5,32 +5,21 @@ import io.nats.client.MessageHandler;
 
 final class SessionDispatcher implements NatsDispatcher {
 
-    private final SharedNatsConnection connection;
+    private final NatsSession session;
     private final long dispatcherId;
 
-    SessionDispatcher(SharedNatsConnection connection) {
-        this.connection = connection;
-        this.dispatcherId = connection.openDispatcher();
+    SessionDispatcher(NatsSession session, long dispatcherId) {
+        this.session = session;
+        this.dispatcherId = dispatcherId;
     }
 
     @Override
     public Subscription subscribe(String subject, MessageHandler handler) {
-        return connection.subscribe(dispatcherId, subject, handler);
-    }
-
-    @Override
-    public void drain() {
-        DispatcherSubscriptions removed = connection.removeDispatcher(dispatcherId);
-        if (removed != null) {
-            removed.drain();
-        }
+        return session.subscribe(dispatcherId, subject, handler);
     }
 
     @Override
     public void close() {
-        DispatcherSubscriptions removed = connection.removeDispatcher(dispatcherId);
-        if (removed != null) {
-            removed.close();
-        }
+        session.closeDispatcher(dispatcherId);
     }
 }
