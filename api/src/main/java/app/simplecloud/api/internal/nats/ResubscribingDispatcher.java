@@ -2,13 +2,12 @@ package app.simplecloud.api.internal.nats;
 
 import app.simplecloud.api.event.Subscription;
 import io.nats.client.Connection;
+import io.nats.client.Connection.Status;
 import io.nats.client.Dispatcher;
 import io.nats.client.MessageHandler;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.Map;
 import java.util.Set;
 
 /** Remembers its subscriptions and subscribes them again on every new connection. */
@@ -18,10 +17,8 @@ final class ResubscribingDispatcher implements NatsDispatcher {
     private final Set<NatsSubscription> subscriptions = new LinkedHashSet<>();
     private boolean closed;
 
-    // These belong to the current connection. A jnats dispatcher has its own thread, so only the first
-    // subscription creates one.
-    private final Map<NatsSubscription, io.nats.client.Subscription> jnatsSubscriptions = new LinkedHashMap<>();
     private @Nullable Connection connection;
+    // Belongs to the connection. It has its own thread, so only the first subscription creates it.
     private @Nullable Dispatcher jnatsDispatcher;
 
     ResubscribingDispatcher(SharedNatsConnection sharedConnection) {
@@ -34,7 +31,7 @@ final class ResubscribingDispatcher implements NatsDispatcher {
             throw new IllegalStateException("NATS dispatcher is closed");
         }
         NatsSubscription subscription = new NatsSubscription(subject, handler, this);
-        if (connection != null) {
+        if (hasOpenConnection()) {
             startReceiving(subscription);
         }
         subscriptions.add(subscription);
@@ -42,10 +39,9 @@ final class ResubscribingDispatcher implements NatsDispatcher {
     }
 
     synchronized void remove(NatsSubscription subscription) {
-        subscriptions.remove(subscription);
-        io.nats.client.Subscription jnatsSubscription = jnatsSubscriptions.remove(subscription);
-        if (jnatsSubscription != null) {
-            stopReceiving(jnatsSubscription);
+        boolean wasSubscribed = subscriptions.remove(subscription);
+        if (wasSubscribed && isReceiving()) {
+            subscription.stopReceiving(jnatsDispatcher);
         }
     }
 
@@ -59,7 +55,6 @@ final class ResubscribingDispatcher implements NatsDispatcher {
     synchronized void detach() {
         connection = null;
         jnatsDispatcher = null;
-        jnatsSubscriptions.clear();
     }
 
     @Override
@@ -74,49 +69,26 @@ final class ResubscribingDispatcher implements NatsDispatcher {
             subscription.cancel();
         }
         subscriptions.clear();
-        if (jnatsDispatcher != null) {
-            closeJnatsDispatcher(jnatsDispatcher);
+        if (isReceiving()) {
+            connection.closeDispatcher(jnatsDispatcher);
         }
         detach();
     }
 
     private void startReceiving(NatsSubscription subscription) {
-        try {
-            if (jnatsDispatcher == null) {
-                jnatsDispatcher = connection.createDispatcher();
-            }
-            io.nats.client.Subscription jnatsSubscription =
-                    jnatsDispatcher.subscribe(subscription.getSubject(), subscription::deliver);
-            jnatsSubscriptions.put(subscription, jnatsSubscription);
-        } catch (IllegalStateException failure) {
-            // The manager replaces a closed connection, and the subscription starts on the next one.
-            if (!isClosedByJnats()) {
-                throw failure;
-            }
+        if (jnatsDispatcher == null) {
+            jnatsDispatcher = connection.createDispatcher();
         }
+        subscription.startReceiving(jnatsDispatcher);
     }
 
-    private void stopReceiving(io.nats.client.Subscription jnatsSubscription) {
-        try {
-            jnatsDispatcher.unsubscribe(jnatsSubscription);
-        } catch (IllegalStateException failure) {
-            if (!isClosedByJnats()) {
-                throw failure;
-            }
-        }
+    // jnats closes a connection by itself when the server rejects the login twice. It stops the connection's
+    // dispatchers first. The manager then replaces the connection.
+    private boolean hasOpenConnection() {
+        return connection != null && connection.getStatus() != Status.CLOSED;
     }
 
-    private void closeJnatsDispatcher(Dispatcher dispatcher) {
-        try {
-            connection.closeDispatcher(dispatcher);
-        } catch (IllegalStateException | IllegalArgumentException alreadyClosed) {
-            // jnats closes its dispatchers together with the connection.
-        }
-    }
-
-    // jnats stops its dispatchers shortly before it reports the connection as closed.
-    private boolean isClosedByJnats() {
-        boolean dispatcherStopped = jnatsDispatcher != null && !jnatsDispatcher.isActive();
-        return dispatcherStopped || connection.getStatus() == Connection.Status.CLOSED;
+    private boolean isReceiving() {
+        return jnatsDispatcher != null && jnatsDispatcher.isActive();
     }
 }

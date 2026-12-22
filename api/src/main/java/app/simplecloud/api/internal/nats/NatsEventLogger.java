@@ -1,50 +1,52 @@
 package app.simplecloud.api.internal.nats;
 
 import io.nats.client.Connection;
-import io.nats.client.ConnectionListener;
+import io.nats.client.Connection.Status;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
 
 import java.io.IOException;
-import java.net.SocketException;
-import java.util.logging.Level;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
 /**
- * Logs what jnats reports about the connection. Interruptions that jnats recovers from by itself are
- * logged at a level that does not look like a failure. All other errors keep jnats' default logging.
+ * Logs what jnats reports. jnats reports every failed attempt to connect, and {@link NatsConnectionManager}
+ * reports the outage once. So connection failures are logged at a level that does not look like a failure.
+ * All other errors keep jnats' default logging.
  */
-final class NatsEventLogger extends ErrorListenerLoggerImpl implements ConnectionListener {
+final class NatsEventLogger extends ErrorListenerLoggerImpl {
 
     private static final Logger LOGGER = Logger.getLogger(NatsEventLogger.class.getName());
-    private static final String READ_CHANNEL_CLOSED = "Read channel closed.";
-    private static final String CONNECTION_RESET = "Connection reset";
+
+    // One side missed the pings of the other, for example because the machine slept.
+    private static final String PINGS_UNANSWERED = "Max outgoing Ping count exceeded.";
+    private static final String STALE_CONNECTION = "Stale Connection";
 
     @Override
     public void exceptionOccurred(Connection connection, Exception exception) {
-        if (isRoutineChannelClosure(exception)) {
-            LOGGER.log(Level.FINE, "NATS transport channel closed; the client will reconnect automatically");
-            return;
+        if (isConnectionFailure(exception)) {
+            LOGGER.fine("NATS connection failed: " + exception);
+        } else {
+            super.exceptionOccurred(connection, exception);
         }
-
-        super.exceptionOccurred(connection, exception);
     }
 
     @Override
-    public void connectionEvent(Connection connection, Events event) {
-        switch (event) {
-            case DISCONNECTED -> LOGGER.fine("NATS connection interrupted; reconnecting automatically");
-            case RECONNECTED -> LOGGER.fine("NATS connection restored");
-            default -> {
-                // NatsConnectionManager reports failed attempts and replaced connections.
-            }
+    public void errorOccurred(Connection connection, String error) {
+        boolean connected = connection.getStatus() == Status.CONNECTED;
+        if (!connected || STALE_CONNECTION.equals(error)) {
+            LOGGER.fine("NATS connection failed: " + error);
+        } else {
+            super.errorOccurred(connection, error);
         }
     }
 
-    static boolean isRoutineChannelClosure(Exception exception) {
-        return exception instanceof IOException && (
-                READ_CHANNEL_CLOSED.equals(exception.getMessage())
-                        || exception instanceof SocketException
-                        && CONNECTION_RESET.equals(exception.getMessage())
-        );
+    private static boolean isConnectionFailure(Exception exception) {
+        return exception instanceof IOException
+                || exception instanceof TimeoutException
+                || exception instanceof ExecutionException
+                || exception instanceof CancellationException
+                || PINGS_UNANSWERED.equals(exception.getMessage());
     }
 }

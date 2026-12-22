@@ -4,6 +4,7 @@ import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.internal.nats.NatsConnectionManager;
+import app.simplecloud.api.internal.nats.NatsServerProcess;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import com.sun.net.httpserver.HttpServer;
 import io.nats.client.Connection;
@@ -15,16 +16,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
-import java.io.IOException;
 import java.lang.reflect.Field;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -47,8 +41,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class SharedResourcesTest {
-
-    private static final String NATS_SERVER = "nats-server";
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
     private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(30);
@@ -334,7 +326,7 @@ class SharedResourcesTest {
     @Test
     void aShortInterruptionKeepsTheConnection() throws Exception {
         assumeBrokerTestsEnabled();
-        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the reconnect test");
+        assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the reconnect test");
         try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
             CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.url()));
             try (CloudApiImpl client = new CloudApiImpl(brokerOptions)) {
@@ -350,7 +342,7 @@ class SharedResourcesTest {
     @Test
     void closingDuringAnOutageDoesNotWaitForTheBroker() throws Exception {
         assumeBrokerTestsEnabled();
-        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the outage test");
+        assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the outage test");
         try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
             CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.url()));
             CloudApiImpl client = new CloudApiImpl(brokerOptions);
@@ -366,7 +358,7 @@ class SharedResourcesTest {
     @Test
     void aLongOutageReplacesTheConnectionAndResubscribesOnlyOpenInstances() throws Exception {
         assumeBrokerTestsEnabled();
-        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-reconnect test");
+        assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the forced-reconnect test");
         BlockingQueue<String> remainingMessages = new ArrayBlockingQueue<>(10);
         BlockingQueue<String> closedInstanceMessages = new ArrayBlockingQueue<>(10);
 
@@ -443,19 +435,6 @@ class SharedResourcesTest {
         assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
     }
 
-    private static boolean isOnPath(String executable) {
-        String path = System.getenv("PATH");
-        if (path == null) {
-            return false;
-        }
-        for (String directory : path.split(File.pathSeparator)) {
-            if (Files.isExecutable(Path.of(directory, executable))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static Connection awaitBrokerConnection(CloudApi api) throws Exception {
         NatsConnectionManager manager = natsConnectionManager(api);
         awaitCondition(() -> {
@@ -485,7 +464,7 @@ class SharedResourcesTest {
     }
 
     private static boolean isShutDown(NatsConnectionManager manager) throws ReflectiveOperationException {
-        return field(manager, "worker", ExecutorService.class).isShutdown();
+        return !field(manager, "connectionThread", Thread.class).isAlive();
     }
 
     private static Connection currentBrokerConnection(NatsConnectionManager manager) throws ReflectiveOperationException {
@@ -522,63 +501,5 @@ class SharedResourcesTest {
                 .networkId(networkId)
                 .networkSecret("secret");
         return customizer.apply(builder).build();
-    }
-
-    /**
-     * A nats-server process that the test can kill and start again on the same port.
-     */
-    private static final class NatsServerProcess implements AutoCloseable {
-
-        private static final String HOST = "127.0.0.1";
-
-        private final int port;
-        private Process process;
-
-        private NatsServerProcess(int port) {
-            this.port = port;
-        }
-
-        static NatsServerProcess startOnFreePort() throws Exception {
-            NatsServerProcess natsServer = new NatsServerProcess(findFreePort());
-            natsServer.start();
-            return natsServer;
-        }
-
-        String url() {
-            return "nats://" + HOST + ":" + port;
-        }
-
-        void start() throws Exception {
-            process = new ProcessBuilder(NATS_SERVER, "-a", HOST, "-p", String.valueOf(port))
-                    .redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .start();
-            awaitCondition(this::acceptsConnections);
-        }
-
-        void kill() throws InterruptedException {
-            process.destroyForcibly();
-            process.waitFor();
-        }
-
-        @Override
-        public void close() throws InterruptedException {
-            kill();
-        }
-
-        private boolean acceptsConnections() {
-            assertTrue(process.isAlive(), "nats-server exited");
-            try (Socket ignored = new Socket(HOST, port)) {
-                return true;
-            } catch (IOException e) {
-                return false;
-            }
-        }
-
-        private static int findFreePort() throws IOException {
-            try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getByName(HOST))) {
-                return socket.getLocalPort();
-            }
-        }
     }
 }

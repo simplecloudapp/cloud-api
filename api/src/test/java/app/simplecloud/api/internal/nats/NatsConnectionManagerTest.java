@@ -1,0 +1,201 @@
+package app.simplecloud.api.internal.nats;
+
+import io.nats.client.impl.ErrorListenerLoggerImpl;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/** Runs against a nats-server of its own, so it needs nats-server on the PATH. */
+class NatsConnectionManagerTest {
+
+    private static final String SUBJECT = "subject";
+    private static final Duration NEVER_IN_THIS_TEST = Duration.ofMinutes(5);
+    private static final String WARNING = "WARNING: No connection to NATS, trying again until it works: ";
+    private static final String CONNECTED = "INFO: Connected to NATS";
+
+    private final Set<Thread> threadsBefore = Thread.getAllStackTraces().keySet();
+    private final BlockingQueue<String> received = new ArrayBlockingQueue<>(10);
+    private final RecordedLog log = RecordedLog.of(NatsConnectionManager.class);
+    private final RecordedLog jnatsLog = RecordedLog.of(ErrorListenerLoggerImpl.class);
+    private NatsServerProcess broker;
+    private NatsConnectionManager manager;
+    private SharedConnectionNatsClient client;
+
+    @BeforeEach
+    void startBroker() throws Exception {
+        assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the connection tests");
+        broker = NatsServerProcess.startOnFreePort();
+    }
+
+    @AfterEach
+    void stopBroker() throws Exception {
+        log.close();
+        jnatsLog.close();
+        if (manager != null) {
+            manager.close();
+        }
+        if (broker != null) {
+            broker.close();
+        }
+    }
+
+    @Test
+    void aSubscriptionMadeBeforeTheFirstConnectionReceivesMessages() throws Exception {
+        broker.kill();
+        startManager(NEVER_IN_THIS_TEST);
+        subscribe();
+        log.awaitRecord(WARNING + "Unable to connect to NATS servers: [" + broker.url() + "]");
+
+        broker.start();
+        awaitConnected();
+        publish("first");
+
+        assertReceived("first");
+        assertEquals(2, log.getRecords().size());
+        assertEquals(CONNECTED, log.getRecords().getLast());
+        assertEquals(List.of(), jnatsLog.getRecords());
+    }
+
+    @Test
+    void aMessageSentInAShortInterruptionArrivesAfterIt() throws Exception {
+        startManager(NEVER_IN_THIS_TEST);
+        subscribe();
+        awaitConnected();
+
+        interruptConnection();
+        publish("during the interruption");
+        broker.start();
+
+        assertReceived("during the interruption");
+        assertEquals(List.of(), log.getRecords());
+    }
+
+    @Test
+    void aMessageSentOnAReplacedConnectionNeverArrives() throws Exception {
+        startManager(Duration.ofSeconds(1));
+        subscribe();
+        awaitConnected();
+
+        interruptConnection();
+        publish("before the replacement");
+        log.awaitRecord(WARNING + "the connection was down for ");
+        broker.start();
+        awaitConnected();
+        publish("after the replacement");
+
+        assertReceived("after the replacement");
+        assertEquals(2, log.getRecords().size());
+        assertEquals(CONNECTED, log.getRecords().getLast());
+        assertEquals(List.of(), jnatsLog.getRecords());
+    }
+
+    @Test
+    void aLoginThatIsRejectedFirstWorksOnceTheServerAcceptsIt() throws Exception {
+        broker.kill();
+        broker.start("--user", "network-1", "--pass", "another secret");
+        startManager(NEVER_IN_THIS_TEST);
+        subscribe();
+        String warning = WARNING + "Authentication error connecting to NATS server: Authorization Violation";
+        log.awaitRecord(warning);
+
+        broker.kill();
+        broker.start("--user", "network-1", "--pass", "secret");
+        awaitConnected();
+        publish("accepted");
+
+        assertReceived("accepted");
+        assertEquals(List.of(warning, CONNECTED), log.getRecords());
+        assertEquals(List.of(), jnatsLog.getRecords());
+    }
+
+    @Test
+    void closingAnOpenConnectionLeavesNoThreads() throws Exception {
+        startManager(NEVER_IN_THIS_TEST);
+        subscribe();
+        awaitConnected();
+
+        assertClosesQuicklyAndLeavesNoThreads();
+    }
+
+    @Test
+    void closingAnInterruptedConnectionLeavesNoThreads() throws Exception {
+        startManager(NEVER_IN_THIS_TEST);
+        awaitConnected();
+        interruptConnection();
+
+        assertClosesQuicklyAndLeavesNoThreads();
+    }
+
+    @Test
+    void closingBeforeTheFirstConnectionLeavesNoThreads() throws Exception {
+        broker.kill();
+        startManager(NEVER_IN_THIS_TEST);
+        log.awaitRecord(WARNING);
+
+        assertClosesQuicklyAndLeavesNoThreads();
+    }
+
+    private void startManager(Duration replaceConnectionAfter) {
+        manager = new NatsConnectionManager(broker.url(), "network-1", "secret", replaceConnectionAfter);
+        client = manager.openClient();
+        manager.start();
+    }
+
+    private void subscribe() {
+        client.openDispatcher().subscribe(SUBJECT, message -> received.add(new String(message.getData(), StandardCharsets.UTF_8)));
+    }
+
+    private void publish(String text) {
+        client.publish(SUBJECT, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void awaitConnected() throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (!client.isConnected()) {
+            assertTrue(System.nanoTime() < deadline, "NATS connection timed out");
+            Thread.sleep(10);
+        }
+    }
+
+    private void interruptConnection() throws Exception {
+        broker.kill();
+        while (client.isConnected()) {
+            Thread.sleep(10);
+        }
+    }
+
+    private void assertReceived(String expected) throws Exception {
+        assertEquals(expected, received.poll(10, TimeUnit.SECONDS));
+    }
+
+    private void assertClosesQuicklyAndLeavesNoThreads() throws Exception {
+        assertTimeout(Duration.ofSeconds(3), manager::close);
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(1).toNanos();
+        while (!findNatsThreads().isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertEquals(Set.of(), findNatsThreads());
+    }
+
+    private Set<Thread> findNatsThreads() {
+        Set<Thread> natsThreads = new HashSet<>(Thread.getAllStackTraces().keySet());
+        natsThreads.removeAll(threadsBefore);
+        natsThreads.removeIf(thread -> !thread.getName().startsWith("simplecloud-nats"));
+        return natsThreads;
+    }
+}

@@ -48,7 +48,6 @@ final class NatsConnector {
                 .inboxPrefix(networkId + "._INBOX")
                 .maxReconnects(-1)
                 .errorListener(eventLogger)
-                .connectionListener(eventLogger)
                 .executor(executor)
                 .scheduledExecutor(scheduledExecutor)
                 .connectExecutor(executor)

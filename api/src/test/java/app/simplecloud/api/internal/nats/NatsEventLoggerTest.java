@@ -1,96 +1,77 @@
 package app.simplecloud.api.internal.nats;
 
+import io.nats.client.Connection;
+import io.nats.client.Nats;
 import io.nats.client.Options;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.SocketException;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Handler;
-import java.util.logging.Level;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class NatsEventLoggerTest {
 
-    @Test
-    void recognizesRoutineReadChannelClosure() {
-        assertTrue(NatsEventLogger.isRoutineChannelClosure(
-                new IOException("Read channel closed.")
-        ));
+    private final RecordedLog defaultLog = RecordedLog.of(ErrorListenerLoggerImpl.class);
+    private final NatsEventLogger logger = new NatsEventLogger();
+
+    @AfterEach
+    void stopRecording() {
+        defaultLog.close();
     }
 
     @Test
-    void recognizesRoutineConnectionReset() {
-        assertTrue(NatsEventLogger.isRoutineChannelClosure(
-                new SocketException("Connection reset")
-        ));
+    void connectionFailuresDoNotLookLikeErrors() {
+        logger.exceptionOccurred(null, new IOException("Read channel closed."));
+        logger.exceptionOccurred(null, new SocketException("Connection reset"));
+        logger.exceptionOccurred(null, new TimeoutException("connection timed out"));
+        logger.exceptionOccurred(null, new ExecutionException(new IOException("No INFO from the server")));
+        logger.exceptionOccurred(null, new CancellationException());
+        logger.exceptionOccurred(null, new IllegalStateException("Max outgoing Ping count exceeded."));
+
+        assertEquals(List.of(), defaultLog.getRecords());
     }
 
     @Test
-    void doesNotHideOtherIoFailures() {
-        assertFalse(NatsEventLogger.isRoutineChannelClosure(
-                new IOException("Connection reset")
-        ));
+    void otherExceptionsKeepTheDefaultLogging() {
+        logger.exceptionOccurred(null, new IllegalStateException("A handler failed"));
+
+        assertEquals(1, defaultLog.getRecords().size());
+        String record = defaultLog.getRecords().getFirst();
+        assertTrue(record.startsWith("SEVERE") && record.contains("A handler failed"), record);
     }
 
     @Test
-    void doesNotHideOtherSocketFailures() {
-        assertFalse(NatsEventLogger.isRoutineChannelClosure(
-                new SocketException("Network is unreachable")
-        ));
+    void serverErrorsKeepTheDefaultLoggingOnlyOnAnOpenConnection() throws Exception {
+        assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the server error test");
+        try (NatsServerProcess broker = NatsServerProcess.startOnFreePort();
+             Connection connection = Nats.connect(broker.url())) {
+            logger.errorOccurred(connection, "Permissions Violation");
+            assertEquals(1, defaultLog.getRecords().size());
+
+            logger.errorOccurred(connection, "Stale Connection");
+            connection.close();
+            logger.errorOccurred(connection, "Authorization Violation");
+            assertEquals(1, defaultLog.getRecords().size());
+        }
     }
 
     @Test
-    void doesNotHideUnrelatedExceptionsWithSameMessage() {
-        assertFalse(NatsEventLogger.isRoutineChannelClosure(
-                new IllegalStateException("Read channel closed.")
-        ));
-    }
-
-    @Test
-    void suppressesRoutineReadChannelClosureInsteadOfUsingDefaultErrorLogger() {
-        List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new NatsEventLogger().exceptionOccurred(
-                        null,
-                        new IOException("Read channel closed.")
-                )
-        );
-
-        assertTrue(records.isEmpty());
-    }
-
-    @Test
-    void retainsDefaultLoggingForUnexpectedExceptions() {
-        List<LogRecord> records = captureDefaultErrorLogger(() ->
-                new NatsEventLogger().exceptionOccurred(
-                        null,
-                        new IOException("Unexpected transport failure")
-                )
-        );
-
-        assertTrue(records.stream().anyMatch(record ->
-                record.getLevel() == Level.SEVERE
-                        && record.getMessage().contains("Unexpected transport failure")
-        ));
-    }
-
-    @Test
-    void connectionsUseNetworkInboxesAndSimpleCloudListeners() {
+    void connectionsUseNetworkInboxesAndTheSimpleCloudLogger() {
         NatsConnector connector = new NatsConnector(
                 "nats://localhost:4222", "network", "secret"
         );
         Options options = connector.createOptions();
 
         assertTrue(options.getErrorListener() instanceof NatsEventLogger);
-        assertSame(options.getErrorListener(), options.getConnectionListener());
         assertEquals("network._INBOX.", options.getInboxPrefix());
         connector.shutdown();
     }
@@ -104,38 +85,5 @@ class NatsEventLoggerTest {
 
         assertTrue(options.getSocketReadTimeoutMillis() > 2 * options.getPingInterval().toMillis());
         connector.shutdown();
-    }
-
-    private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {
-        Logger logger = Logger.getLogger(ErrorListenerLoggerImpl.class.getName());
-        List<LogRecord> records = new ArrayList<>();
-        Handler handler = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                records.add(record);
-            }
-
-            @Override
-            public void flush() {
-            }
-
-            @Override
-            public void close() {
-            }
-        };
-
-        Level previousLevel = logger.getLevel();
-        boolean previousUseParentHandlers = logger.getUseParentHandlers();
-        logger.setLevel(Level.ALL);
-        logger.setUseParentHandlers(false);
-        logger.addHandler(handler);
-        try {
-            action.run();
-        } finally {
-            logger.removeHandler(handler);
-            logger.setUseParentHandlers(previousUseParentHandlers);
-            logger.setLevel(previousLevel);
-        }
-        return records;
     }
 }

@@ -6,24 +6,25 @@ import io.nats.client.Connection.Status;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Keeps one NATS connection open for all clients that share it. Only its worker thread opens and closes
- * the connection, so nobody else waits for the network.
+ * Keeps one NATS connection open for all clients that share it. Its thread opens a connection, shares it
+ * until it is lost, closes it and starts again.
  *
- * <p>jnats reconnects by itself after an interruption. In production, some servers never came back that
- * way. So a connection that stays down is destroyed, and a new one takes its place.
+ * <p>jnats reconnects by itself after a short interruption and then sends what was published meanwhile.
+ * A connection that stays down is replaced. What was published on it is never sent, so no message arrives
+ * minutes late.
  */
 public final class NatsConnectionManager {
 
     private static final Logger LOGGER = Logger.getLogger(NatsConnectionManager.class.getName());
     private static final Duration CHECK_INTERVAL = Duration.ofSeconds(2);
+    private static final Duration PAUSE_AFTER_FAILED_ATTEMPT = Duration.ofSeconds(2);
     private static final Duration PAUSE_AFTER_REJECTED_LOGIN = Duration.ofSeconds(10);
     private static final Duration FLUSH_TIMEOUT = Duration.ofSeconds(1);
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(3);
@@ -31,15 +32,14 @@ public final class NatsConnectionManager {
     private final SharedNatsConnection sharedConnection;
     private final NatsConnector connector;
     private final Duration replaceConnectionAfter;
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofPlatform().daemon().name("simplecloud-nats-connection").factory()
-    );
+    private final CountDownLatch closeRequest = new CountDownLatch(1);
+    private final Thread connectionThread = Thread.ofPlatform()
+            .daemon()
+            .name("simplecloud-nats-connection")
+            .unstarted(this::keepConnected);
 
-    // Only the worker thread uses these.
-    private long lastConnectedNanos;
-    private long nextAttemptNanos = System.nanoTime();
-    private boolean lastAttemptFailed;
-    private boolean replacing;
+    // Only the connection thread uses it.
+    private boolean outageReported;
 
     public NatsConnectionManager(
             String natsUrl,
@@ -54,7 +54,7 @@ public final class NatsConnectionManager {
 
     /** Connects in the background and keeps trying until it works. */
     public void start() {
-        worker.scheduleWithFixedDelay(this::keepConnected, 0, CHECK_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
+        connectionThread.start();
     }
 
     public SharedConnectionNatsClient openClient() {
@@ -63,139 +63,109 @@ public final class NatsConnectionManager {
 
     /** Sends what the clients have published, then closes the connection. */
     public void close() {
-        worker.execute(this::flushAndDestroyConnection);
-        worker.shutdown();
-        awaitWorker();
-        connector.shutdown();
+        closeRequest.countDown();
+        try {
+            connectionThread.join(CLOSE_TIMEOUT);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void keepConnected() {
         try {
-            connectOrReplaceIfNeeded();
+            while (!isCloseRequested()) {
+                connectAndShare();
+            }
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (RuntimeException e) {
-            LOGGER.log(Level.WARNING, "Failed to maintain the NATS connection", e);
+            LOGGER.log(Level.SEVERE, "The NATS connection thread was interrupted; NATS stays down", e);
+        } finally {
+            connector.shutdown();
         }
     }
 
-    private void connectOrReplaceIfNeeded() throws InterruptedException {
-        Connection connection = sharedConnection.getCurrentConnection();
-        if (connection == null) {
-            connectIfDue();
-            return;
-        }
-
-        Status status = connection.getStatus();
-        if (status == Status.CONNECTED) {
-            lastConnectedNanos = System.nanoTime();
-            return;
-        }
-        if (status == Status.CLOSED) {
-            replaceConnection("jnats gave up on it");
-            return;
-        }
-        if (isDownTooLong()) {
-            replaceConnection("it was down for " + replaceConnectionAfter.toSeconds() + " seconds");
+    private void connectAndShare() throws InterruptedException {
+        try {
+            Connection connection = connector.connect();
+            shareUntilLost(connection);
+        } catch (AuthenticationException rejectedLogin) {
+            reportOutage(rejectedLogin.getMessage());
+            awaitCloseRequest(PAUSE_AFTER_REJECTED_LOGIN);
+        } catch (IOException | RuntimeException failure) {
+            reportOutage(failure.getMessage());
+            awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
         }
     }
 
-    private boolean isDownTooLong() {
+    private void shareUntilLost(Connection connection) throws InterruptedException {
+        try {
+            sharedConnection.attach(connection);
+            reportConnected();
+            awaitLoss(connection);
+        } finally {
+            sharedConnection.detach();
+            flushIfConnected(connection);
+            connection.close();
+        }
+    }
+
+    /** Returns when the connection is down for too long, when jnats gave up on it, or on a close request. */
+    private void awaitLoss(Connection connection) throws InterruptedException {
+        long lastConnectedNanos = System.nanoTime();
+        while (!isCloseRequested()) {
+            Status status = connection.getStatus();
+            if (status == Status.CLOSED) {
+                reportOutage("the server rejected the login twice");
+                return;
+            }
+            if (status == Status.CONNECTED) {
+                lastConnectedNanos = System.nanoTime();
+            }
+            Duration downtime = Duration.ofNanos(System.nanoTime() - lastConnectedNanos);
+            if (isTooLong(downtime)) {
+                reportOutage("the connection was down for " + downtime.toSeconds() + " seconds");
+                return;
+            }
+            awaitCloseRequest(CHECK_INTERVAL);
+        }
+    }
+
+    private boolean isTooLong(Duration downtime) {
         boolean replacesLostConnections = replaceConnectionAfter.isPositive();
-        Duration downtime = Duration.ofNanos(System.nanoTime() - lastConnectedNanos);
         return replacesLostConnections && downtime.compareTo(replaceConnectionAfter) >= 0;
     }
 
-    private void replaceConnection(String reason) throws InterruptedException {
-        LOGGER.warning("Replacing the NATS connection because " + reason);
-        replacing = true;
-        destroyConnection();
-        connect();
-    }
-
-    private void connectIfDue() throws InterruptedException {
-        boolean due = System.nanoTime() - nextAttemptNanos >= 0;
-        if (due) {
-            connect();
-        }
-    }
-
-    private void connect() throws InterruptedException {
-        try {
-            Connection connection = connector.connect();
-            attach(connection);
-            reportConnected();
-        } catch (AuthenticationException rejectedLogin) {
-            reportFailedAttempt(rejectedLogin);
-            nextAttemptNanos = System.nanoTime() + PAUSE_AFTER_REJECTED_LOGIN.toNanos();
-        } catch (IOException | RuntimeException failure) {
-            reportFailedAttempt(failure);
-        }
-    }
-
-    private void attach(Connection connection) throws InterruptedException {
-        lastConnectedNanos = System.nanoTime();
-        try {
-            sharedConnection.attach(connection);
-        } catch (RuntimeException failure) {
-            destroyConnection();
-            throw failure;
-        }
-    }
-
-    private void reportConnected() {
-        if (lastAttemptFailed || replacing) {
-            LOGGER.info("Connected to NATS");
-        }
-        lastAttemptFailed = false;
-        replacing = false;
-    }
-
-    /** Warns once per outage, because the next attempt can follow every two seconds. */
-    private void reportFailedAttempt(Exception failure) {
-        Level level = lastAttemptFailed ? Level.FINE : Level.WARNING;
-        LOGGER.log(level, "Failed to connect to NATS, trying again until it works: " + failure.getMessage());
-        lastAttemptFailed = true;
-    }
-
-    private void flushAndDestroyConnection() {
-        try {
-            flushConnection();
-            destroyConnection();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
     // jnats discards queued messages on close. A flush without a connection would only wait for a reconnect.
-    private void flushConnection() throws InterruptedException {
-        if (!sharedConnection.isConnected()) {
+    private void flushIfConnected(Connection connection) throws InterruptedException {
+        if (connection.getStatus() != Status.CONNECTED) {
             return;
         }
         try {
-            sharedConnection.requireConnection().flush(FLUSH_TIMEOUT);
+            connection.flush(FLUSH_TIMEOUT);
         } catch (TimeoutException | RuntimeException e) {
             LOGGER.log(Level.WARNING, "Failed to flush the NATS connection before closing it; messages may be lost", e);
         }
     }
 
-    private void destroyConnection() throws InterruptedException {
-        Connection connection = sharedConnection.getCurrentConnection();
-        if (connection == null) {
-            return;
-        }
-        sharedConnection.detach();
-        connection.close();
+    private boolean isCloseRequested() {
+        return closeRequest.getCount() == 0;
     }
 
-    private void awaitWorker() {
-        try {
-            boolean finished = worker.awaitTermination(CLOSE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-            if (!finished) {
-                LOGGER.warning("The NATS connection is still closing in the background");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+    private void awaitCloseRequest(Duration timeout) throws InterruptedException {
+        closeRequest.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    /** Warns once per outage, because the next attempt follows after a few seconds. */
+    private void reportOutage(String reason) {
+        if (!outageReported) {
+            LOGGER.warning("No connection to NATS, trying again until it works: " + reason);
+            outageReported = true;
+        }
+    }
+
+    private void reportConnected() {
+        if (outageReported) {
+            LOGGER.info("Connected to NATS");
+            outageReported = false;
         }
     }
 }
