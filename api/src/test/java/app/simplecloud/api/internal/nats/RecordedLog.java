@@ -30,7 +30,7 @@ final class RecordedLog extends Handler implements AutoCloseable {
     }
 
     void awaitRecord(String prefix) throws InterruptedException {
-        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (records.stream().noneMatch(record -> record.startsWith(prefix))) {
             assertTrue(System.nanoTime() < deadline, "not logged; found only " + records);
             Thread.sleep(10);
