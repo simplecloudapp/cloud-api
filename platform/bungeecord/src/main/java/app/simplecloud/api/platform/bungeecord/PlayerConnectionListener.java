@@ -140,8 +140,8 @@ public class PlayerConnectionListener implements Listener {
             return;
         }
 
-        String newServer = player.getServer().getInfo().getName();
-        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServer)
+        String newServerName = player.getServer().getInfo().getName();
+        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServerName)
                 .exceptionally(e -> {
                     logger.log(Level.SEVERE, "Failed to send server switch event for " + player.getName(), e);
                     return null;

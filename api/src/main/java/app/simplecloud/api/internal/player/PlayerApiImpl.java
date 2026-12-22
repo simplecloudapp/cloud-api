@@ -75,8 +75,8 @@ public class PlayerApiImpl implements PlayerApi {
         this.natsClient = natsClient;
         this.playersApi = playersApi;
         this.requestRunner = new ControllerRequestRunner(executor);
-        PlayerProxyClient playerProxyClient = new PlayerProxyClient(natsClient, networkId);
-        this.playerConnector = new PlayerConnector(networkId, playersApi, playerProxyClient, requestRunner, executor);
+        ProxyConnectRequester proxyConnectRequester = new ProxyConnectRequester(natsClient, networkId);
+        this.playerConnector = new PlayerConnector(networkId, playersApi, proxyConnectRequester, requestRunner, executor);
     }
 
     @Override

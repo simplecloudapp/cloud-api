@@ -3,7 +3,7 @@ package app.simplecloud.api.platform.bungeecord;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.PlatformClient;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
-import app.simplecloud.api.internal.integration.player.PlayerCommandHandler;
+import app.simplecloud.api.internal.integration.player.PlayerRequestResponder;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
@@ -21,7 +21,7 @@ public class BungeeCordApiProvider extends Plugin {
     private PlatformClient client;
     private String proxyName;
     private PlayerSessionReporter playerSessionReporter;
-    private PlayerCommandHandler playerCommandHandler;
+    private PlayerRequestResponder playerRequestResponder;
     private ProxyPresenceTracker proxyPresenceTracker;
     private ProxyPresenceResponder proxyPresenceResponder;
     private LuckPermsSynchronizer luckPermsSynchronizer;
@@ -42,7 +42,7 @@ public class BungeeCordApiProvider extends Plugin {
         heapUsageReporter.start();
         this.proxyName = SimpleCloudRuntime.serverName();
         this.playerSessionReporter = new PlayerSessionReporter(natsClient, networkId, client.getExecutor());
-        this.playerCommandHandler = new PlayerCommandHandler(
+        this.playerRequestResponder = new PlayerRequestResponder(
                 natsClient, networkId, client.getExecutor(), new BungeeCordPlayers(getProxy())
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
@@ -61,7 +61,7 @@ public class BungeeCordApiProvider extends Plugin {
                 luckPermsSynchronizer
         ));
 
-        playerCommandHandler.start();
+        playerRequestResponder.start();
         proxyPresenceResponder.start();
     }
 
@@ -71,7 +71,7 @@ public class BungeeCordApiProvider extends Plugin {
         luckPermsSynchronizer.stop();
         heapUsageReporter.stop();
         proxyPresenceResponder.stop();
-        playerCommandHandler.stop();
+        playerRequestResponder.stop();
 
         if (bungeeAudiences != null) {
             bungeeAudiences.close();

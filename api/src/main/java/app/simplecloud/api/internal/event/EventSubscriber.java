@@ -19,7 +19,7 @@ public final class EventSubscriber {
         this.logger = logger;
     }
 
-    public Subscription subscribe(String action, String eventName, EventHandler handler) {
+    public Subscription subscribe(String action, String eventName, EventDataHandler handler) {
         return dispatcher.subscribe(subjectPrefix + action, message -> {
             try {
                 handler.handle(message.getData());

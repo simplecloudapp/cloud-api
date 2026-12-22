@@ -3,7 +3,7 @@ package app.simplecloud.api.platform.velocity;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.PlatformClient;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
-import app.simplecloud.api.internal.integration.player.PlayerCommandHandler;
+import app.simplecloud.api.internal.integration.player.PlayerRequestResponder;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
@@ -36,7 +36,7 @@ public class CloudApiVelocityPlugin {
     private final PlatformClient client;
     private final String proxyName;
     private final PlayerSessionReporter playerSessionReporter;
-    private final PlayerCommandHandler playerCommandHandler;
+    private final PlayerRequestResponder playerRequestResponder;
     private final ProxyPresenceTracker proxyPresenceTracker;
     private final ProxyPresenceResponder proxyPresenceResponder;
     private final HeapUsageReporter heapUsageReporter;
@@ -56,7 +56,7 @@ public class CloudApiVelocityPlugin {
         String serverId = SimpleCloudRuntime.serverId();
         this.proxyName = SimpleCloudRuntime.serverName();
         this.playerSessionReporter = new PlayerSessionReporter(natsClient, networkId, client.getExecutor());
-        this.playerCommandHandler = new PlayerCommandHandler(
+        this.playerRequestResponder = new PlayerRequestResponder(
                 natsClient, networkId, client.getExecutor(), new VelocityPlayers(proxyServer)
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
@@ -77,7 +77,7 @@ public class CloudApiVelocityPlugin {
                 luckPermsSynchronizer
         ));
 
-        playerCommandHandler.start();
+        playerRequestResponder.start();
         proxyPresenceResponder.start();
         heapUsageReporter.start();
     }
@@ -88,7 +88,7 @@ public class CloudApiVelocityPlugin {
         luckPermsSynchronizer.stop();
         heapUsageReporter.stop();
         proxyPresenceResponder.stop();
-        playerCommandHandler.stop();
+        playerRequestResponder.stop();
         client.close();
     }
 

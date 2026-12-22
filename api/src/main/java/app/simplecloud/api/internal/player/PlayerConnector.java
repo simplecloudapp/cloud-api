@@ -19,20 +19,20 @@ final class PlayerConnector {
 
     private final String networkId;
     private final PlayersApi playersApi;
-    private final PlayerProxyClient playerProxyClient;
+    private final ProxyConnectRequester proxyConnectRequester;
     private final ControllerRequestRunner requestRunner;
     private final Executor executor;
 
     PlayerConnector(
             String networkId,
             PlayersApi playersApi,
-            PlayerProxyClient playerProxyClient,
+            ProxyConnectRequester proxyConnectRequester,
             ControllerRequestRunner requestRunner,
             Executor executor
     ) {
         this.networkId = networkId;
         this.playersApi = playersApi;
-        this.playerProxyClient = playerProxyClient;
+        this.proxyConnectRequester = proxyConnectRequester;
         this.requestRunner = requestRunner;
         this.executor = executor;
     }
@@ -84,7 +84,7 @@ final class PlayerConnector {
 
     private CompletableFuture<ConnectOutcome> connectThroughProxy(UUID uniqueId, String registeredServerName) {
         return CompletableFuture.supplyAsync(
-                () -> playerProxyClient.requestConnect(uniqueId, registeredServerName),
+                () -> proxyConnectRequester.requestConnect(uniqueId, registeredServerName),
                 executor
         );
     }

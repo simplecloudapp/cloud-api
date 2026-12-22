@@ -179,7 +179,8 @@ final class PlayerHttpMapper {
 
     /**
      * Tells an offline player apart from an unknown target. The controller answers both with 404, and only
-     * the text differs. {@code .61} matches the same text, so the controller can't change it.
+     * the text differs. Plugins built with version 0.1.0-platform.61 of this library match the same text, so
+     * the controller can't change it.
      */
     static ConnectOutcome mapConnectNotFound(ApiException notFound) {
         String body = notFound.getResponseBody();

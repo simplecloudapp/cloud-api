@@ -13,16 +13,16 @@ import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Sends requests over NATS to the proxy that holds a player, without the controller.
+ * Sends connect requests over NATS to the proxy that holds a player, without the controller.
  */
-final class PlayerProxyClient {
+final class ProxyConnectRequester {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
     private final NatsClient natsClient;
     private final String networkId;
 
-    PlayerProxyClient(NatsClient natsClient, String networkId) {
+    ProxyConnectRequester(NatsClient natsClient, String networkId) {
         this.natsClient = natsClient;
         this.networkId = networkId;
     }

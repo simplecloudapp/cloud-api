@@ -140,9 +140,9 @@ public class PlayerConnectionListener {
     @Subscribe
     public void onServerConnected(ServerConnectedEvent event) {
         Player player = event.getPlayer();
-        String newServer = event.getServer().getServerInfo().getName();
+        String newServerName = event.getServer().getServerInfo().getName();
 
-        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServer)
+        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServerName)
                 .exceptionally(e -> {
                     logger.error("Failed to send server switch event for {}: {}", player.getUsername(), e.getMessage());
                     return null;

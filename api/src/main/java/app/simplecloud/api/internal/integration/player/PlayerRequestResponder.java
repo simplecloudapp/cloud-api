@@ -16,10 +16,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * Handles kick requests from the controller and connect requests from the controller or a plugin
- * for players on this proxy, and replies to them.
+ * Answers kick requests from the controller and connect requests from the controller or a plugin
+ * for players on this proxy.
  */
-public class PlayerCommandHandler {
+public class PlayerRequestResponder {
 
     private final NatsClient natsClient;
     private final String networkId;
@@ -28,7 +28,7 @@ public class PlayerCommandHandler {
 
     private NatsDispatcher requestDispatcher;
 
-    public PlayerCommandHandler(NatsClient natsClient, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
+    public PlayerRequestResponder(NatsClient natsClient, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
         this.natsClient = natsClient;
         this.networkId = networkId;
         this.executor = executor;
