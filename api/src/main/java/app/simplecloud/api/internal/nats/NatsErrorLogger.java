@@ -32,7 +32,7 @@ final class NatsErrorLogger extends ErrorListenerLoggerImpl {
     @Override
     public void exceptionOccurred(Connection connection, Exception exception) {
         if (isConnectionFailure(exception)) {
-            lastConnectionFailure = exception.toString();
+            lastConnectionFailure = describe(exception);
             LOGGER.fine("NATS connection failed: " + exception);
         } else {
             super.exceptionOccurred(connection, exception);
@@ -48,6 +48,13 @@ final class NatsErrorLogger extends ErrorListenerLoggerImpl {
         } else {
             super.errorOccurred(connection, error);
         }
+    }
+
+    private static String describe(Exception connectionFailure) {
+        if (connectionFailure instanceof TimeoutException) {
+            return "the server did not answer in time";
+        }
+        return connectionFailure.toString();
     }
 
     // jnats reports what a message handler throws here too. A handler can't throw these checked exceptions.

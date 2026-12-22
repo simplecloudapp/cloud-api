@@ -40,6 +40,13 @@ class NatsErrorLoggerTest {
     }
 
     @Test
+    void anUnansweredLoginIsDescribedInWords() {
+        logger.exceptionOccurred(null, new TimeoutException());
+
+        assertEquals("the server did not answer in time", logger.getLastConnectionFailure());
+    }
+
+    @Test
     void otherExceptionsKeepTheDefaultLogging() {
         logger.exceptionOccurred(null, new IllegalStateException("A handler failed"));
 
