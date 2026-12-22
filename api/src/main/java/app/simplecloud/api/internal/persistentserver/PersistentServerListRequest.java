@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
+import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,13 +26,12 @@ record PersistentServerListRequest(
             return new PersistentServerListRequest(PersistentServerCacheKeys.all(), null, null, null, null);
         }
 
-        Boolean active = query.getActive();
-        String serverhostId = query.getServerhostId();
-        List<String> queriedTags = query.getTags();
-        List<String> tags = queriedTags == null ? null : List.copyOf(queriedTags);
-        Integer limit = query.getLimit();
-
-        QueryKey cacheKey = PersistentServerCacheKeys.byFilters(active, serverhostId, tags, limit);
-        return new PersistentServerListRequest(cacheKey, active, serverhostId, tags, limit);
+        return new PersistentServerListRequest(
+                PersistentServerCacheKeys.byQuery(query),
+                query.getActive(),
+                query.getServerhostId(),
+                SubmittedCollections.copyFilter(query.getTags()),
+                query.getLimit()
+        );
     }
 }

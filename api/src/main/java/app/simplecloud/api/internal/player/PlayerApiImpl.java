@@ -2,7 +2,6 @@ package app.simplecloud.api.internal.player;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
@@ -233,10 +232,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> setPlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, String> submittedProperties = SubmittedCollections.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
-            request.setProperties(submittedProperties.getOrThrow());
+            request.setProperties(submittedProperties);
 
             ModelsUpdatePlayerPropertiesResponse response = playersApi.updatePlayerProperties(
                     networkId,
@@ -249,10 +248,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> updatePlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        ValueOrFailure<Map<String, String>> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, String> submittedProperties = SubmittedCollections.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
-            request.setProperties(submittedProperties.getOrThrow());
+            request.setProperties(submittedProperties);
 
             ModelsUpdatePlayerPropertiesResponse response = playersApi.patchPlayerProperties(
                     networkId,
@@ -265,10 +264,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> deletePlayerProperties(UUID uniqueId, List<String> keys) {
-        ValueOrFailure<List<String>> submittedKeys = SubmittedCollections.copyList(keys);
+        List<String> submittedKeys = SubmittedCollections.copyList(keys);
         return requestRunner.call(() -> {
             ModelsDeletePlayerPropertiesRequest request = new ModelsDeletePlayerPropertiesRequest();
-            request.setKeys(submittedKeys.getOrThrow());
+            request.setKeys(submittedKeys);
 
             playersApi.deletePlayerProperties(
                     networkId,

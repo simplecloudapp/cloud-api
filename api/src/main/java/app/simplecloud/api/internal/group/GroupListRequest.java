@@ -22,9 +22,11 @@ record GroupListRequest(
             return new GroupListRequest(GroupCacheKeys.all(), null, null, null);
         }
 
-        GroupServerType type = query.getType();
-        String tag = query.getTag();
-        Integer limit = query.getLimit();
-        return new GroupListRequest(GroupCacheKeys.byFilters(type, tag, limit), type, tag, limit);
+        return new GroupListRequest(
+                GroupCacheKeys.byQuery(query),
+                query.getType(),
+                query.getTag(),
+                query.getLimit()
+        );
     }
 }

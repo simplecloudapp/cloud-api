@@ -1,7 +1,8 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.QueryKey;
-import org.jetbrains.annotations.Nullable;
+import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.persistentserver.PersistentServerQuery;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -47,13 +48,13 @@ public final class PersistentServerCacheKeys {
         return QueryKey.of("persistentServers");
     }
 
-    /** The tags must be immutable, because the key hashes them once. */
-    public static QueryKey byFilters(
-            @Nullable Boolean active,
-            @Nullable String serverhostId,
-            @Nullable List<String> tags,
-            @Nullable Integer limit
-    ) {
-        return QueryKey.of("persistentServers", "query", active, serverhostId, tags, limit);
+    /** Copies the tags of the query, because the key hashes them once. */
+    public static QueryKey byQuery(PersistentServerQuery query) {
+        return QueryKey.of("persistentServers", "query",
+                query.getActive(),
+                query.getServerhostId(),
+                SubmittedCollections.copyFilter(query.getTags()),
+                query.getLimit()
+        );
     }
 }

@@ -21,25 +21,25 @@ class InlineBlueprintLifecycleTest {
     private final List<String> manifestLookups = new ArrayList<>();
 
     @Test
-    void createBlueprint_explicitServerUrlSkipsTheManifest() throws ApiException {
+    void createWithBlueprint_explicitServerUrlSkipsTheManifest() throws ApiException {
         CreateBlueprintRequest request = CreateBlueprintRequest.builder()
                 .serverSoftware("paper")
                 .minecraftVersion("1.21.11")
                 .serverUrl(" https://example.com/own.jar ")
                 .build();
 
-        lifecycleWithLink("https://example.com/manifest.jar").createBlueprint("Lobby", request);
+        lifecycleWithLink("https://example.com/manifest.jar").createWithBlueprint(new StubBlueprintOwner("Lobby"), request);
 
         assertEquals(List.of(), manifestLookups);
         assertEquals("https://example.com/own.jar", blueprintsApi.createRequests.getFirst().getServerUrl());
     }
 
     @Test
-    void createBlueprint_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
+    void createWithBlueprint_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
         InlineBlueprintLifecycle lifecycle = lifecycleWithLink("https://example.com/manifest.jar");
 
-        lifecycle.createBlueprint("Lobby", CreateBlueprintRequest.builder().serverSoftware("paper").build());
-        lifecycle.createBlueprint("Lobby", CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
+        lifecycle.createWithBlueprint(new StubBlueprintOwner("Lobby"), CreateBlueprintRequest.builder().serverSoftware("paper").build());
+        lifecycle.createWithBlueprint(new StubBlueprintOwner("Lobby"), CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
 
         assertEquals(List.of(), manifestLookups);
         assertNull(blueprintsApi.createRequests.get(0).getServerUrl());
@@ -47,7 +47,7 @@ class InlineBlueprintLifecycleTest {
     }
 
     @Test
-    void createBlueprint_missingDownloadLinkFailsBeforeTheBlueprintIsCreated() {
+    void createWithBlueprint_missingDownloadLinkFailsBeforeTheBlueprintIsCreated() {
         CreateBlueprintRequest request = CreateBlueprintRequest.builder()
                 .serverSoftware("paper")
                 .minecraftVersion("1.21.11")
@@ -56,7 +56,7 @@ class InlineBlueprintLifecycleTest {
 
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
-                () -> lifecycleWithLink(null).createBlueprint("Lobby", request)
+                () -> lifecycleWithLink(null).createWithBlueprint(new StubBlueprintOwner("Lobby"), request)
         );
 
         assertEquals("No manifest download link found for software 'paper' and version '1.21.11'", failure.getMessage());

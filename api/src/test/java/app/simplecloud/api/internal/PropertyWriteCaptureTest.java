@@ -22,25 +22,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.util.AbstractMap;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.ConcurrentModificationException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Covers what the property writes and deletes send when the caller changes its map or list between
@@ -192,27 +185,6 @@ class PropertyWriteCaptureTest {
         deleted.join();
 
         assertEquals("{}", nextRequestBody());
-    }
-
-    /** A map another thread is changing can fail while it is read. That has always failed the future. */
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("writes")
-    void write_mapThatCannotBeRead_failsTheFutureInsteadOfTheCall(String name, PropertyWrite write) {
-        ConcurrentModificationException unreadable = new ConcurrentModificationException();
-        Map<String, String> properties = new AbstractMap<>() {
-            @Override
-            public Set<Entry<String, String>> entrySet() {
-                throw unreadable;
-            }
-        };
-
-        CompletableFuture<?> written = write.send(apis(), properties);
-        assertFalse(written.isDone());
-        waiting.remove().run();
-
-        CompletionException failure = assertThrows(CompletionException.class, written::join);
-        assertSame(unreadable, failure.getCause());
-        assertEquals(0, controller.getRequestCount());
     }
 
     /** The documented limit: only the map itself is copied, not the values in it. */

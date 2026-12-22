@@ -1,12 +1,10 @@
 package app.simplecloud.api.internal.web;
 
-import app.simplecloud.api.internal.ValueOrFailure;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,10 +21,9 @@ class SubmittedCollectionsTest {
         original.put(null, "value");
         original.put("a", null);
 
-        ValueOrFailure<Map<String, Object>> submitted = SubmittedCollections.copyMap(original);
+        Map<String, Object> copy = SubmittedCollections.copyMap(original);
         original.clear();
 
-        Map<String, Object> copy = submitted.getOrThrow();
         assertEquals(Arrays.asList("z", null, "a"), new ArrayList<>(copy.keySet()));
         assertEquals(Arrays.asList(nested, "value", null), new ArrayList<>(copy.values()));
         assertSame(nested, copy.get("z"));
@@ -34,7 +31,7 @@ class SubmittedCollectionsTest {
 
     @Test
     void missingCollection_staysNull() {
-        assertNull(SubmittedCollections.copyMap(null).getOrThrow());
-        assertNull(SubmittedCollections.copyList((List<String>) null).getOrThrow());
+        assertNull(SubmittedCollections.copyMap(null));
+        assertNull(SubmittedCollections.copyList(null));
     }
 }

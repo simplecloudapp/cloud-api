@@ -135,7 +135,7 @@ class ManifestServerUrlResolverTest {
                 .build();
         InlineBlueprintLifecycle lifecycle = new InlineBlueprintLifecycle(options, new BlueprintsApi(ApiClients.create(options)));
 
-        CloudApiException failure = assertThrows(CloudApiException.class, () -> lifecycle.createBlueprint("paper", paper("1.21.11")));
+        CloudApiException failure = assertThrows(CloudApiException.class, () -> lifecycle.createWithBlueprint(new StubBlueprintOwner("paper"), paper("1.21.11")));
 
         assertInstanceOf(UnknownHostException.class, failure.getCause());
         assertEquals(0, server.getRequestCount());

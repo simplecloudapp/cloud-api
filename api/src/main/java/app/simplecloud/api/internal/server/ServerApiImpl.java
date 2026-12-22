@@ -3,7 +3,6 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
@@ -138,9 +137,9 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties) {
-        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, Object> submittedProperties = SubmittedCollections.copyMap(properties);
         return requestRunner.call(() -> {
-            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
+            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ModelsPatchPropertiesResponse response = serversApi.patchServerProperties(networkId, id, request);
             invalidateServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
@@ -149,9 +148,9 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys) {
-        ValueOrFailure<List<String>> submittedKeys = SubmittedCollections.copyList(keys);
+        List<String> submittedKeys = SubmittedCollections.copyList(keys);
         return requestRunner.call(() -> {
-            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
+            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ModelsDeletePropertiesResponse response = serversApi.deleteServerProperties(networkId, id, request);
             invalidateServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);

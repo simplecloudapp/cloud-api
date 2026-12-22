@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
+import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
@@ -34,41 +35,18 @@ record ServerListRequest(
             return limitedTo(ServerCacheKeys.all(), null, null);
         }
 
-        List<String> serverGroupIds = copy(query.getServerGroupIds());
-        List<ServerState> states = copy(query.getStates());
-        String serverhostId = query.getServerhostId();
-        String persistentServerId = query.getPersistentServerId();
-        List<GroupServerType> serverGroupTypes = copy(query.getServerGroupTypes());
-        List<String> serverGroupNames = copy(query.getServerGroupNames());
-        List<String> serverGroupTags = copy(query.getServerGroupTags());
-        List<Integer> numericalIds = copy(query.getNumericalIds());
-        String sortBy = query.getSortBy();
-        String sortOrder = query.getSortOrder();
-
-        QueryKey cacheKey = ServerCacheKeys.byFilters(
-                serverGroupIds,
-                states,
-                serverhostId,
-                persistentServerId,
-                serverGroupTypes,
-                serverGroupNames,
-                serverGroupTags,
-                numericalIds,
-                sortBy,
-                sortOrder
-        );
         return new ServerListRequest(
-                cacheKey,
-                serverGroupIds,
-                states,
-                serverhostId,
-                persistentServerId,
-                serverGroupTypes,
-                serverGroupNames,
-                serverGroupTags,
-                numericalIds,
-                sortBy,
-                sortOrder
+                ServerCacheKeys.byQuery(query),
+                SubmittedCollections.copyFilter(query.getServerGroupIds()),
+                SubmittedCollections.copyFilter(query.getStates()),
+                query.getServerhostId(),
+                query.getPersistentServerId(),
+                SubmittedCollections.copyFilter(query.getServerGroupTypes()),
+                SubmittedCollections.copyFilter(query.getServerGroupNames()),
+                SubmittedCollections.copyFilter(query.getServerGroupTags()),
+                SubmittedCollections.copyFilter(query.getNumericalIds()),
+                query.getSortBy(),
+                query.getSortOrder()
         );
     }
 
@@ -102,10 +80,6 @@ record ServerListRequest(
                 && isNullOrEmpty(serverGroupTags)
                 && isNullOrBlank(sortBy)
                 && isNullOrBlank(sortOrder);
-    }
-
-    private static <T> @Nullable List<T> copy(@Nullable List<T> values) {
-        return values == null ? null : List.copyOf(values);
     }
 
     private static boolean hasOneValue(@Nullable List<?> values) {

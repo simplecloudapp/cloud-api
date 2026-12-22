@@ -1,8 +1,7 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.group.GroupServerType;
-import org.jetbrains.annotations.Nullable;
+import app.simplecloud.api.group.GroupQuery;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -48,11 +47,7 @@ public final class GroupCacheKeys {
         return QueryKey.of("groups");
     }
 
-    public static QueryKey byFilters(
-            @Nullable GroupServerType type,
-            @Nullable String tag,
-            @Nullable Integer limit
-    ) {
-        return QueryKey.of("groups", "query", type, tag, limit);
+    public static QueryKey byQuery(GroupQuery query) {
+        return QueryKey.of("groups", "query", query.getType(), query.getTag(), query.getLimit());
     }
 }

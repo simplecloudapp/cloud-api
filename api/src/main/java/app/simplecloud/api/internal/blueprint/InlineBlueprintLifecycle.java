@@ -18,13 +18,13 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Duration;
 
 /**
- * Creates and deletes the blueprint that belongs to a group or persistent server, together with that resource.
+ * Creates and deletes the blueprint that belongs to a group or persistent server, together with its owner.
  */
 public final class InlineBlueprintLifecycle {
     private static final Duration DELETE_RETRY_DELAY = Duration.ofMillis(200);
     private static final int DELETE_MAX_ATTEMPTS = 3;
-    private static final Duration RECONCILE_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int RECONCILE_MAX_ATTEMPTS = 3;
+    private static final Duration OWNER_LOOKUP_RETRY_DELAY = Duration.ofMillis(200);
+    private static final int OWNER_LOOKUP_MAX_ATTEMPTS = 3;
 
     private final CloudApiOptions options;
     private final BlueprintsApi blueprintsApi;
@@ -60,10 +60,27 @@ public final class InlineBlueprintLifecycle {
     }
 
     /**
+     * Creates the blueprint, then its owner. If the owner was not created, deletes the blueprint again.
+     *
+     * @throws ApiException if the owner could not be created. If looking for the owner failed too, the blueprint is
+     * kept and that failure is added as suppressed.
+     * @throws CloudApiException if the owner was not created and its blueprint could not be deleted either
+     */
+    public <T> T createWithBlueprint(BlueprintOwner<T> owner, CreateBlueprintRequest blueprint) throws ApiException {
+        String blueprintId = createBlueprint(owner.getName(), blueprint);
+        try {
+            return owner.createWithBlueprint(blueprintId);
+        } catch (ApiException createFailure) {
+            cleanUpFailedCreation(owner, blueprintId, createFailure);
+            throw createFailure;
+        }
+    }
+
+    /**
      * Creates the blueprint and returns its ID. Looks up the download link in the server version manifest first
      * if the request names a software and version but no server URL.
      */
-    public String createBlueprint(String blueprintName, CreateBlueprintRequest request) throws ApiException {
+    private String createBlueprint(String blueprintName, CreateBlueprintRequest request) throws ApiException {
         String serverUrl = resolveServerUrl(request);
         ModelsCreateBlueprintRequest apiRequest = mapCreateRequest(blueprintName, request, serverUrl);
         ModelsCreateBlueprintResponse response = blueprintsApi.createBlueprint(options.getNetworkId(), apiRequest);
@@ -112,43 +129,54 @@ public final class InlineBlueprintLifecycle {
         }
     }
 
-    /**
-     * Finds out whether a failed create request left no resource behind. If the failure alone doesn't tell, looks
-     * for the resource several times, with a wait in between.
-     *
-     * @return false if the resource exists, or if the lookup failed. A lookup failure is added to
-     * {@code createFailure} as suppressed.
-     */
-    public boolean confirmNotCreated(ApiException createFailure, CreatedResourceCheck createdResourceCheck) {
-        if (!mayHaveCreatedResource(createFailure)) {
-            return true;
-        }
-
+    private void cleanUpFailedCreation(BlueprintOwner<?> owner, String blueprintId, ApiException createFailure) {
+        boolean ownerExists;
         try {
-            boolean resourceExists = waitForResource(createdResourceCheck);
-            return !resourceExists;
+            ownerExists = checkOwnerExists(owner, blueprintId, createFailure);
         } catch (ApiException lookupFailure) {
             createFailure.addSuppressed(ApiErrors.from(lookupFailure));
-            return false;
+            return;
         } catch (RuntimeException lookupFailure) {
             createFailure.addSuppressed(lookupFailure);
-            return false;
+            return;
+        }
+
+        if (!ownerExists) {
+            rollBackBlueprint(owner.getKind(), blueprintId, createFailure);
         }
     }
 
+    /** Looks several times, because the controller can briefly miss an owner that was just created. */
+    private boolean checkOwnerExists(
+            BlueprintOwner<?> owner,
+            String blueprintId,
+            ApiException createFailure
+    ) throws ApiException {
+        if (!mayHaveCreatedOwner(createFailure)) {
+            return false;
+        }
+        for (int attempt = 1; attempt < OWNER_LOOKUP_MAX_ATTEMPTS; attempt++) {
+            boolean ownerExists = owner.existsWithBlueprint(blueprintId);
+            if (ownerExists) {
+                return true;
+            }
+            sleepQuietly(OWNER_LOOKUP_RETRY_DELAY);
+        }
+        return owner.existsWithBlueprint(blueprintId);
+    }
+
     /**
-     * Deletes the inline blueprint of a resource that was not created.
+     * Deletes the blueprint of an owner that was not created.
      *
-     * @param resourceKind names the resource in the failure message, for example {@code "group"}
      * @throws CloudApiException if the blueprint could not be deleted, with {@code createFailure} as the cause
      */
-    public void rollBackBlueprint(String resourceKind, String blueprintId, ApiException createFailure) {
+    private void rollBackBlueprint(String ownerKind, String blueprintId, ApiException createFailure) {
         try {
             deleteBlueprintIfUnused(blueprintId);
         } catch (ApiException deleteFailure) {
             createFailure.addSuppressed(deleteFailure);
             CloudApiException rollbackFailure = ApiErrors.from(
-                    "Failed to create " + resourceKind + " and rollback inline blueprint " + blueprintId,
+                    "Failed to create " + ownerKind + " and rollback inline blueprint " + blueprintId,
                     createFailure
             );
             rollbackFailure.addSuppressed(deleteFailure);
@@ -156,26 +184,13 @@ public final class InlineBlueprintLifecycle {
         }
     }
 
-    private boolean mayHaveCreatedResource(ApiException createFailure) {
+    private boolean mayHaveCreatedOwner(ApiException createFailure) {
         int statusCode = createFailure.getCode();
         return statusCode <= 0 || statusCode == 408 || statusCode >= 500;
     }
 
     private boolean isRetryable(int statusCode) {
         return statusCode <= 0 || statusCode == 408 || statusCode == 429 || statusCode >= 500;
-    }
-
-    private boolean waitForResource(CreatedResourceCheck createdResourceCheck) throws ApiException {
-        for (int attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt++) {
-            boolean resourceExists = createdResourceCheck.resourceExists();
-            if (resourceExists) {
-                return true;
-            }
-            if (attempt < RECONCILE_MAX_ATTEMPTS) {
-                sleepQuietly(RECONCILE_RETRY_DELAY);
-            }
-        }
-        return false;
     }
 
     private ModelsCreateBlueprintRequest mapCreateRequest(
@@ -256,13 +271,5 @@ public final class InlineBlueprintLifecycle {
     @FunctionalInterface
     public interface ServerUrlResolver {
         @Nullable String resolve(String software, String version);
-    }
-
-    /**
-     * Checks whether the resource that references the inline blueprint exists.
-     */
-    @FunctionalInterface
-    public interface CreatedResourceCheck {
-        boolean resourceExists() throws ApiException;
     }
 }

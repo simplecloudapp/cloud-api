@@ -1,9 +1,8 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.group.GroupServerType;
-import app.simplecloud.api.server.ServerState;
-import org.jetbrains.annotations.Nullable;
+import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.server.ServerQuery;
 
 import java.util.List;
 
@@ -47,30 +46,19 @@ public final class ServerCacheKeys {
         return QueryKey.of("servers", "group", groupName);
     }
 
-    /** The lists must be immutable, because the key hashes them once. */
-    public static QueryKey byFilters(
-            @Nullable List<String> serverGroupIds,
-            @Nullable List<ServerState> states,
-            @Nullable String serverhostId,
-            @Nullable String persistentServerId,
-            @Nullable List<GroupServerType> serverGroupTypes,
-            @Nullable List<String> serverGroupNames,
-            @Nullable List<String> serverGroupTags,
-            @Nullable List<Integer> numericalIds,
-            @Nullable String sortBy,
-            @Nullable String sortOrder
-    ) {
+    /** Copies the lists of the query, because the key hashes them once. */
+    public static QueryKey byQuery(ServerQuery query) {
         return QueryKey.of("servers", "query",
-                serverGroupIds,
-                states,
-                serverhostId,
-                persistentServerId,
-                serverGroupTypes,
-                serverGroupNames,
-                serverGroupTags,
-                numericalIds,
-                sortBy,
-                sortOrder
+                SubmittedCollections.copyFilter(query.getServerGroupIds()),
+                SubmittedCollections.copyFilter(query.getStates()),
+                query.getServerhostId(),
+                query.getPersistentServerId(),
+                SubmittedCollections.copyFilter(query.getServerGroupTypes()),
+                SubmittedCollections.copyFilter(query.getServerGroupNames()),
+                SubmittedCollections.copyFilter(query.getServerGroupTags()),
+                SubmittedCollections.copyFilter(query.getNumericalIds()),
+                query.getSortBy(),
+                query.getSortOrder()
         );
     }
 }

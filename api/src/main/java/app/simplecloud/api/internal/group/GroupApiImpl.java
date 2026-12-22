@@ -10,10 +10,8 @@ import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupStartQueue;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
-import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
-import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
@@ -137,34 +135,12 @@ public class GroupApiImpl implements GroupApi {
         if (inlineBlueprint == null) {
             response = serverGroupsApi.createServerGroup(networkId, groupRequest);
         } else {
-            response = createGroupWithInlineBlueprint(groupRequest, inlineBlueprint);
+            NewGroup newGroup = new NewGroup(serverGroupsApi, networkId, groupRequest, httpGroupReader);
+            response = inlineBlueprintLifecycle.createWithBlueprint(newGroup, inlineBlueprint);
         }
 
         invalidateGroupLookups();
         return writeMapper.mapCreatedGroup(response);
-    }
-
-    private ModelsCreateServerGroupResponse createGroupWithInlineBlueprint(
-            ModelsCreateServerGroupRequest groupRequest,
-            CreateBlueprintRequest inlineBlueprint
-    ) throws ApiException {
-        String name = groupRequest.getName();
-        String blueprintId = inlineBlueprintLifecycle.createBlueprint(name, inlineBlueprint);
-        groupRequest.setSource(RequestConfigMapper.mapBlueprintSource(blueprintId));
-
-        try {
-            return serverGroupsApi.createServerGroup(networkId, groupRequest);
-        } catch (ApiException createFailure) {
-            boolean confirmedNotCreated = inlineBlueprintLifecycle.confirmNotCreated(
-                    createFailure,
-                    () -> httpGroupReader.groupExistsWithBlueprint(name, blueprintId)
-            );
-            if (confirmedNotCreated) {
-                // If this also fails, the caller gets the rollback error with createFailure as its cause.
-                inlineBlueprintLifecycle.rollBackBlueprint("group", blueprintId, createFailure);
-            }
-            throw createFailure;
-        }
     }
 
     @Override
@@ -199,9 +175,9 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties) {
-        ValueOrFailure<Map<String, Object>> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, Object> submittedProperties = SubmittedCollections.copyMap(properties);
         return requestRunner.call(() -> {
-            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties.getOrThrow());
+            ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(networkId, id, request);
             invalidateEditedGroup(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
@@ -210,9 +186,9 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys) {
-        ValueOrFailure<List<String>> submittedKeys = SubmittedCollections.copyList(keys);
+        List<String> submittedKeys = SubmittedCollections.copyList(keys);
         return requestRunner.call(() -> {
-            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys.getOrThrow());
+            ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(networkId, id, request);
             invalidateEditedGroup(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
