@@ -35,20 +35,20 @@ class CacheInvalidatorTest {
     private static final long LONG_WINDOW_MS = 60_000;
     private static final long SHORT_WINDOW_MS = 50;
 
-    private static final Set<QueryKey> SERVER_LIST_PATTERNS = Set.of(
+    private static final Set<QueryKey> OUTDATED_BY_SERVER = Set.of(
             QueryKey.of("servers"),
             QueryKey.of("server", "numerical")
     );
-    private static final Set<QueryKey> GROUP_LIST_PATTERNS = Set.of(
+    /** Servers embed their group or persistent server, so a change of either outdates every server entry. */
+    private static final Set<QueryKey> OUTDATED_BY_GROUP = Set.of(
             QueryKey.of("groups"),
-            QueryKey.of("group", "name")
+            QueryKey.of("group", "name"),
+            QueryKey.of("servers"),
+            QueryKey.of("server")
     );
-    private static final Set<QueryKey> PERSISTENT_SERVER_LIST_PATTERNS = Set.of(
+    private static final Set<QueryKey> OUTDATED_BY_PERSISTENT_SERVER = Set.of(
             QueryKey.of("persistentServers"),
-            QueryKey.of("persistentServer", "name")
-    );
-    /** Servers embed their group or persistent server, so an edit of either outdates every server entry. */
-    private static final Set<QueryKey> ALL_SERVER_PATTERNS = Set.of(
+            QueryKey.of("persistentServer", "name"),
             QueryKey.of("servers"),
             QueryKey.of("server")
     );
@@ -62,25 +62,20 @@ class CacheInvalidatorTest {
         Set<QueryKey> groupKey = Set.of(QueryKey.of("group", "getServerGroupId"));
         Set<QueryKey> persistentServerKey = Set.of(QueryKey.of("persistentServer", "getPersistentServerId"));
         return Stream.of(
-                Arguments.of("server.onStarted", serverKey, SERVER_LIST_PATTERNS),
-                Arguments.of("server.onStopped", serverKey, SERVER_LIST_PATTERNS),
-                Arguments.of("server.onStateChanged", serverKey, SERVER_LIST_PATTERNS),
-                Arguments.of("server.onDeleted", serverKey, SERVER_LIST_PATTERNS),
-                Arguments.of("server.onUpdated", serverKey, SERVER_LIST_PATTERNS),
-                Arguments.of("group.onCreated", groupKey, GROUP_LIST_PATTERNS),
-                Arguments.of("group.onUpdated", groupKey, union(GROUP_LIST_PATTERNS, ALL_SERVER_PATTERNS)),
-                Arguments.of("group.onDeleted", groupKey, GROUP_LIST_PATTERNS),
-                Arguments.of("persistentServer.onCreated", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS),
-                Arguments.of("persistentServer.onStarted", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS),
-                Arguments.of("persistentServer.onStopped", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS),
-                Arguments.of("persistentServer.onUpdated", persistentServerKey,
-                        union(PERSISTENT_SERVER_LIST_PATTERNS, ALL_SERVER_PATTERNS)),
-                Arguments.of("persistentServer.onDeleted", persistentServerKey, PERSISTENT_SERVER_LIST_PATTERNS)
+                Arguments.of("server.onStarted", serverKey, OUTDATED_BY_SERVER),
+                Arguments.of("server.onStopped", serverKey, OUTDATED_BY_SERVER),
+                Arguments.of("server.onStateChanged", serverKey, OUTDATED_BY_SERVER),
+                Arguments.of("server.onDeleted", serverKey, OUTDATED_BY_SERVER),
+                Arguments.of("server.onUpdated", serverKey, OUTDATED_BY_SERVER),
+                Arguments.of("group.onCreated", groupKey, OUTDATED_BY_GROUP),
+                Arguments.of("group.onUpdated", groupKey, OUTDATED_BY_GROUP),
+                Arguments.of("group.onDeleted", groupKey, OUTDATED_BY_GROUP),
+                Arguments.of("persistentServer.onCreated", persistentServerKey, OUTDATED_BY_PERSISTENT_SERVER),
+                Arguments.of("persistentServer.onStarted", persistentServerKey, OUTDATED_BY_PERSISTENT_SERVER),
+                Arguments.of("persistentServer.onStopped", persistentServerKey, OUTDATED_BY_PERSISTENT_SERVER),
+                Arguments.of("persistentServer.onUpdated", persistentServerKey, OUTDATED_BY_PERSISTENT_SERVER),
+                Arguments.of("persistentServer.onDeleted", persistentServerKey, OUTDATED_BY_PERSISTENT_SERVER)
         );
-    }
-
-    private static Set<QueryKey> union(Set<QueryKey> first, Set<QueryKey> second) {
-        return Stream.concat(first.stream(), second.stream()).collect(Collectors.toSet());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -125,7 +120,7 @@ class CacheInvalidatorTest {
         listener.shutdown();
 
         assertEquals(List.of(QueryKey.of("server", "getServerId")), cache.invalidations);
-        assertEquals(SERVER_LIST_PATTERNS.size(), cache.patternInvalidations.size());
+        assertEquals(OUTDATED_BY_SERVER.size(), cache.patternInvalidations.size());
     }
 
     /**

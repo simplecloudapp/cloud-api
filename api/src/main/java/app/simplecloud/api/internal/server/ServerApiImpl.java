@@ -117,8 +117,8 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Server> updateServer(String id, UpdateServerRequest request) {
         return requestRunner.call(() -> {
             Server server = patchServer(id, request);
+            invalidateServer(id);
             cache.set(ServerCacheKeys.byId(id), server);
-            invalidateServerListAndNumericalIdEntries();
             return server;
         });
     }
@@ -159,10 +159,6 @@ public class ServerApiImpl implements ServerApi {
 
     private void invalidateServer(String id) {
         cache.invalidate(ServerCacheKeys.byId(id));
-        invalidateServerListAndNumericalIdEntries();
-    }
-
-    private void invalidateServerListAndNumericalIdEntries() {
-        ServerCacheKeys.LIST_AND_NUMERICAL_ID_PATTERNS.forEach(cache::invalidateAll);
+        ServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 }

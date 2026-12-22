@@ -5,7 +5,6 @@ import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
  * Names the cache entries that hold persistent servers. Callers of the public cache rely on these
@@ -14,24 +13,15 @@ import java.util.stream.Stream;
 public final class PersistentServerCacheKeys {
 
     /**
-     * Patterns for every list and every entry by name. A new or changed persistent server can enter
-     * or leave any of them.
+     * Patterns for every entry that a new, changed or deleted persistent server can leave outdated, besides its own.
+     * Servers are among them, because each one embeds the persistent server it runs from.
      */
-    public static final List<QueryKey> LIST_AND_NAME_PATTERNS = List.of(
+    public static final List<QueryKey> OUTDATED_BY_CHANGE = List.of(
             QueryKey.of("persistentServers"),
-            QueryKey.of("persistentServer", "name")
+            QueryKey.of("persistentServer", "name"),
+            QueryKey.of("servers"),
+            QueryKey.of("server")
     );
-
-    /**
-     * Patterns for every entry that an edited persistent server can leave outdated, besides its own. Servers
-     * are among them, because each one embeds the persistent server it runs from. Creating or deleting a
-     * persistent server leaves them alone: a new one has no servers yet, and the controller refuses to delete
-     * one that still has servers.
-     */
-    public static final List<QueryKey> OUTDATED_BY_EDIT = Stream.concat(
-            LIST_AND_NAME_PATTERNS.stream(),
-            ServerCacheKeys.ALL_ENTRIES.stream()
-    ).toList();
 
     private PersistentServerCacheKeys() {
     }

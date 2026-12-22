@@ -138,7 +138,7 @@ public class GroupApiImpl implements GroupApi {
             response = createGroupWithBlueprint(groupRequest, inlineBlueprint);
         }
 
-        invalidateGroupListAndNameEntries();
+        invalidateGroup(response.getServerGroupId());
         return groupHttpMapper.mapCreatedGroup(response);
     }
 
@@ -163,7 +163,7 @@ public class GroupApiImpl implements GroupApi {
             ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(networkId, id, patch);
             Group group = groupHttpMapper.mapUpdatedGroup(response);
 
-            invalidateEditedGroup(id);
+            invalidateGroup(id);
             cache.set(GroupCacheKeys.byId(id), group);
             return group;
         });
@@ -175,8 +175,7 @@ public class GroupApiImpl implements GroupApi {
             String blueprintId = httpGroupReader.findGroupBlueprintId(id);
 
             serverGroupsApi.deleteServerGroup(networkId, id);
-            cache.invalidate(GroupCacheKeys.byId(id));
-            invalidateGroupListAndNameEntries();
+            invalidateGroup(id);
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the group stays deleted.
@@ -191,7 +190,7 @@ public class GroupApiImpl implements GroupApi {
         return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(networkId, id, request);
-            invalidateEditedGroup(id);
+            invalidateGroup(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
@@ -202,7 +201,7 @@ public class GroupApiImpl implements GroupApi {
         return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(networkId, id, request);
-            invalidateEditedGroup(id);
+            invalidateGroup(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
@@ -240,12 +239,8 @@ public class GroupApiImpl implements GroupApi {
         }
     }
 
-    private void invalidateEditedGroup(String id) {
+    private void invalidateGroup(String id) {
         cache.invalidate(GroupCacheKeys.byId(id));
-        GroupCacheKeys.OUTDATED_BY_EDIT.forEach(cache::invalidateAll);
-    }
-
-    private void invalidateGroupListAndNameEntries() {
-        GroupCacheKeys.LIST_AND_NAME_PATTERNS.forEach(cache::invalidateAll);
+        GroupCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 }

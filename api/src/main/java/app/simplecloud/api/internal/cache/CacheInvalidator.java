@@ -64,7 +64,7 @@ public class CacheInvalidator {
 
     private void subscribeToGroupEvents(GroupEventApi events) {
         subscriptions.add(events.onCreated(event -> queueGroupInvalidation(event.getServerGroupId())));
-        subscriptions.add(events.onUpdated(event -> queueEditedGroupInvalidation(event.getServerGroupId())));
+        subscriptions.add(events.onUpdated(event -> queueGroupInvalidation(event.getServerGroupId())));
         subscriptions.add(events.onDeleted(event -> queueGroupInvalidation(event.getServerGroupId())));
     }
 
@@ -72,33 +72,22 @@ public class CacheInvalidator {
         subscriptions.add(events.onCreated(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
         subscriptions.add(events.onStarted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
         subscriptions.add(events.onStopped(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
-        subscriptions.add(events.onUpdated(event -> queueEditedPersistentServerInvalidation(event.getPersistentServerId())));
+        subscriptions.add(events.onUpdated(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
         subscriptions.add(events.onDeleted(event -> queuePersistentServerInvalidation(event.getPersistentServerId())));
     }
 
     private void queueServerInvalidation(String serverId) {
-        queueInvalidation(ServerCacheKeys.byId(serverId), ServerCacheKeys.LIST_AND_NUMERICAL_ID_PATTERNS);
+        queueInvalidation(ServerCacheKeys.byId(serverId), ServerCacheKeys.OUTDATED_BY_CHANGE);
     }
 
     private void queueGroupInvalidation(String groupId) {
-        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.LIST_AND_NAME_PATTERNS);
-    }
-
-    private void queueEditedGroupInvalidation(String groupId) {
-        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.OUTDATED_BY_EDIT);
+        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.OUTDATED_BY_CHANGE);
     }
 
     private void queuePersistentServerInvalidation(String persistentServerId) {
         queueInvalidation(
                 PersistentServerCacheKeys.byId(persistentServerId),
-                PersistentServerCacheKeys.LIST_AND_NAME_PATTERNS
-        );
-    }
-
-    private void queueEditedPersistentServerInvalidation(String persistentServerId) {
-        queueInvalidation(
-                PersistentServerCacheKeys.byId(persistentServerId),
-                PersistentServerCacheKeys.OUTDATED_BY_EDIT
+                PersistentServerCacheKeys.OUTDATED_BY_CHANGE
         );
     }
 

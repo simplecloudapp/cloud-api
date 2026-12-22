@@ -142,7 +142,7 @@ class ResourceApiCacheTest {
         Set<QueryKey> groupListsAndNames = Set.of(QueryKey.of("groups"), QueryKey.of("group", "name", "Lobby"));
         Set<QueryKey> persistentServerListsAndNames = Set.of(
                 QueryKey.of("persistentServers"), QueryKey.of("persistentServer", "name", "Lobby"));
-        // Every server embeds its group or persistent server, so an edit of either outdates all of them.
+        // Every server embeds its group or persistent server, so a change of either outdates all of them.
         Set<QueryKey> allServers = with(serverListsAndNumericalIds, server, QueryKey.of("server", "other-id"));
         return Stream.of(
                 write("stop server", apis -> apis.server().stopServer(ID), with(serverListsAndNumericalIds, server)),
@@ -152,10 +152,10 @@ class ResourceApiCacheTest {
                         with(serverListsAndNumericalIds, server)),
                 write("delete server properties", apis -> apis.server().deleteServerProperties(ID, List.of("key")),
                         with(serverListsAndNumericalIds, server)),
-                write("create group", apis -> apis.group().createGroup(new CreateGroupRequest("Lobby")), groupListsAndNames),
+                write("create group", apis -> apis.group().createGroup(new CreateGroupRequest("Lobby")), union(groupListsAndNames, allServers)),
                 write("update group", apis -> apis.group().updateGroup(ID, UpdateGroupRequest.builder().build()),
                         union(groupListsAndNames, allServers)),
-                write("delete group", apis -> apis.group().deleteGroup(ID), with(groupListsAndNames, group)),
+                write("delete group", apis -> apis.group().deleteGroup(ID), union(with(groupListsAndNames, group), allServers)),
                 write("update group properties", apis -> apis.group().updateGroupProperties(ID, Map.of()),
                         union(with(groupListsAndNames, group), allServers)),
                 write("delete group properties", apis -> apis.group().deleteGroupProperties(ID, List.of("key")),
@@ -163,9 +163,9 @@ class ResourceApiCacheTest {
                 write("create persistent server",
                         apis -> apis.persistentServer().createPersistentServer(
                                 CreatePersistentServerRequest.builder().name("Lobby").build()),
-                        persistentServerListsAndNames),
+                        union(persistentServerListsAndNames, allServers)),
                 write("delete persistent server", apis -> apis.persistentServer().deletePersistentServer(ID),
-                        with(persistentServerListsAndNames, persistentServer)),
+                        union(with(persistentServerListsAndNames, persistentServer), allServers)),
                 // The update caches the persistent server from its answer under its ID.
                 write("update persistent server",
                         apis -> apis.persistentServer().updatePersistentServer(

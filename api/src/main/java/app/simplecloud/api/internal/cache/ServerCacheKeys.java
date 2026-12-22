@@ -12,19 +12,10 @@ import java.util.List;
  */
 public final class ServerCacheKeys {
 
-    /**
-     * Patterns for every list and every entry by numerical ID. A new or changed server can enter or
-     * leave any of them.
-     */
-    public static final List<QueryKey> LIST_AND_NUMERICAL_ID_PATTERNS = List.of(
+    /** Patterns for every entry that a new, changed or deleted server can leave outdated, besides its own. */
+    public static final List<QueryKey> OUTDATED_BY_CHANGE = List.of(
             QueryKey.of("servers"),
             QueryKey.of("server", "numerical")
-    );
-
-    /** Patterns for every entry that holds a server. */
-    static final List<QueryKey> ALL_ENTRIES = List.of(
-            QueryKey.of("servers"),
-            QueryKey.of("server")
     );
 
     private ServerCacheKeys() {

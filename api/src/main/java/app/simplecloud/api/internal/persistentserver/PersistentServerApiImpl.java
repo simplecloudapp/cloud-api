@@ -138,7 +138,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             response = createPersistentServerWithBlueprint(serverRequest, inlineBlueprint);
         }
 
-        invalidatePersistentServerListAndNameEntries();
+        invalidatePersistentServer(response.getPersistentServerId());
         return persistentServerHttpMapper.mapCreatedPersistentServer(response);
     }
 
@@ -163,7 +163,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             ModelsUpdatePersistentServerResponse response = persistentServersApi.patchPersistentServer(networkId, id, patch);
             PersistentServer persistentServer = persistentServerHttpMapper.mapUpdatedPersistentServer(response);
 
-            invalidateEditedPersistentServer(id);
+            invalidatePersistentServer(id);
             cache.set(PersistentServerCacheKeys.byId(id), persistentServer);
             return persistentServer;
         });
@@ -175,8 +175,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             String blueprintId = httpPersistentServerReader.findPersistentServerBlueprintId(id);
 
             persistentServersApi.deletePersistentServer(networkId, id);
-            cache.invalidate(PersistentServerCacheKeys.byId(id));
-            invalidatePersistentServerListAndNameEntries();
+            invalidatePersistentServer(id);
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the persistent server stays deleted.
@@ -195,7 +194,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                     id,
                     request
             );
-            invalidateEditedPersistentServer(id);
+            invalidatePersistentServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
@@ -210,17 +209,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                     id,
                     request
             );
-            invalidateEditedPersistentServer(id);
+            invalidatePersistentServer(id);
             return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
         });
     }
 
-    private void invalidateEditedPersistentServer(String id) {
+    private void invalidatePersistentServer(String id) {
         cache.invalidate(PersistentServerCacheKeys.byId(id));
-        PersistentServerCacheKeys.OUTDATED_BY_EDIT.forEach(cache::invalidateAll);
-    }
-
-    private void invalidatePersistentServerListAndNameEntries() {
-        PersistentServerCacheKeys.LIST_AND_NAME_PATTERNS.forEach(cache::invalidateAll);
+        PersistentServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 }

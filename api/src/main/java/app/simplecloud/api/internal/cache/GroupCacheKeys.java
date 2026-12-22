@@ -4,7 +4,6 @@ import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupQuery;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
  * Names the cache entries that hold groups. Callers of the public cache rely on these keys, so
@@ -13,24 +12,15 @@ import java.util.stream.Stream;
 public final class GroupCacheKeys {
 
     /**
-     * Patterns for every list and every entry by name. A new or changed group can enter or leave
-     * any of them.
+     * Patterns for every entry that a new, changed or deleted group can leave outdated, besides its own.
+     * Servers are among them, because each one embeds the group it runs from.
      */
-    public static final List<QueryKey> LIST_AND_NAME_PATTERNS = List.of(
+    public static final List<QueryKey> OUTDATED_BY_CHANGE = List.of(
             QueryKey.of("groups"),
-            QueryKey.of("group", "name")
+            QueryKey.of("group", "name"),
+            QueryKey.of("servers"),
+            QueryKey.of("server")
     );
-
-    /**
-     * Patterns for every entry that an edited group can leave outdated, besides its own. Servers
-     * are among them, because each one embeds the group it runs from. Creating or deleting a
-     * group leaves them alone: a new one has no servers yet, and the controller refuses to delete
-     * one that still has servers.
-     */
-    public static final List<QueryKey> OUTDATED_BY_EDIT = Stream.concat(
-            LIST_AND_NAME_PATTERNS.stream(),
-            ServerCacheKeys.ALL_ENTRIES.stream()
-    ).toList();
 
     private GroupCacheKeys() {
     }
