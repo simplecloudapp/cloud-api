@@ -83,7 +83,7 @@ public class CloudApiImpl implements CloudApi {
         return playerApi;
     }
 
-    /** For the platform modules. Its subscriptions end when this client closes. */
+    /** For the platform modules. Its subscriptions end when this CloudApi closes. */
     public NatsClient getNatsClient() {
         return resources.getNatsClient();
     }

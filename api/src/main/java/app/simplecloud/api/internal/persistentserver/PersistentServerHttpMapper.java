@@ -29,19 +29,19 @@ final class PersistentServerHttpMapper {
             CreatePersistentServerRequest request,
             WorkflowsConfig workflows
     ) {
-        GroupServerType type = RequestDefaults.typeOrDefault(request.getType());
+        GroupServerType type = RequestDefaults.applyTypeDefault(request.getType());
 
         ModelsCreatePersistentServerRequest result = new ModelsCreatePersistentServerRequest();
         result.setName(request.getName());
         result.setType(ModelsCreatePersistentServerRequest.TypeEnum.valueOf(type.name()));
         result.setMinMemory(request.getMinMemory());
         result.setMaxMemory(request.getMaxMemory());
-        result.setMaxPlayers(RequestDefaults.maxPlayersOrDefault(request.getMaxPlayers()));
-        result.setActive(RequestDefaults.activeOrDefault(request.getActive()));
+        result.setMaxPlayers(RequestDefaults.applyMaxPlayersDefault(request.getMaxPlayers()));
+        result.setActive(RequestDefaults.applyActiveDefault(request.getActive()));
         result.setPriority(request.getPriority());
         result.setServerhostId(request.getServerhostId());
-        result.setProperties(RequestDefaults.propertiesOrDefault(request.getProperties()));
-        result.setTags(RequestDefaults.tagsOrDefault(request.getName(), request.getTags()));
+        result.setProperties(RequestDefaults.applyPropertiesDefault(request.getProperties()));
+        result.setTags(RequestDefaults.applyTagsDefault(request.getName(), request.getTags()));
         result.setWorkflows(RequestConfigMapper.mapWorkflows(workflows));
         if (request.getSource() != null) {
             result.setSource(RequestConfigMapper.mapSource(request.getSource()));

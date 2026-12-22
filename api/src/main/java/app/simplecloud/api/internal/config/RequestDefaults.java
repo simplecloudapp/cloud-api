@@ -37,23 +37,23 @@ public final class RequestDefaults {
     private RequestDefaults() {
     }
 
-    public static GroupServerType typeOrDefault(@Nullable GroupServerType type) {
+    public static GroupServerType applyTypeDefault(@Nullable GroupServerType type) {
         return type != null ? type : GroupServerType.SERVER;
     }
 
-    public static int maxPlayersOrDefault(@Nullable Integer maxPlayers) {
+    public static int applyMaxPlayersDefault(@Nullable Integer maxPlayers) {
         return maxPlayers != null ? maxPlayers : DEFAULT_MAX_PLAYERS;
     }
 
-    public static boolean activeOrDefault(@Nullable Boolean active) {
+    public static boolean applyActiveDefault(@Nullable Boolean active) {
         return active != null ? active : true;
     }
 
-    public static Map<String, Object> propertiesOrDefault(@Nullable Map<String, Object> properties) {
+    public static Map<String, Object> applyPropertiesDefault(@Nullable Map<String, Object> properties) {
         return properties != null ? properties : Map.of();
     }
 
-    public static List<String> tagsOrDefault(String entityName, @Nullable List<String> tags) {
+    public static List<String> applyTagsDefault(String entityName, @Nullable List<String> tags) {
         if (tags != null && !tags.isEmpty()) {
             return List.copyOf(tags);
         }

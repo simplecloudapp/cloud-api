@@ -29,11 +29,11 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
     private final ProxyPlayers proxyPlayers;
     private final FailureLog failureLog;
     // Players whose login the controller accepted; only their primary groups are stored.
-    private final Set<UUID> registeredPlayers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> synchronizedPlayers = ConcurrentHashMap.newKeySet();
     // The primary group last stored in each player's cloud properties.
     private final Map<UUID, String> storedPrimaryGroups = new ConcurrentHashMap<>();
-    // Each player's newest store that has not finished. The next one starts after it.
-    private final Map<UUID, CompletableFuture<Void>> unfinishedStores = new ConcurrentHashMap<>();
+    // Each player's last update that has not finished. The next one starts after it.
+    private final Map<UUID, CompletableFuture<Void>> lastUpdates = new ConcurrentHashMap<>();
 
     private EventSubscription<UserDataRecalculateEvent> subscription;
     private volatile boolean running;
@@ -59,7 +59,7 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
         subscription = luckPerms.getEventBus().subscribe(
                 plugin,
                 UserDataRecalculateEvent.class,
-                event -> storePrimaryGroup(event.getUser().getUniqueId())
+                event -> queueUpdate(event.getUser().getUniqueId())
         );
         running = true;
     }
@@ -71,7 +71,7 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
             subscription.close();
             subscription = null;
         }
-        registeredPlayers.clear();
+        synchronizedPlayers.clear();
         storedPrimaryGroups.clear();
     }
 
@@ -80,31 +80,34 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
         if (!running || !isOnline(playerId)) {
             return;
         }
-        registeredPlayers.add(playerId);
-        storePrimaryGroup(playerId);
+        synchronizedPlayers.add(playerId);
+        queueUpdate(playerId);
     }
 
     @Override
     public void stopSynchronizing(UUID playerId) {
-        registeredPlayers.remove(playerId);
+        synchronizedPlayers.remove(playerId);
         storedPrimaryGroups.remove(playerId);
     }
 
-    /** Stores for one player run one after another, so the group they have last is also stored last. */
-    private synchronized void storePrimaryGroup(UUID playerId) {
+    /** Updates for one player run one after another, so the group they have last is also stored last. */
+    private synchronized void queueUpdate(UUID playerId) {
         if (!shouldSynchronize(playerId)) {
             return;
         }
-        CompletableFuture<Void> previousStore =
-                unfinishedStores.getOrDefault(playerId, CompletableFuture.completedFuture(null));
-        CompletableFuture<Void> store = previousStore
-                .thenCompose(ignored -> storeCurrentPrimaryGroup(playerId))
-                .exceptionally(failure -> logFailedStore(playerId, failure));
-        unfinishedStores.put(playerId, store);
-        store.thenRun(() -> unfinishedStores.remove(playerId, store));
+        CompletableFuture<Void> previousUpdate =
+                lastUpdates.getOrDefault(playerId, CompletableFuture.completedFuture(null));
+        CompletableFuture<Void> update = previousUpdate
+                .thenCompose(ignored -> updatePrimaryGroup(playerId))
+                .exceptionally(failure -> {
+                    failureLog.logFailure("Failed to synchronize the LuckPerms primary group of " + playerId, failure);
+                    return null;
+                });
+        lastUpdates.put(playerId, update);
+        update.thenRun(() -> lastUpdates.remove(playerId, update));
     }
 
-    private CompletableFuture<Void> storeCurrentPrimaryGroup(UUID playerId) {
+    private CompletableFuture<Void> updatePrimaryGroup(UUID playerId) {
         User user = luckPerms.getUserManager().getUser(playerId);
         if (user == null || !shouldSynchronize(playerId)) {
             return CompletableFuture.completedFuture(null);
@@ -137,13 +140,8 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
         }
     }
 
-    private Void logFailedStore(UUID playerId, Throwable failure) {
-        failureLog.logFailure("Failed to synchronize the LuckPerms primary group of " + playerId, failure);
-        return null;
-    }
-
     private boolean shouldSynchronize(UUID playerId) {
-        return running && registeredPlayers.contains(playerId) && isOnline(playerId);
+        return running && synchronizedPlayers.contains(playerId) && isOnline(playerId);
     }
 
     private boolean isOnline(UUID playerId) {

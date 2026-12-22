@@ -38,7 +38,7 @@ final class GroupHttpMapper {
      * @throws IllegalArgumentException if the controller does not support a requested setting
      */
     static ModelsCreateServerGroupRequest mapCreateRequest(CreateGroupRequest request, WorkflowsConfig workflows) {
-        GroupServerType type = RequestDefaults.typeOrDefault(request.getType());
+        GroupServerType type = RequestDefaults.applyTypeDefault(request.getType());
         DeploymentConfig deployment = RequestDefaults.applyDeploymentDefaults(request.getDeployment());
         ScalingConfig scaling = RequestDefaults.applyScalingDefaults(request.getScaling());
 
@@ -47,11 +47,11 @@ final class GroupHttpMapper {
         result.setType(ModelsCreateServerGroupRequest.TypeEnum.valueOf(type.name()));
         result.setMinMemory(request.getMinMemory());
         result.setMaxMemory(request.getMaxMemory());
-        result.setMaxPlayers(RequestDefaults.maxPlayersOrDefault(request.getMaxPlayers()));
-        result.setActive(RequestDefaults.activeOrDefault(request.getActive()));
+        result.setMaxPlayers(RequestDefaults.applyMaxPlayersDefault(request.getMaxPlayers()));
+        result.setActive(RequestDefaults.applyActiveDefault(request.getActive()));
         result.setPriority(request.getPriority());
-        result.setProperties(RequestDefaults.propertiesOrDefault(request.getProperties()));
-        result.setTags(RequestDefaults.tagsOrDefault(request.getName(), request.getTags()));
+        result.setProperties(RequestDefaults.applyPropertiesDefault(request.getProperties()));
+        result.setTags(RequestDefaults.applyTagsDefault(request.getName(), request.getTags()));
         result.setDeployment(mapDeployment(deployment));
         result.setScaling(mapScaling(scaling));
         result.setWorkflows(RequestConfigMapper.mapWorkflows(workflows));

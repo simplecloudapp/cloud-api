@@ -52,18 +52,18 @@ public class PlayerConnectionListener {
         Player player = event.getPlayer();
         playerSessions.start(player.getUniqueId());
 
-        CompletableFuture<Void> registration = registerLogin(player);
+        CompletableFuture<Void> login = logIn(player);
         // The wait ends on a copy, so a login failure after it is still logged.
-        CompletableFuture<Void> registrationOrTimeout =
-                registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
-        // Keep later login listeners and the initial backend connection behind registration.
-        return EventTask.resumeWhenComplete(registrationOrTimeout);
+        CompletableFuture<Void> loginOrTimeout =
+                login.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
+        // Keep later login listeners and the initial backend connection behind the login at the controller.
+        return EventTask.resumeWhenComplete(loginOrTimeout);
     }
 
-    private CompletableFuture<Void> registerLogin(Player player) {
+    private CompletableFuture<Void> logIn(Player player) {
         PlayerLogin login = toPlayerLogin(player);
-        CompletableFuture<String> newSessionId = playerSessionReporter.reportLogin(login);
-        CompletableFuture<Void> loginCompleted = newSessionId.thenAccept(sessionId -> completeLogin(player, sessionId));
+        CompletableFuture<String> loginReport = playerSessionReporter.reportLogin(login);
+        CompletableFuture<Void> loginCompleted = loginReport.thenAccept(sessionId -> completeLogin(player, sessionId));
         return loginCompleted.exceptionally(failure -> {
             logger.warn("Login failed for {}: {}", player.getUsername(), failure.getMessage());
             return null;
