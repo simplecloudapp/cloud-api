@@ -151,7 +151,7 @@ public final class NatsConnectionManager {
         try {
             connection.flush(FLUSH_TIMEOUT);
         } catch (TimeoutException | RuntimeException e) {
-            LOGGER.log(Level.WARNING, "Failed to flush the NATS connection before closing it; messages may be lost", e);
+            LOGGER.warning("Failed to flush the NATS connection before closing it; messages may be lost: " + e);
         }
     }
 
