@@ -95,6 +95,17 @@ class NatsEventLoggerTest {
         connector.shutdown();
     }
 
+    @Test
+    void aHealthyIdleConnectionReadsBeforeItsReadTimeout() {
+        NatsConnector connector = new NatsConnector(
+                "nats://localhost:4222", "network", "secret"
+        );
+        Options options = connector.createOptions();
+
+        assertTrue(options.getSocketReadTimeoutMillis() > 2 * options.getPingInterval().toMillis());
+        connector.shutdown();
+    }
+
     private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {
         Logger logger = Logger.getLogger(ErrorListenerLoggerImpl.class.getName());
         List<LogRecord> records = new ArrayList<>();

@@ -5,6 +5,7 @@ import io.nats.client.Nats;
 import io.nats.client.Options;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -16,9 +17,11 @@ import java.util.concurrent.ThreadFactory;
  */
 final class NatsConnector {
 
+    private static final Duration PING_INTERVAL = Duration.ofSeconds(15);
     // Without it, a connect or reconnect over wss waits forever for a server that accepts but never answers.
-    // It must be longer than jnats' ping interval of two minutes, because an idle connection reads nothing else.
-    private static final int READ_TIMEOUT_MILLIS = 150_000;
+    // It must be longer than two ping intervals. An idle connection reads only the answers to its pings, and
+    // jnats skips a ping after it received a message.
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(40);
 
     private final String natsUrl;
     private final String networkId;
@@ -50,7 +53,8 @@ final class NatsConnector {
                 .scheduledExecutor(scheduledExecutor)
                 .connectExecutor(executor)
                 .callbackExecutor(executor)
-                .socketReadTimeoutMillis(READ_TIMEOUT_MILLIS)
+                .pingInterval(PING_INTERVAL)
+                .socketReadTimeoutMillis((int) READ_TIMEOUT.toMillis())
                 .build();
     }
 
