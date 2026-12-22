@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal;
 
-import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.nats.NatsConnectionManager;
 import app.simplecloud.api.internal.nats.NatsSession;
 import app.simplecloud.api.web.ApiClient;
 import okhttp3.OkHttpClient;
@@ -13,13 +13,13 @@ final class SharedResources {
 
     final SharedResourcesKey key;
     int clientCount;
-    private final NatsFailoverConnectionManager natsConnectionManager;
+    private final NatsConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
 
     SharedResources(SharedResourcesKey key) {
         this.key = key;
         this.httpClient = new ApiClient().getHttpClient();
-        this.natsConnectionManager = new NatsFailoverConnectionManager(
+        this.natsConnectionManager = new NatsConnectionManager(
                 key.natsUrl(),
                 key.networkId(),
                 key.networkSecret(),

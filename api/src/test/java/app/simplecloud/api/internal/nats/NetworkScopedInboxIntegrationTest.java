@@ -31,7 +31,7 @@ class NetworkScopedInboxIntegrationTest {
             )).subscribe(subject);
             responder.flush(Duration.ofSeconds(5));
 
-            NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
+            NatsConnectionManager manager = new NatsConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
             try (NatsSession connection = manager.openSession()) {
@@ -54,8 +54,8 @@ class NetworkScopedInboxIntegrationTest {
         }
     }
 
-    private static Connection physicalConnection(NatsFailoverConnectionManager manager) throws Exception {
-        Field field = NatsFailoverConnectionManager.class.getDeclaredField("sharedConnection");
+    private static Connection physicalConnection(NatsConnectionManager manager) throws Exception {
+        Field field = NatsConnectionManager.class.getDeclaredField("sharedConnection");
         field.setAccessible(true);
         SharedNatsConnection shared = (SharedNatsConnection) field.get(manager);
         return shared.requireConnection();

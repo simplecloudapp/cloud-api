@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.integration.heap;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.nats.NatsConnectionManager;
 import app.simplecloud.api.internal.nats.NatsSession;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 
@@ -12,7 +12,7 @@ import app.simplecloud.api.runtime.SimpleCloudRuntime;
  */
 public final class StandaloneHeapUsageReporter {
 
-    private NatsFailoverConnectionManager natsConnectionManager;
+    private NatsConnectionManager natsConnectionManager;
     private NatsSession session;
     private HeapUsageReporter heapUsageReporter;
 
@@ -22,7 +22,7 @@ public final class StandaloneHeapUsageReporter {
             return;
         }
         CloudApiOptions options = CloudApiOptions.DEFAULT;
-        natsConnectionManager = NatsFailoverConnectionManager.createOnDaemonThreads(
+        natsConnectionManager = NatsConnectionManager.createOnDaemonThreads(
                 options.getNatsUrl(),
                 options.getNetworkId(),
                 options.getNetworkSecret(),

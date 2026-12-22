@@ -3,44 +3,45 @@ package app.simplecloud.api.internal.nats;
 import java.time.Duration;
 import java.util.Optional;
 
-public final class NatsFailoverConnectionManager {
+/** Opens the NATS connection that several clients share, replaces it after a long outage, and closes it. */
+public final class NatsConnectionManager {
 
     private final NatsThreads natsThreads;
     private final SharedNatsConnection sharedConnection;
     private final NatsReconnector reconnector;
 
-    public NatsFailoverConnectionManager(
+    public NatsConnectionManager(
             String natsUrl,
             String networkId,
             String networkSecret,
-            Duration failoverReconnectAfter
+            Duration replaceConnectionAfter
     ) {
-        this(natsUrl, networkId, networkSecret, failoverReconnectAfter, NatsThreads.JNATS_DEFAULT);
+        this(natsUrl, networkId, networkSecret, replaceConnectionAfter, NatsThreads.JNATS_DEFAULT);
     }
 
-    private NatsFailoverConnectionManager(
+    private NatsConnectionManager(
             String natsUrl,
             String networkId,
             String networkSecret,
-            Duration failoverReconnectAfter,
+            Duration replaceConnectionAfter,
             NatsThreads natsThreads
     ) {
         this.natsThreads = natsThreads;
         this.sharedConnection = new SharedNatsConnection(natsUrl);
         NatsConnector connector = new NatsConnector(natsUrl, networkId, networkSecret, natsThreads);
-        this.reconnector = new NatsReconnector(sharedConnection, connector, failoverReconnectAfter);
+        this.reconnector = new NatsReconnector(sharedConnection, connector, replaceConnectionAfter);
         reconnector.start();
     }
 
     /** For platforms that may exit without closing the connection. */
-    public static NatsFailoverConnectionManager createOnDaemonThreads(
+    public static NatsConnectionManager createOnDaemonThreads(
             String natsUrl,
             String networkId,
             String networkSecret,
-            Duration failoverReconnectAfter
+            Duration replaceConnectionAfter
     ) {
-        return new NatsFailoverConnectionManager(
-                natsUrl, networkId, networkSecret, failoverReconnectAfter, new DaemonNatsThreads()
+        return new NatsConnectionManager(
+                natsUrl, networkId, networkSecret, replaceConnectionAfter, new DaemonNatsThreads()
         );
     }
 

@@ -23,7 +23,7 @@ class DaemonNatsThreadsIntegrationTest {
         assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
         Set<Thread> threadsBeforeConnecting = Thread.getAllStackTraces().keySet();
 
-        NatsFailoverConnectionManager manager = NatsFailoverConnectionManager.createOnDaemonThreads(
+        NatsConnectionManager manager = NatsConnectionManager.createOnDaemonThreads(
                 url, "network-1", "secret", Duration.ofSeconds(30)
         );
         try (NatsSession connection = manager.openSession()) {

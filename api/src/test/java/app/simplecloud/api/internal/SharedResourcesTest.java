@@ -3,7 +3,7 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
-import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
+import app.simplecloud.api.internal.nats.NatsConnectionManager;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import com.sun.net.httpserver.HttpServer;
 import io.nats.client.Connection;
@@ -113,7 +113,7 @@ class SharedResourcesTest {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
         CloudApi platformPlugin = CloudApi.create(sharedOptions);
         CloudApi otherPlugin = CloudApi.create(sharedOptions);
-        NatsFailoverConnectionManager sharedManager = natsConnectionManager(platformPlugin);
+        NatsConnectionManager sharedManager = natsConnectionManager(platformPlugin);
 
         platformPlugin.close();
         CloudApi reenabledPlatformPlugin = CloudApi.create(sharedOptions);
@@ -134,7 +134,7 @@ class SharedResourcesTest {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
 
         try (CloudApi remaining = CloudApi.create(sharedOptions)) {
-            NatsFailoverConnectionManager sharedManager = natsConnectionManager(remaining);
+            NatsConnectionManager sharedManager = natsConnectionManager(remaining);
             CloudApi closingTwice = CloudApi.create(sharedOptions);
 
             closingTwice.close();
@@ -149,7 +149,7 @@ class SharedResourcesTest {
         CloudApiOptions sharedOptions = options(UnaryOperator.identity());
 
         try (CloudApi remaining = CloudApi.create(sharedOptions)) {
-            NatsFailoverConnectionManager sharedManager = natsConnectionManager(remaining);
+            NatsConnectionManager sharedManager = natsConnectionManager(remaining);
             int remainingDispatchers = dispatcherCount(sharedManager);
             CloudApi closing = CloudApi.create(sharedOptions);
             assertTrue(dispatcherCount(sharedManager) > remainingDispatchers);
@@ -206,7 +206,7 @@ class SharedResourcesTest {
     @Test
     void failedConstructionReleasesTheSharedConnections() throws Exception {
         CloudApi open = CloudApi.create(options(UnaryOperator.identity()));
-        NatsFailoverConnectionManager natsManager = natsConnectionManager(open);
+        NatsConnectionManager natsManager = natsConnectionManager(open);
         ExecutorService httpDispatcher = httpClient(open).dispatcher().executorService();
         CloudApiOptions failingOptions = options(builder -> builder.cache(null));
 
@@ -222,7 +222,7 @@ class SharedResourcesTest {
     @Test
     void constructionThatFailsAfterCreatingEventDispatchersClosesThem() throws Exception {
         try (CloudApi open = CloudApi.create(options(UnaryOperator.identity()))) {
-            NatsFailoverConnectionManager sharedManager = natsConnectionManager(open);
+            NatsConnectionManager sharedManager = natsConnectionManager(open);
             int openDispatchers = dispatcherCount(sharedManager);
             CacheConfig missingBatchWindow = CacheConfig.builder()
                     .enabled(true)
@@ -340,7 +340,7 @@ class SharedResourcesTest {
                     .natsUrl(broker.url())
                     .natsFailoverReconnectAfter(Duration.ofSeconds(1)));
             try (CloudApiImpl client = new CloudApiImpl(brokerOptions)) {
-                NatsFailoverConnectionManager manager = natsConnectionManager(client);
+                NatsConnectionManager manager = natsConnectionManager(client);
                 Connection first = awaitBrokerConnection(client);
                 broker.kill();
                 // Give jnats a full reconnect interval before the next replacement attempt.
@@ -368,7 +368,7 @@ class SharedResourcesTest {
             try (CloudApi closedBeforeReconnect = CloudApi.create(brokerOptions);
                  CloudApiImpl remaining = new CloudApiImpl(brokerOptions);
                  CloudApiImpl closedAfterReconnect = new CloudApiImpl(brokerOptions)) {
-                NatsFailoverConnectionManager manager = natsConnectionManager(remaining);
+                NatsConnectionManager manager = natsConnectionManager(remaining);
                 Connection first = awaitBrokerConnection(remaining);
                 listenForGroups(closedBeforeReconnect, closedInstanceMessages);
                 listenForGroups(remaining, remainingMessages);
@@ -450,7 +450,7 @@ class SharedResourcesTest {
     }
 
     private static Connection awaitBrokerConnection(CloudApi api) throws Exception {
-        NatsFailoverConnectionManager manager = natsConnectionManager(api);
+        NatsConnectionManager manager = natsConnectionManager(api);
         awaitCondition(() -> {
             Connection broker = currentBrokerConnection(manager);
             return broker != null && broker.getStatus() == Connection.Status.CONNECTED;
@@ -471,23 +471,23 @@ class SharedResourcesTest {
     }
 
     // The SDK exposes events and requests. Only these lifecycle checks need the underlying objects.
-    private static NatsFailoverConnectionManager natsConnectionManager(CloudApi api) throws ReflectiveOperationException {
+    private static NatsConnectionManager natsConnectionManager(CloudApi api) throws ReflectiveOperationException {
         ClientResources resources = field(api, "resources", ClientResources.class);
         SharedResources shared = field(resources, "shared", SharedResources.class);
-        return field(shared, "natsConnectionManager", NatsFailoverConnectionManager.class);
+        return field(shared, "natsConnectionManager", NatsConnectionManager.class);
     }
 
-    private static boolean isShutDown(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+    private static boolean isShutDown(NatsConnectionManager manager) throws ReflectiveOperationException {
         Object reconnector = field(manager, "reconnector", Object.class);
         return field(reconnector, "worker", ExecutorService.class).isShutdown();
     }
 
-    private static Duration retryDelay(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+    private static Duration retryDelay(NatsConnectionManager manager) throws ReflectiveOperationException {
         Object reconnector = field(manager, "reconnector", Object.class);
         return field(reconnector, "retryDelay", Duration.class);
     }
 
-    private static Connection currentBrokerConnection(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+    private static Connection currentBrokerConnection(NatsConnectionManager manager) throws ReflectiveOperationException {
         Object connection = field(manager, "sharedConnection", Object.class);
         return field(connection, "current", Connection.class);
     }
@@ -496,7 +496,7 @@ class SharedResourcesTest {
         return field(broker, "dispatchers", Map.class);
     }
 
-    private static int dispatcherCount(NatsFailoverConnectionManager manager) throws ReflectiveOperationException {
+    private static int dispatcherCount(NatsConnectionManager manager) throws ReflectiveOperationException {
         Object connection = field(manager, "sharedConnection", Object.class);
         synchronized (connection) {
             return field(connection, "dispatchers", Map.class).size();

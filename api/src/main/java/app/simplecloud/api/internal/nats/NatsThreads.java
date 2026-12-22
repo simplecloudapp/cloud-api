@@ -3,8 +3,8 @@ package app.simplecloud.api.internal.nats;
 import io.nats.client.Options;
 
 /**
- * The threads a NATS connection runs on. An implementation that supplies executors keeps them across
- * connections, because a failover reconnect opens a new connection.
+ * The threads a NATS connection runs on. An implementation that supplies executors keeps them when the
+ * connection is replaced by a new one.
  */
 interface NatsThreads {
 

@@ -83,7 +83,7 @@ class NatsEventLoggerTest {
     }
 
     @Test
-    void failoverConnectionsUseNetworkInboxesAndSimpleCloudListeners() {
+    void connectionsUseNetworkInboxesAndSimpleCloudListeners() {
         NatsConnector connector = new NatsConnector(
                 "nats://localhost:4222", "network", "secret", NatsThreads.JNATS_DEFAULT
         );

@@ -20,18 +20,18 @@ final class NatsReconnector {
 
     private final SharedNatsConnection sharedConnection;
     private final NatsConnector connector;
-    private final Duration failoverReconnectAfter;
+    private final Duration replaceConnectionAfter;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofPlatform().daemon().name("simplecloud-nats-failover-reconnect").factory()
+            Thread.ofPlatform().daemon().name("simplecloud-nats-reconnect").factory()
     );
 
     private long disconnectedSince;
     private Duration retryDelay = Duration.ofSeconds(1);
 
-    NatsReconnector(SharedNatsConnection sharedConnection, NatsConnector connector, Duration failoverReconnectAfter) {
+    NatsReconnector(SharedNatsConnection sharedConnection, NatsConnector connector, Duration replaceConnectionAfter) {
         this.sharedConnection = sharedConnection;
         this.connector = connector;
-        this.failoverReconnectAfter = failoverReconnectAfter == null ? Duration.ofSeconds(30) : failoverReconnectAfter;
+        this.replaceConnectionAfter = replaceConnectionAfter == null ? Duration.ofSeconds(30) : replaceConnectionAfter;
     }
 
     void start() {
@@ -80,7 +80,7 @@ final class NatsReconnector {
             return;
         }
         previous.get().flushAndClose();
-        LOGGER.info("Successfully established a new NATS connection after forced failover reconnect");
+        LOGGER.info("Successfully replaced the NATS connection");
     }
 
     private void scheduleRetry(Exception failure) {
@@ -125,8 +125,8 @@ final class NatsReconnector {
             disconnectedSince = now;
         }
         Duration outage = Duration.ofNanos(now - disconnectedSince);
-        if (failoverReconnectAfter.isPositive() && outage.compareTo(failoverReconnectAfter) >= 0) {
-            LOGGER.warning("Forcing full NATS reconnect: connection stayed " + status + " for at least " + failoverReconnectAfter);
+        if (replaceConnectionAfter.isPositive() && outage.compareTo(replaceConnectionAfter) >= 0) {
+            LOGGER.warning("Forcing full NATS reconnect: connection stayed " + status + " for at least " + replaceConnectionAfter);
             connectIfNeeded();
             return;
         }

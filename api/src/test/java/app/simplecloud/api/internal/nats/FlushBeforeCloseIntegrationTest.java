@@ -33,7 +33,7 @@ class FlushBeforeCloseIntegrationTest {
             subscriber.createDispatcher(message -> received.incrementAndGet()).subscribe(subject);
             subscriber.flush(Duration.ofSeconds(5));
 
-            NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
+            NatsConnectionManager manager = new NatsConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
             try (NatsSession session = manager.openSession()) {
