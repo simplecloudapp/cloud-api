@@ -24,10 +24,22 @@ func TestListsSendOnlyParametersTheCallerSet(t *testing.T) {
 		list func() error
 		want string
 	}{
-		{"groups", func() error { _, _, err := client.Groups.List(ctx, nil); return err }, ""},
-		{"servers", func() error { _, _, err := client.Servers.List(ctx, nil); return err }, ""},
-		{"persistent servers", func() error { _, _, err := client.PersistentServers.List(ctx, nil); return err }, ""},
-		{"players", func() error { _, _, err := client.Players.List(ctx, nil); return err }, ""},
+		{"groups", func() error {
+			_, _, err := client.Groups.List(ctx, nil)
+			return err
+		}, ""},
+		{"servers", func() error {
+			_, _, err := client.Servers.List(ctx, nil)
+			return err
+		}, ""},
+		{"persistent servers", func() error {
+			_, _, err := client.PersistentServers.List(ctx, nil)
+			return err
+		}, ""},
+		{"players", func() error {
+			_, _, err := client.Players.List(ctx, nil)
+			return err
+		}, ""},
 		{"audit events", func() error {
 			_, _, err := client.Raw.AuditAPI.ListAuditEvents(ctx).XNetworkID("network-1").Execute()
 			return err
