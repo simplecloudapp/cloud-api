@@ -1,5 +1,6 @@
 package app.simplecloud.api.platform.folia;
 
+import app.simplecloud.api.internal.integration.adventure.AdventureActionRunner;
 import app.simplecloud.api.internal.integration.adventure.RemoteAudience;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
@@ -45,6 +46,7 @@ class FoliaAdventureActionHandlerTest {
 
     private final JavaPlugin plugin = mock(JavaPlugin.class);
     private final NatsClient natsClient = mock(NatsClient.class);
+    private final AdventureActionRunner actionRunner = new AdventureActionRunner();
     private final Map<String, MessageHandler> handlers = new HashMap<>();
 
     private final Queue<Runnable> globalTasks = new ArrayDeque<>();
@@ -73,7 +75,7 @@ class FoliaAdventureActionHandlerTest {
             return null;
         });
 
-        new FoliaAdventureActionHandler(plugin, natsClient, "test-network", "server-1", "lobby").start();
+        new FoliaAdventureActionHandler(plugin, natsClient, "test-network", "server-1", "lobby", actionRunner).start();
     }
 
     @AfterEach

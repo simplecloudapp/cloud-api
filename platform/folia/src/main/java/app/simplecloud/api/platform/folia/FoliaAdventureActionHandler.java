@@ -24,18 +24,24 @@ public final class FoliaAdventureActionHandler {
     private final String networkId;
     private final String serverId;
     private final String groupName;
-    private final AdventureActionRunner actionRunner = new AdventureActionRunner();
+    private final AdventureActionRunner actionRunner;
 
     private NatsDispatcher dispatcher;
 
     public FoliaAdventureActionHandler(
-            JavaPlugin plugin, NatsClient natsClient, String networkId, String serverId, String groupName
+            JavaPlugin plugin,
+            NatsClient natsClient,
+            String networkId,
+            String serverId,
+            String groupName,
+            AdventureActionRunner actionRunner
     ) {
         this.plugin = plugin;
         this.natsClient = natsClient;
         this.networkId = networkId;
         this.serverId = serverId;
         this.groupName = groupName;
+        this.actionRunner = actionRunner;
     }
 
     public synchronized void start() {

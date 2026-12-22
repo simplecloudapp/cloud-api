@@ -2,6 +2,7 @@ package app.simplecloud.api.provider.paper;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.internal.integration.adventure.AdventureActionRunner;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
@@ -21,7 +22,11 @@ public class PaperApiProvider extends JavaPlugin {
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
-        this.adventureActionHandler = new PaperAdventureActionHandler(natsClient, networkId, serverId, groupName);
+        AdventureActionRunner actionRunner = new AdventureActionRunner();
+        getServer().getPluginManager().registerEvents(new PlayerQuitListener(actionRunner), this);
+        this.adventureActionHandler = new PaperAdventureActionHandler(
+                natsClient, networkId, serverId, groupName, actionRunner
+        );
         adventureActionHandler.start();
 
         this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);

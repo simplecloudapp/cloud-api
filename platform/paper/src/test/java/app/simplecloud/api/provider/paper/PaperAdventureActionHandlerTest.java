@@ -1,5 +1,6 @@
 package app.simplecloud.api.provider.paper;
 
+import app.simplecloud.api.internal.integration.adventure.AdventureActionRunner;
 import app.simplecloud.api.internal.integration.adventure.RemoteAudience;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
@@ -11,6 +12,7 @@ import net.kyori.adventure.title.Title;
 import net.kyori.adventure.title.TitlePart;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +41,7 @@ class PaperAdventureActionHandlerTest {
     private static final Component HELLO = Component.text("Hello");
 
     private final NatsClient natsClient = mock(NatsClient.class);
+    private final AdventureActionRunner actionRunner = new AdventureActionRunner();
     private final Map<String, MessageHandler> handlers = new HashMap<>();
     private final Player alice = mock(Player.class);
     private final Player bob = mock(Player.class);
@@ -60,7 +63,7 @@ class PaperAdventureActionHandlerTest {
             return null;
         });
 
-        new PaperAdventureActionHandler(natsClient, "test-network", "server-1", "lobby").start();
+        new PaperAdventureActionHandler(natsClient, "test-network", "server-1", "lobby", actionRunner).start();
     }
 
     @AfterEach
@@ -113,6 +116,20 @@ class PaperAdventureActionHandlerTest {
     }
 
     @Test
+    void bossBarOfAPlayerWhoLeft_isForgotten() throws Exception {
+        BossBar bossBar = BossBar.bossBar(Component.text("Event"), 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+        byte[] show = encode(sender -> sender.showBossBar(bossBar));
+        byte[] remove = encode(sender -> sender.hideBossBar(bossBar));
+        deliverToServer("bossbar", show);
+
+        new PlayerQuitListener(actionRunner).onPlayerQuit(quitOf(alice));
+
+        deliverToServer("bossbar-remove", remove);
+        verify(alice, never()).hideBossBar(any());
+        verify(bob).hideBossBar(any());
+    }
+
+    @Test
     void titleActions_eachChangeOnlyTheirOwnPart() throws Exception {
         Title.Times times = Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(200), Duration.ofMillis(300));
         byte[] titleTimes = encode(sender -> sender.sendTitlePart(TitlePart.TIMES, times));
@@ -130,6 +147,12 @@ class PaperAdventureActionHandlerTest {
             inOrder.verify(player).sendTitlePart(TitlePart.TITLE, HELLO);
             verify(player, never()).showTitle(any(Title.class));
         }
+    }
+
+    private static PlayerQuitEvent quitOf(Player player) {
+        PlayerQuitEvent event = mock(PlayerQuitEvent.class);
+        when(event.getPlayer()).thenReturn(player);
+        return event;
     }
 
     private void deliverToPlayer(UUID playerId, String action, byte[] data) throws InterruptedException {

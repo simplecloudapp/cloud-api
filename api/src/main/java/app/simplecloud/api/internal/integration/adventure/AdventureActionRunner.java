@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class AdventureActionRunner {
 
-    private final Map<ShownBossBar, BossBar> shownBossBars = new ConcurrentHashMap<>();
+    private final Map<BossBarKey, BossBar> shownBossBars = new ConcurrentHashMap<>();
 
     /** Ignores an action that this version does not know or can't decode. */
     public void run(String action, byte[] data, UUID playerId, Audience player) {
@@ -27,6 +27,11 @@ public final class AdventureActionRunner {
             decodeAndRun(action, data, playerId, player);
         } catch (Exception ignored) {
         }
+    }
+
+    /** Forgets the boss bars of a player who left this server. */
+    public void forgetPlayer(UUID playerId) {
+        shownBossBars.keySet().removeIf(key -> key.playerId().equals(playerId));
     }
 
     private void decodeAndRun(
@@ -80,7 +85,7 @@ public final class AdventureActionRunner {
     private void showBossBar(byte[] data, UUID playerId, Audience player) throws InvalidProtocolBufferException {
         IdentifiedBossBar identifiedBossBar = AdventureDecoder.decodeBossBar(data);
         BossBar bossBar = identifiedBossBar.bossBar();
-        BossBar oldBossBar = shownBossBars.put(new ShownBossBar(playerId, identifiedBossBar.id()), bossBar);
+        BossBar oldBossBar = shownBossBars.put(new BossBarKey(playerId, identifiedBossBar.id()), bossBar);
         if (oldBossBar != null) {
             player.hideBossBar(oldBossBar);
         }
@@ -89,7 +94,7 @@ public final class AdventureActionRunner {
 
     private void hideBossBar(byte[] data, UUID playerId, Audience player) throws InvalidProtocolBufferException {
         String bossBarId = AdventureDecoder.decodeRemovedBossBarId(data);
-        BossBar bossBar = shownBossBars.remove(new ShownBossBar(playerId, bossBarId));
+        BossBar bossBar = shownBossBars.remove(new BossBarKey(playerId, bossBarId));
         if (bossBar != null) {
             player.hideBossBar(bossBar);
         }
@@ -102,6 +107,6 @@ public final class AdventureActionRunner {
         player.sendPlayerListHeaderAndFooter(header, footer);
     }
 
-    private record ShownBossBar(UUID playerId, String bossBarId) {
+    private record BossBarKey(UUID playerId, String bossBarId) {
     }
 }

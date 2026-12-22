@@ -18,15 +18,22 @@ final class PaperAdventureActionHandler {
     private final String networkId;
     private final String serverId;
     private final String groupName;
-    private final AdventureActionRunner actionRunner = new AdventureActionRunner();
+    private final AdventureActionRunner actionRunner;
 
     private NatsDispatcher dispatcher;
 
-    PaperAdventureActionHandler(NatsClient natsClient, String networkId, String serverId, String groupName) {
+    PaperAdventureActionHandler(
+            NatsClient natsClient,
+            String networkId,
+            String serverId,
+            String groupName,
+            AdventureActionRunner actionRunner
+    ) {
         this.natsClient = natsClient;
         this.networkId = networkId;
         this.serverId = serverId;
         this.groupName = groupName;
+        this.actionRunner = actionRunner;
     }
 
     public synchronized void start() {
