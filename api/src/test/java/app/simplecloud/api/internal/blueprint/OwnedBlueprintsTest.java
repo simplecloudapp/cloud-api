@@ -15,31 +15,31 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class InlineBlueprintLifecycleTest {
+class OwnedBlueprintsTest {
 
     private final RecordingBlueprintsApi blueprintsApi = new RecordingBlueprintsApi();
     private final List<String> manifestLookups = new ArrayList<>();
 
     @Test
-    void createWithBlueprint_explicitServerUrlSkipsTheManifest() throws ApiException {
-        CreateBlueprintRequest request = CreateBlueprintRequest.builder()
+    void createWithOwner_explicitServerUrlSkipsTheManifest() throws ApiException {
+        CreateBlueprintRequest inlineBlueprint = CreateBlueprintRequest.builder()
                 .serverSoftware("paper")
                 .minecraftVersion("1.21.11")
                 .serverUrl(" https://example.com/own.jar ")
                 .build();
 
-        lifecycleWithLink("https://example.com/manifest.jar").createWithBlueprint(new StubBlueprintOwner("Lobby"), request);
+        ownedBlueprintsWithLink("https://example.com/manifest.jar").createWithOwner(new StubOwnerCreation("Lobby"), inlineBlueprint);
 
         assertEquals(List.of(), manifestLookups);
         assertEquals("https://example.com/own.jar", blueprintsApi.createRequests.getFirst().getServerUrl());
     }
 
     @Test
-    void createWithBlueprint_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
-        InlineBlueprintLifecycle lifecycle = lifecycleWithLink("https://example.com/manifest.jar");
+    void createWithOwner_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
+        OwnedBlueprints ownedBlueprints = ownedBlueprintsWithLink("https://example.com/manifest.jar");
 
-        lifecycle.createWithBlueprint(new StubBlueprintOwner("Lobby"), CreateBlueprintRequest.builder().serverSoftware("paper").build());
-        lifecycle.createWithBlueprint(new StubBlueprintOwner("Lobby"), CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
+        ownedBlueprints.createWithOwner(new StubOwnerCreation("Lobby"), CreateBlueprintRequest.builder().serverSoftware("paper").build());
+        ownedBlueprints.createWithOwner(new StubOwnerCreation("Lobby"), CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
 
         assertEquals(List.of(), manifestLookups);
         assertNull(blueprintsApi.createRequests.get(0).getServerUrl());
@@ -47,8 +47,8 @@ class InlineBlueprintLifecycleTest {
     }
 
     @Test
-    void createWithBlueprint_missingDownloadLinkFailsBeforeTheBlueprintIsCreated() {
-        CreateBlueprintRequest request = CreateBlueprintRequest.builder()
+    void createWithOwner_missingDownloadLinkFailsBeforeTheBlueprintIsCreated() {
+        CreateBlueprintRequest inlineBlueprint = CreateBlueprintRequest.builder()
                 .serverSoftware("paper")
                 .minecraftVersion("1.21.11")
                 .softwareVersion("build-7")
@@ -56,7 +56,7 @@ class InlineBlueprintLifecycleTest {
 
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
-                () -> lifecycleWithLink(null).createWithBlueprint(new StubBlueprintOwner("Lobby"), request)
+                () -> ownedBlueprintsWithLink(null).createWithOwner(new StubOwnerCreation("Lobby"), inlineBlueprint)
         );
 
         assertEquals("No manifest download link found for software 'paper' and version '1.21.11'", failure.getMessage());
@@ -64,9 +64,9 @@ class InlineBlueprintLifecycleTest {
         assertEquals(List.of(), blueprintsApi.createRequests);
     }
 
-    private InlineBlueprintLifecycle lifecycleWithLink(String manifestLink) {
+    private OwnedBlueprints ownedBlueprintsWithLink(String manifestLink) {
         CloudApiOptions options = CloudApiOptions.builder().networkId("test-network").networkSecret("test-secret").build();
-        return new InlineBlueprintLifecycle(options, blueprintsApi, (software, version) -> {
+        return new OwnedBlueprints(options, blueprintsApi, (software, version) -> {
             manifestLookups.add(software + " " + version);
             return manifestLink;
         });

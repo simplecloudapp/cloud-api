@@ -10,7 +10,7 @@ import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupStartQueue;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
+import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
@@ -29,7 +29,6 @@ import app.simplecloud.api.web.models.ModelsPatchPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
 import app.simplecloud.api.web.models.ModelsPatchServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsQueueServerGroupStartRequest;
-import app.simplecloud.api.web.models.ModelsSourceConfig;
 import app.simplecloud.api.web.models.ModelsUpdateServerGroupResponse;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,7 +47,7 @@ public class GroupApiImpl implements GroupApi {
     private final HttpGroupReader httpGroupReader;
     private final CachedGroupReader cachedGroupReader;
     private final GroupWriteMapper writeMapper;
-    private final InlineBlueprintLifecycle inlineBlueprintLifecycle;
+    private final OwnedBlueprints ownedBlueprints;
     private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
@@ -56,13 +55,13 @@ public class GroupApiImpl implements GroupApi {
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
                         ApiClient httpClient,
-                        InlineBlueprintLifecycle inlineBlueprintLifecycle,
+                        OwnedBlueprints ownedBlueprints,
                         Executor executor) {
         this(
                 options,
                 cache,
                 new ServerGroupsApi(httpClient),
-                inlineBlueprintLifecycle,
+                ownedBlueprints,
                 executor
         );
     }
@@ -70,12 +69,12 @@ public class GroupApiImpl implements GroupApi {
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
-                 InlineBlueprintLifecycle inlineBlueprintLifecycle,
+                 OwnedBlueprints ownedBlueprints,
                  Executor executor) {
         this.networkId = options.getNetworkId();
         this.serverGroupsApi = serverGroupsApi;
         this.writeMapper = new GroupWriteMapper(createRequestDefaults);
-        this.inlineBlueprintLifecycle = inlineBlueprintLifecycle;
+        this.ownedBlueprints = ownedBlueprints;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
         this.httpGroupReader = new HttpGroupReader(serverGroupsApi, networkId);
@@ -129,14 +128,14 @@ public class GroupApiImpl implements GroupApi {
 
         // Reject invalid input while there is nothing to roll back.
         ModelsCreateServerGroupRequest groupRequest = writeMapper.mapCreateRequest(request, workflows);
-        inlineBlueprintLifecycle.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
+        ownedBlueprints.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreateServerGroupResponse response;
         if (inlineBlueprint == null) {
             response = serverGroupsApi.createServerGroup(networkId, groupRequest);
         } else {
-            NewGroup newGroup = new NewGroup(serverGroupsApi, networkId, groupRequest, httpGroupReader);
-            response = inlineBlueprintLifecycle.createWithBlueprint(newGroup, inlineBlueprint);
+            GroupCreation groupCreation = new GroupCreation(serverGroupsApi, networkId, groupRequest, httpGroupReader);
+            response = ownedBlueprints.createWithOwner(groupCreation, inlineBlueprint);
         }
 
         invalidateGroupLookups();
@@ -159,8 +158,7 @@ public class GroupApiImpl implements GroupApi {
     @Override
     public CompletableFuture<Void> deleteGroup(String id) {
         return requestRunner.run(() -> {
-            ModelsSourceConfig source = httpGroupReader.findGroupSource(id);
-            String blueprintId = inlineBlueprintLifecycle.getReferencedBlueprintId(source);
+            String blueprintId = httpGroupReader.findGroupBlueprintId(id);
 
             serverGroupsApi.deleteServerGroup(networkId, id);
             cache.invalidate(GroupCacheKeys.byId(id));
@@ -168,7 +166,7 @@ public class GroupApiImpl implements GroupApi {
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the group stays deleted.
-                inlineBlueprintLifecycle.deleteBlueprintIfUnused(blueprintId);
+                ownedBlueprints.deleteIfUnused(blueprintId);
             }
         });
     }

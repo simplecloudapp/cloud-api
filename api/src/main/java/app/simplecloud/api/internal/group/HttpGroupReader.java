@@ -45,10 +45,17 @@ final class HttpGroupReader {
         return null;
     }
 
-    /** Returns null when the group does not exist or has no source. */
-    @Nullable ModelsSourceConfig findGroupSource(String id) throws ApiException {
+    /** Returns null when the group does not exist or its source names no blueprint. */
+    @Nullable String findGroupBlueprintId(String id) throws ApiException {
         ModelsServerGroupSummary summary = findSummaryById(id);
-        return summary != null ? summary.getSource() : null;
+        if (summary == null || summary.getSource() == null) {
+            return null;
+        }
+        String blueprintId = summary.getSource().getBlueprint();
+        if (blueprintId == null || blueprintId.isBlank()) {
+            return null;
+        }
+        return blueprintId.trim();
     }
 
     boolean groupExistsWithBlueprint(String name, String blueprintId) throws ApiException {

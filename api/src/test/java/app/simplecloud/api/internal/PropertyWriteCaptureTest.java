@@ -2,7 +2,7 @@ package app.simplecloud.api.internal;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
+import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
@@ -76,13 +76,13 @@ class PropertyWriteCaptureTest {
                 .networkSecret("secret")
                 .build();
         ApiClient http = ApiClients.create(options);
-        InlineBlueprintLifecycle blueprints = new InlineBlueprintLifecycle(options, new BlueprintsApi(http));
+        OwnedBlueprints ownedBlueprints = new OwnedBlueprints(options, new BlueprintsApi(http));
         QueryCache cache = new NoOpQueryCache();
         return new Apis(
                 new PlayerApiImpl(options, null, http, waiting::add),
-                new GroupApiImpl(options, cache, http, blueprints, waiting::add),
+                new GroupApiImpl(options, cache, http, ownedBlueprints, waiting::add),
                 new ServerApiImpl(options, cache, http, waiting::add),
-                new PersistentServerApiImpl(options, cache, http, blueprints, waiting::add)
+                new PersistentServerApiImpl(options, cache, http, ownedBlueprints, waiting::add)
         );
     }
 

@@ -110,22 +110,22 @@ public final class CreateRequestDefaults {
 
     @Nullable
     public CreateBlueprintRequest applyInlineBlueprintDefaults(
-            @Nullable CreateBlueprintRequest createBlueprint,
+            @Nullable CreateBlueprintRequest inlineBlueprint,
             WorkflowsConfig workflows
     ) {
-        if (createBlueprint == null) {
+        if (inlineBlueprint == null) {
             return null;
         }
 
         return CreateBlueprintRequest.builder()
-                .configurator(createBlueprint.getConfigurator())
-                .minecraftVersion(createBlueprint.getMinecraftVersion())
-                .runtimeConfig(applyRuntimeDefaults(createBlueprint.getRuntimeConfig()))
-                .serverSoftware(createBlueprint.getServerSoftware())
-                .serverUrl(createBlueprint.getServerUrl())
-                .softwareVersion(createBlueprint.getSoftwareVersion())
-                .workflowSteps(createBlueprint.getWorkflowSteps() != null
-                        ? List.copyOf(createBlueprint.getWorkflowSteps())
+                .configurator(inlineBlueprint.getConfigurator())
+                .minecraftVersion(inlineBlueprint.getMinecraftVersion())
+                .runtimeConfig(applyRuntimeDefaults(inlineBlueprint.getRuntimeConfig()))
+                .serverSoftware(inlineBlueprint.getServerSoftware())
+                .serverUrl(inlineBlueprint.getServerUrl())
+                .softwareVersion(inlineBlueprint.getSoftwareVersion())
+                .workflowSteps(inlineBlueprint.getWorkflowSteps() != null
+                        ? List.copyOf(inlineBlueprint.getWorkflowSteps())
                         : List.copyOf(Objects.requireNonNull(Objects.requireNonNull(workflows.getWhen()).getStart())))
                 .build();
     }

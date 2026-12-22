@@ -61,10 +61,17 @@ final class HttpPersistentServerReader {
         return null;
     }
 
-    /** Returns null when the persistent server does not exist or has no source. */
-    @Nullable ModelsSourceConfig findPersistentServerSource(String id) throws ApiException {
+    /** Returns null when the persistent server does not exist or its source names no blueprint. */
+    @Nullable String findPersistentServerBlueprintId(String id) throws ApiException {
         ModelsPersistentServerSummary summary = findSummaryById(id);
-        return summary != null ? summary.getSource() : null;
+        if (summary == null || summary.getSource() == null) {
+            return null;
+        }
+        String blueprintId = summary.getSource().getBlueprint();
+        if (blueprintId == null || blueprintId.isBlank()) {
+            return null;
+        }
+        return blueprintId.trim();
     }
 
     boolean persistentServerExistsWithBlueprint(String name, String blueprintId) throws ApiException {

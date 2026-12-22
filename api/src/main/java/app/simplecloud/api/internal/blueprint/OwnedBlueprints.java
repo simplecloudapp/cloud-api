@@ -12,7 +12,6 @@ import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintRequest;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintResponse;
 import app.simplecloud.api.web.models.ModelsRuntimeConfig;
-import app.simplecloud.api.web.models.ModelsSourceConfig;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
@@ -20,7 +19,7 @@ import java.time.Duration;
 /**
  * Creates and deletes the blueprint that belongs to a group or persistent server, together with its owner.
  */
-public final class InlineBlueprintLifecycle {
+public final class OwnedBlueprints {
     private static final Duration DELETE_RETRY_DELAY = Duration.ofMillis(200);
     private static final int DELETE_MAX_ATTEMPTS = 3;
     private static final Duration OWNER_LOOKUP_RETRY_DELAY = Duration.ofMillis(200);
@@ -30,21 +29,21 @@ public final class InlineBlueprintLifecycle {
     private final BlueprintsApi blueprintsApi;
     private final ServerUrlResolver serverUrlResolver;
 
-    public InlineBlueprintLifecycle(CloudApiOptions options, BlueprintsApi blueprintsApi) {
+    public OwnedBlueprints(CloudApiOptions options, BlueprintsApi blueprintsApi) {
         this(options, blueprintsApi, new ManifestServerUrlResolver(options));
     }
 
-    public InlineBlueprintLifecycle(CloudApiOptions options,
-                                  BlueprintsApi blueprintsApi,
-                                  ServerUrlResolver serverUrlResolver) {
+    public OwnedBlueprints(CloudApiOptions options,
+                           BlueprintsApi blueprintsApi,
+                           ServerUrlResolver serverUrlResolver) {
         this.options = options;
         this.blueprintsApi = blueprintsApi;
         this.serverUrlResolver = serverUrlResolver;
     }
 
-    public void validateInlineBlueprintSource(@Nullable CreateBlueprintRequest createBlueprint,
+    public void validateInlineBlueprintSource(@Nullable CreateBlueprintRequest inlineBlueprint,
                                               @Nullable SourceConfig requestedSource) {
-        if (createBlueprint == null || requestedSource == null) {
+        if (inlineBlueprint == null || requestedSource == null) {
             return;
         }
 
@@ -66,23 +65,26 @@ public final class InlineBlueprintLifecycle {
      * kept and that failure is added as suppressed.
      * @throws CloudApiException if the owner was not created and its blueprint could not be deleted either
      */
-    public <T> T createWithBlueprint(BlueprintOwner<T> owner, CreateBlueprintRequest blueprint) throws ApiException {
-        String blueprintId = createBlueprint(owner.getName(), blueprint);
+    public <T> T createWithOwner(
+            BlueprintOwnerCreation<T> ownerCreation,
+            CreateBlueprintRequest inlineBlueprint
+    ) throws ApiException {
+        String blueprintId = createBlueprint(ownerCreation.getOwnerName(), inlineBlueprint);
         try {
-            return owner.createWithBlueprint(blueprintId);
+            return ownerCreation.create(blueprintId);
         } catch (ApiException createFailure) {
-            cleanUpFailedCreation(owner, blueprintId, createFailure);
+            cleanUpFailedCreation(ownerCreation, blueprintId, createFailure);
             throw createFailure;
         }
     }
 
     /**
      * Creates the blueprint and returns its ID. Looks up the download link in the server version manifest first
-     * if the request names a software and version but no server URL.
+     * if the inline blueprint names a software and version but no server URL.
      */
-    private String createBlueprint(String blueprintName, CreateBlueprintRequest request) throws ApiException {
-        String serverUrl = resolveServerUrl(request);
-        ModelsCreateBlueprintRequest apiRequest = mapCreateRequest(blueprintName, request, serverUrl);
+    private String createBlueprint(String blueprintName, CreateBlueprintRequest inlineBlueprint) throws ApiException {
+        String serverUrl = resolveServerUrl(inlineBlueprint);
+        ModelsCreateBlueprintRequest apiRequest = mapCreateRequest(blueprintName, inlineBlueprint, serverUrl);
         ModelsCreateBlueprintResponse response = blueprintsApi.createBlueprint(options.getNetworkId(), apiRequest);
 
         String blueprintId = response.getBlueprintId();
@@ -92,16 +94,11 @@ public final class InlineBlueprintLifecycle {
         return blueprintId;
     }
 
-    @Nullable
-    public String getReferencedBlueprintId(@Nullable ModelsSourceConfig source) {
-        return source == null ? null : normalize(source.getBlueprint());
-    }
-
     /**
      * Deletes the blueprint, retrying when the controller is unavailable. Keeps it without an error if another
      * group or persistent server still uses it.
      */
-    public void deleteBlueprintIfUnused(String blueprintId) throws ApiException {
+    public void deleteIfUnused(String blueprintId) throws ApiException {
         for (int attempt = 1; attempt < DELETE_MAX_ATTEMPTS; attempt++) {
             try {
                 tryDeleteBlueprint(blueprintId);
@@ -129,10 +126,14 @@ public final class InlineBlueprintLifecycle {
         }
     }
 
-    private void cleanUpFailedCreation(BlueprintOwner<?> owner, String blueprintId, ApiException createFailure) {
+    private void cleanUpFailedCreation(
+            BlueprintOwnerCreation<?> ownerCreation,
+            String blueprintId,
+            ApiException createFailure
+    ) {
         boolean ownerExists;
         try {
-            ownerExists = checkOwnerExists(owner, blueprintId, createFailure);
+            ownerExists = checkOwnerExists(ownerCreation, blueprintId, createFailure);
         } catch (ApiException lookupFailure) {
             createFailure.addSuppressed(ApiErrors.from(lookupFailure));
             return;
@@ -142,13 +143,13 @@ public final class InlineBlueprintLifecycle {
         }
 
         if (!ownerExists) {
-            rollBackBlueprint(owner.getKind(), blueprintId, createFailure);
+            rollBackBlueprint(ownerCreation.getOwnerKind(), blueprintId, createFailure);
         }
     }
 
     /** Looks several times, because the controller can briefly miss an owner that was just created. */
     private boolean checkOwnerExists(
-            BlueprintOwner<?> owner,
+            BlueprintOwnerCreation<?> ownerCreation,
             String blueprintId,
             ApiException createFailure
     ) throws ApiException {
@@ -156,13 +157,13 @@ public final class InlineBlueprintLifecycle {
             return false;
         }
         for (int attempt = 1; attempt < OWNER_LOOKUP_MAX_ATTEMPTS; attempt++) {
-            boolean ownerExists = owner.existsWithBlueprint(blueprintId);
+            boolean ownerExists = ownerCreation.ownerExistsWithBlueprint(blueprintId);
             if (ownerExists) {
                 return true;
             }
             sleepQuietly(OWNER_LOOKUP_RETRY_DELAY);
         }
-        return owner.existsWithBlueprint(blueprintId);
+        return ownerCreation.ownerExistsWithBlueprint(blueprintId);
     }
 
     /**
@@ -172,7 +173,7 @@ public final class InlineBlueprintLifecycle {
      */
     private void rollBackBlueprint(String ownerKind, String blueprintId, ApiException createFailure) {
         try {
-            deleteBlueprintIfUnused(blueprintId);
+            deleteIfUnused(blueprintId);
         } catch (ApiException deleteFailure) {
             createFailure.addSuppressed(deleteFailure);
             CloudApiException rollbackFailure = ApiErrors.from(
@@ -195,19 +196,19 @@ public final class InlineBlueprintLifecycle {
 
     private ModelsCreateBlueprintRequest mapCreateRequest(
             String blueprintName,
-            CreateBlueprintRequest request,
+            CreateBlueprintRequest inlineBlueprint,
             @Nullable String serverUrl
     ) {
         ModelsCreateBlueprintRequest apiRequest = new ModelsCreateBlueprintRequest();
         apiRequest.setName(blueprintName);
-        apiRequest.setConfigurator(request.getConfigurator());
-        apiRequest.setMinecraftVersion(request.getMinecraftVersion());
-        apiRequest.setServerSoftware(request.getServerSoftware());
+        apiRequest.setConfigurator(inlineBlueprint.getConfigurator());
+        apiRequest.setMinecraftVersion(inlineBlueprint.getMinecraftVersion());
+        apiRequest.setServerSoftware(inlineBlueprint.getServerSoftware());
         apiRequest.setServerUrl(serverUrl);
-        apiRequest.setSoftwareVersion(request.getSoftwareVersion());
-        apiRequest.setWorkflowSteps(request.getWorkflowSteps());
+        apiRequest.setSoftwareVersion(inlineBlueprint.getSoftwareVersion());
+        apiRequest.setWorkflowSteps(inlineBlueprint.getWorkflowSteps());
 
-        RuntimeConfig runtimeConfig = request.getRuntimeConfig();
+        RuntimeConfig runtimeConfig = inlineBlueprint.getRuntimeConfig();
         if (runtimeConfig != null) {
             ModelsRuntimeConfig apiRuntimeConfig = new ModelsRuntimeConfig();
             if (runtimeConfig.getType() != null) {
@@ -220,14 +221,14 @@ public final class InlineBlueprintLifecycle {
         return apiRequest;
     }
 
-    private @Nullable String resolveServerUrl(CreateBlueprintRequest request) {
-        String explicitServerUrl = normalize(request.getServerUrl());
+    private @Nullable String resolveServerUrl(CreateBlueprintRequest inlineBlueprint) {
+        String explicitServerUrl = normalize(inlineBlueprint.getServerUrl());
         if (explicitServerUrl != null) {
             return explicitServerUrl;
         }
 
-        String software = normalize(request.getServerSoftware());
-        String version = resolveRequestedVersion(request);
+        String software = normalize(inlineBlueprint.getServerSoftware());
+        String version = resolveRequestedVersion(inlineBlueprint);
         if (software == null || version == null) {
             return null;
         }
@@ -245,12 +246,12 @@ public final class InlineBlueprintLifecycle {
         return value != null && !value.isBlank();
     }
 
-    private @Nullable String resolveRequestedVersion(CreateBlueprintRequest request) {
-        String minecraftVersion = normalize(request.getMinecraftVersion());
+    private @Nullable String resolveRequestedVersion(CreateBlueprintRequest inlineBlueprint) {
+        String minecraftVersion = normalize(inlineBlueprint.getMinecraftVersion());
         if (minecraftVersion != null) {
             return minecraftVersion;
         }
-        return normalize(request.getSoftwareVersion());
+        return normalize(inlineBlueprint.getSoftwareVersion());
     }
 
     private @Nullable String normalize(@Nullable String value) {
@@ -266,10 +267,5 @@ public final class InlineBlueprintLifecycle {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
-    }
-
-    @FunctionalInterface
-    public interface ServerUrlResolver {
-        @Nullable String resolve(String software, String version);
     }
 }

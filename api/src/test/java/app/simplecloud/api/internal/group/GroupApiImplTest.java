@@ -16,7 +16,8 @@ import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.group.UpdateGroupRequest;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
+import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
+import app.simplecloud.api.internal.blueprint.ServerUrlResolver;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.web.ApiException;
@@ -96,7 +97,7 @@ class GroupApiImplTest {
                 .with(Map.of("distribution", "temurin"))
                 .build();
 
-        CreateBlueprintRequest createBlueprint = CreateBlueprintRequest.builder()
+        CreateBlueprintRequest inlineBlueprint = CreateBlueprintRequest.builder()
                 .configurator("paper")
                 .runtimeConfig(runtimeConfig)
                 .workflowSteps(List.of("download", "patch"))
@@ -105,7 +106,7 @@ class GroupApiImplTest {
         CreateGroupRequest request = CreateGroupRequest.builder()
                 .name("Lobby")
                 .type(GroupServerType.SERVER)
-                .createBlueprint(createBlueprint)
+                .createBlueprint(inlineBlueprint)
                 .build();
 
         Group group = api.createGroup(request).join();
@@ -197,7 +198,7 @@ class GroupApiImplTest {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakeServerGroupsApi serverGroupsApi = new FakeServerGroupsApi(order);
-        InlineBlueprintLifecycle.ServerUrlResolver manifest = (software, version) -> {
+        ServerUrlResolver manifest = (software, version) -> {
             if ("paper".equals(software) && "1.21.11".equals(version)) {
                 return "https://example.com/paper-1.21.11.jar";
             }
@@ -207,7 +208,7 @@ class GroupApiImplTest {
                 options(),
                 new NoOpQueryCache(),
                 serverGroupsApi,
-                new InlineBlueprintLifecycle(options(), blueprintsApi, manifest),
+                new OwnedBlueprints(options(), blueprintsApi, manifest),
                 ForkJoinPool.commonPool()
         );
 
@@ -535,7 +536,7 @@ class GroupApiImplTest {
                 options(),
                 cache,
                 serverGroupsApi,
-                new InlineBlueprintLifecycle(options(), blueprintsApi),
+                new OwnedBlueprints(options(), blueprintsApi),
                 ForkJoinPool.commonPool()
         );
     }

@@ -4,7 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.group.WorkflowsConfig;
-import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
+import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
 import app.simplecloud.api.internal.create.CreateRequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
@@ -26,7 +26,6 @@ import app.simplecloud.api.web.models.ModelsDeletePropertiesResponse;
 import app.simplecloud.api.web.models.ModelsPatchPersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesRequest;
 import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
-import app.simplecloud.api.web.models.ModelsSourceConfig;
 import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
 import org.jetbrains.annotations.Nullable;
 
@@ -45,7 +44,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final HttpPersistentServerReader httpPersistentServerReader;
     private final CachedPersistentServerReader cachedPersistentServerReader;
     private final PersistentServerWriteMapper writeMapper;
-    private final InlineBlueprintLifecycle inlineBlueprintLifecycle;
+    private final OwnedBlueprints ownedBlueprints;
     private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
@@ -53,13 +52,13 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     public PersistentServerApiImpl(CloudApiOptions options,
                                    QueryCache cache,
                                    ApiClient httpClient,
-                                   InlineBlueprintLifecycle inlineBlueprintLifecycle,
+                                   OwnedBlueprints ownedBlueprints,
                                    Executor executor) {
         this(
                 options,
                 cache,
                 new PersistentServersApi(httpClient),
-                inlineBlueprintLifecycle,
+                ownedBlueprints,
                 executor
         );
     }
@@ -67,12 +66,12 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     PersistentServerApiImpl(CloudApiOptions options,
                             QueryCache cache,
                             PersistentServersApi persistentServersApi,
-                            InlineBlueprintLifecycle inlineBlueprintLifecycle,
+                            OwnedBlueprints ownedBlueprints,
                             Executor executor) {
         this.networkId = options.getNetworkId();
         this.persistentServersApi = persistentServersApi;
         this.writeMapper = new PersistentServerWriteMapper(createRequestDefaults);
-        this.inlineBlueprintLifecycle = inlineBlueprintLifecycle;
+        this.ownedBlueprints = ownedBlueprints;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
         this.httpPersistentServerReader = new HttpPersistentServerReader(persistentServersApi, networkId);
@@ -128,19 +127,19 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
         // Reject invalid input while there is nothing to roll back.
         ModelsCreatePersistentServerRequest serverRequest = writeMapper.mapCreateRequest(request, workflows);
-        inlineBlueprintLifecycle.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
+        ownedBlueprints.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreatePersistentServerResponse response;
         if (inlineBlueprint == null) {
             response = persistentServersApi.createPersistentServer(networkId, serverRequest);
         } else {
-            NewPersistentServer newPersistentServer = new NewPersistentServer(
+            PersistentServerCreation persistentServerCreation = new PersistentServerCreation(
                     persistentServersApi,
                     networkId,
                     serverRequest,
                     httpPersistentServerReader
             );
-            response = inlineBlueprintLifecycle.createWithBlueprint(newPersistentServer, inlineBlueprint);
+            response = ownedBlueprints.createWithOwner(persistentServerCreation, inlineBlueprint);
         }
 
         invalidatePersistentServerLookups();
@@ -163,8 +162,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     @Override
     public CompletableFuture<Void> deletePersistentServer(String id) {
         return requestRunner.run(() -> {
-            ModelsSourceConfig source = httpPersistentServerReader.findPersistentServerSource(id);
-            String blueprintId = inlineBlueprintLifecycle.getReferencedBlueprintId(source);
+            String blueprintId = httpPersistentServerReader.findPersistentServerBlueprintId(id);
 
             persistentServersApi.deletePersistentServer(networkId, id);
             cache.invalidate(PersistentServerCacheKeys.byId(id));
@@ -172,7 +170,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the persistent server stays deleted.
-                inlineBlueprintLifecycle.deleteBlueprintIfUnused(blueprintId);
+                ownedBlueprints.deleteIfUnused(blueprintId);
             }
         });
     }
