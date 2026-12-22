@@ -10,6 +10,8 @@ import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
+import net.kyori.adventure.title.TitlePart;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -17,8 +19,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
@@ -126,6 +130,26 @@ class FoliaAdventureActionHandlerTest {
         deliverToServer("bossbar-remove", remove);
         runScheduledTasks();
         verify(bob).hideBossBar(same(bobBossBar));
+    }
+
+    @Test
+    void titleActions_eachChangeOnlyTheirOwnPart() throws Exception {
+        Title.Times times = Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(200), Duration.ofMillis(300));
+        byte[] titleTimes = encode(sender -> sender.sendTitlePart(TitlePart.TIMES, times));
+        byte[] subtitle = encode(sender -> sender.sendTitlePart(TitlePart.SUBTITLE, HELLO));
+        byte[] title = encode(sender -> sender.sendTitlePart(TitlePart.TITLE, HELLO));
+
+        deliverToAlice("title-times", titleTimes);
+        deliverToAlice("subtitle", subtitle);
+        deliverToAlice("title", title);
+        runScheduledTasks();
+
+        InOrder inOrder = inOrder(alice);
+        inOrder.verify(alice).sendTitlePart(TitlePart.TIMES, times);
+        inOrder.verify(alice).sendTitlePart(TitlePart.SUBTITLE, HELLO);
+        inOrder.verify(alice).sendTitlePart(TitlePart.TITLE, HELLO);
+        // A whole title would clear the parts that were set before.
+        verify(alice, never()).showTitle(any(Title.class));
     }
 
     private void deliverToAlice(String action, byte[] data) throws InterruptedException {

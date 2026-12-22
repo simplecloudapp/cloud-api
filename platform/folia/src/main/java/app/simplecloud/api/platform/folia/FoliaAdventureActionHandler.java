@@ -1,25 +1,22 @@
 package app.simplecloud.api.platform.folia;
 
-import app.simplecloud.api.internal.integration.adventure.AdventureDecoder;
-import app.simplecloud.api.internal.integration.adventure.AdventureDecoder.IdentifiedBossBar;
+import app.simplecloud.api.internal.integration.adventure.AdventureActionRunner;
 import app.simplecloud.api.internal.integration.adventure.AdventureSubjects;
-import app.simplecloud.api.internal.integration.adventure.CommonAdventureActions;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
 import io.nats.client.Message;
-import net.kyori.adventure.bossbar.BossBar;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Runs the adventure actions that other servers and proxies send to the players on this server. Folia has no
+ * main thread, so each action runs on the thread of its player.
+ */
 public final class FoliaAdventureActionHandler {
 
     private final JavaPlugin plugin;
@@ -27,7 +24,7 @@ public final class FoliaAdventureActionHandler {
     private final String networkId;
     private final String serverId;
     private final String groupName;
-    private final Map<String, Map<UUID, BossBar>> activeBossBars = new ConcurrentHashMap<>();
+    private final AdventureActionRunner actionRunner = new AdventureActionRunner();
 
     private NatsDispatcher dispatcher;
 
@@ -47,9 +44,9 @@ public final class FoliaAdventureActionHandler {
         }
 
         dispatcher = natsClient.openDispatcher();
-        AdventureSubjects.subscribeToPlayers(dispatcher, networkId, this::handlePlayerMessage);
-        AdventureSubjects.subscribeToServer(dispatcher, networkId, serverId, this::handleBroadcastMessage);
-        AdventureSubjects.subscribeToGroup(dispatcher, networkId, groupName, this::handleBroadcastMessage);
+        AdventureSubjects.subscribeToPlayers(dispatcher, networkId, this::handleMessageForPlayer);
+        AdventureSubjects.subscribeToServer(dispatcher, networkId, serverId, this::handleMessageForAllPlayers);
+        AdventureSubjects.subscribeToGroup(dispatcher, networkId, groupName, this::handleMessageForAllPlayers);
     }
 
     public synchronized void stop() {
@@ -57,10 +54,9 @@ public final class FoliaAdventureActionHandler {
             dispatcher.close();
             dispatcher = null;
         }
-        activeBossBars.clear();
     }
 
-    private void handlePlayerMessage(Message msg) {
+    private void handleMessageForPlayer(Message msg) {
         Optional<UUID> playerId = AdventureSubjects.extractPlayerId(msg.getSubject());
         if (playerId.isEmpty()) {
             return;
@@ -70,7 +66,7 @@ public final class FoliaAdventureActionHandler {
         scheduleForPlayer(playerId.get(), action, msg.getData());
     }
 
-    private void handleBroadcastMessage(Message msg) {
+    private void handleMessageForAllPlayers(Message msg) {
         String action = AdventureSubjects.extractAction(msg.getSubject());
         scheduleForAllPlayers(action, msg.getData());
     }
@@ -81,7 +77,7 @@ public final class FoliaAdventureActionHandler {
             if (player == null || !player.isOnline()) {
                 return;
             }
-            player.getScheduler().run(plugin, task -> executeAction(action, data, player), null);
+            runOnPlayerThread(player, action, data);
         });
     }
 
@@ -89,64 +85,16 @@ public final class FoliaAdventureActionHandler {
         Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
             List<Player> players = List.copyOf(Bukkit.getOnlinePlayers());
             for (Player player : players) {
-                player.getScheduler().run(plugin, task -> executeAction(action, data, player), null);
+                runOnPlayerThread(player, action, data);
             }
         });
     }
 
-    private void executeAction(String action, byte[] data, Player player) {
-        try {
-            switch (action) {
-                // Unlike on Paper, each title action shows a whole title. It clears the parts it does not carry.
-                case "title" -> {
-                    Component title = AdventureDecoder.decodeTitle(data);
-                    player.showTitle(Title.title(title, Component.empty()));
-                }
-                case "subtitle" -> {
-                    Component subtitle = AdventureDecoder.decodeSubtitle(data);
-                    player.showTitle(Title.title(Component.empty(), subtitle));
-                }
-                case "title-times" -> {
-                    Title.Times times = AdventureDecoder.decodeTitleTimes(data);
-                    player.showTitle(Title.title(Component.empty(), Component.empty(), times));
-                }
-                case "bossbar" -> {
-                    IdentifiedBossBar bossBar = AdventureDecoder.decodeBossBar(data);
-                    replaceBossBar(player, bossBar);
-                }
-                case "bossbar-remove" -> {
-                    String bossBarId = AdventureDecoder.decodeRemovedBossBarId(data);
-                    removeBossBar(player, bossBarId);
-                }
-                default -> CommonAdventureActions.execute(action, data, player);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void replaceBossBar(Player player, IdentifiedBossBar identifiedBossBar) {
-        BossBar bossBar = identifiedBossBar.bossBar();
-        Map<UUID, BossBar> perPlayerBossBars = activeBossBars.computeIfAbsent(
-                identifiedBossBar.id(), ignored -> new ConcurrentHashMap<>());
-        BossBar oldBossBar = perPlayerBossBars.put(player.getUniqueId(), bossBar);
-        if (oldBossBar != null) {
-            player.hideBossBar(oldBossBar);
-        }
-        player.showBossBar(bossBar);
-    }
-
-    private void removeBossBar(Player player, String bossBarId) {
-        Map<UUID, BossBar> perPlayerBossBars = activeBossBars.get(bossBarId);
-        if (perPlayerBossBars == null) {
-            return;
-        }
-
-        BossBar bossBar = perPlayerBossBars.remove(player.getUniqueId());
-        if (bossBar != null) {
-            player.hideBossBar(bossBar);
-        }
-        if (perPlayerBossBars.isEmpty()) {
-            activeBossBars.remove(bossBarId, perPlayerBossBars);
-        }
+    private void runOnPlayerThread(Player player, String action, byte[] data) {
+        player.getScheduler().run(
+                plugin,
+                task -> actionRunner.run(action, data, player.getUniqueId(), player),
+                null
+        );
     }
 }

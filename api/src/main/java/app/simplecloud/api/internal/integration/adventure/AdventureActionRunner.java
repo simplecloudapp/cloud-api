@@ -1,80 +1,107 @@
 package app.simplecloud.api.internal.integration.adventure;
 
+import app.simplecloud.api.internal.integration.adventure.AdventureDecoder.IdentifiedBossBar;
 import build.buf.gen.simplecloud.adventure.v1.*;
 import com.google.protobuf.InvalidProtocolBufferException;
 import net.kyori.adventure.audience.Audience;
-import net.kyori.adventure.inventory.Book;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.sound.Sound;
-import net.kyori.adventure.sound.SoundStop;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.TitlePart;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The adventure actions that every platform runs the same way.
+ * Runs the adventure actions for the players on this server. It remembers the boss bars each player sees,
+ * because a later action names the one to replace or remove only by its ID.
  */
-public final class CommonAdventureActions {
+public final class AdventureActionRunner {
 
-    private CommonAdventureActions() {
+    private final Map<ShownBossBar, BossBar> shownBossBars = new ConcurrentHashMap<>();
+
+    /** Ignores an action that this version does not know or can't decode. */
+    public void run(String action, byte[] data, UUID playerId, Audience player) {
+        try {
+            decodeAndRun(action, data, playerId, player);
+        } catch (Exception ignored) {
+        }
     }
 
-    /**
-     * Runs an action that is the same on every platform. Each platform runs the title, subtitle,
-     * title-times, bossbar and bossbar-remove actions itself. This method ignores them.
-     */
-    public static void execute(String action, byte[] data, Audience audience) throws InvalidProtocolBufferException {
+    private void decodeAndRun(
+            String action, byte[] data, UUID playerId, Audience player
+    ) throws InvalidProtocolBufferException {
         switch (action) {
-            case "message" -> sendMessage(data, audience);
-            case "actionbar" -> sendActionBar(data, audience);
-            case "clear-title" -> audience.clearTitle();
-            case "reset-title" -> audience.resetTitle();
-            case "sound" -> playSound(data, audience);
-            case "sound-at" -> playSoundAtCoordinates(data, audience);
-            case "stop-sound" -> stopSound(data, audience);
-            case "player-list" -> sendPlayerList(data, audience);
-            case "open-book" -> openBook(data, audience);
+            case "message" -> sendMessage(data, player);
+            case "actionbar" -> sendActionBar(data, player);
+            case "title" -> player.sendTitlePart(TitlePart.TITLE, AdventureDecoder.decodeTitle(data));
+            case "subtitle" -> player.sendTitlePart(TitlePart.SUBTITLE, AdventureDecoder.decodeSubtitle(data));
+            case "title-times" -> player.sendTitlePart(TitlePart.TIMES, AdventureDecoder.decodeTitleTimes(data));
+            case "clear-title" -> player.clearTitle();
+            case "reset-title" -> player.resetTitle();
+            case "sound" -> playSound(data, player);
+            case "sound-at" -> playSoundAtCoordinates(data, player);
+            case "stop-sound" -> player.stopSound(AdventureDecoder.decodeSoundStop(data));
+            case "bossbar" -> showBossBar(data, playerId, player);
+            case "bossbar-remove" -> hideBossBar(data, playerId, player);
+            case "player-list" -> sendPlayerList(data, player);
+            case "open-book" -> player.openBook(AdventureDecoder.decodeBook(data));
             default -> {
             }
         }
     }
 
-    private static void sendMessage(byte[] data, Audience audience) throws InvalidProtocolBufferException {
+    private static void sendMessage(byte[] data, Audience player) throws InvalidProtocolBufferException {
         SendMessageRequest request = SendMessageRequest.parseFrom(data);
         Component message = AdventureDecoder.toComponent(request.getMessage());
-        audience.sendMessage(message);
+        player.sendMessage(message);
     }
 
-    private static void sendActionBar(byte[] data, Audience audience) throws InvalidProtocolBufferException {
+    private static void sendActionBar(byte[] data, Audience player) throws InvalidProtocolBufferException {
         SendActionbarRequest request = SendActionbarRequest.parseFrom(data);
         Component message = AdventureDecoder.toComponent(request.getMessage());
-        audience.sendActionBar(message);
+        player.sendActionBar(message);
     }
 
-    private static void playSound(byte[] data, Audience audience) throws InvalidProtocolBufferException {
+    private static void playSound(byte[] data, Audience player) throws InvalidProtocolBufferException {
         SendPlaySoundRequest request = SendPlaySoundRequest.parseFrom(data);
         Sound sound = AdventureDecoder.toSound(request.getSound());
-        audience.playSound(sound);
+        player.playSound(sound);
     }
 
-    private static void playSoundAtCoordinates(byte[] data, Audience audience) throws InvalidProtocolBufferException {
+    private static void playSoundAtCoordinates(byte[] data, Audience player) throws InvalidProtocolBufferException {
         SendPlaySoundAtCoordinatesRequest request = SendPlaySoundAtCoordinatesRequest.parseFrom(data);
         Sound sound = AdventureDecoder.toSound(request.getSound());
         SoundCoordinates coordinates = request.getCoordinates();
-        audience.playSound(sound, coordinates.getX(), coordinates.getY(), coordinates.getZ());
+        player.playSound(sound, coordinates.getX(), coordinates.getY(), coordinates.getZ());
     }
 
-    private static void stopSound(byte[] data, Audience audience) throws InvalidProtocolBufferException {
-        SoundStop soundStop = AdventureDecoder.decodeSoundStop(data);
-        audience.stopSound(soundStop);
+    private void showBossBar(byte[] data, UUID playerId, Audience player) throws InvalidProtocolBufferException {
+        IdentifiedBossBar identifiedBossBar = AdventureDecoder.decodeBossBar(data);
+        BossBar bossBar = identifiedBossBar.bossBar();
+        BossBar oldBossBar = shownBossBars.put(new ShownBossBar(playerId, identifiedBossBar.id()), bossBar);
+        if (oldBossBar != null) {
+            player.hideBossBar(oldBossBar);
+        }
+        player.showBossBar(bossBar);
     }
 
-    private static void sendPlayerList(byte[] data, Audience audience) throws InvalidProtocolBufferException {
+    private void hideBossBar(byte[] data, UUID playerId, Audience player) throws InvalidProtocolBufferException {
+        String bossBarId = AdventureDecoder.decodeRemovedBossBarId(data);
+        BossBar bossBar = shownBossBars.remove(new ShownBossBar(playerId, bossBarId));
+        if (bossBar != null) {
+            player.hideBossBar(bossBar);
+        }
+    }
+
+    private static void sendPlayerList(byte[] data, Audience player) throws InvalidProtocolBufferException {
         SendPlayerListHeaderAndFooterRequest request = SendPlayerListHeaderAndFooterRequest.parseFrom(data);
         Component header = AdventureDecoder.toComponent(request.getHeader());
         Component footer = AdventureDecoder.toComponent(request.getFooter());
-        audience.sendPlayerListHeaderAndFooter(header, footer);
+        player.sendPlayerListHeaderAndFooter(header, footer);
     }
 
-    private static void openBook(byte[] data, Audience audience) throws InvalidProtocolBufferException {
-        Book book = AdventureDecoder.decodeBook(data);
-        audience.openBook(book);
+    private record ShownBossBar(UUID playerId, String bossBarId) {
     }
 }

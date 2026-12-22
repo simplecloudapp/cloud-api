@@ -31,6 +31,7 @@ import static org.mockito.Mockito.*;
 class PaperAdventureActionHandlerTest {
 
     private static final UUID ALICE_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID BOB_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final UUID PLAYER_ON_ANOTHER_SERVER = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final String PLAYER_SUBSCRIPTION = "test-network.adventure.player.*.";
     private static final String SERVER_SUBSCRIPTION = "test-network.adventure.server.server-1.";
@@ -46,6 +47,8 @@ class PaperAdventureActionHandlerTest {
 
     @BeforeEach
     void startHandler() {
+        when(alice.getUniqueId()).thenReturn(ALICE_ID);
+        when(bob.getUniqueId()).thenReturn(BOB_ID);
         bukkit = mockStatic(Bukkit.class);
         bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(alice, bob));
         bukkit.when(() -> Bukkit.getPlayer(ALICE_ID)).thenReturn(alice);
@@ -104,8 +107,9 @@ class PaperAdventureActionHandlerTest {
         deliverToPlayer(PLAYER_ON_ANOTHER_SERVER, "bossbar", show);
         deliverToServer("bossbar-remove", remove);
 
-        // The boss bar was never registered here, so there is nothing to hide.
-        verifyNoInteractions(alice, bob);
+        // The boss bar was never shown here, so there is nothing to hide.
+        verify(alice, never()).hideBossBar(any());
+        verify(bob, never()).hideBossBar(any());
     }
 
     @Test
@@ -124,7 +128,7 @@ class PaperAdventureActionHandlerTest {
             inOrder.verify(player).sendTitlePart(TitlePart.TIMES, times);
             inOrder.verify(player).sendTitlePart(TitlePart.SUBTITLE, HELLO);
             inOrder.verify(player).sendTitlePart(TitlePart.TITLE, HELLO);
-            verifyNoMoreInteractions(player);
+            verify(player, never()).showTitle(any(Title.class));
         }
     }
 

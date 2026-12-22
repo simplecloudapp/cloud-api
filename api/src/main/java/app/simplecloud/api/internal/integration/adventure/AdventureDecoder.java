@@ -17,28 +17,28 @@ import java.time.Duration;
  * Turns the data of adventure messages into Adventure values.
  * {@link RemoteAudience} writes these messages.
  */
-public final class AdventureDecoder {
+final class AdventureDecoder {
 
     /**
      * A boss bar with the ID that later messages use to replace or remove it.
      */
-    public record IdentifiedBossBar(String id, BossBar bossBar) {
+    record IdentifiedBossBar(String id, BossBar bossBar) {
     }
 
     private AdventureDecoder() {
     }
 
-    public static Component decodeTitle(byte[] data) throws InvalidProtocolBufferException {
+    static Component decodeTitle(byte[] data) throws InvalidProtocolBufferException {
         SendTitleRequest request = SendTitleRequest.parseFrom(data);
         return toComponent(request.getTitle());
     }
 
-    public static Component decodeSubtitle(byte[] data) throws InvalidProtocolBufferException {
+    static Component decodeSubtitle(byte[] data) throws InvalidProtocolBufferException {
         SendSubtitleRequest request = SendSubtitleRequest.parseFrom(data);
         return toComponent(request.getSubtitle());
     }
 
-    public static Title.Times decodeTitleTimes(byte[] data) throws InvalidProtocolBufferException {
+    static Title.Times decodeTitleTimes(byte[] data) throws InvalidProtocolBufferException {
         SendTitleTimesRequest request = SendTitleTimesRequest.parseFrom(data);
         TitleTimes times = request.getTimes();
         return Title.Times.times(
@@ -48,7 +48,7 @@ public final class AdventureDecoder {
         );
     }
 
-    public static IdentifiedBossBar decodeBossBar(byte[] data) throws InvalidProtocolBufferException {
+    static IdentifiedBossBar decodeBossBar(byte[] data) throws InvalidProtocolBufferException {
         SendBossBarRequest request = SendBossBarRequest.parseFrom(data);
         AdventureBossBar protoBossBar = request.getBossBar();
         BossBar bossBar = BossBar.bossBar(
@@ -60,7 +60,7 @@ public final class AdventureDecoder {
         return new IdentifiedBossBar(protoBossBar.getId(), bossBar);
     }
 
-    public static String decodeRemovedBossBarId(byte[] data) throws InvalidProtocolBufferException {
+    static String decodeRemovedBossBarId(byte[] data) throws InvalidProtocolBufferException {
         SendBossBarRemoveRequest request = SendBossBarRemoveRequest.parseFrom(data);
         return request.getBossBarId();
     }
