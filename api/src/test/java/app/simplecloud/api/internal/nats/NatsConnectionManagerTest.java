@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -124,6 +125,19 @@ class NatsConnectionManagerTest {
         assertReceived("accepted");
         assertEquals(List.of(warning, CONNECTED), log.getRecords());
         assertEquals(List.of(), jnatsLog.getRecords());
+    }
+
+    @Test
+    void anExceptionFromAHandlerIsLogged() throws Exception {
+        startManager(NEVER_IN_THIS_TEST);
+        awaitConnected();
+        client.openDispatcher().subscribe(SUBJECT, message -> {
+            throw new CancellationException("from the handler");
+        });
+        publish("message");
+
+        jnatsLog.awaitRecord("SEVERE: exceptionOccurred");
+        assertTrue(jnatsLog.getRecords().getFirst().contains("from the handler"));
     }
 
     @Test

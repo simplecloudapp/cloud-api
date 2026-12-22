@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.net.SocketException;
 import java.util.List;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
@@ -35,7 +34,6 @@ class NatsErrorLoggerTest {
         logger.exceptionOccurred(null, new SocketException("Connection reset"));
         logger.exceptionOccurred(null, new TimeoutException("connection timed out"));
         logger.exceptionOccurred(null, new ExecutionException(new IOException("No INFO from the server")));
-        logger.exceptionOccurred(null, new CancellationException());
         logger.exceptionOccurred(null, new IllegalStateException("Max outgoing Ping count exceeded."));
 
         assertEquals(List.of(), defaultLog.getRecords());

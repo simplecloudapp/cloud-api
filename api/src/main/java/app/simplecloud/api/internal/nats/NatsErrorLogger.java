@@ -5,7 +5,6 @@ import io.nats.client.Connection.Status;
 import io.nats.client.impl.ErrorListenerLoggerImpl;
 
 import java.io.IOException;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
@@ -51,11 +50,11 @@ final class NatsErrorLogger extends ErrorListenerLoggerImpl {
         }
     }
 
+    // jnats reports what a message handler throws here too. A handler can't throw these checked exceptions.
     private static boolean isConnectionFailure(Exception exception) {
         return exception instanceof IOException
                 || exception instanceof TimeoutException
                 || exception instanceof ExecutionException
-                || exception instanceof CancellationException
                 || PINGS_UNANSWERED.equals(exception.getMessage());
     }
 }
