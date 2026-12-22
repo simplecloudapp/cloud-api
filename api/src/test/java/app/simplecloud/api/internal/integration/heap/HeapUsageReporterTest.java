@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.integration.heap;
 
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.nats.FakeNatsClient;
 import io.nats.client.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -39,7 +39,7 @@ class HeapUsageReporterTest {
 
     @Test
     void publishesUsedHeapAsDecimalNumberOnTheServerSubject() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         HeapUsageReporter reporter = new HeapUsageReporter(nats, NETWORK_ID, SERVER_ID);
 
         reporter.reportIfDue();
@@ -52,7 +52,7 @@ class HeapUsageReporterTest {
 
     @Test
     void startPublishesNothingWithoutServerId() throws InterruptedException {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         HeapUsageReporter reporter = new HeapUsageReporter(nats, NETWORK_ID, "");
 
         reporter.start();
@@ -64,7 +64,7 @@ class HeapUsageReporterTest {
 
     @Test
     void publishesOnlyOnDueTicksAsTheTicksAdvance() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         HeapUsageReporter reporter = new HeapUsageReporter(nats, NETWORK_ID, SERVER_ID);
 
         for (int tick = 0; tick <= TICK_AT_NINETY_SECONDS; tick++) {
@@ -77,7 +77,7 @@ class HeapUsageReporterTest {
 
     @Test
     void skipsReportWhileDisconnected() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         nats.disconnect();
         HeapUsageReporter reporter = new HeapUsageReporter(nats, NETWORK_ID, SERVER_ID);
 
@@ -88,7 +88,7 @@ class HeapUsageReporterTest {
 
     @Test
     void failedPublishDoesNotEndTheRepeatingTask() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         nats.failPublishWith(new IllegalStateException("connection closed"));
         HeapUsageReporter reporter = new HeapUsageReporter(nats, NETWORK_ID, SERVER_ID);
 
@@ -97,7 +97,7 @@ class HeapUsageReporterTest {
 
     @Test
     void outOfMemoryErrorDoesNotEndTheRepeatingTask() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         nats.failPublishWith(new OutOfMemoryError("Java heap space"));
         HeapUsageReporter reporter = new HeapUsageReporter(nats, NETWORK_ID, SERVER_ID);
 

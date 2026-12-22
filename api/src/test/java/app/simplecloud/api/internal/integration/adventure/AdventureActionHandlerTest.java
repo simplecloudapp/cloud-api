@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.integration.adventure;
 
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.nats.FakeNatsClient;
 import build.buf.gen.simplecloud.adventure.v1.AdventureBossBar;
 import build.buf.gen.simplecloud.adventure.v1.AdventureComponent;
 import build.buf.gen.simplecloud.adventure.v1.SendBossBarRemoveRequest;
@@ -38,11 +38,11 @@ class AdventureActionHandlerTest {
 
     private final RecordingAudience player = new RecordingAudience();
     private final RecordingAudience allPlayers = new RecordingAudience();
-    private final FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+    private final FakeNatsClient nats = FakeNatsClient.withoutRequests();
 
     @Test
     void playerMessage_reachesThePlayerOnThisServer() throws Exception {
-        startIntegration();
+        startHandler();
         String playerSubject = NETWORK_ID + ".adventure.player." + PLAYER_ID + ".message";
 
         nats.deliver(PLAYER_MESSAGE_SUBSCRIPTION, messageAction(playerSubject));
@@ -53,7 +53,7 @@ class AdventureActionHandlerTest {
 
     @Test
     void playerMessage_forPlayerOnAnotherServer_isIgnored() throws Exception {
-        startIntegration();
+        startHandler();
         String otherPlayerSubject = NETWORK_ID + ".adventure.player." + OTHER_PLAYER_ID + ".message";
 
         nats.deliver(PLAYER_MESSAGE_SUBSCRIPTION, messageAction(otherPlayerSubject));
@@ -64,7 +64,7 @@ class AdventureActionHandlerTest {
 
     @Test
     void serverAndGroupMessages_reachAllPlayers() throws Exception {
-        startIntegration();
+        startHandler();
         String serverSubject = NETWORK_ID + ".adventure.server." + SERVER_ID + ".message";
         String groupSubject = NETWORK_ID + ".adventure.group." + GROUP_NAME + ".message";
 
@@ -77,7 +77,7 @@ class AdventureActionHandlerTest {
 
     @Test
     void bossBarForPlayerOnAnotherServer_isNotRemovedByABroadcast() throws Exception {
-        startIntegration();
+        startHandler();
         String playerBossBarSubject = NETWORK_ID + ".adventure.player." + OTHER_PLAYER_ID + ".bossbar";
         String serverRemoveSubject = NETWORK_ID + ".adventure.server." + SERVER_ID + ".bossbar-remove";
         SendBossBarRequest showBossBar = SendBossBarRequest.newBuilder()
@@ -99,7 +99,7 @@ class AdventureActionHandlerTest {
 
     @Test
     void titleActions_eachChangeOnlyTheirOwnPart() throws Exception {
-        startIntegration();
+        startHandler();
         String prefix = NETWORK_ID + ".adventure.server." + SERVER_ID + ".";
         AdventureComponent text = AdventureComponent.newBuilder().setJson("{\"text\":\"Hello\"}").build();
         SendTitleRequest title = SendTitleRequest.newBuilder().setTitle(text).build();
@@ -114,7 +114,7 @@ class AdventureActionHandlerTest {
         assertEquals(List.of(TitlePart.TIMES, TitlePart.SUBTITLE, TitlePart.TITLE), allPlayers.titleParts);
     }
 
-    private void startIntegration() {
+    private void startHandler() {
         PlayerAudiences playerAudiences = new FakePlayerAudiences(Map.of(PLAYER_ID, player), allPlayers);
         AdventureActionHandler integration = new AdventureActionHandler(
                 nats, NETWORK_ID, playerAudiences, SERVER_ID, GROUP_NAME);

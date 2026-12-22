@@ -36,7 +36,7 @@ public class BungeeCordApiProvider extends Plugin {
         String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
 
-        // Stop LuckPerms first on disable, even if a later startup step fails.
+        // Started first, so that onDisable() can stop it even if a later step here fails.
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
         this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
         heapUsageReporter.start();

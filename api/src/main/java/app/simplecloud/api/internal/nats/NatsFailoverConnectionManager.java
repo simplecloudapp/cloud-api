@@ -50,7 +50,7 @@ public final class NatsFailoverConnectionManager {
 
     public void shutdown() {
         reconnector.stop();
-        Optional<RetiredConnection> last = sharedConnection.close();
+        Optional<RetiredConnection> last = sharedConnection.retire();
         try {
             last.ifPresent(RetiredConnection::flushAndClose);
         } finally {

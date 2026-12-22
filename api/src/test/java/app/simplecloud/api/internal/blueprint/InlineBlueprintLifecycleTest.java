@@ -28,7 +28,7 @@ class InlineBlueprintLifecycleTest {
                 .serverUrl(" https://example.com/own.jar ")
                 .build();
 
-        support("https://example.com/manifest.jar").createBlueprint("Lobby", request);
+        lifecycleWithLink("https://example.com/manifest.jar").createBlueprint("Lobby", request);
 
         assertEquals(List.of(), manifestLookups);
         assertEquals("https://example.com/own.jar", blueprintsApi.createRequests.getFirst().getServerUrl());
@@ -36,10 +36,10 @@ class InlineBlueprintLifecycleTest {
 
     @Test
     void createBlueprint_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
-        InlineBlueprintLifecycle support = support("https://example.com/manifest.jar");
+        InlineBlueprintLifecycle lifecycle = lifecycleWithLink("https://example.com/manifest.jar");
 
-        support.createBlueprint("Lobby", CreateBlueprintRequest.builder().serverSoftware("paper").build());
-        support.createBlueprint("Lobby", CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
+        lifecycle.createBlueprint("Lobby", CreateBlueprintRequest.builder().serverSoftware("paper").build());
+        lifecycle.createBlueprint("Lobby", CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
 
         assertEquals(List.of(), manifestLookups);
         assertNull(blueprintsApi.createRequests.get(0).getServerUrl());
@@ -56,7 +56,7 @@ class InlineBlueprintLifecycleTest {
 
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
-                () -> support(null).createBlueprint("Lobby", request)
+                () -> lifecycleWithLink(null).createBlueprint("Lobby", request)
         );
 
         assertEquals("No manifest download link found for software 'paper' and version '1.21.11'", failure.getMessage());
@@ -64,7 +64,7 @@ class InlineBlueprintLifecycleTest {
         assertEquals(List.of(), blueprintsApi.createRequests);
     }
 
-    private InlineBlueprintLifecycle support(String manifestLink) {
+    private InlineBlueprintLifecycle lifecycleWithLink(String manifestLink) {
         CloudApiOptions options = CloudApiOptions.builder().networkId("test-network").networkSecret("test-secret").build();
         return new InlineBlueprintLifecycle(options, blueprintsApi, (software, version) -> {
             manifestLookups.add(software + " " + version);

@@ -14,12 +14,12 @@ import java.util.function.Supplier;
  * Cached lookups that name one resource. The controller can briefly miss a resource that was just
  * created, so a miss is asked again before the caller sees it.
  */
-public final class ExactLookups {
+public final class RetryingLookups {
 
     private static final Duration RETRY_DELAY = Duration.ofMillis(200);
     private static final int MAX_RETRIES = 2;
 
-    private ExactLookups() {
+    private RetryingLookups() {
     }
 
     /** A {@code fetcher} result of null means the controller did not find the resource. */

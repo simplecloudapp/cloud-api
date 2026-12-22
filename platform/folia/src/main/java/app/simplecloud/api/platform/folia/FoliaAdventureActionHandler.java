@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 
 public final class FoliaAdventureActionHandler {
 
@@ -67,29 +66,29 @@ public final class FoliaAdventureActionHandler {
         }
 
         String action = AdventureActions.extractAction(msg.getSubject());
-        scheduleForPlayer(playerId.get(), player -> executeAction(action, msg.getData(), player));
+        scheduleForPlayer(playerId.get(), action, msg.getData());
     }
 
     private void handleBroadcastMessage(Message msg) {
         String action = AdventureActions.extractAction(msg.getSubject());
-        scheduleForAllPlayers(player -> executeAction(action, msg.getData(), player));
+        scheduleForAllPlayers(action, msg.getData());
     }
 
-    private void scheduleForPlayer(UUID playerId, Consumer<Player> action) {
+    private void scheduleForPlayer(UUID playerId, String action, byte[] data) {
         Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
             Player player = Bukkit.getPlayer(playerId);
             if (player == null || !player.isOnline()) {
                 return;
             }
-            player.getScheduler().run(plugin, task -> action.accept(player), null);
+            player.getScheduler().run(plugin, task -> executeAction(action, data, player), null);
         });
     }
 
-    private void scheduleForAllPlayers(Consumer<Player> action) {
+    private void scheduleForAllPlayers(String action, byte[] data) {
         Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
             List<Player> players = List.copyOf(Bukkit.getOnlinePlayers());
             for (Player player : players) {
-                player.getScheduler().run(plugin, task -> action.accept(player), null);
+                player.getScheduler().run(plugin, task -> executeAction(action, data, player), null);
             }
         });
     }

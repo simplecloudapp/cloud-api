@@ -112,14 +112,14 @@ final class NatsReconnector {
             return;
         }
         if (status == Status.DISCONNECTED || status == Status.RECONNECTING) {
-            checkOutage(status);
+            reconnectIfDownTooLong(status);
             return;
         }
         disconnectedSince = 0;
         scheduleCheck();
     }
 
-    private void checkOutage(Status status) {
+    private void reconnectIfDownTooLong(Status status) {
         long now = System.nanoTime();
         if (disconnectedSince == 0) {
             disconnectedSince = now;

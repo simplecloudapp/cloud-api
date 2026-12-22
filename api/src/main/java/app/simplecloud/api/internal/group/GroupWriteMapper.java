@@ -83,6 +83,7 @@ final class GroupWriteMapper {
             patch.setDeployment(mapDeployment(request.getDeployment()));
         }
         if (request.getScaling() != null) {
+            // The controller replaces the whole scaling config, so unset fields need their defaults here too.
             patch.setScaling(mapScaling(defaults.applyScalingDefaults(request.getScaling())));
         }
         if (request.getSource() != null) {

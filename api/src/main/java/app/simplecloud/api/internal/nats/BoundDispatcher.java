@@ -4,6 +4,7 @@ import io.nats.client.Connection;
 import io.nats.client.Dispatcher;
 import io.nats.client.MessageHandler;
 import io.nats.client.Subscription;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -12,11 +13,12 @@ import java.util.Map;
 final class BoundDispatcher {
 
     private final Map<NatsRegistration, Subscription> subscriptions = new LinkedHashMap<>();
-    private final Connection connection;
-    private Dispatcher dispatcher;
+    // Null until the first connection. The handlers are kept, and rebindTo() binds them to it.
+    private final @Nullable Connection connection;
+    private @Nullable Dispatcher dispatcher;
     private volatile boolean delivering;
 
-    BoundDispatcher(Connection connection) {
+    BoundDispatcher(@Nullable Connection connection) {
         this.connection = connection;
     }
 

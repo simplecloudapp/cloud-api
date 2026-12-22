@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.integration.adventure;
 
 import app.simplecloud.api.internal.integration.adventure.AdventureDecoder.IdentifiedBossBar;
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.nats.FakeNatsClient;
 import build.buf.gen.simplecloud.adventure.v1.SendPlaySoundRequest;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.inventory.Book;
@@ -26,7 +26,7 @@ class AdventureDecoderTest {
 
     private static final Key SOUND_KEY = Key.key("minecraft:block.bell.use");
 
-    private final FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+    private final FakeNatsClient nats = FakeNatsClient.withoutRequests();
     private final RemoteAudience sender = RemoteAudience.forPlayer(nats, "test-network", UUID.randomUUID());
 
     @ParameterizedTest

@@ -8,7 +8,6 @@ import app.simplecloud.api.web.models.ModelsServerSummary;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Reads servers from the controller, without the cache. Every method blocks until it answers. */
@@ -26,14 +25,14 @@ final class HttpServerReader {
         ModelsListServersResponse response = serversApi.listServers(
                 networkId,
                 null,
-                joinOrNull(request.serverGroupIds(), Function.identity()),
-                joinOrNull(request.states(), Enum::name),
+                joinOrNull(request.serverGroupIds()),
+                joinOrNull(request.states()),
                 request.serverhostId(),
                 request.persistentServerId(),
-                joinOrNull(request.serverGroupTypes(), Enum::name),
-                joinOrNull(request.serverGroupNames(), Function.identity()),
-                joinOrNull(request.serverGroupTags(), Function.identity()),
-                joinOrNull(request.numericalIds(), Object::toString),
+                joinOrNull(request.serverGroupTypes()),
+                joinOrNull(request.serverGroupNames()),
+                joinOrNull(request.serverGroupTags()),
+                joinOrNull(request.numericalIds()),
                 request.sortBy(),
                 request.sortOrder(),
                 null,
@@ -62,10 +61,10 @@ final class HttpServerReader {
     }
 
     /** Returns null for an empty list too, so the request leaves the filter out. */
-    private static <T> @Nullable String joinOrNull(@Nullable List<T> values, Function<T, String> toText) {
+    private static @Nullable String joinOrNull(@Nullable List<?> values) {
         if (values == null || values.isEmpty()) {
             return null;
         }
-        return values.stream().map(toText).collect(Collectors.joining(","));
+        return values.stream().map(Object::toString).collect(Collectors.joining(","));
     }
 }

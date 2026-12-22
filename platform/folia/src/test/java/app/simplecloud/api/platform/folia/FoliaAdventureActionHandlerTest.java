@@ -52,7 +52,7 @@ class FoliaAdventureActionHandlerTest {
     private MockedStatic<Bukkit> bukkit;
 
     @BeforeEach
-    void startIntegration() {
+    void startHandler() {
         GlobalRegionScheduler globalScheduler = mock(GlobalRegionScheduler.class);
         doAnswer(call -> globalTasks.add(call.getArgument(1))).when(globalScheduler).execute(eq(plugin), any());
 

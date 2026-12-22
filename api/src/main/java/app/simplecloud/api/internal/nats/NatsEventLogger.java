@@ -35,8 +35,7 @@ final class NatsEventLogger extends ErrorListenerLoggerImpl implements Connectio
             case DISCONNECTED -> LOGGER.fine("NATS connection interrupted; reconnecting automatically");
             case RECONNECTED -> LOGGER.fine("NATS connection restored");
             default -> {
-                // The connection manager already reports initial connections,
-                // permanent closures, and subscription rebinding.
+                // NatsReconnector already reports initial connections and permanent closures.
             }
         }
     }

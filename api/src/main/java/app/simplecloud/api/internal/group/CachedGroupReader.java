@@ -2,7 +2,7 @@ package app.simplecloud.api.internal.group;
 
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.internal.cache.ExactLookups;
+import app.simplecloud.api.internal.cache.RetryingLookups;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 
@@ -24,11 +24,11 @@ final class CachedGroupReader {
     }
 
     CompletableFuture<Optional<Group>> findGroupById(String id) {
-        return ExactLookups.findOne(cache, GroupCacheKeys.byId(id), () -> requestGroupById(id));
+        return RetryingLookups.findOne(cache, GroupCacheKeys.byId(id), () -> requestGroupById(id));
     }
 
     CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        return ExactLookups.findOne(cache, GroupCacheKeys.byName(name), () -> requestGroupByName(name));
+        return RetryingLookups.findOne(cache, GroupCacheKeys.byName(name), () -> requestGroupByName(name));
     }
 
     CompletableFuture<List<Group>> listGroups(GroupListRequest request) {

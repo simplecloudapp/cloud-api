@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.integration.player;
 
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.nats.FakeNatsClient;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.proxy.ProxyServerNames;
 import build.buf.gen.simplecloud.adventure.v1.AdventureComponent;
@@ -43,7 +43,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void kickRequestForPlayerOnAnotherProxy_isNotAnswered() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.withoutPlayers();
         startCommandHandler(nats, proxyPlayers);
         KickPlayerRequest request = KickPlayerRequest.newBuilder().setPlayerId(PLAYER_ID).build();
@@ -56,7 +56,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void kickRequestWithBlankReason_kicksWithEmptyComponent() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         KickPlayerRequest request = KickPlayerRequest.newBuilder()
@@ -72,7 +72,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void kickRequestWithReason_kicksWithDeserializedComponent() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         KickPlayerRequest request = KickPlayerRequest.newBuilder()
@@ -88,7 +88,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestForPlayerOnAnotherProxy_isNotAnswered() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.withoutPlayers();
         startCommandHandler(nats, proxyPlayers);
         ConnectPlayerRequest request = ConnectPlayerRequest.newBuilder()
@@ -104,7 +104,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestForConnectedPlayer_answersWithTheConnectResult() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         ConnectPlayerRequest request = ConnectPlayerRequest.newBuilder()
@@ -120,7 +120,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void kickRequest_takesThePlayerFromTheRequestBody() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID, OTHER_PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         KickPlayerRequest request = KickPlayerRequest.newBuilder().setPlayerId(PLAYER_ID).build();
@@ -132,7 +132,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequest_takesThePlayerFromTheRequestBody() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID, OTHER_PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         ConnectPlayerRequest request = ConnectPlayerRequest.newBuilder()
@@ -148,7 +148,7 @@ class PlayerCommandHandlerTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "not-a-uuid"})
     void kickRequestWithoutValidPlayerId_answersFailure(String playerId) throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         KickPlayerRequest request = KickPlayerRequest.newBuilder().setPlayerId(playerId).build();
@@ -162,7 +162,7 @@ class PlayerCommandHandlerTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "not-a-uuid"})
     void connectRequestWithoutValidPlayerId_answersConnectionFailed(String playerId) throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         ConnectPlayerRequest request = ConnectPlayerRequest.newBuilder()
@@ -178,7 +178,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestByIdForPlayerOnAnotherProxy_isNotAnswered() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.withoutPlayers();
         startCommandHandler(nats, proxyPlayers);
 
@@ -189,7 +189,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestById_connectsToTheMappedProxyName() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
 
@@ -203,7 +203,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestByIdUnknownToTheLookup_answersServerNotFound() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
 
@@ -217,7 +217,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestByIdWithoutLookup_answersServerNotFound() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
 
@@ -229,7 +229,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestByIdAndName_usesTheId() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         ConnectPlayerRequest request = ConnectPlayerRequest.newBuilder()
@@ -247,7 +247,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestByUnknownIdAndName_doesNotFallBackToTheName() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         ConnectPlayerRequest request = ConnectPlayerRequest.newBuilder()
@@ -266,7 +266,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestByNameHoldingAnId_connectsByThatName() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
 
@@ -279,7 +279,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void groupRequestOnTheConnectSubject_connectsByTheGroupName() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         // Today's controller sends ConnectPlayerToGroupRequest on the connect subject for group connects.
@@ -302,7 +302,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestWithThrowingLookup_answersConnectionFailed() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
         ProxyServerNames.Lookup throwingLookup = serverId -> {
@@ -319,7 +319,7 @@ class PlayerCommandHandlerTest {
 
     @Test
     void connectRequestWithLookupReturningNull_answersConnectionFailed() throws Exception {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
+        FakeNatsClient nats = FakeNatsClient.withoutRequests();
         FakeProxyPlayers proxyPlayers = FakeProxyPlayers.connected(PLAYER_UUID);
         startCommandHandler(nats, proxyPlayers);
 
@@ -331,7 +331,7 @@ class PlayerCommandHandlerTest {
         assertEquals(List.of(ConnectResult.CONNECT_RESULT_FAILED), publishedConnectResults(nats));
     }
 
-    private static void startCommandHandler(FakeNatsConnection nats, FakeProxyPlayers proxyPlayers) {
+    private static void startCommandHandler(FakeNatsClient nats, FakeProxyPlayers proxyPlayers) {
         // Runs the kick on the calling thread, so the reply is published before deliver returns.
         PlayerCommandHandler commandHandler = new PlayerCommandHandler(nats, NETWORK_ID, Runnable::run, proxyPlayers);
         commandHandler.start();
@@ -374,7 +374,7 @@ class PlayerCommandHandlerTest {
         return Optional.empty();
     }
 
-    private static List<Boolean> publishedKickResults(FakeNatsConnection nats) throws Exception {
+    private static List<Boolean> publishedKickResults(FakeNatsClient nats) throws Exception {
         List<Boolean> results = new ArrayList<>();
         for (Message message : nats.published()) {
             assertEquals("kick-reply", message.getSubject());
@@ -384,7 +384,7 @@ class PlayerCommandHandlerTest {
         return results;
     }
 
-    private static List<ConnectResult> publishedConnectResults(FakeNatsConnection nats) throws Exception {
+    private static List<ConnectResult> publishedConnectResults(FakeNatsClient nats) throws Exception {
         List<ConnectResult> results = new ArrayList<>();
         for (Message message : nats.published()) {
             assertEquals("connect-reply", message.getSubject());

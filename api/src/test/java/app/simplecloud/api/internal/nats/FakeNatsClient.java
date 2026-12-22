@@ -12,9 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * A NATS connection for tests. Requests are answered by a handler, subscriptions and publishes are recorded.
+ * A NATS client for tests. Requests are answered by a handler, subscriptions and publishes are recorded.
  */
-public final class FakeNatsConnection implements NatsClient {
+public final class FakeNatsClient implements NatsClient {
 
     @FunctionalInterface
     public interface RequestHandler {
@@ -27,16 +27,16 @@ public final class FakeNatsConnection implements NatsClient {
     private boolean connected = true;
     private Throwable publishFailure;
 
-    private FakeNatsConnection(RequestHandler requestHandler) {
+    private FakeNatsClient(RequestHandler requestHandler) {
         this.requestHandler = requestHandler;
     }
 
-    public static FakeNatsConnection answering(RequestHandler requestHandler) {
-        return new FakeNatsConnection(requestHandler);
+    public static FakeNatsClient answering(RequestHandler requestHandler) {
+        return new FakeNatsClient(requestHandler);
     }
 
-    public static FakeNatsConnection withoutRequests() {
-        return new FakeNatsConnection((subject, data, timeout) -> {
+    public static FakeNatsClient withoutRequests() {
+        return new FakeNatsClient((subject, data, timeout) -> {
             throw new AssertionError("Unexpected request on " + subject);
         });
     }

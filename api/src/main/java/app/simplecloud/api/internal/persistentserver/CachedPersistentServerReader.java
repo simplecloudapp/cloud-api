@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.internal.cache.ExactLookups;
+import app.simplecloud.api.internal.cache.RetryingLookups;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -28,7 +28,7 @@ final class CachedPersistentServerReader {
     }
 
     CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
-        return ExactLookups.findOne(
+        return RetryingLookups.findOne(
                 cache,
                 PersistentServerCacheKeys.byId(id),
                 () -> requestPersistentServerById(id)
@@ -36,7 +36,7 @@ final class CachedPersistentServerReader {
     }
 
     CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
-        return ExactLookups.findOne(
+        return RetryingLookups.findOne(
                 cache,
                 PersistentServerCacheKeys.byName(name),
                 () -> requestPersistentServerByName(name)

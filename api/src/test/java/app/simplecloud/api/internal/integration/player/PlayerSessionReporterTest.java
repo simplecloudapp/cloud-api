@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.integration.player;
 
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
+import app.simplecloud.api.internal.nats.FakeNatsClient;
 import app.simplecloud.api.player.PlayerClientSettings;
 import build.buf.gen.simplecloud.player.v2.PlayerDisconnectRequest;
 import build.buf.gen.simplecloud.player.v2.PlayerDisconnectResponse;
@@ -71,7 +71,7 @@ class PlayerSessionReporterTest {
                 assertEquals(PLAYER_ID, request.getPlayerId());
                 assertEquals("lobby-1", request.getNewServerName());
             }
-            return FakeNatsConnection.reply(operation.response(true));
+            return FakeNatsClient.reply(operation.response(true));
         });
 
         assertNull(operation.invoke(reporter).join());
@@ -81,7 +81,7 @@ class PlayerSessionReporterTest {
     @Test
     void alreadyOfflineDisconnectCompletesNormally() {
         // Controller's idempotent reply has success=true and no session duration.
-        PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> FakeNatsConnection.reply(
+        PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> FakeNatsClient.reply(
                 PlayerDisconnectResponse.newBuilder().setSuccess(true).build().toByteArray()
         ));
 
@@ -94,7 +94,7 @@ class PlayerSessionReporterTest {
         AtomicInteger requests = new AtomicInteger();
         PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> {
             requests.incrementAndGet();
-            return FakeNatsConnection.reply(operation.response(false));
+            return FakeNatsClient.reply(operation.response(false));
         });
         AtomicReference<Throwable> reportedFailure = new AtomicReference<>();
         CompletableFuture<Void> future = operation.invoke(reporter);
@@ -125,7 +125,7 @@ class PlayerSessionReporterTest {
     @ParameterizedTest
     @EnumSource(Operation.class)
     void malformedReplyPreservesDecodeFailure(Operation operation) {
-        PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> FakeNatsConnection.reply(new byte[]{(byte) 0xff}));
+        PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> FakeNatsClient.reply(new byte[]{(byte) 0xff}));
 
         CompletionException failure = assertFailure(operation, operation.invoke(reporter));
 
@@ -175,7 +175,7 @@ class PlayerSessionReporterTest {
 
     @Test
     void loginStillReturnsControllerFailureAsLoginResult() {
-        PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> FakeNatsConnection.reply(
+        PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> FakeNatsClient.reply(
                 PlayerLoginResponse.newBuilder().setSuccess(false).setErrorMessage("login rejected").build().toByteArray()
         ));
 
@@ -194,7 +194,7 @@ class PlayerSessionReporterTest {
             assertEquals(NETWORK_ID + ".player.login", subject);
             sentRequest.set(PlayerLoginRequest.parseFrom(data));
             PlayerLoginResponse accepted = PlayerLoginResponse.newBuilder().setSuccess(true).setSessionId("session-1").build();
-            return FakeNatsConnection.reply(accepted.toByteArray());
+            return FakeNatsClient.reply(accepted.toByteArray());
         });
         PlayerLogin login = new PlayerLogin(PLAYER_UUID, "Player", "Display", "proxy-1", "hash", "de_DE", 767, true, "skin");
 
@@ -219,7 +219,7 @@ class PlayerSessionReporterTest {
         PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> {
             sentRequest.set(PlayerLoginRequest.parseFrom(data));
             PlayerLoginResponse accepted = PlayerLoginResponse.newBuilder().setSuccess(true).build();
-            return FakeNatsConnection.reply(accepted.toByteArray());
+            return FakeNatsClient.reply(accepted.toByteArray());
         });
         PlayerLogin login = new PlayerLogin(PLAYER_UUID, "Player", "Player", "proxy-1", "hash", "en_US", 767, false, null);
 
@@ -235,8 +235,8 @@ class PlayerSessionReporterTest {
         return failure;
     }
 
-    private static PlayerSessionReporter reporterAnswering(FakeNatsConnection.RequestHandler requestHandler) {
-        FakeNatsConnection nats = FakeNatsConnection.answering(requestHandler);
+    private static PlayerSessionReporter reporterAnswering(FakeNatsClient.RequestHandler requestHandler) {
+        FakeNatsClient nats = FakeNatsClient.answering(requestHandler);
         return new PlayerSessionReporter(nats, NETWORK_ID, ForkJoinPool.commonPool());
     }
 }

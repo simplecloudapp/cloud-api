@@ -14,7 +14,7 @@ final class SharedNatsConnection {
 
     private final String url;
     private Map<Long, BoundDispatcher> dispatchers = new LinkedHashMap<>();
-    private volatile Connection current;
+    private volatile @Nullable Connection current;
     private long nextDispatcherId;
     private boolean closed;
 
@@ -88,7 +88,7 @@ final class SharedNatsConnection {
     }
 
     /** Ends all use of NATS. Returns the last connection, or empty if none was ever established. */
-    synchronized Optional<RetiredConnection> close() {
+    synchronized Optional<RetiredConnection> retire() {
         closed = true;
         return asRetired(current);
     }

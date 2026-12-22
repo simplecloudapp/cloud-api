@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.internal.cache.ExactLookups;
+import app.simplecloud.api.internal.cache.RetryingLookups;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.server.Server;
@@ -25,12 +25,12 @@ final class CachedServerReader {
     }
 
     CompletableFuture<Optional<Server>> findServerById(String id) {
-        return ExactLookups.findOne(cache, ServerCacheKeys.byId(id), () -> requestServerById(id));
+        return RetryingLookups.findOne(cache, ServerCacheKeys.byId(id), () -> requestServerById(id));
     }
 
     CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
         ServerListRequest request = ServerListRequest.withNumericalId(groupName, numericalId);
-        return ExactLookups.findOne(
+        return RetryingLookups.findOne(
                 cache,
                 request.cacheKey(),
                 () -> requestServerByNumericalId(request, numericalId)
@@ -39,7 +39,7 @@ final class CachedServerReader {
 
     CompletableFuture<List<Server>> listServers(ServerListRequest request) {
         if (request.isExactLookup()) {
-            return ExactLookups.listMatches(cache, request.cacheKey(), () -> requestServers(request));
+            return RetryingLookups.listMatches(cache, request.cacheKey(), () -> requestServers(request));
         }
         return cache.fetch(request.cacheKey(), () -> requestServers(request));
     }

@@ -129,13 +129,13 @@ class ManifestServerUrlResolverTest {
     }
 
     @Test
-    void inlineBlueprintSupport_usesAddressFilteringClient() {
+    void inlineBlueprintLifecycle_usesAddressFilteringClient() {
         CloudApiOptions options = CloudApiOptions.builder()
                 .serverVersionManifestUrl("https://localhost:" + server.getPort() + "/server_versions.json")
                 .build();
-        InlineBlueprintLifecycle support = new InlineBlueprintLifecycle(options, new BlueprintsApi(ApiClients.create(options)));
+        InlineBlueprintLifecycle lifecycle = new InlineBlueprintLifecycle(options, new BlueprintsApi(ApiClients.create(options)));
 
-        CloudApiException failure = assertThrows(CloudApiException.class, () -> support.createBlueprint("paper", paper("1.21.11")));
+        CloudApiException failure = assertThrows(CloudApiException.class, () -> lifecycle.createBlueprint("paper", paper("1.21.11")));
 
         assertInstanceOf(UnknownHostException.class, failure.getCause());
         assertEquals(0, server.getRequestCount());

@@ -316,7 +316,8 @@ public class QueryCacheImpl implements ClosableQueryCache {
     public void close() {
         revalidationExecutor.shutdown();
         try {
-            if (!revalidationExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+            boolean terminated = revalidationExecutor.awaitTermination(5, TimeUnit.SECONDS);
+            if (!terminated) {
                 revalidationExecutor.shutdownNow();
             }
         } catch (InterruptedException e) {
