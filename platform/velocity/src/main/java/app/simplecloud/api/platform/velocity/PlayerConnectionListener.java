@@ -99,7 +99,7 @@ public class PlayerConnectionListener {
     private void completeLogin(Player player, String sessionId) {
         UUID playerId = player.getUniqueId();
         playerSessions.setSessionId(playerId, sessionId);
-        luckPermsSynchronizer.synchronize(playerId);
+        luckPermsSynchronizer.startSynchronizing(playerId);
         if (player.hasSentPlayerSettings()) {
             sendClientSettings(player, sessionId, player.getPlayerSettings());
         }
@@ -116,7 +116,7 @@ public class PlayerConnectionListener {
                     return null;
                 });
         playerSessions.end(playerId);
-        luckPermsSynchronizer.forget(playerId);
+        luckPermsSynchronizer.stopSynchronizing(playerId);
     }
 
     @Subscribe

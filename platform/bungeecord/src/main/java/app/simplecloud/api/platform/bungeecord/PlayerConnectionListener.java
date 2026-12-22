@@ -95,7 +95,7 @@ public class PlayerConnectionListener implements Listener {
     private void completeLogin(ProxiedPlayer player, String sessionId) {
         UUID playerId = player.getUniqueId();
         playerSessions.setSessionId(playerId, sessionId);
-        luckPermsSynchronizer.synchronize(playerId);
+        luckPermsSynchronizer.startSynchronizing(playerId);
         if (player.getLocale() != null) {
             sendClientSettings(player, sessionId);
         }
@@ -112,7 +112,7 @@ public class PlayerConnectionListener implements Listener {
                     return null;
                 });
         playerSessions.end(playerId);
-        luckPermsSynchronizer.forget(playerId);
+        luckPermsSynchronizer.stopSynchronizing(playerId);
     }
 
     @EventHandler

@@ -101,7 +101,7 @@ public class CloudApiVelocityPlugin {
                     cloudApi,
                     LuckPermsProvider.get(),
                     this,
-                    playerId -> proxyServer.getPlayer(playerId).isPresent(),
+                    new VelocityPlayers(proxyServer),
                     logger::error
             );
             primaryGroupSynchronizer.start();

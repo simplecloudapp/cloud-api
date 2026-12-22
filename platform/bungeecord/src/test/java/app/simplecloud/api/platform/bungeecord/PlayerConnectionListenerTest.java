@@ -65,7 +65,7 @@ class PlayerConnectionListenerTest {
         verify(callback).done(event, null);
         if (outcome.equals("success")) {
             verify(playerSessions).setSessionId(playerId, "session-1");
-            verify(luckPermsSynchronizer).synchronize(playerId);
+            verify(luckPermsSynchronizer).startSynchronizing(playerId);
         } else {
             verifyNoInteractions(luckPermsSynchronizer);
         }
@@ -84,7 +84,7 @@ class PlayerConnectionListenerTest {
 
         listener.onPlayerQuit(new PlayerDisconnectEvent(player));
 
-        verify(luckPermsSynchronizer).forget(playerId);
+        verify(luckPermsSynchronizer).stopSynchronizing(playerId);
     }
 
     @Test

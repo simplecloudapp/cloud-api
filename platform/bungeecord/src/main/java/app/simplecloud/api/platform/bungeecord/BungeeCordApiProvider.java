@@ -88,7 +88,7 @@ public class BungeeCordApiProvider extends Plugin {
                     cloudApi,
                     LuckPermsProvider.get(),
                     this,
-                    playerId -> getProxy().getPlayer(playerId) != null,
+                    new BungeeCordPlayers(getProxy()),
                     (message, cause) -> getLogger().log(java.util.logging.Level.SEVERE, message, cause)
             );
             primaryGroupSynchronizer.start();
