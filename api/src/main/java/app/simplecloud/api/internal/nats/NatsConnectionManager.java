@@ -6,6 +6,8 @@ import io.nats.client.Connection.Status;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -29,6 +31,7 @@ public final class NatsConnectionManager {
     private static final Duration FLUSH_TIMEOUT = Duration.ofSeconds(1);
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(3);
 
+    private final String natsUrl;
     private final SharedNatsConnection sharedConnection;
     private final NatsConnector connector;
     private final Duration replaceConnectionAfter;
@@ -38,8 +41,8 @@ public final class NatsConnectionManager {
             .name("simplecloud-nats-connection")
             .unstarted(this::keepConnected);
 
-    // Only the connection thread uses it.
-    private boolean outageReported;
+    // The reasons of the current outage. Only the connection thread uses them.
+    private final Set<String> reportedReasons = new HashSet<>();
 
     public NatsConnectionManager(
             String natsUrl,
@@ -47,6 +50,7 @@ public final class NatsConnectionManager {
             String networkSecret,
             Duration replaceConnectionAfter
     ) {
+        this.natsUrl = natsUrl;
         this.sharedConnection = new SharedNatsConnection(natsUrl);
         this.connector = new NatsConnector(natsUrl, networkId, networkSecret);
         this.replaceConnectionAfter = replaceConnectionAfter;
@@ -84,14 +88,19 @@ public final class NatsConnectionManager {
     }
 
     private void connectAndShare() throws InterruptedException {
+        NatsErrorLogger errorLogger = new NatsErrorLogger();
         try {
-            Connection connection = connector.connect();
+            Connection connection = connector.connect(errorLogger);
             shareUntilLost(connection);
         } catch (AuthenticationException rejectedLogin) {
             reportOutage(rejectedLogin.getMessage());
             awaitCloseRequest(PAUSE_AFTER_REJECTED_LOGIN);
-        } catch (IOException | RuntimeException failure) {
-            reportOutage(failure.getMessage());
+        } catch (IOException failedAttempt) {
+            // jnats tells the reason only to the error logger, on another thread and sometimes late.
+            awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
+            reportOutage(errorLogger.getLastConnectionFailure());
+        } catch (RuntimeException failure) {
+            reportOutage(failure.toString());
             awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
         }
     }
@@ -154,18 +163,18 @@ public final class NatsConnectionManager {
         closeRequest.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    /** Warns once per outage, because the next attempt follows after a few seconds. */
+    /** Warns once per reason, because the next attempt follows after a few seconds. */
     private void reportOutage(String reason) {
-        if (!outageReported) {
-            LOGGER.warning("No connection to NATS, trying again until it works: " + reason);
-            outageReported = true;
+        boolean isNewReason = reportedReasons.add(reason);
+        if (isNewReason) {
+            LOGGER.warning("No connection to NATS at " + natsUrl + ", trying again until it works: " + reason);
         }
     }
 
     private void reportConnected() {
-        if (outageReported) {
+        if (!reportedReasons.isEmpty()) {
             LOGGER.info("Connected to NATS");
-            outageReported = false;
+            reportedReasons.clear();
         }
     }
 }

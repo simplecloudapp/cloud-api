@@ -26,7 +26,6 @@ final class NatsConnector {
     private final String natsUrl;
     private final String networkId;
     private final String networkSecret;
-    private final NatsErrorLogger errorLogger = new NatsErrorLogger();
     private final ThreadFactory daemonThreadFactory = Thread.ofPlatform().daemon().name("simplecloud-nats").factory();
     private final ExecutorService executor = Executors.newCachedThreadPool(daemonThreadFactory);
     private final ScheduledExecutorService scheduledExecutor =
@@ -38,11 +37,11 @@ final class NatsConnector {
         this.networkSecret = networkSecret;
     }
 
-    Connection connect() throws IOException, InterruptedException {
-        return Nats.connect(createOptions());
+    Connection connect(NatsErrorLogger errorLogger) throws IOException, InterruptedException {
+        return Nats.connect(createOptions(errorLogger));
     }
 
-    Options createOptions() {
+    Options createOptions(NatsErrorLogger errorLogger) {
         return Options.builder()
                 .server(natsUrl)
                 .userInfo(networkId, networkSecret)

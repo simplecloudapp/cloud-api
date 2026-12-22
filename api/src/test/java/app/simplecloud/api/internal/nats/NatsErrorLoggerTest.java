@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -69,9 +70,9 @@ class NatsErrorLoggerTest {
         NatsConnector connector = new NatsConnector(
                 "nats://localhost:4222", "network", "secret"
         );
-        Options options = connector.createOptions();
+        Options options = connector.createOptions(logger);
 
-        assertTrue(options.getErrorListener() instanceof NatsErrorLogger);
+        assertSame(logger, options.getErrorListener());
         assertEquals("network._INBOX.", options.getInboxPrefix());
         connector.shutdown();
     }
@@ -81,7 +82,7 @@ class NatsErrorLoggerTest {
         NatsConnector connector = new NatsConnector(
                 "nats://localhost:4222", "network", "secret"
         );
-        Options options = connector.createOptions();
+        Options options = connector.createOptions(logger);
 
         assertTrue(options.getSocketReadTimeoutMillis() > 2 * options.getPingInterval().toMillis());
         connector.shutdown();

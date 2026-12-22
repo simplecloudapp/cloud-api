@@ -11,9 +11,9 @@ import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
 /**
- * Logs what jnats reports. jnats reports every failed attempt to connect, and {@link NatsConnectionManager}
- * reports the outage once. So connection failures are logged at a level that does not look like a failure.
- * All other errors keep jnats' default logging.
+ * Logs the errors that jnats reports about one connection. jnats reports every failed attempt to connect, so
+ * connection failures are logged at a level that does not look like a failure. {@link NatsConnectionManager}
+ * asks for the last one when it warns about the outage. All other errors keep jnats' default logging.
  */
 final class NatsErrorLogger extends ErrorListenerLoggerImpl {
 
@@ -23,9 +23,17 @@ final class NatsErrorLogger extends ErrorListenerLoggerImpl {
     private static final String PINGS_UNANSWERED = "Max outgoing Ping count exceeded.";
     private static final String STALE_CONNECTION = "Stale Connection";
 
+    // jnats reports on threads of its own.
+    private volatile String lastConnectionFailure = "unknown reason";
+
+    String getLastConnectionFailure() {
+        return lastConnectionFailure;
+    }
+
     @Override
     public void exceptionOccurred(Connection connection, Exception exception) {
         if (isConnectionFailure(exception)) {
+            lastConnectionFailure = exception.toString();
             LOGGER.fine("NATS connection failed: " + exception);
         } else {
             super.exceptionOccurred(connection, exception);

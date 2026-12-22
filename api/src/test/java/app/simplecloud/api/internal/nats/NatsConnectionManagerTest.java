@@ -5,6 +5,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashSet;
@@ -24,7 +27,7 @@ class NatsConnectionManagerTest {
 
     private static final String SUBJECT = "subject";
     private static final Duration NEVER_IN_THIS_TEST = Duration.ofMinutes(5);
-    private static final String OUTAGE_WARNING = "WARNING: No connection to NATS, trying again until it works: ";
+    private static final String CONNECTION_REFUSED = "java.net.ConnectException: Connection refused";
     private static final String CONNECTED = "INFO: Connected to NATS";
 
     private final Set<Thread> threadsBefore = Thread.getAllStackTraces().keySet();
@@ -58,7 +61,7 @@ class NatsConnectionManagerTest {
         broker.kill();
         startManager(NEVER_IN_THIS_TEST);
         subscribe();
-        log.awaitRecord(OUTAGE_WARNING + "Unable to connect to NATS servers: [" + broker.getUrl() + "]");
+        log.awaitRecord(outageWarning(CONNECTION_REFUSED));
 
         broker.start();
         awaitConnected();
@@ -92,13 +95,14 @@ class NatsConnectionManagerTest {
 
         interruptConnection();
         publish("before the replacement");
-        log.awaitRecord(OUTAGE_WARNING + "the connection was down for ");
+        log.awaitRecord(outageWarning("the connection was down for "));
+        log.awaitRecord(outageWarning(CONNECTION_REFUSED));
         broker.start();
         awaitConnected();
         publish("after the replacement");
 
         assertReceived("after the replacement");
-        assertEquals(2, log.getRecords().size());
+        assertEquals(3, log.getRecords().size());
         assertEquals(CONNECTED, log.getRecords().getLast());
         assertEquals(List.of(), jnatsLog.getRecords());
     }
@@ -109,7 +113,7 @@ class NatsConnectionManagerTest {
         broker.start("--user", "network-1", "--pass", "another secret");
         startManager(NEVER_IN_THIS_TEST);
         subscribe();
-        String warning = OUTAGE_WARNING + "Authentication error connecting to NATS server: Authorization Violation";
+        String warning = outageWarning("Authentication error connecting to NATS server: Authorization Violation");
         log.awaitRecord(warning);
 
         broker.kill();
@@ -120,6 +124,34 @@ class NatsConnectionManagerTest {
         assertReceived("accepted");
         assertEquals(List.of(warning, CONNECTED), log.getRecords());
         assertEquals(List.of(), jnatsLog.getRecords());
+    }
+
+    @Test
+    void theWarningNamesAnUnknownHost() throws Exception {
+        startManager("nats://nats.invalid:4222", NEVER_IN_THIS_TEST);
+
+        log.awaitRecord("WARNING: No connection to NATS at nats://nats.invalid:4222, trying again until it works: "
+                + "java.net.UnknownHostException: nats.invalid");
+    }
+
+    @Test
+    void reasonsThatAlternateAreReportedOnce() throws Exception {
+        String connectionClosed = "java.util.concurrent.ExecutionException: java.io.IOException: "
+                + "Failed to read initial info message.";
+        broker.kill();
+        startManager(NEVER_IN_THIS_TEST);
+        log.awaitRecord(outageWarning(CONNECTION_REFUSED));
+        closeNextConnectionAtOnce();
+        log.awaitRecord(outageWarning(connectionClosed));
+
+        // The next attempt starts at once and is refused. The one after it is closed again.
+        Thread.sleep(500);
+        closeNextConnectionAtOnce();
+        broker.start();
+        awaitConnected();
+
+        assertEquals(3, log.getRecords().size(), log.getRecords().toString());
+        assertEquals(CONNECTED, log.getRecords().getLast());
     }
 
     @Test
@@ -144,15 +176,32 @@ class NatsConnectionManagerTest {
     void closingBeforeTheFirstConnectionLeavesNoThreads() throws Exception {
         broker.kill();
         startManager(NEVER_IN_THIS_TEST);
-        log.awaitRecord(OUTAGE_WARNING);
+        log.awaitRecord(outageWarning(CONNECTION_REFUSED));
 
         assertClosesQuicklyAndLeavesNoThreads();
     }
 
     private void startManager(Duration replaceConnectionAfter) {
-        manager = new NatsConnectionManager(broker.getUrl(), "network-1", "secret", replaceConnectionAfter);
+        startManager(broker.getUrl(), replaceConnectionAfter);
+    }
+
+    private void startManager(String url, Duration replaceConnectionAfter) {
+        manager = new NatsConnectionManager(url, "network-1", "secret", replaceConnectionAfter);
         client = manager.openClient();
         manager.start();
+    }
+
+    private String outageWarning(String reason) {
+        return "WARNING: No connection to NATS at " + broker.getUrl() + ", trying again until it works: " + reason;
+    }
+
+    /** Stands in for the killed broker on its port until the manager has connected once. */
+    private void closeNextConnectionAtOnce() throws Exception {
+        int port = URI.create(broker.getUrl()).getPort();
+        try (ServerSocket server = new ServerSocket(port, 0, InetAddress.getLoopbackAddress())) {
+            server.setSoTimeout(10_000);
+            server.accept().close();
+        }
     }
 
     private void subscribe() {
