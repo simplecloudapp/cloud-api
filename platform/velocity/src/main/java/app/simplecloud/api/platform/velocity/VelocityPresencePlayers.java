@@ -1,6 +1,6 @@
 package app.simplecloud.api.platform.velocity;
 
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import com.velocitypowered.api.proxy.Player;
@@ -13,11 +13,13 @@ import java.util.Locale;
 final class VelocityPresencePlayers implements ProxyPresencePlayerProvider {
 
     private final ProxyServer proxyServer;
-    private final ProxyPresenceTracker proxyPresenceTracker;
+    private final String proxyName;
+    private final PlayerSessions playerSessions;
 
-    VelocityPresencePlayers(ProxyServer proxyServer, ProxyPresenceTracker proxyPresenceTracker) {
+    VelocityPresencePlayers(ProxyServer proxyServer, String proxyName, PlayerSessions playerSessions) {
         this.proxyServer = proxyServer;
-        this.proxyPresenceTracker = proxyPresenceTracker;
+        this.proxyName = proxyName;
+        this.playerSessions = playerSessions;
     }
 
     @Override
@@ -33,14 +35,17 @@ final class VelocityPresencePlayers implements ProxyPresencePlayerProvider {
                 .orElse("");
         Locale locale = player.getEffectiveLocale();
 
-        return proxyPresenceTracker.createSnapshot(
+        return new ProxyPresencePlayer(
                 player.getUniqueId().toString(),
                 player.getUsername(),
                 player.getUsername(),
                 connectedServerName,
+                proxyName,
+                playerSessions.getLoginTimeMillis(player.getUniqueId()),
                 locale != null ? locale.toString() : "en_US",
                 player.getProtocolVersion().getProtocol(),
-                player.isOnlineMode()
+                player.isOnlineMode(),
+                playerSessions.findSessionId(player.getUniqueId())
         );
     }
 }

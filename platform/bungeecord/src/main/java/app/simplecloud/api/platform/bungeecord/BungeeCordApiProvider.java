@@ -5,8 +5,8 @@ import app.simplecloud.api.internal.CloudApiImpl;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.integration.player.PlayerRequestResponder;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import app.simplecloud.api.platform.shared.LuckPermsPrimaryGroupSynchronizer;
@@ -22,7 +22,7 @@ public class BungeeCordApiProvider extends Plugin {
     private String proxyName;
     private PlayerSessionReporter playerSessionReporter;
     private PlayerRequestResponder playerRequestResponder;
-    private ProxyPresenceTracker proxyPresenceTracker;
+    private PlayerSessions playerSessions;
     private ProxyPresenceResponder proxyPresenceResponder;
     private LuckPermsSynchronizer luckPermsSynchronizer;
     private HeapUsageReporter heapUsageReporter;
@@ -45,9 +45,9 @@ public class BungeeCordApiProvider extends Plugin {
         this.playerRequestResponder = new PlayerRequestResponder(
                 natsClient, networkId, cloudApi.getExecutor(), new BungeeCordPlayers(getProxy())
         );
-        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
+        this.playerSessions = new PlayerSessions();
         this.proxyPresenceResponder = new ProxyPresenceResponder(
-                natsClient, networkId, serverId, new BungeeCordPresencePlayers(getProxy(), proxyPresenceTracker)
+                natsClient, networkId, serverId, new BungeeCordPresencePlayers(getProxy(), proxyName, playerSessions)
         );
 
         this.bungeeAudiences = BungeeAudiences.create(this);
@@ -56,7 +56,7 @@ public class BungeeCordApiProvider extends Plugin {
         getProxy().getPluginManager().registerListener(this, new PlayerConnectionListener(
                 this,
                 playerSessionReporter,
-                proxyPresenceTracker,
+                playerSessions,
                 proxyName,
                 luckPermsSynchronizer
         ));

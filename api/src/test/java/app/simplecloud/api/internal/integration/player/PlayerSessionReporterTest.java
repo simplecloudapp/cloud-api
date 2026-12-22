@@ -174,17 +174,17 @@ class PlayerSessionReporterTest {
     }
 
     @Test
-    void loginStillReturnsControllerFailureAsLoginResult() {
+    void rejectedLoginFailsWithTheReasonOfTheController() {
         PlayerSessionReporter reporter = reporterAnswering((subject, data, timeout) -> FakeNatsClient.reply(
                 PlayerLoginResponse.newBuilder().setSuccess(false).setErrorMessage("login rejected").build().toByteArray()
         ));
 
         PlayerLogin login = new PlayerLogin(PLAYER_UUID, "Player", "Player", "proxy-1", "hash", "en_US", 1, true, null);
 
-        LoginResult result = reporter.reportLogin(login).join();
+        CompletableFuture<String> newSessionId = reporter.reportLogin(login);
 
-        assertFalse(result.isSuccess());
-        assertEquals("login rejected", result.getErrorMessage());
+        CompletionException failure = assertThrows(CompletionException.class, newSessionId::join);
+        assertEquals("login rejected", failure.getMessage());
     }
 
     @Test
@@ -198,10 +198,10 @@ class PlayerSessionReporterTest {
         });
         PlayerLogin login = new PlayerLogin(PLAYER_UUID, "Player", "Display", "proxy-1", "hash", "de_DE", 767, true, "skin");
 
-        LoginResult result = reporter.reportLogin(login).join();
+        String sessionId = reporter.reportLogin(login).join();
 
         PlayerLoginRequest request = sentRequest.get();
-        assertEquals("session-1", result.getSessionId());
+        assertEquals("session-1", sessionId);
         assertEquals(PLAYER_ID, request.getUniqueId());
         assertEquals("Player", request.getName());
         assertEquals("Display", request.getDisplayName());

@@ -5,8 +5,8 @@ import app.simplecloud.api.internal.CloudApiImpl;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.integration.player.PlayerRequestResponder;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import app.simplecloud.api.platform.shared.LuckPermsPrimaryGroupSynchronizer;
@@ -37,7 +37,7 @@ public class CloudApiVelocityPlugin {
     private final String proxyName;
     private final PlayerSessionReporter playerSessionReporter;
     private final PlayerRequestResponder playerRequestResponder;
-    private final ProxyPresenceTracker proxyPresenceTracker;
+    private final PlayerSessions playerSessions;
     private final ProxyPresenceResponder proxyPresenceResponder;
     private final HeapUsageReporter heapUsageReporter;
     // Replaced while the proxy initializes, because LuckPerms only provides its API then.
@@ -59,9 +59,9 @@ public class CloudApiVelocityPlugin {
         this.playerRequestResponder = new PlayerRequestResponder(
                 natsClient, networkId, cloudApi.getExecutor(), new VelocityPlayers(proxyServer)
         );
-        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
+        this.playerSessions = new PlayerSessions();
         this.proxyPresenceResponder = new ProxyPresenceResponder(
-                natsClient, networkId, serverId, new VelocityPresencePlayers(proxyServer, proxyPresenceTracker)
+                natsClient, networkId, serverId, new VelocityPresencePlayers(proxyServer, proxyName, playerSessions)
         );
         this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
     }
@@ -72,7 +72,7 @@ public class CloudApiVelocityPlugin {
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
         proxyServer.getEventManager().register(this, new PlayerConnectionListener(
                 playerSessionReporter,
-                proxyPresenceTracker,
+                playerSessions,
                 proxyName,
                 luckPermsSynchronizer
         ));

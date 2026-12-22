@@ -1,9 +1,8 @@
 package app.simplecloud.api.platform.velocity;
 
-import app.simplecloud.api.internal.integration.player.LoginResult;
 import app.simplecloud.api.internal.integration.player.PlayerLogin;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.platform.shared.LuckPermsSynchronizer;
 import app.simplecloud.api.player.PlayerClientSettings;
 import com.velocitypowered.api.event.EventTask;
@@ -32,18 +31,18 @@ public class PlayerConnectionListener {
     private static final long LOGIN_WAIT_SECONDS = 5;
 
     private final PlayerSessionReporter playerSessionReporter;
-    private final ProxyPresenceTracker proxyPresenceTracker;
+    private final PlayerSessions playerSessions;
     private final String proxyName;
     private final LuckPermsSynchronizer luckPermsSynchronizer;
 
     public PlayerConnectionListener(
             PlayerSessionReporter playerSessionReporter,
-            ProxyPresenceTracker proxyPresenceTracker,
+            PlayerSessions playerSessions,
             String proxyName,
             LuckPermsSynchronizer luckPermsSynchronizer
     ) {
         this.playerSessionReporter = playerSessionReporter;
-        this.proxyPresenceTracker = proxyPresenceTracker;
+        this.playerSessions = playerSessions;
         this.proxyName = proxyName;
         this.luckPermsSynchronizer = luckPermsSynchronizer;
     }
@@ -51,7 +50,7 @@ public class PlayerConnectionListener {
     @Subscribe(priority = 100)
     public EventTask onPlayerJoin(PostLoginEvent event) {
         Player player = event.getPlayer();
-        proxyPresenceTracker.trackLogin(player.getUniqueId().toString());
+        playerSessions.start(player.getUniqueId());
 
         CompletableFuture<Void> registration = registerLogin(player);
         // The wait ends on a copy, so a login failure after it is still logged.
@@ -63,10 +62,10 @@ public class PlayerConnectionListener {
 
     private CompletableFuture<Void> registerLogin(Player player) {
         PlayerLogin login = toPlayerLogin(player);
-        CompletableFuture<LoginResult> loginReport = playerSessionReporter.reportLogin(login);
-        CompletableFuture<Void> loginApplied = loginReport.thenAccept(result -> applyLoginResult(player, result));
-        return loginApplied.exceptionally(failure -> {
-            logger.error("Failed to send login event for {}: {}", player.getUsername(), failure.getMessage());
+        CompletableFuture<String> newSessionId = playerSessionReporter.reportLogin(login);
+        CompletableFuture<Void> loginCompleted = newSessionId.thenAccept(sessionId -> completeLogin(player, sessionId));
+        return loginCompleted.exceptionally(failure -> {
+            logger.warn("Login failed for {}: {}", player.getUsername(), failure.getMessage());
             return null;
         });
     }
@@ -97,14 +96,9 @@ public class PlayerConnectionListener {
         return null;
     }
 
-    private void applyLoginResult(Player player, LoginResult result) {
-        if (!result.isSuccess()) {
-            logger.warn("Login failed for {}: {}", player.getUsername(), result.getErrorMessage());
-            return;
-        }
+    private void completeLogin(Player player, String sessionId) {
         UUID playerId = player.getUniqueId();
-        String sessionId = result.getSessionId();
-        proxyPresenceTracker.updateSessionId(playerId.toString(), sessionId);
+        playerSessions.setSessionId(playerId, sessionId);
         luckPermsSynchronizer.synchronize(playerId);
         if (player.hasSentPlayerSettings()) {
             sendClientSettings(player, sessionId, player.getPlayerSettings());
@@ -121,14 +115,14 @@ public class PlayerConnectionListener {
                     logger.error("Failed to send disconnect event for {}: {}", player.getUsername(), e.getMessage());
                     return null;
                 });
-        proxyPresenceTracker.remove(playerId.toString());
+        playerSessions.end(playerId);
         luckPermsSynchronizer.forget(playerId);
     }
 
     @Subscribe
     public void onPlayerSettingsChanged(PlayerSettingsChangedEvent event) {
         Player player = event.getPlayer();
-        String sessionId = proxyPresenceTracker.getSessionId(player.getUniqueId().toString());
+        String sessionId = playerSessions.findSessionId(player.getUniqueId());
         // Settings sent before the login completed are picked up once the session exists.
         if (sessionId == null) {
             return;

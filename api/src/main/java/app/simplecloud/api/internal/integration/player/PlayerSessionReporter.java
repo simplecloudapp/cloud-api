@@ -30,8 +30,11 @@ public class PlayerSessionReporter {
         this.executor = executor;
     }
 
-    /** Answers a failed login result, and does not fail the future, when the login can't be reported. */
-    public CompletableFuture<LoginResult> reportLogin(PlayerLogin login) {
+    /**
+     * Answers the ID of the new session. Fails the future with the reason if the controller rejects the login or no
+     * valid reply is received.
+     */
+    public CompletableFuture<String> reportLogin(PlayerLogin login) {
         return CompletableFuture.supplyAsync(() -> sendLogin(login), executor);
     }
 
@@ -50,16 +53,17 @@ public class PlayerSessionReporter {
         return CompletableFuture.runAsync(() -> sendClientSettings(sessionId, settings), executor);
     }
 
-    private LoginResult sendLogin(PlayerLogin login) {
+    private String sendLogin(PlayerLogin login) {
         try {
             byte[] reply = request("login", toLoginRequest(login));
             PlayerLoginResponse response = PlayerLoginResponse.parseFrom(reply);
             if (!response.getSuccess()) {
-                return LoginResult.failure(response.getErrorMessage());
+                throw new IllegalStateException(response.getErrorMessage());
             }
-            return LoginResult.success(response.getSessionId());
+            return response.getSessionId();
         } catch (Exception failure) {
-            return LoginResult.failure(failure.getMessage());
+            restoreInterrupt(failure);
+            throw new CompletionException(failure.getMessage(), failure);
         }
     }
 

@@ -1,6 +1,6 @@
 package app.simplecloud.api.platform.bungeecord;
 
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import net.md_5.bungee.api.ProxyServer;
@@ -13,11 +13,13 @@ import java.util.Locale;
 final class BungeeCordPresencePlayers implements ProxyPresencePlayerProvider {
 
     private final ProxyServer proxy;
-    private final ProxyPresenceTracker proxyPresenceTracker;
+    private final String proxyName;
+    private final PlayerSessions playerSessions;
 
-    BungeeCordPresencePlayers(ProxyServer proxy, ProxyPresenceTracker proxyPresenceTracker) {
+    BungeeCordPresencePlayers(ProxyServer proxy, String proxyName, PlayerSessions playerSessions) {
         this.proxy = proxy;
-        this.proxyPresenceTracker = proxyPresenceTracker;
+        this.proxyName = proxyName;
+        this.playerSessions = playerSessions;
     }
 
     @Override
@@ -32,14 +34,17 @@ final class BungeeCordPresencePlayers implements ProxyPresencePlayerProvider {
         Locale locale = player.getLocale();
         var pendingConnection = player.getPendingConnection();
 
-        return proxyPresenceTracker.createSnapshot(
+        return new ProxyPresencePlayer(
                 player.getUniqueId().toString(),
                 player.getName(),
                 player.getDisplayName(),
                 connectedServerName,
+                proxyName,
+                playerSessions.getLoginTimeMillis(player.getUniqueId()),
                 locale != null ? locale.toString() : "en_US",
                 pendingConnection != null ? pendingConnection.getVersion() : 0,
-                pendingConnection != null && pendingConnection.isOnlineMode()
+                pendingConnection != null && pendingConnection.isOnlineMode(),
+                playerSessions.findSessionId(player.getUniqueId())
         );
     }
 }

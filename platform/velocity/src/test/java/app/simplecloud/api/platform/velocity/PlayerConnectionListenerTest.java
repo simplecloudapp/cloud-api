@@ -1,9 +1,8 @@
 package app.simplecloud.api.platform.velocity;
 
-import app.simplecloud.api.internal.integration.player.LoginResult;
 import app.simplecloud.api.internal.integration.player.PlayerLogin;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.platform.shared.LuckPermsSynchronizer;
 import app.simplecloud.api.player.PlayerClientSettings;
 import com.velocitypowered.api.event.Continuation;
@@ -33,19 +32,16 @@ import static org.mockito.Mockito.*;
 class PlayerConnectionListenerTest {
 
     @ParameterizedTest
-    @CsvSource({
-            "success, false", "failure, false", "exception, false",
-            "success, true", "failure, true", "exception, true"
-    })
+    @CsvSource({"success, false", "failure, false", "success, true", "failure, true"})
     void loginWaitsForControllerAndAlwaysReleasesEvent(String outcome, boolean completedBeforeEvent) {
         UUID playerId = UUID.randomUUID();
-        CompletableFuture<LoginResult> registration = new CompletableFuture<>();
+        CompletableFuture<String> registration = new CompletableFuture<>();
         PlayerSessionReporter sessionReporter = mock(PlayerSessionReporter.class);
         when(sessionReporter.reportLogin(any(PlayerLogin.class))).thenReturn(registration);
-        ProxyPresenceTracker presence = mock(ProxyPresenceTracker.class);
+        PlayerSessions playerSessions = mock(PlayerSessions.class);
         LuckPermsSynchronizer luckPermsSynchronizer = mock(LuckPermsSynchronizer.class);
         PlayerConnectionListener listener = new PlayerConnectionListener(
-                sessionReporter, presence, "proxy-1", luckPermsSynchronizer);
+                sessionReporter, playerSessions, "proxy-1", luckPermsSynchronizer);
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(playerId);
         when(player.getUsername()).thenReturn("Player");
@@ -68,7 +64,7 @@ class PlayerConnectionListenerTest {
 
         verify(continuation).resume();
         if (outcome.equals("success")) {
-            verify(presence).updateSessionId(playerId.toString(), "session-1");
+            verify(playerSessions).setSessionId(playerId, "session-1");
             verify(luckPermsSynchronizer).synchronize(playerId);
         } else {
             verifyNoInteractions(luckPermsSynchronizer);
@@ -82,7 +78,7 @@ class PlayerConnectionListenerTest {
         PlayerSessionReporter sessionReporter = mock(PlayerSessionReporter.class);
         when(sessionReporter.reportLogin(any(PlayerLogin.class))).thenReturn(new CompletableFuture<>());
         PlayerConnectionListener listener = new PlayerConnectionListener(
-                sessionReporter, mock(ProxyPresenceTracker.class), "proxy-1", LuckPermsSynchronizer.DISABLED);
+                sessionReporter, mock(PlayerSessions.class), "proxy-1", LuckPermsSynchronizer.DISABLED);
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(playerId);
         when(player.getUsername()).thenReturn("Player");
@@ -104,7 +100,7 @@ class PlayerConnectionListenerTest {
         when(sessionReporter.reportDisconnect(playerId)).thenReturn(CompletableFuture.completedFuture(null));
         LuckPermsSynchronizer luckPermsSynchronizer = mock(LuckPermsSynchronizer.class);
         PlayerConnectionListener listener = new PlayerConnectionListener(
-                sessionReporter, mock(ProxyPresenceTracker.class), "proxy-1", luckPermsSynchronizer);
+                sessionReporter, mock(PlayerSessions.class), "proxy-1", luckPermsSynchronizer);
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(playerId);
 
@@ -118,10 +114,10 @@ class PlayerConnectionListenerTest {
         UUID playerId = UUID.randomUUID();
         PlayerSessionReporter sessionReporter = mock(PlayerSessionReporter.class);
         when(sessionReporter.reportLogin(any(PlayerLogin.class)))
-                .thenReturn(CompletableFuture.completedFuture(LoginResult.success("session-1")));
+                .thenReturn(CompletableFuture.completedFuture("session-1"));
         when(sessionReporter.reportClientSettings(anyString(), any())).thenReturn(CompletableFuture.completedFuture(null));
         PlayerConnectionListener listener = new PlayerConnectionListener(
-                sessionReporter, mock(ProxyPresenceTracker.class), "proxy-1", LuckPermsSynchronizer.DISABLED);
+                sessionReporter, mock(PlayerSessions.class), "proxy-1", LuckPermsSynchronizer.DISABLED);
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(playerId);
         when(player.getUsername()).thenReturn("Player");
@@ -140,9 +136,9 @@ class PlayerConnectionListenerTest {
     @Test
     void settingsChangeIsIgnoredUntilTheSessionIsKnown() {
         PlayerSessionReporter sessionReporter = mock(PlayerSessionReporter.class);
-        ProxyPresenceTracker presence = mock(ProxyPresenceTracker.class);
+        PlayerSessions playerSessions = mock(PlayerSessions.class);
         PlayerConnectionListener listener = new PlayerConnectionListener(
-                sessionReporter, presence, "proxy-1", LuckPermsSynchronizer.DISABLED);
+                sessionReporter, playerSessions, "proxy-1", LuckPermsSynchronizer.DISABLED);
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
 
@@ -156,10 +152,10 @@ class PlayerConnectionListenerTest {
         UUID playerId = UUID.randomUUID();
         PlayerSessionReporter sessionReporter = mock(PlayerSessionReporter.class);
         when(sessionReporter.reportClientSettings(anyString(), any())).thenReturn(CompletableFuture.completedFuture(null));
-        ProxyPresenceTracker presence = mock(ProxyPresenceTracker.class);
-        when(presence.getSessionId(playerId.toString())).thenReturn("session-1");
+        PlayerSessions playerSessions = mock(PlayerSessions.class);
+        when(playerSessions.findSessionId(playerId)).thenReturn("session-1");
         PlayerConnectionListener listener = new PlayerConnectionListener(
-                sessionReporter, presence, "proxy-1", LuckPermsSynchronizer.DISABLED);
+                sessionReporter, playerSessions, "proxy-1", LuckPermsSynchronizer.DISABLED);
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(playerId);
 
@@ -193,11 +189,10 @@ class PlayerConnectionListenerTest {
         return settings;
     }
 
-    private static void completeRegistration(CompletableFuture<LoginResult> registration, String outcome) {
+    private static void completeRegistration(CompletableFuture<String> registration, String outcome) {
         switch (outcome) {
-            case "success" -> registration.complete(LoginResult.success("session-1"));
-            case "failure" -> registration.complete(LoginResult.failure("Request timeout"));
-            case "exception" -> registration.completeExceptionally(new IllegalStateException("Disconnected"));
+            case "success" -> registration.complete("session-1");
+            case "failure" -> registration.completeExceptionally(new IllegalStateException("Request timeout"));
             default -> throw new AssertionError(outcome);
         }
     }
