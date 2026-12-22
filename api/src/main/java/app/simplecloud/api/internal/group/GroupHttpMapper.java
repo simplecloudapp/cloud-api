@@ -12,7 +12,7 @@ import app.simplecloud.api.group.ScalingMode;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.config.RequestConfigMapper;
-import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.config.RequestDefaults;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupResponse;
 import app.simplecloud.api.web.models.ModelsDeploymentConfig;
@@ -27,11 +27,11 @@ import app.simplecloud.api.web.models.ModelsUpdateServerGroupResponse;
 import java.math.BigDecimal;
 
 /** Translates group writes into the controller's request models, and its answers into groups. */
-final class GroupWriteMapper {
+final class GroupHttpMapper {
 
-    private final CreateRequestDefaults defaults;
+    private final RequestDefaults defaults;
 
-    GroupWriteMapper(CreateRequestDefaults defaults) {
+    GroupHttpMapper(RequestDefaults defaults) {
         this.defaults = defaults;
     }
 

@@ -66,8 +66,8 @@ public class PlayerApiImpl implements PlayerApi {
     private final ControllerRequestRunner requestRunner;
     private final PlayerConnector playerConnector;
 
-    public PlayerApiImpl(CloudApiOptions options, NatsClient natsClient, ApiClient httpClient, Executor executor) {
-        this(options, natsClient, new PlayersApi(httpClient), executor);
+    public PlayerApiImpl(CloudApiOptions options, NatsClient natsClient, ApiClient apiClient, Executor executor) {
+        this(options, natsClient, new PlayersApi(apiClient), executor);
     }
 
     PlayerApiImpl(CloudApiOptions options, NatsClient natsClient, PlayersApi playersApi, Executor executor) {

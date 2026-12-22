@@ -40,9 +40,9 @@ public class ServerApiImpl implements ServerApi {
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
 
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient apiClient, Executor executor) {
         this.networkId = options.getNetworkId();
-        this.serversApi = new ServersApi(httpClient);
+        this.serversApi = new ServersApi(apiClient);
         this.emptyServerListLog = new EmptyServerListLog(options);
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
@@ -124,7 +124,7 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private Server patchServer(String id, UpdateServerRequest request) throws ApiException {
-        ModelsPatchServerRequest patch = ServerWriteMapper.mapPatchRequest(request);
+        ModelsPatchServerRequest patch = ServerHttpMapper.mapPatchRequest(request);
         ModelsPatchServerResponse response = serversApi.patchServer(networkId, id, patch);
         if (response.getServer() == null) {
             throw new CloudApiException(

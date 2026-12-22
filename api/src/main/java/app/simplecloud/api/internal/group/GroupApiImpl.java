@@ -12,7 +12,7 @@ import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
-import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.config.RequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -46,21 +46,21 @@ public class GroupApiImpl implements GroupApi {
     private final ServerGroupsApi serverGroupsApi;
     private final HttpGroupReader httpGroupReader;
     private final CachedGroupReader cachedGroupReader;
-    private final GroupWriteMapper writeMapper;
+    private final GroupHttpMapper groupHttpMapper;
     private final OwnedBlueprints ownedBlueprints;
-    private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
+    private final RequestDefaults requestDefaults = new RequestDefaults();
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
 
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
-                        ApiClient httpClient,
+                        ApiClient apiClient,
                         OwnedBlueprints ownedBlueprints,
                         Executor executor) {
         this(
                 options,
                 cache,
-                new ServerGroupsApi(httpClient),
+                new ServerGroupsApi(apiClient),
                 ownedBlueprints,
                 executor
         );
@@ -73,7 +73,7 @@ public class GroupApiImpl implements GroupApi {
                  Executor executor) {
         this.networkId = options.getNetworkId();
         this.serverGroupsApi = serverGroupsApi;
-        this.writeMapper = new GroupWriteMapper(createRequestDefaults);
+        this.groupHttpMapper = new GroupHttpMapper(requestDefaults);
         this.ownedBlueprints = ownedBlueprints;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
@@ -120,14 +120,14 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private Group validateAndCreateGroup(CreateGroupRequest request) throws ApiException {
-        WorkflowsConfig workflows = createRequestDefaults.applyWorkflowDefaults(request.getWorkflows());
-        CreateBlueprintRequest inlineBlueprint = createRequestDefaults.applyInlineBlueprintDefaults(
+        WorkflowsConfig workflows = requestDefaults.applyWorkflowDefaults(request.getWorkflows());
+        CreateBlueprintRequest inlineBlueprint = requestDefaults.applyInlineBlueprintDefaults(
                 request.getCreateBlueprint(),
                 workflows
         );
 
         // Reject invalid input while there is nothing to roll back.
-        ModelsCreateServerGroupRequest groupRequest = writeMapper.mapCreateRequest(request, workflows);
+        ModelsCreateServerGroupRequest groupRequest = groupHttpMapper.mapCreateRequest(request, workflows);
         ownedBlueprints.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreateServerGroupResponse response;
@@ -139,15 +139,15 @@ public class GroupApiImpl implements GroupApi {
         }
 
         invalidateGroupListsAndNames();
-        return writeMapper.mapCreatedGroup(response);
+        return groupHttpMapper.mapCreatedGroup(response);
     }
 
     @Override
     public CompletableFuture<Group> updateGroup(String id, UpdateGroupRequest request) {
         return requestRunner.call(() -> {
-            ModelsPatchServerGroupRequest patch = writeMapper.mapPatchRequest(request);
+            ModelsPatchServerGroupRequest patch = groupHttpMapper.mapPatchRequest(request);
             ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(networkId, id, patch);
-            Group group = writeMapper.mapUpdatedGroup(response);
+            Group group = groupHttpMapper.mapUpdatedGroup(response);
 
             invalidateEditedGroup(id);
             cache.set(GroupCacheKeys.byId(id), group);

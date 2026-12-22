@@ -1,11 +1,11 @@
-package app.simplecloud.api.internal;
+package app.simplecloud.api.internal.group;
 
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Supplier;
 
 /** A value, or the exception that was thrown while creating it. The exception reaches whoever reads the value. */
-public final class ValueOrFailure<T> {
+final class ValueOrFailure<T> {
 
     private final @Nullable T value;
     private final @Nullable RuntimeException failure;
@@ -15,7 +15,7 @@ public final class ValueOrFailure<T> {
         this.failure = failure;
     }
 
-    public static <T> ValueOrFailure<T> of(Supplier<@Nullable T> supplier) {
+    static <T> ValueOrFailure<T> of(Supplier<@Nullable T> supplier) {
         try {
             return new ValueOrFailure<>(supplier.get(), null);
         } catch (RuntimeException failure) {
@@ -23,8 +23,7 @@ public final class ValueOrFailure<T> {
         }
     }
 
-    @Nullable
-    public T getOrThrow() {
+    @Nullable T getOrThrow() {
         if (failure != null) {
             throw failure;
         }

@@ -7,7 +7,6 @@ import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ProtoEnumMapper;
-import app.simplecloud.api.internal.ValueOrFailure;
 import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.config.ResponseConfigMapper;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;

@@ -3,7 +3,7 @@ package app.simplecloud.api.internal.persistentserver;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.config.RequestConfigMapper;
-import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.config.RequestDefaults;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
@@ -17,11 +17,11 @@ import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
  * Translates persistent server writes into the controller's request models, and its answers into
  * persistent servers.
  */
-final class PersistentServerWriteMapper {
+final class PersistentServerHttpMapper {
 
-    private final CreateRequestDefaults defaults;
+    private final RequestDefaults defaults;
 
-    PersistentServerWriteMapper(CreateRequestDefaults defaults) {
+    PersistentServerHttpMapper(RequestDefaults defaults) {
         this.defaults = defaults;
     }
 

@@ -6,7 +6,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
-import app.simplecloud.api.internal.create.CreateRequestDefaults;
+import app.simplecloud.api.internal.config.RequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -43,21 +43,21 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final PersistentServersApi persistentServersApi;
     private final HttpPersistentServerReader httpPersistentServerReader;
     private final CachedPersistentServerReader cachedPersistentServerReader;
-    private final PersistentServerWriteMapper writeMapper;
+    private final PersistentServerHttpMapper persistentServerHttpMapper;
     private final OwnedBlueprints ownedBlueprints;
-    private final CreateRequestDefaults createRequestDefaults = new CreateRequestDefaults();
+    private final RequestDefaults requestDefaults = new RequestDefaults();
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
 
     public PersistentServerApiImpl(CloudApiOptions options,
                                    QueryCache cache,
-                                   ApiClient httpClient,
+                                   ApiClient apiClient,
                                    OwnedBlueprints ownedBlueprints,
                                    Executor executor) {
         this(
                 options,
                 cache,
-                new PersistentServersApi(httpClient),
+                new PersistentServersApi(apiClient),
                 ownedBlueprints,
                 executor
         );
@@ -70,7 +70,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             Executor executor) {
         this.networkId = options.getNetworkId();
         this.persistentServersApi = persistentServersApi;
-        this.writeMapper = new PersistentServerWriteMapper(createRequestDefaults);
+        this.persistentServerHttpMapper = new PersistentServerHttpMapper(requestDefaults);
         this.ownedBlueprints = ownedBlueprints;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
@@ -119,14 +119,15 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private PersistentServer validateAndCreatePersistentServer(
             CreatePersistentServerRequest request
     ) throws ApiException {
-        WorkflowsConfig workflows = createRequestDefaults.applyWorkflowDefaults(request.getWorkflows());
-        CreateBlueprintRequest inlineBlueprint = createRequestDefaults.applyInlineBlueprintDefaults(
+        WorkflowsConfig workflows = requestDefaults.applyWorkflowDefaults(request.getWorkflows());
+        CreateBlueprintRequest inlineBlueprint = requestDefaults.applyInlineBlueprintDefaults(
                 request.getCreateBlueprint(),
                 workflows
         );
 
         // Reject invalid input while there is nothing to roll back.
-        ModelsCreatePersistentServerRequest serverRequest = writeMapper.mapCreateRequest(request, workflows);
+        ModelsCreatePersistentServerRequest serverRequest =
+                persistentServerHttpMapper.mapCreateRequest(request, workflows);
         ownedBlueprints.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreatePersistentServerResponse response;
@@ -143,15 +144,15 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         }
 
         invalidatePersistentServerListsAndNames();
-        return writeMapper.mapCreatedPersistentServer(response);
+        return persistentServerHttpMapper.mapCreatedPersistentServer(response);
     }
 
     @Override
     public CompletableFuture<PersistentServer> updatePersistentServer(String id, UpdatePersistentServerRequest request) {
         return requestRunner.call(() -> {
-            ModelsPatchPersistentServerRequest patch = writeMapper.mapPatchRequest(request);
+            ModelsPatchPersistentServerRequest patch = persistentServerHttpMapper.mapPatchRequest(request);
             ModelsUpdatePersistentServerResponse response = persistentServersApi.patchPersistentServer(networkId, id, patch);
-            PersistentServer persistentServer = writeMapper.mapUpdatedPersistentServer(response);
+            PersistentServer persistentServer = persistentServerHttpMapper.mapUpdatedPersistentServer(response);
 
             invalidateEditedPersistentServer(id);
             cache.set(PersistentServerCacheKeys.byId(id), persistentServer);

@@ -81,7 +81,7 @@ final class ManifestServerUrlResolver implements ServerUrlResolver {
     public @Nullable String resolve(String software, String version) {
         return loadManifest().stream()
                 .filter(entry -> software.equalsIgnoreCase(normalize(entry.name)))
-                .flatMap(entry -> safeList(entry.downloadLinks).stream())
+                .flatMap(entry -> emptyIfNull(entry.downloadLinks).stream())
                 .filter(downloadLink -> version.equals(normalize(downloadLink.version)))
                 .map(downloadLink -> normalize(downloadLink.link))
                 .filter(Objects::nonNull)
@@ -212,7 +212,7 @@ final class ManifestServerUrlResolver implements ServerUrlResolver {
                 .toString();
     }
 
-    private static <T> List<T> safeList(@Nullable List<T> values) {
+    private static <T> List<T> emptyIfNull(@Nullable List<T> values) {
         return values != null ? values : List.of();
     }
 
