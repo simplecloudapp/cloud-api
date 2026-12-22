@@ -118,13 +118,13 @@ public class ServerApiImpl implements ServerApi {
         return requestRunner.call(() -> {
             Server server = patchServer(id, request);
             cache.set(ServerCacheKeys.byId(id), server);
-            invalidateServerListsAndNumericalIds();
+            invalidateServerListAndNumericalIdEntries();
             return server;
         });
     }
 
     private Server patchServer(String id, UpdateServerRequest request) throws ApiException {
-        ModelsPatchServerRequest patch = ServerHttpMapper.mapPatchRequest(request);
+        ModelsPatchServerRequest patch = ServerPatchMapper.mapPatchRequest(request);
         ModelsPatchServerResponse response = serversApi.patchServer(networkId, id, patch);
         if (response.getServer() == null) {
             throw new CloudApiException(
@@ -159,10 +159,10 @@ public class ServerApiImpl implements ServerApi {
 
     private void invalidateServer(String id) {
         cache.invalidate(ServerCacheKeys.byId(id));
-        invalidateServerListsAndNumericalIds();
+        invalidateServerListAndNumericalIdEntries();
     }
 
-    private void invalidateServerListsAndNumericalIds() {
+    private void invalidateServerListAndNumericalIdEntries() {
         ServerCacheKeys.LIST_AND_NUMERICAL_ID_PATTERNS.forEach(cache::invalidateAll);
     }
 }

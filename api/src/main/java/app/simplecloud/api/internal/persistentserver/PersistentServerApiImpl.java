@@ -143,7 +143,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             response = ownedBlueprints.createWithOwner(persistentServerCreation, inlineBlueprint);
         }
 
-        invalidatePersistentServerListsAndNames();
+        invalidatePersistentServerListAndNameEntries();
         return persistentServerHttpMapper.mapCreatedPersistentServer(response);
     }
 
@@ -167,7 +167,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
             persistentServersApi.deletePersistentServer(networkId, id);
             cache.invalidate(PersistentServerCacheKeys.byId(id));
-            invalidatePersistentServerListsAndNames();
+            invalidatePersistentServerListAndNameEntries();
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the persistent server stays deleted.
@@ -211,7 +211,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         PersistentServerCacheKeys.OUTDATED_BY_EDIT.forEach(cache::invalidateAll);
     }
 
-    private void invalidatePersistentServerListsAndNames() {
+    private void invalidatePersistentServerListAndNameEntries() {
         PersistentServerCacheKeys.LIST_AND_NAME_PATTERNS.forEach(cache::invalidateAll);
     }
 }

@@ -3,10 +3,10 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.web.models.ModelsPatchServerRequest;
 
-/** Translates server writes into the controller's request models. */
-final class ServerHttpMapper {
+/** Translates a server update into the controller's patch request. */
+final class ServerPatchMapper {
 
-    private ServerHttpMapper() {
+    private ServerPatchMapper() {
     }
 
     static ModelsPatchServerRequest mapPatchRequest(UpdateServerRequest request) {

@@ -7,7 +7,7 @@ import app.simplecloud.api.web.apis.PersistentServersApi;
 import app.simplecloud.api.web.models.ModelsCreatePersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsCreatePersistentServerResponse;
 
-/** The request that creates a persistent server once its own blueprint exists. */
+/** Creates a persistent server once its own blueprint exists. */
 final class PersistentServerCreation implements BlueprintOwnerCreation<ModelsCreatePersistentServerResponse> {
 
     private final PersistentServersApi persistentServersApi;

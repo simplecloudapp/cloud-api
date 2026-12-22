@@ -38,7 +38,7 @@ public final class ProxyPresenceResponder {
             String serverId,
             ProxyPresencePlayerProvider playerProvider
     ) {
-        this.natsClient = Objects.requireNonNull(natsClient, "nats");
+        this.natsClient = Objects.requireNonNull(natsClient, "natsClient");
         this.serverId = serverId == null ? "" : serverId;
         this.subject = Objects.requireNonNull(networkId, "networkId") + ".server." + this.serverId + ".presence.compare";
         this.playerProvider = playerProvider;

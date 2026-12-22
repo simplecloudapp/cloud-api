@@ -7,7 +7,7 @@ import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupResponse;
 
-/** The request that creates a group once its own blueprint exists. */
+/** Creates a group once its own blueprint exists. */
 final class GroupCreation implements BlueprintOwnerCreation<ModelsCreateServerGroupResponse> {
 
     private final ServerGroupsApi serverGroupsApi;

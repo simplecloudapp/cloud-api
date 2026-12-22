@@ -84,7 +84,7 @@ final class PlayerConnector {
 
     private CompletableFuture<ConnectOutcome> connectThroughProxy(UUID uniqueId, String registeredServerName) {
         return CompletableFuture.supplyAsync(
-                () -> proxyConnectRequester.requestConnect(uniqueId, registeredServerName),
+                () -> proxyConnectRequester.request(uniqueId, registeredServerName),
                 executor
         );
     }

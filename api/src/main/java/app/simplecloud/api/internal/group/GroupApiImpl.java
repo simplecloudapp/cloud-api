@@ -138,7 +138,7 @@ public class GroupApiImpl implements GroupApi {
             response = ownedBlueprints.createWithOwner(groupCreation, inlineBlueprint);
         }
 
-        invalidateGroupListsAndNames();
+        invalidateGroupListAndNameEntries();
         return groupHttpMapper.mapCreatedGroup(response);
     }
 
@@ -162,7 +162,7 @@ public class GroupApiImpl implements GroupApi {
 
             serverGroupsApi.deleteServerGroup(networkId, id);
             cache.invalidate(GroupCacheKeys.byId(id));
-            invalidateGroupListsAndNames();
+            invalidateGroupListAndNameEntries();
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the group stays deleted.
@@ -231,7 +231,7 @@ public class GroupApiImpl implements GroupApi {
         GroupCacheKeys.OUTDATED_BY_EDIT.forEach(cache::invalidateAll);
     }
 
-    private void invalidateGroupListsAndNames() {
+    private void invalidateGroupListAndNameEntries() {
         GroupCacheKeys.LIST_AND_NAME_PATTERNS.forEach(cache::invalidateAll);
     }
 }

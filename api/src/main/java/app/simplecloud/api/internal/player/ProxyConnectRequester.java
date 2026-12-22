@@ -30,7 +30,7 @@ final class ProxyConnectRequester {
     /**
      * Asks the player's proxy to move the player, and blocks until it answers or the request times out.
      */
-    ConnectOutcome requestConnect(UUID uniqueId, String registeredServerName) {
+    ConnectOutcome request(UUID uniqueId, String registeredServerName) {
         ConnectPlayerRequest request = ConnectPlayerRequest.newBuilder()
                 .setPlayerId(uniqueId.toString())
                 .setServerName(registeredServerName)
