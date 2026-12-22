@@ -156,7 +156,7 @@ class CacheInvalidatorTest {
     }
 
     @Test
-    void shutdown_flushesInvalidationsQueuedBeforeShutdown() {
+    void shutdown_appliesInvalidationsQueuedBeforeShutdown() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi eventApi = new FakeEventApi();
         CacheInvalidator listener = new CacheInvalidator(cache, LONG_WINDOW_MS);
@@ -184,7 +184,7 @@ class CacheInvalidatorTest {
     }
 
     @Test
-    void shutdownFlushesPendingChangesEvenIfUnsubscribingFails() {
+    void shutdownAppliesPendingInvalidationsEvenIfUnsubscribingFails() {
         RecordingCache cache = new RecordingCache();
         FakeEventApi events = new FakeEventApi();
         CacheInvalidator listener = new CacheInvalidator(cache, LONG_WINDOW_MS);

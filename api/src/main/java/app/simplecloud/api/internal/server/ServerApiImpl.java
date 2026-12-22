@@ -118,7 +118,7 @@ public class ServerApiImpl implements ServerApi {
         return requestRunner.call(() -> {
             Server server = patchServer(id, request);
             cache.set(ServerCacheKeys.byId(id), server);
-            invalidateServerLookups();
+            invalidateServerListsAndNumericalIds();
             return server;
         });
     }
@@ -159,10 +159,10 @@ public class ServerApiImpl implements ServerApi {
 
     private void invalidateServer(String id) {
         cache.invalidate(ServerCacheKeys.byId(id));
-        invalidateServerLookups();
+        invalidateServerListsAndNumericalIds();
     }
 
-    private void invalidateServerLookups() {
-        ServerCacheKeys.LOOKUPS.forEach(cache::invalidateAll);
+    private void invalidateServerListsAndNumericalIds() {
+        ServerCacheKeys.LIST_AND_NUMERICAL_ID_PATTERNS.forEach(cache::invalidateAll);
     }
 }

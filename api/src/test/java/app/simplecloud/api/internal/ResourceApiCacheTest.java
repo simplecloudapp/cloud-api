@@ -137,45 +137,46 @@ class ResourceApiCacheTest {
         QueryKey server = QueryKey.of("server", ID);
         QueryKey group = QueryKey.of("group", ID);
         QueryKey persistentServer = QueryKey.of("persistentServer", ID);
-        Set<QueryKey> serverLookups = Set.of(
+        Set<QueryKey> serverListsAndNumericalIds = Set.of(
                 QueryKey.of("servers"), QueryKey.of("servers", "group", "Lobby"), QueryKey.of("server", "numerical", "Lobby", 1));
-        Set<QueryKey> groupLookups = Set.of(QueryKey.of("groups"), QueryKey.of("group", "name", "Lobby"));
-        Set<QueryKey> persistentServerLookups = Set.of(
+        Set<QueryKey> groupListsAndNames = Set.of(QueryKey.of("groups"), QueryKey.of("group", "name", "Lobby"));
+        Set<QueryKey> persistentServerListsAndNames = Set.of(
                 QueryKey.of("persistentServers"), QueryKey.of("persistentServer", "name", "Lobby"));
         // Every server embeds its group or persistent server, so an edit of either outdates all of them.
-        Set<QueryKey> allServers = with(serverLookups, server, QueryKey.of("server", "other-id"));
+        Set<QueryKey> allServers = with(serverListsAndNumericalIds, server, QueryKey.of("server", "other-id"));
         return Stream.of(
-                write("stop server", apis -> apis.server().stopServer(ID), with(serverLookups, server)),
-                write("update server", apis -> apis.server().updateServer(ID, new UpdateServerRequest()), serverLookups),
+                write("stop server", apis -> apis.server().stopServer(ID), with(serverListsAndNumericalIds, server)),
+                write("update server", apis -> apis.server().updateServer(ID, new UpdateServerRequest()),
+                        serverListsAndNumericalIds),
                 write("update server properties", apis -> apis.server().updateServerProperties(ID, Map.of()),
-                        with(serverLookups, server)),
+                        with(serverListsAndNumericalIds, server)),
                 write("delete server properties", apis -> apis.server().deleteServerProperties(ID, List.of("key")),
-                        with(serverLookups, server)),
-                write("create group", apis -> apis.group().createGroup(new CreateGroupRequest("Lobby")), groupLookups),
+                        with(serverListsAndNumericalIds, server)),
+                write("create group", apis -> apis.group().createGroup(new CreateGroupRequest("Lobby")), groupListsAndNames),
                 write("update group", apis -> apis.group().updateGroup(ID, UpdateGroupRequest.builder().build()),
-                        union(groupLookups, allServers)),
-                write("delete group", apis -> apis.group().deleteGroup(ID), with(groupLookups, group)),
+                        union(groupListsAndNames, allServers)),
+                write("delete group", apis -> apis.group().deleteGroup(ID), with(groupListsAndNames, group)),
                 write("update group properties", apis -> apis.group().updateGroupProperties(ID, Map.of()),
-                        union(with(groupLookups, group), allServers)),
+                        union(with(groupListsAndNames, group), allServers)),
                 write("delete group properties", apis -> apis.group().deleteGroupProperties(ID, List.of("key")),
-                        union(with(groupLookups, group), allServers)),
+                        union(with(groupListsAndNames, group), allServers)),
                 write("create persistent server",
                         apis -> apis.persistentServer().createPersistentServer(
                                 CreatePersistentServerRequest.builder().name("Lobby").build()),
-                        persistentServerLookups),
+                        persistentServerListsAndNames),
                 write("delete persistent server", apis -> apis.persistentServer().deletePersistentServer(ID),
-                        with(persistentServerLookups, persistentServer)),
+                        with(persistentServerListsAndNames, persistentServer)),
                 // The update caches the persistent server from its answer under its ID.
                 write("update persistent server",
                         apis -> apis.persistentServer().updatePersistentServer(
                                 ID, UpdatePersistentServerRequest.builder().build()),
-                        union(persistentServerLookups, allServers)),
+                        union(persistentServerListsAndNames, allServers)),
                 write("update persistent server properties",
                         apis -> apis.persistentServer().updatePersistentServerProperties(ID, Map.of()),
-                        union(with(persistentServerLookups, persistentServer), allServers)),
+                        union(with(persistentServerListsAndNames, persistentServer), allServers)),
                 write("delete persistent server properties",
                         apis -> apis.persistentServer().deletePersistentServerProperties(ID, List.of("key")),
-                        union(with(persistentServerLookups, persistentServer), allServers))
+                        union(with(persistentServerListsAndNames, persistentServer), allServers))
         );
     }
 

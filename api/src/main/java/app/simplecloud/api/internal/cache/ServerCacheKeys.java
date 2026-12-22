@@ -13,10 +13,10 @@ import java.util.List;
 public final class ServerCacheKeys {
 
     /**
-     * Patterns for every list and numerical ID lookup. A new or changed server can enter or leave
-     * any of them.
+     * Patterns for every list and every entry by numerical ID. A new or changed server can enter or
+     * leave any of them.
      */
-    public static final List<QueryKey> LOOKUPS = List.of(
+    public static final List<QueryKey> LIST_AND_NUMERICAL_ID_PATTERNS = List.of(
             QueryKey.of("servers"),
             QueryKey.of("server", "numerical")
     );
@@ -38,7 +38,7 @@ public final class ServerCacheKeys {
         return QueryKey.of("server", "numerical", groupName, numericalId);
     }
 
-    public static QueryKey all() {
+    public static QueryKey unfilteredList() {
         return QueryKey.of("servers");
     }
 

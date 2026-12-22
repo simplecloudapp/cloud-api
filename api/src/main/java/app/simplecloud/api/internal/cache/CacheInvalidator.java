@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
  * <p>Invalidations are batched: the first event opens a window of {@code batchWindowMs}, events
  * arriving inside it join the batch, and the batch is applied when the window closes. Later
  * events never postpone a pending batch, so a steady stream of events, such as during a rolling
- * restart, cannot hold it back. The window opens when this listener gets the event, which can be
+ * restart, cannot hold it back. The window opens when the invalidator gets the event, which can be
  * later than its arrival if another handler is still busy.
  */
 public class CacheInvalidator {
@@ -40,7 +40,7 @@ public class CacheInvalidator {
     // Guarded by this.
     private final Set<QueryKey> pendingKeys = new HashSet<>();
     private final Set<QueryKey> pendingPatterns = new HashSet<>();
-    private ScheduledFuture<?> pendingFlush;
+    private ScheduledFuture<?> scheduledBatch;
     private boolean shutdown;
 
     public CacheInvalidator(QueryCache cache, long batchWindowMs) {
@@ -77,11 +77,11 @@ public class CacheInvalidator {
     }
 
     private void queueServerInvalidation(String serverId) {
-        queueInvalidation(ServerCacheKeys.byId(serverId), ServerCacheKeys.LOOKUPS);
+        queueInvalidation(ServerCacheKeys.byId(serverId), ServerCacheKeys.LIST_AND_NUMERICAL_ID_PATTERNS);
     }
 
     private void queueGroupInvalidation(String groupId) {
-        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.LOOKUPS);
+        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.LIST_AND_NAME_PATTERNS);
     }
 
     private void queueEditedGroupInvalidation(String groupId) {
@@ -89,7 +89,10 @@ public class CacheInvalidator {
     }
 
     private void queuePersistentServerInvalidation(String persistentServerId) {
-        queueInvalidation(PersistentServerCacheKeys.byId(persistentServerId), PersistentServerCacheKeys.LOOKUPS);
+        queueInvalidation(
+                PersistentServerCacheKeys.byId(persistentServerId),
+                PersistentServerCacheKeys.LIST_AND_NAME_PATTERNS
+        );
     }
 
     private void queueEditedPersistentServerInvalidation(String persistentServerId) {
@@ -105,19 +108,19 @@ public class CacheInvalidator {
         }
         pendingKeys.add(key);
         pendingPatterns.addAll(patterns);
-        scheduleFlushIfNoneScheduled();
+        scheduleBatchIfNoneScheduled();
     }
 
     // Caller holds this.
-    private void scheduleFlushIfNoneScheduled() {
-        if (pendingFlush != null) {
+    private void scheduleBatchIfNoneScheduled() {
+        if (scheduledBatch != null) {
             return;
         }
-        pendingFlush = scheduler.schedule(this::flush, batchWindowMs, TimeUnit.MILLISECONDS);
+        scheduledBatch = scheduler.schedule(this::applyPendingInvalidations, batchWindowMs, TimeUnit.MILLISECONDS);
     }
 
-    private synchronized void flush() {
-        pendingFlush = null;
+    private synchronized void applyPendingInvalidations() {
+        scheduledBatch = null;
 
         for (QueryKey pattern : pendingPatterns) {
             cache.invalidateAll(pattern);
@@ -141,8 +144,8 @@ public class CacheInvalidator {
             }
             shutdown = true;
 
-            if (pendingFlush != null) {
-                pendingFlush.cancel(false);
+            if (scheduledBatch != null) {
+                scheduledBatch.cancel(false);
             }
         }
 
@@ -151,7 +154,7 @@ public class CacheInvalidator {
         } finally {
             subscriptions.clear();
             stopScheduler();
-            flush();
+            applyPendingInvalidations();
         }
     }
 

@@ -14,10 +14,10 @@ import java.util.stream.Stream;
 public final class PersistentServerCacheKeys {
 
     /**
-     * Patterns for every list and name lookup. A new or changed persistent server can enter or
-     * leave any of them.
+     * Patterns for every list and every entry by name. A new or changed persistent server can enter
+     * or leave any of them.
      */
-    public static final List<QueryKey> LOOKUPS = List.of(
+    public static final List<QueryKey> LIST_AND_NAME_PATTERNS = List.of(
             QueryKey.of("persistentServers"),
             QueryKey.of("persistentServer", "name")
     );
@@ -29,7 +29,7 @@ public final class PersistentServerCacheKeys {
      * one that still has servers.
      */
     public static final List<QueryKey> OUTDATED_BY_EDIT = Stream.concat(
-            LOOKUPS.stream(),
+            LIST_AND_NAME_PATTERNS.stream(),
             ServerCacheKeys.ALL_ENTRIES.stream()
     ).toList();
 
@@ -44,7 +44,7 @@ public final class PersistentServerCacheKeys {
         return QueryKey.of("persistentServer", "name", name);
     }
 
-    public static QueryKey all() {
+    public static QueryKey unfilteredList() {
         return QueryKey.of("persistentServers");
     }
 

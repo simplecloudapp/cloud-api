@@ -19,7 +19,7 @@ record GroupListRequest(
 
     static GroupListRequest capture(@Nullable GroupQuery query) {
         if (query == null) {
-            return new GroupListRequest(GroupCacheKeys.all(), null, null, null);
+            return new GroupListRequest(GroupCacheKeys.unfilteredList(), null, null, null);
         }
 
         return new GroupListRequest(

@@ -32,7 +32,7 @@ record ServerListRequest(
 
     static ServerListRequest capture(@Nullable ServerQuery query) {
         if (query == null) {
-            return limitedTo(ServerCacheKeys.all(), null, null);
+            return limitedTo(ServerCacheKeys.unfilteredList(), null, null);
         }
 
         return new ServerListRequest(

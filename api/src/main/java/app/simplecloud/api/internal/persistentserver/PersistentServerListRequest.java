@@ -23,7 +23,7 @@ record PersistentServerListRequest(
 
     static PersistentServerListRequest capture(@Nullable PersistentServerQuery query) {
         if (query == null) {
-            return new PersistentServerListRequest(PersistentServerCacheKeys.all(), null, null, null, null);
+            return new PersistentServerListRequest(PersistentServerCacheKeys.unfilteredList(), null, null, null, null);
         }
 
         return new PersistentServerListRequest(
