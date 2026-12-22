@@ -2,7 +2,6 @@ package app.simplecloud.api.provider.paper;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.PlatformClient;
-import app.simplecloud.api.internal.integration.adventure.AdventureActionHandler;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
@@ -11,7 +10,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public class PaperApiProvider extends JavaPlugin {
 
     private PlatformClient client;
-    private AdventureActionHandler adventureActionHandler;
+    private PaperAdventureActionHandler adventureActionHandler;
     private HeapUsageReporter heapUsageReporter;
 
     @Override
@@ -22,13 +21,7 @@ public class PaperApiProvider extends JavaPlugin {
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
-        this.adventureActionHandler = new AdventureActionHandler(
-                natsClient,
-                networkId,
-                new PaperPlayerAudiences(),
-                serverId,
-                groupName
-        );
+        this.adventureActionHandler = new PaperAdventureActionHandler(natsClient, networkId, serverId, groupName);
         adventureActionHandler.start();
 
         this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);

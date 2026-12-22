@@ -36,7 +36,7 @@ public class RemoteAudience implements Audience {
     }
 
     public static RemoteAudience forPlayer(NatsClient natsClient, String networkId, UUID playerId) {
-        return new RemoteAudience(natsClient, networkId + ".adventure.player." + playerId + ".");
+        return new RemoteAudience(natsClient, AdventureSubjects.getPlayerSubjectPrefix(networkId, playerId));
     }
 
     private void publish(String action, byte[] data) {

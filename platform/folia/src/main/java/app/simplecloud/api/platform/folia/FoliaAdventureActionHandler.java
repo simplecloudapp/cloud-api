@@ -1,8 +1,9 @@
 package app.simplecloud.api.platform.folia;
 
-import app.simplecloud.api.internal.integration.adventure.AdventureActions;
 import app.simplecloud.api.internal.integration.adventure.AdventureDecoder;
 import app.simplecloud.api.internal.integration.adventure.AdventureDecoder.IdentifiedBossBar;
+import app.simplecloud.api.internal.integration.adventure.AdventureSubjects;
+import app.simplecloud.api.internal.integration.adventure.CommonAdventureActions;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
 import io.nats.client.Message;
@@ -46,9 +47,9 @@ public final class FoliaAdventureActionHandler {
         }
 
         dispatcher = natsClient.openDispatcher();
-        AdventureActions.subscribeToPlayers(dispatcher, networkId, this::handlePlayerMessage);
-        AdventureActions.subscribeToServer(dispatcher, networkId, serverId, this::handleBroadcastMessage);
-        AdventureActions.subscribeToGroup(dispatcher, networkId, groupName, this::handleBroadcastMessage);
+        AdventureSubjects.subscribeToPlayers(dispatcher, networkId, this::handlePlayerMessage);
+        AdventureSubjects.subscribeToServer(dispatcher, networkId, serverId, this::handleBroadcastMessage);
+        AdventureSubjects.subscribeToGroup(dispatcher, networkId, groupName, this::handleBroadcastMessage);
     }
 
     public synchronized void stop() {
@@ -60,17 +61,17 @@ public final class FoliaAdventureActionHandler {
     }
 
     private void handlePlayerMessage(Message msg) {
-        Optional<UUID> playerId = AdventureActions.extractPlayerId(msg.getSubject());
+        Optional<UUID> playerId = AdventureSubjects.extractPlayerId(msg.getSubject());
         if (playerId.isEmpty()) {
             return;
         }
 
-        String action = AdventureActions.extractAction(msg.getSubject());
+        String action = AdventureSubjects.extractAction(msg.getSubject());
         scheduleForPlayer(playerId.get(), action, msg.getData());
     }
 
     private void handleBroadcastMessage(Message msg) {
-        String action = AdventureActions.extractAction(msg.getSubject());
+        String action = AdventureSubjects.extractAction(msg.getSubject());
         scheduleForAllPlayers(action, msg.getData());
     }
 
@@ -117,7 +118,7 @@ public final class FoliaAdventureActionHandler {
                     String bossBarId = AdventureDecoder.decodeRemovedBossBarId(data);
                     removeBossBar(player, bossBarId);
                 }
-                default -> AdventureActions.executeCommonAction(action, data, player);
+                default -> CommonAdventureActions.execute(action, data, player);
             }
         } catch (Exception ignored) {
         }
