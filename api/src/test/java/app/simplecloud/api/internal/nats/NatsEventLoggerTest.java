@@ -85,13 +85,14 @@ class NatsEventLoggerTest {
     @Test
     void connectionsUseNetworkInboxesAndSimpleCloudListeners() {
         NatsConnector connector = new NatsConnector(
-                "nats://localhost:4222", "network", "secret", new NatsExecutors()
+                "nats://localhost:4222", "network", "secret"
         );
         Options options = connector.createOptions();
 
         assertTrue(options.getErrorListener() instanceof NatsEventLogger);
         assertSame(options.getErrorListener(), options.getConnectionListener());
         assertEquals("network._INBOX.", options.getInboxPrefix());
+        connector.shutdown();
     }
 
     private static List<LogRecord> captureDefaultErrorLogger(Runnable action) {

@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -38,10 +39,10 @@ import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -313,7 +314,7 @@ class SharedResourcesTest {
     }
 
     @Test
-    void aStoppedDispatcherDoesNotPreventClosingTheRestOfTheSession() throws Exception {
+    void aStoppedDispatcherDoesNotPreventClosingTheRestOfTheClient() throws Exception {
         CloudApiOptions brokerOptions = options(builder -> builder.natsUrl(natsTestUrl()).disableCache());
         try (CloudApi remaining = CloudApi.create(brokerOptions);
              CloudApi closing = CloudApi.create(brokerOptions)) {
@@ -331,30 +332,39 @@ class SharedResourcesTest {
     }
 
     @Test
-    void aScheduledRetryKeepsTheConnectionThatJnatsRecovered() throws Exception {
+    void aShortInterruptionKeepsTheConnection() throws Exception {
         assumeBrokerTestsEnabled();
         assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the reconnect test");
         try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
-            CloudApiOptions brokerOptions = options(builder -> builder
-                    .disableCache()
-                    .natsUrl(broker.url())
-                    .natsFailoverReconnectAfter(Duration.ofSeconds(1)));
+            CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.url()));
             try (CloudApiImpl client = new CloudApiImpl(brokerOptions)) {
-                NatsConnectionManager manager = natsConnectionManager(client);
                 Connection first = awaitBrokerConnection(client);
                 broker.kill();
-                // Give jnats a full reconnect interval before the next replacement attempt.
-                awaitCondition(() -> retryDelay(manager).compareTo(Duration.ofSeconds(8)) >= 0);
+                awaitCondition(() -> !client.isNatsConnected());
                 broker.start();
-                awaitCondition(() -> first.getStatus() == Connection.Status.CONNECTED);
-                awaitCondition(() -> retryDelay(manager).equals(Duration.ofSeconds(1)));
-                assertSame(first, currentBrokerConnection(manager));
+                assertSame(first, awaitBrokerConnection(client));
             }
         }
     }
 
     @Test
-    void aForcedReconnectResubscribesOnlyOpenInstances() throws Exception {
+    void closingDuringAnOutageDoesNotWaitForTheBroker() throws Exception {
+        assumeBrokerTestsEnabled();
+        assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the outage test");
+        try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
+            CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.url()));
+            CloudApiImpl client = new CloudApiImpl(brokerOptions);
+            Connection connection = awaitBrokerConnection(client);
+            broker.kill();
+            awaitCondition(() -> !client.isNatsConnected());
+
+            assertTimeout(Duration.ofSeconds(1), client::close);
+            assertEquals(Connection.Status.CLOSED, connection.getStatus());
+        }
+    }
+
+    @Test
+    void aLongOutageReplacesTheConnectionAndResubscribesOnlyOpenInstances() throws Exception {
         assumeBrokerTestsEnabled();
         assumeTrue(isOnPath(NATS_SERVER), "put nats-server on the PATH to run the forced-reconnect test");
         BlockingQueue<String> remainingMessages = new ArrayBlockingQueue<>(10);
@@ -377,14 +387,11 @@ class SharedResourcesTest {
 
                 closedBeforeReconnect.close();
                 natsServer.kill();
-                awaitCondition(() -> retryDelay(manager).compareTo(Duration.ofSeconds(1)) > 0);
-                assertNotEquals(Connection.Status.CONNECTED, first.getStatus());
+                awaitCondition(() -> currentBrokerConnection(manager) == null);
+                awaitCondition(() -> first.getStatus() == Connection.Status.CLOSED);
                 assertFalse(remaining.isNatsConnected());
 
-                first.close();
                 natsServer.start();
-                awaitCondition(() -> currentBrokerConnection(manager) != first);
-                awaitCondition(() -> first.getStatus() == Connection.Status.CLOSED);
                 Connection replacement = awaitBrokerConnection(remaining);
                 closedAfterReconnect.close();
                 assertFalse(closedAfterReconnect.isNatsConnected());
@@ -478,18 +485,12 @@ class SharedResourcesTest {
     }
 
     private static boolean isShutDown(NatsConnectionManager manager) throws ReflectiveOperationException {
-        Object reconnector = field(manager, "reconnector", Object.class);
-        return field(reconnector, "worker", ExecutorService.class).isShutdown();
-    }
-
-    private static Duration retryDelay(NatsConnectionManager manager) throws ReflectiveOperationException {
-        Object reconnector = field(manager, "reconnector", Object.class);
-        return field(reconnector, "retryDelay", Duration.class);
+        return field(manager, "worker", ExecutorService.class).isShutdown();
     }
 
     private static Connection currentBrokerConnection(NatsConnectionManager manager) throws ReflectiveOperationException {
         Object connection = field(manager, "sharedConnection", Object.class);
-        return field(connection, "current", Connection.class);
+        return field(connection, "currentConnection", Connection.class);
     }
 
     private static Map<?, ?> brokerDispatchers(Connection broker) throws ReflectiveOperationException {
@@ -499,7 +500,7 @@ class SharedResourcesTest {
     private static int dispatcherCount(NatsConnectionManager manager) throws ReflectiveOperationException {
         Object connection = field(manager, "sharedConnection", Object.class);
         synchronized (connection) {
-            return field(connection, "dispatchers", Map.class).size();
+            return field(connection, "dispatchers", Set.class).size();
         }
     }
 

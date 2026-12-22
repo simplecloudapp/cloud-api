@@ -1,0 +1,59 @@
+package app.simplecloud.api.internal.nats;
+
+import io.nats.client.Message;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+/** One client on the shared connection. Closing it ends only its own subscriptions. */
+public final class SharedConnectionNatsClient implements NatsClient, AutoCloseable {
+
+    private final SharedNatsConnection sharedConnection;
+    private final List<NatsDispatcher> dispatchers = new ArrayList<>();
+    private volatile boolean closed;
+
+    SharedConnectionNatsClient(SharedNatsConnection sharedConnection) {
+        this.sharedConnection = sharedConnection;
+    }
+
+    @Override
+    public boolean isConnected() {
+        return !closed && sharedConnection.isConnected();
+    }
+
+    @Override
+    public void publish(String subject, byte[] data) {
+        requireOpen();
+        sharedConnection.requireConnection().publish(subject, data);
+    }
+
+    @Override
+    public Message request(String subject, byte[] data, Duration timeout) throws InterruptedException {
+        requireOpen();
+        return sharedConnection.requireConnection().request(subject, data, timeout);
+    }
+
+    @Override
+    public synchronized NatsDispatcher openDispatcher() {
+        requireOpen();
+        NatsDispatcher dispatcher = sharedConnection.openDispatcher();
+        dispatchers.add(dispatcher);
+        return dispatcher;
+    }
+
+    @Override
+    public synchronized void close() {
+        closed = true;
+        for (NatsDispatcher dispatcher : dispatchers) {
+            dispatcher.close();
+        }
+        dispatchers.clear();
+    }
+
+    private void requireOpen() {
+        if (closed) {
+            throw new IllegalStateException("NATS client of a closed CloudApi instance");
+        }
+    }
+}

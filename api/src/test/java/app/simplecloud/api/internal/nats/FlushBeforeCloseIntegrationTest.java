@@ -25,7 +25,7 @@ class FlushBeforeCloseIntegrationTest {
 
     // Run against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
     @Test
-    void shutdownDeliversMessagesStillInTheOutgoingQueue() throws Exception {
+    void closeDeliversMessagesStillInTheOutgoingQueue() throws Exception {
         String url = natsTestUrl();
         String subject = "network-1.test." + UUID.randomUUID();
         AtomicInteger received = new AtomicInteger();
@@ -36,14 +36,15 @@ class FlushBeforeCloseIntegrationTest {
             NatsConnectionManager manager = new NatsConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
-            try (NatsSession session = manager.openSession()) {
-                awaitConnected(session);
+            manager.start();
+            try (SharedConnectionNatsClient client = manager.openClient()) {
+                awaitConnected(client);
                 byte[] payload = new byte[MESSAGE_SIZE];
                 for (int i = 0; i < MESSAGE_COUNT; i++) {
-                    session.publish(subject, payload);
+                    client.publish(subject, payload);
                 }
             } finally {
-                manager.shutdown();
+                manager.close();
             }
 
             awaitCount(received, MESSAGE_COUNT);

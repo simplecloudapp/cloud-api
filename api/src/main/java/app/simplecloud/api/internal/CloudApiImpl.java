@@ -108,8 +108,8 @@ public class CloudApiImpl implements CloudApi {
 
     /**
      * Shutdown can wait up to one second for cache events, five seconds for cache revalidation
-     * and one second for this instance's tasks. Only the last instance flushes the shared NATS
-     * connection (up to one second) and closes it.
+     * and one second for this instance's tasks. Only the last instance flushes and closes the
+     * shared NATS connection, which can take up to three seconds.
      */
     @Override
     public void close() {

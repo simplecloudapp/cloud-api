@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class NatsExecutorsIntegrationTest {
+class DaemonThreadsIntegrationTest {
 
     // Run against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
     @Test
@@ -26,7 +26,8 @@ class NatsExecutorsIntegrationTest {
         NatsConnectionManager manager = new NatsConnectionManager(
                 url, "network-1", "secret", Duration.ofSeconds(30)
         );
-        try (NatsSession connection = manager.openSession()) {
+        manager.start();
+        try (SharedConnectionNatsClient connection = manager.openClient()) {
             awaitConnected(connection);
             String subject = "network-1.test." + UUID.randomUUID();
             CountDownLatch received = new CountDownLatch(1);
@@ -36,7 +37,7 @@ class NatsExecutorsIntegrationTest {
 
             assertEquals(List.of(), findNewNonDaemonThreadNames(threadsBeforeConnecting));
         } finally {
-            manager.shutdown();
+            manager.close();
         }
     }
 

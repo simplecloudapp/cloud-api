@@ -8,7 +8,7 @@ import app.simplecloud.api.internal.cache.ClosableQueryCache;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.nats.NatsClient;
-import app.simplecloud.api.internal.nats.NatsSession;
+import app.simplecloud.api.internal.nats.SharedConnectionNatsClient;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.web.ApiClient;
 
@@ -22,7 +22,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Owns one client's tasks, cache and NATS registrations. A failed startup
+ * Owns one client's tasks, cache and NATS subscriptions. A failed startup
  * releases the same resources in the same order as a normal close.
  */
 final class ClientResources {
@@ -31,7 +31,7 @@ final class ClientResources {
 
     private final SharedResources shared;
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final NatsSession nats;
+    private final SharedConnectionNatsClient nats;
     private final ExecutorService executor;
     private final ApiClient apiClient;
     private final ClosableQueryCache cache;
@@ -53,7 +53,7 @@ final class ClientResources {
         this.cache = options.getCacheConfig().isEnabled()
                 ? new QueryCacheImpl(options.getCacheConfig(), ApiClients.maxRequestDuration(options))
                 : new NoOpQueryCache();
-        this.nats = shared.openNatsSession();
+        this.nats = shared.openNatsClient();
         this.executor = Executors.newVirtualThreadPerTaskExecutor();
     }
 
@@ -89,7 +89,7 @@ final class ClientResources {
         stop("query cache", cache::close);
         // Pending player session reports still need NATS to publish their messages.
         stopExecutor();
-        stop("NATS session", nats::close);
+        stop("NATS client", nats::close);
         stop("shared connections", () -> SharedResourceRegistry.release(shared));
     }
 

@@ -5,20 +5,29 @@ import io.nats.client.Nats;
 import io.nats.client.Options;
 
 import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
 
+/**
+ * Opens jnats connections with SimpleCloud's settings. All their threads are daemon threads, because
+ * jnats' own ones keep a server alive that stops without closing its connection.
+ */
 final class NatsConnector {
 
     private final String natsUrl;
     private final String networkId;
     private final String networkSecret;
-    private final NatsExecutors executors;
     private final NatsEventLogger eventLogger = new NatsEventLogger();
+    private final ThreadFactory daemonThreads = Thread.ofPlatform().daemon().name("simplecloud-nats").factory();
+    private final ExecutorService executor = Executors.newCachedThreadPool(daemonThreads);
+    private final ScheduledExecutorService scheduledExecutor = Executors.newSingleThreadScheduledExecutor(daemonThreads);
 
-    NatsConnector(String natsUrl, String networkId, String networkSecret, NatsExecutors executors) {
+    NatsConnector(String natsUrl, String networkId, String networkSecret) {
         this.natsUrl = natsUrl;
         this.networkId = networkId;
         this.networkSecret = networkSecret;
-        this.executors = executors;
     }
 
     Connection connect() throws IOException, InterruptedException {
@@ -26,14 +35,23 @@ final class NatsConnector {
     }
 
     Options createOptions() {
-        Options.Builder options = Options.builder()
+        return Options.builder()
                 .server(natsUrl)
                 .userInfo(networkId, networkSecret)
                 .inboxPrefix(networkId + "._INBOX")
                 .maxReconnects(-1)
                 .errorListener(eventLogger)
-                .connectionListener(eventLogger);
-        executors.applyTo(options);
-        return options.build();
+                .connectionListener(eventLogger)
+                .executor(executor)
+                .scheduledExecutor(scheduledExecutor)
+                .connectExecutor(executor)
+                .callbackExecutor(executor)
+                .build();
+    }
+
+    /** Stops the threads that the connections shared. jnats does not shut down executors it is given. */
+    void shutdown() {
+        executor.shutdownNow();
+        scheduledExecutor.shutdownNow();
     }
 }

@@ -34,7 +34,8 @@ class NetworkScopedInboxIntegrationTest {
             NatsConnectionManager manager = new NatsConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
-            try (NatsSession connection = manager.openSession()) {
+            manager.start();
+            try (SharedConnectionNatsClient connection = manager.openClient()) {
                 awaitConnected(connection);
                 assertScopedRequest(connection, subject);
 
@@ -49,7 +50,7 @@ class NetworkScopedInboxIntegrationTest {
                 assertNotSame(first, physicalConnection(manager));
                 assertScopedRequest(connection, subject);
             } finally {
-                manager.shutdown();
+                manager.close();
             }
         }
     }

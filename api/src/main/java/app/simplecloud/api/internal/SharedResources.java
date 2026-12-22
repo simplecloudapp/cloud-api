@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal;
 
 import app.simplecloud.api.internal.nats.NatsConnectionManager;
-import app.simplecloud.api.internal.nats.NatsSession;
+import app.simplecloud.api.internal.nats.SharedConnectionNatsClient;
 import app.simplecloud.api.web.ApiClient;
 import okhttp3.OkHttpClient;
 
@@ -25,10 +25,11 @@ final class SharedResources {
                 key.networkSecret(),
                 key.natsFailoverReconnectAfter()
         );
+        natsConnectionManager.start();
     }
 
-    NatsSession openNatsSession() {
-        return natsConnectionManager.openSession();
+    SharedConnectionNatsClient openNatsClient() {
+        return natsConnectionManager.openClient();
     }
 
     OkHttpClient getHttpClient() {
@@ -37,7 +38,7 @@ final class SharedResources {
 
     void close() {
         try {
-            natsConnectionManager.shutdown();
+            natsConnectionManager.close();
         } finally {
             httpClient.dispatcher().executorService().shutdown();
             httpClient.connectionPool().evictAll();

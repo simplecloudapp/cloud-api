@@ -4,8 +4,8 @@ import app.simplecloud.api.event.Subscription;
 import io.nats.client.MessageHandler;
 
 /**
- * Invokes handlers one at a time in delivery order on each broker connection.
- * A replacement connection can start delivery while an old handler is still running.
+ * Runs its handlers one at a time, in the order the messages arrive. Only when the connection is replaced
+ * can a handler that is still running overlap with the first one on the new connection.
  */
 public interface NatsDispatcher extends AutoCloseable {
     Subscription subscribe(String subject, MessageHandler handler);
