@@ -1,14 +1,18 @@
 package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.CloudApiException;
+import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.FakeController;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
+import app.simplecloud.api.web.ApiClient;
+import app.simplecloud.api.web.apis.BlueprintsApi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +23,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -43,8 +48,7 @@ class PersistentServerUpdateTest {
     @BeforeEach
     void startController() throws Exception {
         controller = new FakeController();
-        api = new PersistentServerApiImpl(
-                controller.options(), cache, ApiClients.create(controller.options()), singleThread);
+        api = apiOn(singleThread);
         cache.set(KEY, "outdated");
     }
 
@@ -53,6 +57,13 @@ class PersistentServerUpdateTest {
         controller.close();
         singleThread.shutdownNow();
         cache.close();
+    }
+
+    private PersistentServerApiImpl apiOn(Executor executor) {
+        CloudApiOptions options = controller.options();
+        ApiClient http = ApiClients.create(options);
+        InlineBlueprintLifecycle blueprints = new InlineBlueprintLifecycle(options, new BlueprintsApi(http));
+        return new PersistentServerApiImpl(options, cache, http, blueprints, executor);
     }
 
     private CompletableFuture<PersistentServer> update() {
@@ -95,8 +106,7 @@ class PersistentServerUpdateTest {
     @Test
     void cancelledBeforeItStarts_sendsNothing() {
         Queue<Runnable> waiting = new ArrayDeque<>();
-        PersistentServerApiImpl waitingApi = new PersistentServerApiImpl(
-                controller.options(), cache, ApiClients.create(controller.options()), waiting::add);
+        PersistentServerApiImpl waitingApi = apiOn(waiting::add);
 
         CompletableFuture<PersistentServer> update = waitingApi.updatePersistentServer(
                 ID, UpdatePersistentServerRequest.builder().active(true).build());

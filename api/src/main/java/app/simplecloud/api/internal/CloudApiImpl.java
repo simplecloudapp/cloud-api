@@ -6,6 +6,7 @@ import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.event.EventApi;
 import app.simplecloud.api.group.GroupApi;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.event.EventApiImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
 import app.simplecloud.api.internal.nats.NatsClient;
@@ -16,6 +17,7 @@ import app.simplecloud.api.persistentserver.PersistentServerApi;
 import app.simplecloud.api.player.PlayerApi;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.web.ApiClient;
+import app.simplecloud.api.web.apis.BlueprintsApi;
 
 import java.util.concurrent.Executor;
 
@@ -45,8 +47,11 @@ public class CloudApiImpl implements CloudApi {
             this.playerApi = new PlayerApiImpl(options, nats, apiClient, executor);
             this.eventApi = new EventApiImpl(nats, networkId, playerApi);
             this.serverApi = new ServerApiImpl(options, cache, apiClient, executor);
-            this.groupApi = new GroupApiImpl(options, cache, apiClient, executor);
-            this.persistentServerApi = new PersistentServerApiImpl(options, cache, apiClient, executor);
+
+            InlineBlueprintLifecycle inlineBlueprintLifecycle =
+                    new InlineBlueprintLifecycle(options, new BlueprintsApi(apiClient));
+            this.groupApi = new GroupApiImpl(options, cache, apiClient, inlineBlueprintLifecycle, executor);
+            this.persistentServerApi = new PersistentServerApiImpl(options, cache, apiClient, inlineBlueprintLifecycle, executor);
 
             CacheConfig config = options.getCacheConfig();
             if (config.isEnabled() && config.isAutoInvalidateOnEvents()) {

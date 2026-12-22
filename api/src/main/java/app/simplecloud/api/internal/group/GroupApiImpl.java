@@ -21,7 +21,6 @@ import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.internal.web.SubmittedCollections;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
-import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupResponse;
@@ -56,12 +55,16 @@ public class GroupApiImpl implements GroupApi {
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
 
-    public GroupApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public GroupApiImpl(CloudApiOptions options,
+                        QueryCache cache,
+                        ApiClient httpClient,
+                        InlineBlueprintLifecycle inlineBlueprintLifecycle,
+                        Executor executor) {
         this(
                 options,
                 cache,
                 new ServerGroupsApi(httpClient),
-                new InlineBlueprintLifecycle(options, new BlueprintsApi(httpClient)),
+                inlineBlueprintLifecycle,
                 executor
         );
     }

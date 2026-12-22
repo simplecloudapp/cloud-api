@@ -20,7 +20,6 @@ import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
-import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.PersistentServersApi;
 import app.simplecloud.api.web.models.ModelsCreatePersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsCreatePersistentServerResponse;
@@ -53,12 +52,16 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
 
-    public PersistentServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient httpClient, Executor executor) {
+    public PersistentServerApiImpl(CloudApiOptions options,
+                                   QueryCache cache,
+                                   ApiClient httpClient,
+                                   InlineBlueprintLifecycle inlineBlueprintLifecycle,
+                                   Executor executor) {
         this(
                 options,
                 cache,
                 new PersistentServersApi(httpClient),
-                new InlineBlueprintLifecycle(options, new BlueprintsApi(httpClient)),
+                inlineBlueprintLifecycle,
                 executor
         );
     }

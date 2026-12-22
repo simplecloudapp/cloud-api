@@ -1,11 +1,13 @@
 package app.simplecloud.api.internal;
 
+import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.CreateGroupRequest;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.UpdateGroupRequest;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
@@ -18,6 +20,7 @@ import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.web.ApiClient;
+import app.simplecloud.api.web.apis.BlueprintsApi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,11 +76,13 @@ class ResourceApiCacheTest {
     }
 
     private Apis apisOn(Executor executor) {
-        ApiClient http = ApiClients.create(controller.options());
+        CloudApiOptions options = controller.options();
+        ApiClient http = ApiClients.create(options);
+        InlineBlueprintLifecycle blueprints = new InlineBlueprintLifecycle(options, new BlueprintsApi(http));
         return new Apis(
-                new ServerApiImpl(controller.options(), cache, http, executor),
-                new GroupApiImpl(controller.options(), cache, http, executor),
-                new PersistentServerApiImpl(controller.options(), cache, http, executor)
+                new ServerApiImpl(options, cache, http, executor),
+                new GroupApiImpl(options, cache, http, blueprints, executor),
+                new PersistentServerApiImpl(options, cache, http, blueprints, executor)
         );
     }
 

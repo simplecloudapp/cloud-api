@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.web;
 
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.blueprint.InlineBlueprintLifecycle;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
@@ -9,6 +10,7 @@ import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.Configuration;
+import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.PlayersApi;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -122,8 +124,8 @@ class ComponentHeaderIsolationTest {
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
                 options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
-                options -> new GroupApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
-                options -> new PersistentServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
+                ComponentHeaderIsolationTest::groupApi,
+                ComponentHeaderIsolationTest::persistentServerApi,
                 ComponentHeaderIsolationTest::playerApi
         );
 
@@ -134,6 +136,18 @@ class ComponentHeaderIsolationTest {
         }
 
         assertEquals(Collections.nCopies(constructors.size() * 2, null), components);
+    }
+
+    private static GroupApiImpl groupApi(CloudApiOptions options) {
+        ApiClient http = ApiClients.create(options);
+        InlineBlueprintLifecycle blueprints = new InlineBlueprintLifecycle(options, new BlueprintsApi(http));
+        return new GroupApiImpl(options, new NoOpQueryCache(), http, blueprints, ForkJoinPool.commonPool());
+    }
+
+    private static PersistentServerApiImpl persistentServerApi(CloudApiOptions options) {
+        ApiClient http = ApiClients.create(options);
+        InlineBlueprintLifecycle blueprints = new InlineBlueprintLifecycle(options, new BlueprintsApi(http));
+        return new PersistentServerApiImpl(options, new NoOpQueryCache(), http, blueprints, ForkJoinPool.commonPool());
     }
 
     private static PlayerApiImpl playerApi(CloudApiOptions options) {
