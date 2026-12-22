@@ -4,8 +4,6 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.RuntimeConfig;
-import app.simplecloud.api.group.SourceConfig;
-import app.simplecloud.api.group.SourceType;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.BlueprintsApi;
@@ -35,23 +33,6 @@ public final class BlueprintWriter {
         this.options = options;
         this.blueprintsApi = blueprintsApi;
         this.serverUrlResolver = serverUrlResolver;
-    }
-
-    public static void validateInlineBlueprintSource(@Nullable CreateBlueprintRequest inlineBlueprint,
-                                                     @Nullable SourceConfig requestedSource) {
-        if (inlineBlueprint == null || requestedSource == null) {
-            return;
-        }
-
-        if (requestedSource.getType() != null && requestedSource.getType() != SourceType.BLUEPRINT) {
-            throw new IllegalArgumentException("createBlueprint requires source.type to be BLUEPRINT when source is provided");
-        }
-        if (hasText(requestedSource.getBlueprint())) {
-            throw new IllegalArgumentException("createBlueprint cannot be combined with source.blueprint");
-        }
-        if (hasText(requestedSource.getImage())) {
-            throw new IllegalArgumentException("createBlueprint cannot be combined with source.image");
-        }
     }
 
     /**
@@ -115,7 +96,8 @@ public final class BlueprintWriter {
         } catch (ApiException deleteFailure) {
             createFailure.addSuppressed(deleteFailure);
             CloudApiException rollbackFailure = ApiErrors.from(
-                    "Failed to create " + resourceKind + " and rollback inline blueprint " + blueprintId,
+                    "Failed to create " + resourceKind + " and rollback inline blueprint " + blueprintId
+                            + ": " + ApiErrors.from(createFailure).getMessage(),
                     createFailure
             );
             rollbackFailure.addSuppressed(deleteFailure);
@@ -175,10 +157,6 @@ public final class BlueprintWriter {
         return resolvedServerUrl;
     }
 
-    private static boolean hasText(@Nullable String value) {
-        return value != null && !value.isBlank();
-    }
-
     private @Nullable String resolveRequestedVersion(CreateBlueprintRequest inlineBlueprint) {
         String minecraftVersion = normalize(inlineBlueprint.getMinecraftVersion());
         if (minecraftVersion != null) {
@@ -188,7 +166,7 @@ public final class BlueprintWriter {
     }
 
     private @Nullable String normalize(@Nullable String value) {
-        if (!hasText(value)) {
+        if (value == null || value.isBlank()) {
             return null;
         }
         return value.trim();

@@ -126,7 +126,7 @@ public class GroupApiImpl implements GroupApi {
 
         // Reject invalid input while there is nothing to roll back.
         ModelsCreateServerGroupRequest groupRequest = GroupHttpMapper.mapCreateRequest(request, workflows);
-        BlueprintWriter.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
+        RequestConfigMapper.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreateServerGroupResponse response;
         if (inlineBlueprint == null) {

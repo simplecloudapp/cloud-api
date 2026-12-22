@@ -126,7 +126,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         // Reject invalid input while there is nothing to roll back.
         ModelsCreatePersistentServerRequest serverRequest =
                 PersistentServerHttpMapper.mapCreateRequest(request, workflows);
-        BlueprintWriter.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
+        RequestConfigMapper.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreatePersistentServerResponse response;
         if (inlineBlueprint == null) {

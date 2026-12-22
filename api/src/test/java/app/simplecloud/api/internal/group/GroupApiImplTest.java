@@ -345,7 +345,7 @@ class GroupApiImplTest {
         CompletionException failure = assertThrows(CompletionException.class, () -> api.createGroup(request).join());
 
         assertInstanceOf(RuntimeException.class, failure.getCause());
-        assertEquals("Failed to create group and rollback inline blueprint bp-1", failure.getCause().getMessage());
+        assertEquals("Failed to create group and rollback inline blueprint bp-1: Controller request failed (400)", failure.getCause().getMessage());
         assertSame(serverGroupsApi.postFailure, failure.getCause().getCause());
         assertArrayEquals(new Throwable[]{blueprintsApi.deleteFailure}, failure.getCause().getSuppressed());
         assertArrayEquals(new Throwable[]{blueprintsApi.deleteFailure}, serverGroupsApi.postFailure.getSuppressed());

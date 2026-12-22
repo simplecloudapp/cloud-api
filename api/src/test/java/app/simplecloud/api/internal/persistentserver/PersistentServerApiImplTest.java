@@ -199,7 +199,7 @@ class PersistentServerApiImplTest {
 
         CompletionException failure = assertThrows(CompletionException.class, () -> api.createPersistentServer(request).join());
 
-        assertEquals("Failed to create persistent server and rollback inline blueprint bp-1", failure.getCause().getMessage());
+        assertEquals("Failed to create persistent server and rollback inline blueprint bp-1: Controller request failed (400)", failure.getCause().getMessage());
         assertSame(persistentServersApi.postFailure, failure.getCause().getCause());
         assertArrayEquals(new Throwable[]{blueprintsApi.deleteFailure}, failure.getCause().getSuppressed());
         assertArrayEquals(new Throwable[]{blueprintsApi.deleteFailure}, persistentServersApi.postFailure.getSuppressed());
