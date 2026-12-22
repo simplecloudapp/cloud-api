@@ -65,7 +65,7 @@ class NatsConnectionManagerTest {
         log.awaitRecord(outageWarning(CONNECTION_REFUSED));
 
         broker.start();
-        awaitConnected();
+        log.awaitRecord(CONNECTED);
         publish("first");
 
         assertReceived("first");
@@ -99,7 +99,7 @@ class NatsConnectionManagerTest {
         log.awaitRecord(outageWarning("the connection was down for "));
         log.awaitRecord(outageWarning(CONNECTION_REFUSED));
         broker.start();
-        awaitConnected();
+        log.awaitRecord(CONNECTED);
         publish("after the replacement");
 
         assertReceived("after the replacement");
@@ -119,7 +119,7 @@ class NatsConnectionManagerTest {
 
         broker.kill();
         broker.start("--user", "network-1", "--pass", "secret");
-        awaitConnected();
+        log.awaitRecord(CONNECTED);
         publish("accepted");
 
         assertReceived("accepted");
@@ -162,7 +162,7 @@ class NatsConnectionManagerTest {
         Thread.sleep(500);
         closeNextConnectionAtOnce();
         broker.start();
-        awaitConnected();
+        log.awaitRecord(CONNECTED);
 
         assertEquals(3, log.getRecords().size(), log.getRecords().toString());
         assertEquals(CONNECTED, log.getRecords().getLast());
