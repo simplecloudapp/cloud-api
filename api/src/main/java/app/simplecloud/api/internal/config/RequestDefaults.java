@@ -34,30 +34,33 @@ public final class RequestDefaults {
     private static final List<String> DEFAULT_JAVA_OPTIONS = List.of("-Dcom.mojang.eula.agree=true");
     private static final List<String> DEFAULT_JAVA_ARGS = List.of("nogui");
 
-    public GroupServerType typeOrDefault(@Nullable GroupServerType type) {
+    private RequestDefaults() {
+    }
+
+    public static GroupServerType typeOrDefault(@Nullable GroupServerType type) {
         return type != null ? type : GroupServerType.SERVER;
     }
 
-    public int maxPlayersOrDefault(@Nullable Integer maxPlayers) {
+    public static int maxPlayersOrDefault(@Nullable Integer maxPlayers) {
         return maxPlayers != null ? maxPlayers : DEFAULT_MAX_PLAYERS;
     }
 
-    public boolean activeOrDefault(@Nullable Boolean active) {
+    public static boolean activeOrDefault(@Nullable Boolean active) {
         return active != null ? active : true;
     }
 
-    public Map<String, Object> propertiesOrDefault(@Nullable Map<String, Object> properties) {
+    public static Map<String, Object> propertiesOrDefault(@Nullable Map<String, Object> properties) {
         return properties != null ? properties : Map.of();
     }
 
-    public List<String> tagsOrDefault(String entityName, @Nullable List<String> tags) {
+    public static List<String> tagsOrDefault(String entityName, @Nullable List<String> tags) {
         if (tags != null && !tags.isEmpty()) {
             return List.copyOf(tags);
         }
         return List.of(entityName);
     }
 
-    public WorkflowsConfig applyWorkflowDefaults(@Nullable WorkflowsConfig workflows) {
+    public static WorkflowsConfig applyWorkflowDefaults(@Nullable WorkflowsConfig workflows) {
         WorkflowWhen sourceWhen = workflows != null ? workflows.getWhen() : null;
 
         WorkflowWhen effectiveWhen = WorkflowWhen.builder()
@@ -71,7 +74,7 @@ public final class RequestDefaults {
                 .build();
     }
 
-    public DeploymentConfig applyDeploymentDefaults(@Nullable DeploymentConfig deployment) {
+    public static DeploymentConfig applyDeploymentDefaults(@Nullable DeploymentConfig deployment) {
         return DeploymentConfig.builder()
                 .strategy(deployment != null && deployment.getStrategy() != null
                         ? deployment.getStrategy()
@@ -80,7 +83,7 @@ public final class RequestDefaults {
                 .build();
     }
 
-    public ScalingConfig applyScalingDefaults(@Nullable ScalingConfig scaling) {
+    public static ScalingConfig applyScalingDefaults(@Nullable ScalingConfig scaling) {
         if (scaling == null) {
             return ScalingConfig.builder()
                     .minServers(0)
@@ -109,7 +112,7 @@ public final class RequestDefaults {
     }
 
     @Nullable
-    public CreateBlueprintRequest applyInlineBlueprintDefaults(
+    public static CreateBlueprintRequest applyInlineBlueprintDefaults(
             @Nullable CreateBlueprintRequest inlineBlueprint,
             WorkflowsConfig workflows
     ) {
@@ -130,7 +133,7 @@ public final class RequestDefaults {
                 .build();
     }
 
-    private ScaleDownConfig applyScaleDownDefaults(@Nullable ScaleDownConfig scaleDown) {
+    private static ScaleDownConfig applyScaleDownDefaults(@Nullable ScaleDownConfig scaleDown) {
         return ScaleDownConfig.builder()
                 .idleTime(scaleDown != null && scaleDown.getIdleTime() != null
                         ? scaleDown.getIdleTime()
@@ -139,7 +142,7 @@ public final class RequestDefaults {
                 .build();
     }
 
-    private RuntimeConfig applyRuntimeDefaults(@Nullable RuntimeConfig runtimeConfig) {
+    private static RuntimeConfig applyRuntimeDefaults(@Nullable RuntimeConfig runtimeConfig) {
         RuntimeType effectiveType = runtimeConfig != null && runtimeConfig.getType() != null
                 ? runtimeConfig.getType()
                 : RuntimeType.JAVA;
@@ -161,7 +164,7 @@ public final class RequestDefaults {
                 .build();
     }
 
-    private DeploymentHost[] copyHosts(@Nullable DeploymentHost[] hosts) {
+    private static DeploymentHost[] copyHosts(@Nullable DeploymentHost[] hosts) {
         if (hosts == null || hosts.length == 0) {
             return new DeploymentHost[0];
         }
@@ -179,7 +182,7 @@ public final class RequestDefaults {
         return copy;
     }
 
-    private List<String> copyOrDefault(@Nullable List<String> values, List<String> fallback) {
+    private static List<String> copyOrDefault(@Nullable List<String> values, List<String> fallback) {
         return values != null ? List.copyOf(values) : fallback;
     }
 }

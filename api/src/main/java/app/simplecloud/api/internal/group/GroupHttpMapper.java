@@ -29,10 +29,7 @@ import java.math.BigDecimal;
 /** Translates group writes into the controller's request models, and its answers into groups. */
 final class GroupHttpMapper {
 
-    private final RequestDefaults defaults;
-
-    GroupHttpMapper(RequestDefaults defaults) {
-        this.defaults = defaults;
+    private GroupHttpMapper() {
     }
 
     /**
@@ -40,21 +37,21 @@ final class GroupHttpMapper {
      *
      * @throws IllegalArgumentException if the controller does not support a requested setting
      */
-    ModelsCreateServerGroupRequest mapCreateRequest(CreateGroupRequest request, WorkflowsConfig workflows) {
-        GroupServerType type = defaults.typeOrDefault(request.getType());
-        DeploymentConfig deployment = defaults.applyDeploymentDefaults(request.getDeployment());
-        ScalingConfig scaling = defaults.applyScalingDefaults(request.getScaling());
+    static ModelsCreateServerGroupRequest mapCreateRequest(CreateGroupRequest request, WorkflowsConfig workflows) {
+        GroupServerType type = RequestDefaults.typeOrDefault(request.getType());
+        DeploymentConfig deployment = RequestDefaults.applyDeploymentDefaults(request.getDeployment());
+        ScalingConfig scaling = RequestDefaults.applyScalingDefaults(request.getScaling());
 
         ModelsCreateServerGroupRequest result = new ModelsCreateServerGroupRequest();
         result.setName(request.getName());
         result.setType(ModelsCreateServerGroupRequest.TypeEnum.valueOf(type.name()));
         result.setMinMemory(request.getMinMemory());
         result.setMaxMemory(request.getMaxMemory());
-        result.setMaxPlayers(defaults.maxPlayersOrDefault(request.getMaxPlayers()));
-        result.setActive(defaults.activeOrDefault(request.getActive()));
+        result.setMaxPlayers(RequestDefaults.maxPlayersOrDefault(request.getMaxPlayers()));
+        result.setActive(RequestDefaults.activeOrDefault(request.getActive()));
         result.setPriority(request.getPriority());
-        result.setProperties(defaults.propertiesOrDefault(request.getProperties()));
-        result.setTags(defaults.tagsOrDefault(request.getName(), request.getTags()));
+        result.setProperties(RequestDefaults.propertiesOrDefault(request.getProperties()));
+        result.setTags(RequestDefaults.tagsOrDefault(request.getName(), request.getTags()));
         result.setDeployment(mapDeployment(deployment));
         result.setScaling(mapScaling(scaling));
         result.setWorkflows(RequestConfigMapper.mapWorkflows(workflows));
@@ -65,7 +62,7 @@ final class GroupHttpMapper {
     }
 
     /** @throws IllegalArgumentException if the controller does not support a requested setting */
-    ModelsPatchServerGroupRequest mapPatchRequest(UpdateGroupRequest request) {
+    static ModelsPatchServerGroupRequest mapPatchRequest(UpdateGroupRequest request) {
         ModelsPatchServerGroupRequest patch = new ModelsPatchServerGroupRequest();
         patch.setName(request.getName());
         patch.setMinMemory(request.getMinMemory());
@@ -84,7 +81,7 @@ final class GroupHttpMapper {
         }
         if (request.getScaling() != null) {
             // The controller replaces the whole scaling config, so unset fields need their defaults here too.
-            patch.setScaling(mapScaling(defaults.applyScalingDefaults(request.getScaling())));
+            patch.setScaling(mapScaling(RequestDefaults.applyScalingDefaults(request.getScaling())));
         }
         if (request.getSource() != null) {
             patch.setSource(RequestConfigMapper.mapSource(request.getSource()));
@@ -97,7 +94,7 @@ final class GroupHttpMapper {
 
     // The generated create and update responses have the same fields but no common type, so each
     // needs its own copy into the summary that GroupImpl reads.
-    Group mapCreatedGroup(ModelsCreateServerGroupResponse response) {
+    static Group mapCreatedGroup(ModelsCreateServerGroupResponse response) {
         ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
         summary.setServerGroupId(response.getServerGroupId());
         summary.setName(response.getName());
@@ -118,7 +115,7 @@ final class GroupHttpMapper {
         return new GroupImpl(summary);
     }
 
-    Group mapUpdatedGroup(ModelsUpdateServerGroupResponse response) {
+    static Group mapUpdatedGroup(ModelsUpdateServerGroupResponse response) {
         ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
         summary.setServerGroupId(response.getServerGroupId());
         summary.setName(response.getName());

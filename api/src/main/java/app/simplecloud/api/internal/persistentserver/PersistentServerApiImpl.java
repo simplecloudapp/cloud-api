@@ -44,9 +44,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private final PersistentServersApi persistentServersApi;
     private final HttpPersistentServerReader httpPersistentServerReader;
     private final CachedPersistentServerReader cachedPersistentServerReader;
-    private final PersistentServerHttpMapper persistentServerHttpMapper;
     private final BlueprintWriter blueprintWriter;
-    private final RequestDefaults requestDefaults = new RequestDefaults();
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
 
@@ -71,7 +69,6 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                             Executor executor) {
         this.networkId = options.getNetworkId();
         this.persistentServersApi = persistentServersApi;
-        this.persistentServerHttpMapper = new PersistentServerHttpMapper(requestDefaults);
         this.blueprintWriter = blueprintWriter;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
@@ -120,15 +117,15 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     private PersistentServer validateAndCreatePersistentServer(
             CreatePersistentServerRequest request
     ) throws ApiException {
-        WorkflowsConfig workflows = requestDefaults.applyWorkflowDefaults(request.getWorkflows());
-        CreateBlueprintRequest inlineBlueprint = requestDefaults.applyInlineBlueprintDefaults(
+        WorkflowsConfig workflows = RequestDefaults.applyWorkflowDefaults(request.getWorkflows());
+        CreateBlueprintRequest inlineBlueprint = RequestDefaults.applyInlineBlueprintDefaults(
                 request.getCreateBlueprint(),
                 workflows
         );
 
         // Reject invalid input while there is nothing to roll back.
         ModelsCreatePersistentServerRequest serverRequest =
-                persistentServerHttpMapper.mapCreateRequest(request, workflows);
+                PersistentServerHttpMapper.mapCreateRequest(request, workflows);
         BlueprintWriter.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreatePersistentServerResponse response;
@@ -139,7 +136,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         }
 
         invalidatePersistentServer(response.getPersistentServerId());
-        return persistentServerHttpMapper.mapCreatedPersistentServer(response);
+        return PersistentServerHttpMapper.mapCreatedPersistentServer(response);
     }
 
     private ModelsCreatePersistentServerResponse createPersistentServerWithBlueprint(
@@ -159,9 +156,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     @Override
     public CompletableFuture<PersistentServer> updatePersistentServer(String id, UpdatePersistentServerRequest request) {
         return requestRunner.call(() -> {
-            ModelsPatchPersistentServerRequest patch = persistentServerHttpMapper.mapPatchRequest(request);
+            ModelsPatchPersistentServerRequest patch = PersistentServerHttpMapper.mapPatchRequest(request);
             ModelsUpdatePersistentServerResponse response = persistentServersApi.patchPersistentServer(networkId, id, patch);
-            PersistentServer persistentServer = persistentServerHttpMapper.mapUpdatedPersistentServer(response);
+            PersistentServer persistentServer = PersistentServerHttpMapper.mapUpdatedPersistentServer(response);
 
             invalidatePersistentServer(id);
             cache.set(PersistentServerCacheKeys.byId(id), persistentServer);

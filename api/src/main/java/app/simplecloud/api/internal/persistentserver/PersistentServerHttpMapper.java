@@ -19,32 +19,29 @@ import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
  */
 final class PersistentServerHttpMapper {
 
-    private final RequestDefaults defaults;
-
-    PersistentServerHttpMapper(RequestDefaults defaults) {
-        this.defaults = defaults;
+    private PersistentServerHttpMapper() {
     }
 
     /**
      * Maps the requested source. An inline blueprint has no ID yet, so its source replaces this one later.
      */
-    ModelsCreatePersistentServerRequest mapCreateRequest(
+    static ModelsCreatePersistentServerRequest mapCreateRequest(
             CreatePersistentServerRequest request,
             WorkflowsConfig workflows
     ) {
-        GroupServerType type = defaults.typeOrDefault(request.getType());
+        GroupServerType type = RequestDefaults.typeOrDefault(request.getType());
 
         ModelsCreatePersistentServerRequest result = new ModelsCreatePersistentServerRequest();
         result.setName(request.getName());
         result.setType(ModelsCreatePersistentServerRequest.TypeEnum.valueOf(type.name()));
         result.setMinMemory(request.getMinMemory());
         result.setMaxMemory(request.getMaxMemory());
-        result.setMaxPlayers(defaults.maxPlayersOrDefault(request.getMaxPlayers()));
-        result.setActive(defaults.activeOrDefault(request.getActive()));
+        result.setMaxPlayers(RequestDefaults.maxPlayersOrDefault(request.getMaxPlayers()));
+        result.setActive(RequestDefaults.activeOrDefault(request.getActive()));
         result.setPriority(request.getPriority());
         result.setServerhostId(request.getServerhostId());
-        result.setProperties(defaults.propertiesOrDefault(request.getProperties()));
-        result.setTags(defaults.tagsOrDefault(request.getName(), request.getTags()));
+        result.setProperties(RequestDefaults.propertiesOrDefault(request.getProperties()));
+        result.setTags(RequestDefaults.tagsOrDefault(request.getName(), request.getTags()));
         result.setWorkflows(RequestConfigMapper.mapWorkflows(workflows));
         if (request.getSource() != null) {
             result.setSource(RequestConfigMapper.mapSource(request.getSource()));
@@ -52,7 +49,7 @@ final class PersistentServerHttpMapper {
         return result;
     }
 
-    ModelsPatchPersistentServerRequest mapPatchRequest(UpdatePersistentServerRequest request) {
+    static ModelsPatchPersistentServerRequest mapPatchRequest(UpdatePersistentServerRequest request) {
         ModelsPatchPersistentServerRequest patch = new ModelsPatchPersistentServerRequest();
         patch.setName(request.getName());
         patch.setMinMemory(request.getMinMemory());
@@ -78,7 +75,7 @@ final class PersistentServerHttpMapper {
 
     // The generated create and update responses have the same fields but no common type, so each
     // needs its own copy into the summary that PersistentServerImpl reads.
-    PersistentServer mapCreatedPersistentServer(ModelsCreatePersistentServerResponse response) {
+    static PersistentServer mapCreatedPersistentServer(ModelsCreatePersistentServerResponse response) {
         ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
         summary.setPersistentServerId(response.getPersistentServerId());
         summary.setName(response.getName());
@@ -99,7 +96,7 @@ final class PersistentServerHttpMapper {
         return new PersistentServerImpl(summary);
     }
 
-    PersistentServer mapUpdatedPersistentServer(ModelsUpdatePersistentServerResponse response) {
+    static PersistentServer mapUpdatedPersistentServer(ModelsUpdatePersistentServerResponse response) {
         ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
         summary.setPersistentServerId(response.getPersistentServerId());
         summary.setName(response.getName());

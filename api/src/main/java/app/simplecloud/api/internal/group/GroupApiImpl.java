@@ -47,9 +47,7 @@ public class GroupApiImpl implements GroupApi {
     private final ServerGroupsApi serverGroupsApi;
     private final HttpGroupReader httpGroupReader;
     private final CachedGroupReader cachedGroupReader;
-    private final GroupHttpMapper groupHttpMapper;
     private final BlueprintWriter blueprintWriter;
-    private final RequestDefaults requestDefaults = new RequestDefaults();
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
 
@@ -74,7 +72,6 @@ public class GroupApiImpl implements GroupApi {
                  Executor executor) {
         this.networkId = options.getNetworkId();
         this.serverGroupsApi = serverGroupsApi;
-        this.groupHttpMapper = new GroupHttpMapper(requestDefaults);
         this.blueprintWriter = blueprintWriter;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
@@ -121,14 +118,14 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private Group validateAndCreateGroup(CreateGroupRequest request) throws ApiException {
-        WorkflowsConfig workflows = requestDefaults.applyWorkflowDefaults(request.getWorkflows());
-        CreateBlueprintRequest inlineBlueprint = requestDefaults.applyInlineBlueprintDefaults(
+        WorkflowsConfig workflows = RequestDefaults.applyWorkflowDefaults(request.getWorkflows());
+        CreateBlueprintRequest inlineBlueprint = RequestDefaults.applyInlineBlueprintDefaults(
                 request.getCreateBlueprint(),
                 workflows
         );
 
         // Reject invalid input while there is nothing to roll back.
-        ModelsCreateServerGroupRequest groupRequest = groupHttpMapper.mapCreateRequest(request, workflows);
+        ModelsCreateServerGroupRequest groupRequest = GroupHttpMapper.mapCreateRequest(request, workflows);
         BlueprintWriter.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreateServerGroupResponse response;
@@ -139,7 +136,7 @@ public class GroupApiImpl implements GroupApi {
         }
 
         invalidateGroup(response.getServerGroupId());
-        return groupHttpMapper.mapCreatedGroup(response);
+        return GroupHttpMapper.mapCreatedGroup(response);
     }
 
     private ModelsCreateServerGroupResponse createGroupWithBlueprint(
@@ -159,9 +156,9 @@ public class GroupApiImpl implements GroupApi {
     @Override
     public CompletableFuture<Group> updateGroup(String id, UpdateGroupRequest request) {
         return requestRunner.call(() -> {
-            ModelsPatchServerGroupRequest patch = groupHttpMapper.mapPatchRequest(request);
+            ModelsPatchServerGroupRequest patch = GroupHttpMapper.mapPatchRequest(request);
             ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(networkId, id, patch);
-            Group group = groupHttpMapper.mapUpdatedGroup(response);
+            Group group = GroupHttpMapper.mapUpdatedGroup(response);
 
             invalidateGroup(id);
             cache.set(GroupCacheKeys.byId(id), group);
