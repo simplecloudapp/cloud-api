@@ -18,7 +18,7 @@ import java.util.logging.Logger;
  *
  * <p>jnats reconnects by itself after a short interruption and then sends what was published meanwhile.
  * A connection that stays down is replaced. What was published on it is never sent, so no message arrives
- * minutes late.
+ * minutes late. The replacement also recovers when jnats gives up after two rejected logins.
  */
 public final class NatsConnectionManager {
 

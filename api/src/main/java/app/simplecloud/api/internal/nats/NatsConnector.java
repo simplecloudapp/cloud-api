@@ -26,10 +26,11 @@ final class NatsConnector {
     private final String natsUrl;
     private final String networkId;
     private final String networkSecret;
-    private final NatsEventLogger eventLogger = new NatsEventLogger();
-    private final ThreadFactory daemonThreads = Thread.ofPlatform().daemon().name("simplecloud-nats").factory();
-    private final ExecutorService executor = Executors.newCachedThreadPool(daemonThreads);
-    private final ScheduledExecutorService scheduledExecutor = Executors.newSingleThreadScheduledExecutor(daemonThreads);
+    private final NatsErrorLogger errorLogger = new NatsErrorLogger();
+    private final ThreadFactory daemonThreadFactory = Thread.ofPlatform().daemon().name("simplecloud-nats").factory();
+    private final ExecutorService executor = Executors.newCachedThreadPool(daemonThreadFactory);
+    private final ScheduledExecutorService scheduledExecutor =
+            Executors.newSingleThreadScheduledExecutor(daemonThreadFactory);
 
     NatsConnector(String natsUrl, String networkId, String networkSecret) {
         this.natsUrl = natsUrl;
@@ -47,7 +48,7 @@ final class NatsConnector {
                 .userInfo(networkId, networkSecret)
                 .inboxPrefix(networkId + "._INBOX")
                 .maxReconnects(-1)
-                .errorListener(eventLogger)
+                .errorListener(errorLogger)
                 .executor(executor)
                 .scheduledExecutor(scheduledExecutor)
                 .connectExecutor(executor)

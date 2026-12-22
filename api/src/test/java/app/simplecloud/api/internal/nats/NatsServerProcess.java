@@ -7,6 +7,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,6 +18,7 @@ public final class NatsServerProcess implements AutoCloseable {
 
     private static final String EXECUTABLE = "nats-server";
     private static final String HOST = "127.0.0.1";
+    private static final Duration START_TIMEOUT = Duration.ofSeconds(10);
 
     private final int port;
     private Process process;
@@ -40,7 +42,7 @@ public final class NatsServerProcess implements AutoCloseable {
         return natsServer;
     }
 
-    public String url() {
+    public String getUrl() {
         return "nats://" + HOST + ":" + port;
     }
 
@@ -51,8 +53,10 @@ public final class NatsServerProcess implements AutoCloseable {
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .start();
+        long deadline = System.nanoTime() + START_TIMEOUT.toNanos();
         while (!acceptsConnections()) {
             assertTrue(process.isAlive(), "nats-server exited");
+            assertTrue(System.nanoTime() < deadline, "nats-server accepts no connections");
             Thread.sleep(10);
         }
     }

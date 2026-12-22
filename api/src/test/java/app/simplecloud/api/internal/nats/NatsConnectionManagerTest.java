@@ -24,11 +24,11 @@ class NatsConnectionManagerTest {
 
     private static final String SUBJECT = "subject";
     private static final Duration NEVER_IN_THIS_TEST = Duration.ofMinutes(5);
-    private static final String WARNING = "WARNING: No connection to NATS, trying again until it works: ";
+    private static final String OUTAGE_WARNING = "WARNING: No connection to NATS, trying again until it works: ";
     private static final String CONNECTED = "INFO: Connected to NATS";
 
     private final Set<Thread> threadsBefore = Thread.getAllStackTraces().keySet();
-    private final BlockingQueue<String> received = new ArrayBlockingQueue<>(10);
+    private final BlockingQueue<String> receivedMessages = new ArrayBlockingQueue<>(10);
     private final RecordedLog log = RecordedLog.of(NatsConnectionManager.class);
     private final RecordedLog jnatsLog = RecordedLog.of(ErrorListenerLoggerImpl.class);
     private NatsServerProcess broker;
@@ -58,7 +58,7 @@ class NatsConnectionManagerTest {
         broker.kill();
         startManager(NEVER_IN_THIS_TEST);
         subscribe();
-        log.awaitRecord(WARNING + "Unable to connect to NATS servers: [" + broker.url() + "]");
+        log.awaitRecord(OUTAGE_WARNING + "Unable to connect to NATS servers: [" + broker.getUrl() + "]");
 
         broker.start();
         awaitConnected();
@@ -92,7 +92,7 @@ class NatsConnectionManagerTest {
 
         interruptConnection();
         publish("before the replacement");
-        log.awaitRecord(WARNING + "the connection was down for ");
+        log.awaitRecord(OUTAGE_WARNING + "the connection was down for ");
         broker.start();
         awaitConnected();
         publish("after the replacement");
@@ -109,7 +109,7 @@ class NatsConnectionManagerTest {
         broker.start("--user", "network-1", "--pass", "another secret");
         startManager(NEVER_IN_THIS_TEST);
         subscribe();
-        String warning = WARNING + "Authentication error connecting to NATS server: Authorization Violation";
+        String warning = OUTAGE_WARNING + "Authentication error connecting to NATS server: Authorization Violation";
         log.awaitRecord(warning);
 
         broker.kill();
@@ -144,19 +144,22 @@ class NatsConnectionManagerTest {
     void closingBeforeTheFirstConnectionLeavesNoThreads() throws Exception {
         broker.kill();
         startManager(NEVER_IN_THIS_TEST);
-        log.awaitRecord(WARNING);
+        log.awaitRecord(OUTAGE_WARNING);
 
         assertClosesQuicklyAndLeavesNoThreads();
     }
 
     private void startManager(Duration replaceConnectionAfter) {
-        manager = new NatsConnectionManager(broker.url(), "network-1", "secret", replaceConnectionAfter);
+        manager = new NatsConnectionManager(broker.getUrl(), "network-1", "secret", replaceConnectionAfter);
         client = manager.openClient();
         manager.start();
     }
 
     private void subscribe() {
-        client.openDispatcher().subscribe(SUBJECT, message -> received.add(new String(message.getData(), StandardCharsets.UTF_8)));
+        client.openDispatcher().subscribe(SUBJECT, message -> {
+            String text = new String(message.getData(), StandardCharsets.UTF_8);
+            receivedMessages.add(text);
+        });
     }
 
     private void publish(String text) {
@@ -164,22 +167,24 @@ class NatsConnectionManagerTest {
     }
 
     private void awaitConnected() throws Exception {
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        while (!client.isConnected()) {
-            assertTrue(System.nanoTime() < deadline, "NATS connection timed out");
-            Thread.sleep(10);
-        }
+        awaitConnectionState(true);
     }
 
     private void interruptConnection() throws Exception {
         broker.kill();
-        while (client.isConnected()) {
+        awaitConnectionState(false);
+    }
+
+    private void awaitConnectionState(boolean connected) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (client.isConnected() != connected) {
+            assertTrue(System.nanoTime() < deadline, "timed out waiting for connected=" + connected);
             Thread.sleep(10);
         }
     }
 
     private void assertReceived(String expected) throws Exception {
-        assertEquals(expected, received.poll(10, TimeUnit.SECONDS));
+        assertEquals(expected, receivedMessages.poll(10, TimeUnit.SECONDS));
     }
 
     private void assertClosesQuicklyAndLeavesNoThreads() throws Exception {

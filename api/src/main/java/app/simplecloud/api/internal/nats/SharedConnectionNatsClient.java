@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
 import io.nats.client.Message;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -29,7 +30,7 @@ public final class SharedConnectionNatsClient implements NatsClient, AutoCloseab
     }
 
     @Override
-    public Message request(String subject, byte[] data, Duration timeout) throws InterruptedException {
+    public @Nullable Message request(String subject, byte[] data, Duration timeout) throws InterruptedException {
         requireOpen();
         return sharedConnection.requireConnection().request(subject, data, timeout);
     }

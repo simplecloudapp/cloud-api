@@ -15,9 +15,9 @@ import java.util.logging.Logger;
  * reports the outage once. So connection failures are logged at a level that does not look like a failure.
  * All other errors keep jnats' default logging.
  */
-final class NatsEventLogger extends ErrorListenerLoggerImpl {
+final class NatsErrorLogger extends ErrorListenerLoggerImpl {
 
-    private static final Logger LOGGER = Logger.getLogger(NatsEventLogger.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(NatsErrorLogger.class.getName());
 
     // One side missed the pings of the other, for example because the machine slept.
     private static final String PINGS_UNANSWERED = "Max outgoing Ping count exceeded.";
@@ -34,8 +34,9 @@ final class NatsEventLogger extends ErrorListenerLoggerImpl {
 
     @Override
     public void errorOccurred(Connection connection, String error) {
-        boolean connected = connection.getStatus() == Status.CONNECTED;
-        if (!connected || STALE_CONNECTION.equals(error)) {
+        boolean loginFailed = connection.getStatus() != Status.CONNECTED;
+        boolean connectionWentStale = STALE_CONNECTION.equals(error);
+        if (loginFailed || connectionWentStale) {
             LOGGER.fine("NATS connection failed: " + error);
         } else {
             super.errorOccurred(connection, error);

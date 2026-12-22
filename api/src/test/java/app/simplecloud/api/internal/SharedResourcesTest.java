@@ -328,7 +328,7 @@ class SharedResourcesTest {
         assumeBrokerTestsEnabled();
         assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the reconnect test");
         try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
-            CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.url()));
+            CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.getUrl()));
             try (CloudApiImpl client = new CloudApiImpl(brokerOptions)) {
                 Connection first = awaitBrokerConnection(client);
                 broker.kill();
@@ -344,7 +344,7 @@ class SharedResourcesTest {
         assumeBrokerTestsEnabled();
         assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the outage test");
         try (NatsServerProcess broker = NatsServerProcess.startOnFreePort()) {
-            CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.url()));
+            CloudApiOptions brokerOptions = options(builder -> builder.disableCache().natsUrl(broker.getUrl()));
             CloudApiImpl client = new CloudApiImpl(brokerOptions);
             Connection connection = awaitBrokerConnection(client);
             broker.kill();
@@ -365,7 +365,7 @@ class SharedResourcesTest {
         try (NatsServerProcess natsServer = NatsServerProcess.startOnFreePort()) {
             CloudApiOptions brokerOptions = options(builder -> builder
                     .disableCache()
-                    .natsUrl(natsServer.url())
+                    .natsUrl(natsServer.getUrl())
                     .natsFailoverReconnectAfter(Duration.ofSeconds(1)));
             try (CloudApi closedBeforeReconnect = CloudApi.create(brokerOptions);
                  CloudApiImpl remaining = new CloudApiImpl(brokerOptions);
@@ -390,7 +390,7 @@ class SharedResourcesTest {
                 assertTrue(remaining.isNatsConnected());
                 replacement.flush(Duration.ofSeconds(5));
 
-                try (Connection publisher = Nats.connect(natsServer.url())) {
+                try (Connection publisher = Nats.connect(natsServer.getUrl())) {
                     publishGroupCreated(publisher, "after-reconnect");
                 }
                 assertEquals("after-reconnect", remainingMessages.poll(5, TimeUnit.SECONDS));

@@ -18,10 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class NatsEventLoggerTest {
+class NatsErrorLoggerTest {
 
     private final RecordedLog defaultLog = RecordedLog.of(ErrorListenerLoggerImpl.class);
-    private final NatsEventLogger logger = new NatsEventLogger();
+    private final NatsErrorLogger logger = new NatsErrorLogger();
 
     @AfterEach
     void stopRecording() {
@@ -53,7 +53,7 @@ class NatsEventLoggerTest {
     void serverErrorsKeepTheDefaultLoggingOnlyOnAnOpenConnection() throws Exception {
         assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the server error test");
         try (NatsServerProcess broker = NatsServerProcess.startOnFreePort();
-             Connection connection = Nats.connect(broker.url())) {
+             Connection connection = Nats.connect(broker.getUrl())) {
             logger.errorOccurred(connection, "Permissions Violation");
             assertEquals(1, defaultLog.getRecords().size());
 
@@ -71,7 +71,7 @@ class NatsEventLoggerTest {
         );
         Options options = connector.createOptions();
 
-        assertTrue(options.getErrorListener() instanceof NatsEventLogger);
+        assertTrue(options.getErrorListener() instanceof NatsErrorLogger);
         assertEquals("network._INBOX.", options.getInboxPrefix());
         connector.shutdown();
     }
