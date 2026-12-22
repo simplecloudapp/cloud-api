@@ -6,7 +6,7 @@ import java.util.Optional;
 /** Opens the NATS connection that several clients share, replaces it after a long outage, and closes it. */
 public final class NatsConnectionManager {
 
-    private final NatsThreads natsThreads;
+    private final NatsExecutors executors = new NatsExecutors();
     private final SharedNatsConnection sharedConnection;
     private final NatsReconnector reconnector;
 
@@ -16,33 +16,10 @@ public final class NatsConnectionManager {
             String networkSecret,
             Duration replaceConnectionAfter
     ) {
-        this(natsUrl, networkId, networkSecret, replaceConnectionAfter, NatsThreads.JNATS_DEFAULT);
-    }
-
-    private NatsConnectionManager(
-            String natsUrl,
-            String networkId,
-            String networkSecret,
-            Duration replaceConnectionAfter,
-            NatsThreads natsThreads
-    ) {
-        this.natsThreads = natsThreads;
         this.sharedConnection = new SharedNatsConnection(natsUrl);
-        NatsConnector connector = new NatsConnector(natsUrl, networkId, networkSecret, natsThreads);
+        NatsConnector connector = new NatsConnector(natsUrl, networkId, networkSecret, executors);
         this.reconnector = new NatsReconnector(sharedConnection, connector, replaceConnectionAfter);
         reconnector.start();
-    }
-
-    /** For platforms that may exit without closing the connection. */
-    public static NatsConnectionManager createOnDaemonThreads(
-            String natsUrl,
-            String networkId,
-            String networkSecret,
-            Duration replaceConnectionAfter
-    ) {
-        return new NatsConnectionManager(
-                natsUrl, networkId, networkSecret, replaceConnectionAfter, new DaemonNatsThreads()
-        );
     }
 
     public NatsSession openSession() {
@@ -55,7 +32,7 @@ public final class NatsConnectionManager {
         try {
             last.ifPresent(RetiredConnection::flushAndClose);
         } finally {
-            natsThreads.shutdown();
+            executors.shutdown();
         }
     }
 }

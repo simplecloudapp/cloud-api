@@ -22,7 +22,7 @@ public final class StandaloneHeapUsageReporter {
             return;
         }
         CloudApiOptions options = CloudApiOptions.DEFAULT;
-        natsConnectionManager = NatsConnectionManager.createOnDaemonThreads(
+        natsConnectionManager = new NatsConnectionManager(
                 options.getNatsUrl(),
                 options.getNetworkId(),
                 options.getNetworkSecret(),

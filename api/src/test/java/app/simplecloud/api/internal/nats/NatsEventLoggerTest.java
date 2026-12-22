@@ -85,7 +85,7 @@ class NatsEventLoggerTest {
     @Test
     void connectionsUseNetworkInboxesAndSimpleCloudListeners() {
         NatsConnector connector = new NatsConnector(
-                "nats://localhost:4222", "network", "secret", NatsThreads.JNATS_DEFAULT
+                "nats://localhost:4222", "network", "secret", new NatsExecutors()
         );
         Options options = connector.createOptions();
 

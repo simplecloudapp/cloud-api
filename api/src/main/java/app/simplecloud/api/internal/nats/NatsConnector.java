@@ -11,14 +11,14 @@ final class NatsConnector {
     private final String natsUrl;
     private final String networkId;
     private final String networkSecret;
-    private final NatsThreads natsThreads;
+    private final NatsExecutors executors;
     private final NatsEventLogger eventLogger = new NatsEventLogger();
 
-    NatsConnector(String natsUrl, String networkId, String networkSecret, NatsThreads natsThreads) {
+    NatsConnector(String natsUrl, String networkId, String networkSecret, NatsExecutors executors) {
         this.natsUrl = natsUrl;
         this.networkId = networkId;
         this.networkSecret = networkSecret;
-        this.natsThreads = natsThreads;
+        this.executors = executors;
     }
 
     Connection connect() throws IOException, InterruptedException {
@@ -33,7 +33,7 @@ final class NatsConnector {
                 .maxReconnects(-1)
                 .errorListener(eventLogger)
                 .connectionListener(eventLogger);
-        natsThreads.applyTo(options);
+        executors.applyTo(options);
         return options.build();
     }
 }

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class DaemonNatsThreadsIntegrationTest {
+class NatsExecutorsIntegrationTest {
 
     // Run against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
     @Test
@@ -23,7 +23,7 @@ class DaemonNatsThreadsIntegrationTest {
         assumeTrue(url != null && !url.isBlank(), "set NATS_TEST_URL to run broker integration tests");
         Set<Thread> threadsBeforeConnecting = Thread.getAllStackTraces().keySet();
 
-        NatsConnectionManager manager = NatsConnectionManager.createOnDaemonThreads(
+        NatsConnectionManager manager = new NatsConnectionManager(
                 url, "network-1", "secret", Duration.ofSeconds(30)
         );
         try (NatsSession connection = manager.openSession()) {
