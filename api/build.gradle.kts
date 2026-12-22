@@ -98,6 +98,19 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("gen
         "packageVersion" to version.toString(),
         "withGoMod" to "false"
     )
+
+    // The generator's Go template sends a query parameter's default from the spec when the caller
+    // didn't set the parameter. The controller rejects an offset without a limit, and it applies
+    // its defaults itself, so only send what the caller set.
+    val goClientDir = outputDir
+    doLast {
+        val sendDefault = Regex("""\} else \{\s+var defaultValue .+\n.+, defaultValue, .+\n.+ = &defaultValue\s+\}""")
+        goClientDir.get().asFile.listFiles { file -> file.name.matches(Regex("api_.+\\.go")) }!!.forEach { file ->
+            val fixed = file.readText().replace(sendDefault, "}")
+            check("defaultValue" !in fixed) { "${file.name} still sends defaults for unset query parameters" }
+            file.writeText(fixed)
+        }
+    }
 }
 
 val fixOpenApiGeneratedCode = tasks.register<FixOpenApiGeneratedCode>("fixOpenApiGeneratedCode") {
