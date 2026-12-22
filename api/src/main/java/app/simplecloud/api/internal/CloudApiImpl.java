@@ -33,12 +33,8 @@ public class CloudApiImpl implements CloudApi {
     private final PlayerApi playerApi;
 
     public CloudApiImpl(CloudApiOptions options) {
-        this(options, ClientResources.open(options));
-    }
-
-    CloudApiImpl(CloudApiOptions options, ClientResources resources) {
         this.networkId = options.getNetworkId();
-        this.resources = resources;
+        this.resources = ClientResources.open(options);
         try {
             NatsClient natsClient = resources.getNatsClient();
             Executor executor = resources.getExecutor();
@@ -85,6 +81,11 @@ public class CloudApiImpl implements CloudApi {
     @Override
     public PlayerApi player() {
         return playerApi;
+    }
+
+    /** For the platform modules. Its subscriptions end when this client closes. */
+    public NatsClient getNatsClient() {
+        return resources.getNatsClient();
     }
 
     public boolean isNatsConnected() {

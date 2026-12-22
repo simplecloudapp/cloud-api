@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.PlatformClient;
+import app.simplecloud.api.internal.CloudApiImpl;
 import io.nats.client.Connection;
 import io.nats.client.Nats;
 import org.junit.jupiter.api.Test;
@@ -67,7 +67,7 @@ class FlushBeforeCloseIntegrationTest {
                     .networkSecret("secret")
                     .disableCache()
                     .build();
-            try (PlatformClient client = PlatformClient.open(options)) {
+            try (CloudApiImpl client = new CloudApiImpl(options)) {
                 NatsClient natsClient = client.getNatsClient();
                 awaitConnected(natsClient);
                 CountDownLatch taskStarted = new CountDownLatch(1);

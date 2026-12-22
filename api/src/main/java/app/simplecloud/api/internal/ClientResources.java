@@ -38,11 +38,11 @@ final class ClientResources {
     private CacheInvalidator cacheInvalidator;
 
     static ClientResources open(CloudApiOptions options) {
-        SharedConnections sharedConnections = SharedConnectionsRegistry.acquire(options);
+        SharedConnections sharedConnections = SharedConnections.acquire(options);
         try {
             return new ClientResources(options, sharedConnections);
         } catch (RuntimeException | Error failure) {
-            stop("shared connections", () -> SharedConnectionsRegistry.release(sharedConnections));
+            stop("shared connections", sharedConnections::release);
             throw failure;
         }
     }
@@ -90,7 +90,7 @@ final class ClientResources {
         // Pending player session reports still need NATS to publish their messages.
         stopExecutor();
         stop("NATS client", natsClient::close);
-        stop("shared connections", () -> SharedConnectionsRegistry.release(sharedConnections));
+        stop("shared connections", sharedConnections::release);
     }
 
     private void stopExecutor() {

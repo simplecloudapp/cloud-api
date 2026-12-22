@@ -1,7 +1,7 @@
 package app.simplecloud.api.provider.paper;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.PlatformClient;
+import app.simplecloud.api.internal.CloudApiImpl;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
@@ -9,15 +9,15 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public class PaperApiProvider extends JavaPlugin {
 
-    private PlatformClient client;
+    private CloudApiImpl cloudApi;
     private PaperAdventureActionHandler adventureActionHandler;
     private HeapUsageReporter heapUsageReporter;
 
     @Override
     public void onEnable() {
-        this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient natsClient = client.getNatsClient();
-        String networkId = client.getApi().getNetworkId();
+        this.cloudApi = new CloudApiImpl(CloudApiOptions.DEFAULT);
+        NatsClient natsClient = cloudApi.getNatsClient();
+        String networkId = cloudApi.getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
@@ -38,8 +38,8 @@ public class PaperApiProvider extends JavaPlugin {
         if (adventureActionHandler != null) {
             adventureActionHandler.stop();
         }
-        if (client != null) {
-            client.close();
+        if (cloudApi != null) {
+            cloudApi.close();
         }
         getLogger().info("SimpleCloud v3 API provider uninitialized!");
     }
