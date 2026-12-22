@@ -1,12 +1,11 @@
 package app.simplecloud.api.internal.persistentserver;
 
-import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.SourceType;
-import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
+import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.blueprint.ServerUrlResolver;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
@@ -26,6 +25,8 @@ import app.simplecloud.api.web.models.ModelsSourceConfig;
 import app.simplecloud.api.web.models.ModelsUpdatePersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -145,7 +146,7 @@ class PersistentServerApiImplTest {
                 options(),
                 new NoOpQueryCache(),
                 persistentServersApi,
-                new OwnedBlueprints(options(), blueprintsApi, manifest),
+                new BlueprintWriter(options(), blueprintsApi, manifest),
                 ForkJoinPool.commonPool()
         );
 
@@ -162,12 +163,13 @@ class PersistentServerApiImplTest {
         assertEquals("https://example.com/velocity-3.4.0-SNAPSHOT.jar", blueprintsApi.lastCreateRequest.getServerUrl());
     }
 
-    @Test
-    void createPersistentServer_httpFailure_rollsBackInlineBlueprint() {
+    @ParameterizedTest
+    @ValueSource(ints = {400, 500})
+    void createPersistentServer_httpFailure_rollsBackInlineBlueprint(int statusCode) {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        persistentServersApi.postFailure = new ApiException(400, "bad request");
+        persistentServersApi.postFailure = new ApiException(statusCode, "create failed");
 
         PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
@@ -179,7 +181,6 @@ class PersistentServerApiImplTest {
 
         assertInstanceOf(RuntimeException.class, failure.getCause());
         assertEquals(List.of("bp-1"), blueprintsApi.deletedBlueprintIds);
-        assertEquals(0, persistentServersApi.getCalls, "HTTP failures should roll back directly without reconciliation");
     }
 
     @Test
@@ -205,32 +206,12 @@ class PersistentServerApiImplTest {
     }
 
     @Test
-    void createPersistentServer_http5xx_rollsBackBlueprintWhenReconciliationFindsNoServer() {
-        AtomicInteger order = new AtomicInteger();
-        FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
-        FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        persistentServersApi.postFailure = new ApiException(500, "controller unavailable");
-
-        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
-        CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
-                .name("Lobby-1")
-                .createBlueprint(CreateBlueprintRequest.builder().build())
-                .build();
-
-        CompletionException failure = assertThrows(CompletionException.class, () -> api.createPersistentServer(request).join());
-
-        assertInstanceOf(RuntimeException.class, failure.getCause());
-        assertEquals(3, persistentServersApi.getCalls);
-        assertEquals(List.of("bp-1"), blueprintsApi.deletedBlueprintIds);
-    }
-
-    @Test
-    void createPersistentServer_transportFailure_keepsBlueprintWhenServerAlreadyExists() {
+    void createPersistentServer_transportFailure_keepsBlueprintTheControllerStillUses() {
         AtomicInteger order = new AtomicInteger();
         FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
         FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
         persistentServersApi.postFailure = new ApiException("timeout", new IOException("timeout"), 0, null, null);
-        persistentServersApi.listResponse = listResponseWithPersistentServer("bp-1");
+        blueprintsApi.deleteFailure = new ApiException(409, "blueprint in use");
 
         PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
         CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
@@ -241,33 +222,8 @@ class PersistentServerApiImplTest {
         CompletionException failure = assertThrows(CompletionException.class, () -> api.createPersistentServer(request).join());
 
         assertSame(persistentServersApi.postFailure, failure.getCause().getCause());
-        assertEquals(1, persistentServersApi.getCalls);
-        assertEquals(List.of(), blueprintsApi.deletedBlueprintIds);
-    }
-
-    @Test
-    void createPersistentServer_http5xx_keepsBlueprintWhenReconciliationFails() {
-        AtomicInteger order = new AtomicInteger();
-        FakeBlueprintsApi blueprintsApi = new FakeBlueprintsApi(order);
-        FakePersistentServersApi persistentServersApi = new FakePersistentServersApi(order);
-        persistentServersApi.postFailure = new ApiException(500, "controller unavailable");
-        persistentServersApi.listFailure = new ApiException(503, "still unavailable");
-
-        PersistentServerApiImpl api = persistentServerApi(persistentServersApi, blueprintsApi);
-        CreatePersistentServerRequest request = CreatePersistentServerRequest.builder()
-                .name("Lobby-1")
-                .createBlueprint(CreateBlueprintRequest.builder().build())
-                .build();
-
-        CompletionException failure = assertThrows(CompletionException.class, () -> api.createPersistentServer(request).join());
-
-        Throwable[] suppressed = persistentServersApi.postFailure.getSuppressed();
-        assertSame(persistentServersApi.postFailure, failure.getCause().getCause());
-        assertEquals(1, suppressed.length);
-        assertInstanceOf(CloudApiException.class, suppressed[0]);
-        assertSame(persistentServersApi.listFailure, suppressed[0].getCause());
-        assertEquals(1, persistentServersApi.getCalls);
-        assertEquals(List.of(), blueprintsApi.deletedBlueprintIds);
+        assertEquals(0, persistentServersApi.postFailure.getSuppressed().length);
+        assertEquals(List.of("bp-1"), blueprintsApi.deletedBlueprintIds);
     }
 
     @Test
@@ -347,7 +303,7 @@ class PersistentServerApiImplTest {
                 options(),
                 new NoOpQueryCache(),
                 persistentServersApi,
-                new OwnedBlueprints(options(), blueprintsApi),
+                new BlueprintWriter(options(), blueprintsApi),
                 ForkJoinPool.commonPool()
         );
     }
@@ -430,7 +386,6 @@ class PersistentServerApiImplTest {
         private ModelsCreatePersistentServerRequest lastCreateRequest;
         private ModelsPatchPersistentServerRequest lastPatchRequest;
         private ApiException postFailure;
-        private ApiException listFailure;
         private ModelsListPersistentServersResponse listResponse = listResponseWithPersistentServer(null);
 
         private FakePersistentServersApi(AtomicInteger order) {
@@ -503,13 +458,10 @@ class PersistentServerApiImplTest {
                                                                           String blueprintId,
                                                                           String serverhostId,
                                                                           Integer limit,
-                                                                          Integer offset) throws ApiException {
+                                                                          Integer offset) {
             getCalls++;
             lastPersistentServerId = persistentServerId;
             lastName = name;
-            if (listFailure != null) {
-                throw listFailure;
-            }
             return listResponse;
         }
     }

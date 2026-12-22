@@ -6,7 +6,7 @@ import app.simplecloud.api.cache.CacheConfig;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.FakeController;
-import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
+import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -62,8 +62,8 @@ class PersistentServerUpdateTest {
     private PersistentServerApiImpl apiOn(Executor executor) {
         CloudApiOptions options = controller.options();
         ApiClient http = ApiClients.create(options);
-        OwnedBlueprints ownedBlueprints = new OwnedBlueprints(options, new BlueprintsApi(http));
-        return new PersistentServerApiImpl(options, cache, http, ownedBlueprints, executor);
+        BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
+        return new PersistentServerApiImpl(options, cache, http, blueprintWriter, executor);
     }
 
     private CompletableFuture<PersistentServer> update() {

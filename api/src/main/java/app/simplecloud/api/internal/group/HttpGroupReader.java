@@ -5,7 +5,6 @@ import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.ModelsListServerGroupsResponse;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
-import app.simplecloud.api.web.models.ModelsSourceConfig;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -56,17 +55,6 @@ final class HttpGroupReader {
             return null;
         }
         return blueprintId.trim();
-    }
-
-    boolean groupExistsWithBlueprint(String name, String blueprintId) throws ApiException {
-        for (ModelsServerGroupSummary summary : listSummaries(null, name)) {
-            ModelsSourceConfig source = summary.getSource();
-            boolean usesBlueprint = source != null && blueprintId.equals(source.getBlueprint());
-            if (usesBlueprint && name.equals(summary.getName())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private @Nullable ModelsServerGroupSummary findSummaryById(String id) throws ApiException {

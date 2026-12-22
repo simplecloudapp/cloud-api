@@ -15,31 +15,31 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class OwnedBlueprintsTest {
+class BlueprintWriterTest {
 
     private final RecordingBlueprintsApi blueprintsApi = new RecordingBlueprintsApi();
     private final List<String> manifestLookups = new ArrayList<>();
 
     @Test
-    void createWithOwner_explicitServerUrlSkipsTheManifest() throws ApiException {
+    void createBlueprint_explicitServerUrlSkipsTheManifest() throws ApiException {
         CreateBlueprintRequest inlineBlueprint = CreateBlueprintRequest.builder()
                 .serverSoftware("paper")
                 .minecraftVersion("1.21.11")
                 .serverUrl(" https://example.com/own.jar ")
                 .build();
 
-        ownedBlueprintsWithLink("https://example.com/manifest.jar").createWithOwner(new StubOwnerCreation("Lobby"), inlineBlueprint);
+        blueprintWriterWithLink("https://example.com/manifest.jar").createBlueprint("Lobby", inlineBlueprint);
 
         assertEquals(List.of(), manifestLookups);
         assertEquals("https://example.com/own.jar", blueprintsApi.createRequests.getFirst().getServerUrl());
     }
 
     @Test
-    void createWithOwner_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
-        OwnedBlueprints ownedBlueprints = ownedBlueprintsWithLink("https://example.com/manifest.jar");
+    void createBlueprint_withoutSoftwareOrVersionSkipsTheManifest() throws ApiException {
+        BlueprintWriter blueprintWriter = blueprintWriterWithLink("https://example.com/manifest.jar");
 
-        ownedBlueprints.createWithOwner(new StubOwnerCreation("Lobby"), CreateBlueprintRequest.builder().serverSoftware("paper").build());
-        ownedBlueprints.createWithOwner(new StubOwnerCreation("Lobby"), CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
+        blueprintWriter.createBlueprint("Lobby", CreateBlueprintRequest.builder().serverSoftware("paper").build());
+        blueprintWriter.createBlueprint("Lobby", CreateBlueprintRequest.builder().minecraftVersion("1.21.11").build());
 
         assertEquals(List.of(), manifestLookups);
         assertNull(blueprintsApi.createRequests.get(0).getServerUrl());
@@ -47,7 +47,7 @@ class OwnedBlueprintsTest {
     }
 
     @Test
-    void createWithOwner_missingDownloadLinkFailsBeforeTheBlueprintIsCreated() {
+    void createBlueprint_missingDownloadLinkFailsBeforeTheBlueprintIsCreated() {
         CreateBlueprintRequest inlineBlueprint = CreateBlueprintRequest.builder()
                 .serverSoftware("paper")
                 .minecraftVersion("1.21.11")
@@ -56,7 +56,7 @@ class OwnedBlueprintsTest {
 
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
-                () -> ownedBlueprintsWithLink(null).createWithOwner(new StubOwnerCreation("Lobby"), inlineBlueprint)
+                () -> blueprintWriterWithLink(null).createBlueprint("Lobby", inlineBlueprint)
         );
 
         assertEquals("No manifest download link found for software 'paper' and version '1.21.11'", failure.getMessage());
@@ -64,9 +64,9 @@ class OwnedBlueprintsTest {
         assertEquals(List.of(), blueprintsApi.createRequests);
     }
 
-    private OwnedBlueprints ownedBlueprintsWithLink(String manifestLink) {
+    private BlueprintWriter blueprintWriterWithLink(String manifestLink) {
         CloudApiOptions options = CloudApiOptions.builder().networkId("test-network").networkSecret("test-secret").build();
-        return new OwnedBlueprints(options, blueprintsApi, (software, version) -> {
+        return new BlueprintWriter(options, blueprintsApi, (software, version) -> {
             manifestLookups.add(software + " " + version);
             return manifestLink;
         });

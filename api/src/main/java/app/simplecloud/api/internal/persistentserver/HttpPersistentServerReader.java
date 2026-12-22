@@ -5,7 +5,6 @@ import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.PersistentServersApi;
 import app.simplecloud.api.web.models.ModelsListPersistentServersResponse;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
-import app.simplecloud.api.web.models.ModelsSourceConfig;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -72,17 +71,6 @@ final class HttpPersistentServerReader {
             return null;
         }
         return blueprintId.trim();
-    }
-
-    boolean persistentServerExistsWithBlueprint(String name, String blueprintId) throws ApiException {
-        for (ModelsPersistentServerSummary summary : listSummaries(null, name)) {
-            ModelsSourceConfig source = summary.getSource();
-            boolean usesBlueprint = source != null && blueprintId.equals(source.getBlueprint());
-            if (usesBlueprint && name.equals(summary.getName())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private @Nullable ModelsPersistentServerSummary findSummaryById(String id) throws ApiException {

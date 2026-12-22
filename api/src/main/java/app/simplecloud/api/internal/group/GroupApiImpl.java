@@ -10,8 +10,9 @@ import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupStartQueue;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.group.WorkflowsConfig;
-import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
+import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
+import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.config.RequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
@@ -47,7 +48,7 @@ public class GroupApiImpl implements GroupApi {
     private final HttpGroupReader httpGroupReader;
     private final CachedGroupReader cachedGroupReader;
     private final GroupHttpMapper groupHttpMapper;
-    private final OwnedBlueprints ownedBlueprints;
+    private final BlueprintWriter blueprintWriter;
     private final RequestDefaults requestDefaults = new RequestDefaults();
     private final QueryCache cache;
     private final ControllerRequestRunner requestRunner;
@@ -55,13 +56,13 @@ public class GroupApiImpl implements GroupApi {
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
                         ApiClient apiClient,
-                        OwnedBlueprints ownedBlueprints,
+                        BlueprintWriter blueprintWriter,
                         Executor executor) {
         this(
                 options,
                 cache,
                 new ServerGroupsApi(apiClient),
-                ownedBlueprints,
+                blueprintWriter,
                 executor
         );
     }
@@ -69,12 +70,12 @@ public class GroupApiImpl implements GroupApi {
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
                  ServerGroupsApi serverGroupsApi,
-                 OwnedBlueprints ownedBlueprints,
+                 BlueprintWriter blueprintWriter,
                  Executor executor) {
         this.networkId = options.getNetworkId();
         this.serverGroupsApi = serverGroupsApi;
         this.groupHttpMapper = new GroupHttpMapper(requestDefaults);
-        this.ownedBlueprints = ownedBlueprints;
+        this.blueprintWriter = blueprintWriter;
         this.cache = cache;
         this.requestRunner = new ControllerRequestRunner(executor);
         this.httpGroupReader = new HttpGroupReader(serverGroupsApi, networkId);
@@ -128,18 +129,31 @@ public class GroupApiImpl implements GroupApi {
 
         // Reject invalid input while there is nothing to roll back.
         ModelsCreateServerGroupRequest groupRequest = groupHttpMapper.mapCreateRequest(request, workflows);
-        ownedBlueprints.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
+        BlueprintWriter.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
         ModelsCreateServerGroupResponse response;
         if (inlineBlueprint == null) {
             response = serverGroupsApi.createServerGroup(networkId, groupRequest);
         } else {
-            GroupCreation groupCreation = new GroupCreation(serverGroupsApi, networkId, groupRequest, httpGroupReader);
-            response = ownedBlueprints.createWithOwner(groupCreation, inlineBlueprint);
+            response = createGroupWithBlueprint(groupRequest, inlineBlueprint);
         }
 
         invalidateGroupListAndNameEntries();
         return groupHttpMapper.mapCreatedGroup(response);
+    }
+
+    private ModelsCreateServerGroupResponse createGroupWithBlueprint(
+            ModelsCreateServerGroupRequest groupRequest,
+            CreateBlueprintRequest inlineBlueprint
+    ) throws ApiException {
+        String blueprintId = blueprintWriter.createBlueprint(groupRequest.getName(), inlineBlueprint);
+        groupRequest.setSource(RequestConfigMapper.mapBlueprintSource(blueprintId));
+        try {
+            return serverGroupsApi.createServerGroup(networkId, groupRequest);
+        } catch (ApiException createFailure) {
+            blueprintWriter.deleteAfterFailedCreation(blueprintId, "group", createFailure);
+            throw createFailure;
+        }
     }
 
     @Override
@@ -166,7 +180,7 @@ public class GroupApiImpl implements GroupApi {
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the group stays deleted.
-                ownedBlueprints.deleteIfUnused(blueprintId);
+                blueprintWriter.deleteIfUnused(blueprintId);
             }
         });
     }

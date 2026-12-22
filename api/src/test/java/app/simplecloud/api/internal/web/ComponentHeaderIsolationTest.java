@@ -2,7 +2,7 @@ package app.simplecloud.api.internal.web;
 
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.blueprint.OwnedBlueprints;
+import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
@@ -111,8 +111,8 @@ class ComponentHeaderIsolationTest {
                 assertSame(client, apiClient(api.server(), "serversApi"));
                 assertSame(client, apiClient(api.group(), "serverGroupsApi"));
                 assertSame(client, apiClient(api.persistentServer(), "persistentServersApi"));
-                assertSame(client, apiClient(api.group(), "ownedBlueprints", "blueprintsApi"));
-                assertSame(client, apiClient(api.persistentServer(), "ownedBlueprints", "blueprintsApi"));
+                assertSame(client, apiClient(api.group(), "blueprintWriter", "blueprintsApi"));
+                assertSame(client, apiClient(api.persistentServer(), "blueprintWriter", "blueprintsApi"));
             }
         }
     }
@@ -140,14 +140,14 @@ class ComponentHeaderIsolationTest {
 
     private static GroupApiImpl groupApi(CloudApiOptions options) {
         ApiClient http = ApiClients.create(options);
-        OwnedBlueprints ownedBlueprints = new OwnedBlueprints(options, new BlueprintsApi(http));
-        return new GroupApiImpl(options, new NoOpQueryCache(), http, ownedBlueprints, ForkJoinPool.commonPool());
+        BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
+        return new GroupApiImpl(options, new NoOpQueryCache(), http, blueprintWriter, ForkJoinPool.commonPool());
     }
 
     private static PersistentServerApiImpl persistentServerApi(CloudApiOptions options) {
         ApiClient http = ApiClients.create(options);
-        OwnedBlueprints ownedBlueprints = new OwnedBlueprints(options, new BlueprintsApi(http));
-        return new PersistentServerApiImpl(options, new NoOpQueryCache(), http, ownedBlueprints, ForkJoinPool.commonPool());
+        BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
+        return new PersistentServerApiImpl(options, new NoOpQueryCache(), http, blueprintWriter, ForkJoinPool.commonPool());
     }
 
     private static PlayerApiImpl playerApi(CloudApiOptions options) {

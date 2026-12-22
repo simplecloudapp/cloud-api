@@ -16,24 +16,20 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 
-/**
- * Creates and deletes the blueprint that belongs to a group or persistent server, together with its owner.
- */
-public final class OwnedBlueprints {
+/** Creates and deletes blueprints at the controller for groups and persistent servers. */
+public final class BlueprintWriter {
     private static final Duration DELETE_RETRY_DELAY = Duration.ofMillis(200);
     private static final int DELETE_MAX_ATTEMPTS = 3;
-    private static final Duration OWNER_LOOKUP_RETRY_DELAY = Duration.ofMillis(200);
-    private static final int OWNER_LOOKUP_MAX_ATTEMPTS = 3;
 
     private final CloudApiOptions options;
     private final BlueprintsApi blueprintsApi;
     private final ServerUrlResolver serverUrlResolver;
 
-    public OwnedBlueprints(CloudApiOptions options, BlueprintsApi blueprintsApi) {
+    public BlueprintWriter(CloudApiOptions options, BlueprintsApi blueprintsApi) {
         this(options, blueprintsApi, new ManifestServerUrlResolver(options));
     }
 
-    public OwnedBlueprints(CloudApiOptions options,
+    public BlueprintWriter(CloudApiOptions options,
                            BlueprintsApi blueprintsApi,
                            ServerUrlResolver serverUrlResolver) {
         this.options = options;
@@ -41,8 +37,8 @@ public final class OwnedBlueprints {
         this.serverUrlResolver = serverUrlResolver;
     }
 
-    public void validateInlineBlueprintSource(@Nullable CreateBlueprintRequest inlineBlueprint,
-                                              @Nullable SourceConfig requestedSource) {
+    public static void validateInlineBlueprintSource(@Nullable CreateBlueprintRequest inlineBlueprint,
+                                                     @Nullable SourceConfig requestedSource) {
         if (inlineBlueprint == null || requestedSource == null) {
             return;
         }
@@ -59,30 +55,10 @@ public final class OwnedBlueprints {
     }
 
     /**
-     * Creates the blueprint, then its owner. If the owner was not created, deletes the blueprint again.
-     *
-     * @throws ApiException if the owner could not be created. If looking for the owner failed too, the blueprint is
-     * kept and that failure is added as suppressed.
-     * @throws CloudApiException if the owner was not created and its blueprint could not be deleted either
-     */
-    public <T> T createWithOwner(
-            BlueprintOwnerCreation<T> ownerCreation,
-            CreateBlueprintRequest inlineBlueprint
-    ) throws ApiException {
-        String blueprintId = createBlueprint(ownerCreation.getOwnerName(), inlineBlueprint);
-        try {
-            return ownerCreation.create(blueprintId);
-        } catch (ApiException createFailure) {
-            cleanUpFailedCreation(ownerCreation, blueprintId, createFailure);
-            throw createFailure;
-        }
-    }
-
-    /**
      * Creates the blueprint and returns its ID. Looks up the download link in the server version manifest first
      * if the inline blueprint names a software and version but no server URL.
      */
-    private String createBlueprint(String blueprintName, CreateBlueprintRequest inlineBlueprint) throws ApiException {
+    public String createBlueprint(String blueprintName, CreateBlueprintRequest inlineBlueprint) throws ApiException {
         String serverUrl = resolveServerUrl(inlineBlueprint);
         ModelsCreateBlueprintRequest apiRequest = mapCreateRequest(blueprintName, inlineBlueprint, serverUrl);
         ModelsCreateBlueprintResponse response = blueprintsApi.createBlueprint(options.getNetworkId(), apiRequest);
@@ -95,7 +71,7 @@ public final class OwnedBlueprints {
     }
 
     /**
-     * Deletes the blueprint, retrying when the controller is unavailable. Keeps it without an error if another
+     * Deletes the blueprint, retrying when the controller is unavailable. Keeps it without an error if a
      * group or persistent server still uses it.
      */
     public void deleteIfUnused(String blueprintId) throws ApiException {
@@ -126,68 +102,25 @@ public final class OwnedBlueprints {
         }
     }
 
-    private void cleanUpFailedCreation(
-            BlueprintOwnerCreation<?> ownerCreation,
-            String blueprintId,
-            ApiException createFailure
-    ) {
-        boolean ownerExists;
-        try {
-            ownerExists = checkOwnerExists(ownerCreation, blueprintId, createFailure);
-        } catch (ApiException lookupFailure) {
-            createFailure.addSuppressed(ApiErrors.from(lookupFailure));
-            return;
-        } catch (RuntimeException lookupFailure) {
-            createFailure.addSuppressed(lookupFailure);
-            return;
-        }
-
-        if (!ownerExists) {
-            rollBackBlueprint(ownerCreation.getOwnerKind(), blueprintId, createFailure);
-        }
-    }
-
-    /** Looks several times, because the controller can briefly miss an owner that was just created. */
-    private boolean checkOwnerExists(
-            BlueprintOwnerCreation<?> ownerCreation,
-            String blueprintId,
-            ApiException createFailure
-    ) throws ApiException {
-        if (!mayHaveCreatedOwner(createFailure)) {
-            return false;
-        }
-        for (int attempt = 1; attempt < OWNER_LOOKUP_MAX_ATTEMPTS; attempt++) {
-            boolean ownerExists = ownerCreation.ownerExistsWithBlueprint(blueprintId);
-            if (ownerExists) {
-                return true;
-            }
-            sleepQuietly(OWNER_LOOKUP_RETRY_DELAY);
-        }
-        return ownerCreation.ownerExistsWithBlueprint(blueprintId);
-    }
-
     /**
-     * Deletes the blueprint of an owner that was not created.
+     * Deletes the blueprint after creating its group or persistent server failed. If it was created despite the
+     * failure, for example because only the answer got lost, the controller keeps the blueprint.
      *
+     * @param resourceKind such as "group", for the error message
      * @throws CloudApiException if the blueprint could not be deleted, with {@code createFailure} as the cause
      */
-    private void rollBackBlueprint(String ownerKind, String blueprintId, ApiException createFailure) {
+    public void deleteAfterFailedCreation(String blueprintId, String resourceKind, ApiException createFailure) {
         try {
             deleteIfUnused(blueprintId);
         } catch (ApiException deleteFailure) {
             createFailure.addSuppressed(deleteFailure);
             CloudApiException rollbackFailure = ApiErrors.from(
-                    "Failed to create " + ownerKind + " and rollback inline blueprint " + blueprintId,
+                    "Failed to create " + resourceKind + " and rollback inline blueprint " + blueprintId,
                     createFailure
             );
             rollbackFailure.addSuppressed(deleteFailure);
             throw rollbackFailure;
         }
-    }
-
-    private boolean mayHaveCreatedOwner(ApiException createFailure) {
-        int statusCode = createFailure.getCode();
-        return statusCode <= 0 || statusCode == 408 || statusCode >= 500;
     }
 
     private boolean isRetryable(int statusCode) {
@@ -242,7 +175,7 @@ public final class OwnedBlueprints {
         return resolvedServerUrl;
     }
 
-    private boolean hasText(@Nullable String value) {
+    private static boolean hasText(@Nullable String value) {
         return value != null && !value.isBlank();
     }
 
