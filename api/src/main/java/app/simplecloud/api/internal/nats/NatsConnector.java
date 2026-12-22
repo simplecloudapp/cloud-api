@@ -16,6 +16,10 @@ import java.util.concurrent.ThreadFactory;
  */
 final class NatsConnector {
 
+    // Without it, a connect or reconnect over wss waits forever for a server that accepts but never answers.
+    // It must be longer than jnats' ping interval of two minutes, because an idle connection reads nothing else.
+    private static final int READ_TIMEOUT_MILLIS = 150_000;
+
     private final String natsUrl;
     private final String networkId;
     private final String networkSecret;
@@ -46,6 +50,7 @@ final class NatsConnector {
                 .scheduledExecutor(scheduledExecutor)
                 .connectExecutor(executor)
                 .callbackExecutor(executor)
+                .socketReadTimeoutMillis(READ_TIMEOUT_MILLIS)
                 .build();
     }
 
