@@ -169,6 +169,21 @@ class NatsConnectionManagerTest {
     }
 
     @Test
+    void theNextOutageReportsItsReasonsAgain() throws Exception {
+        broker.kill();
+        startManager(Duration.ofSeconds(1));
+        log.awaitRecord(outageWarning(CONNECTION_REFUSED));
+        broker.start();
+        log.awaitRecord(CONNECTED);
+        log.getRecords().clear();
+
+        broker.kill();
+
+        log.awaitRecord(outageWarning("the connection was down for "));
+        log.awaitRecord(outageWarning(CONNECTION_REFUSED));
+    }
+
+    @Test
     void closingAnOpenConnectionLeavesNoThreads() throws Exception {
         startManager(NEVER_IN_THIS_TEST);
         subscribe();
