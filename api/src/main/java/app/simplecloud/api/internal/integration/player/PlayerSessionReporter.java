@@ -20,12 +20,12 @@ public class PlayerSessionReporter {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
-    private final NatsClient nats;
+    private final NatsClient natsClient;
     private final String networkId;
     private final Executor executor;
 
-    public PlayerSessionReporter(NatsClient nats, String networkId, Executor executor) {
-        this.nats = nats;
+    public PlayerSessionReporter(NatsClient natsClient, String networkId, Executor executor) {
+        this.natsClient = natsClient;
         this.networkId = networkId;
         this.executor = executor;
     }
@@ -112,7 +112,7 @@ public class PlayerSessionReporter {
     /** Sends the request to the controller, and blocks until it answers. */
     private byte[] request(String action, MessageLite request) throws InterruptedException, TimeoutException {
         String subject = networkId + ".player." + action;
-        Message reply = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+        Message reply = natsClient.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
         if (reply == null) {
             throw new TimeoutException("No controller reply within " + REQUEST_TIMEOUT.toSeconds() + " seconds");
         }

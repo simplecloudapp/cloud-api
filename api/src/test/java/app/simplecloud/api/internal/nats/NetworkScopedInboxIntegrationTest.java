@@ -56,10 +56,10 @@ class NetworkScopedInboxIntegrationTest {
     }
 
     private static Connection physicalConnection(NatsConnectionManager manager) throws Exception {
-        Field field = NatsConnectionManager.class.getDeclaredField("sharedConnection");
+        Field field = NatsConnectionManager.class.getDeclaredField("connectionHolder");
         field.setAccessible(true);
-        SharedNatsConnection shared = (SharedNatsConnection) field.get(manager);
-        return shared.requireConnection();
+        NatsConnectionHolder connectionHolder = (NatsConnectionHolder) field.get(manager);
+        return connectionHolder.requireConnection();
     }
 
     private static void assertScopedRequest(NatsClient connection, String subject) throws Exception {

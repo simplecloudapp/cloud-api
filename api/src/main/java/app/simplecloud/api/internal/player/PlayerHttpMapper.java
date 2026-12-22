@@ -34,10 +34,10 @@ final class PlayerHttpMapper {
     private PlayerHttpMapper() {
     }
 
-    static CloudPlayer mapPlayer(PlayerApi playerApi, NatsClient nats, String networkId, ModelsPlayerResponse response) {
+    static CloudPlayer mapPlayer(PlayerApi playerApi, NatsClient natsClient, String networkId, ModelsPlayerResponse response) {
         return new CloudPlayerImpl(
                 playerApi,
-                nats,
+                natsClient,
                 networkId,
                 UUID.fromString(response.getId()),
                 response.getName(),
@@ -55,14 +55,14 @@ final class PlayerHttpMapper {
 
     static CloudPlayer mapPlayer(
             PlayerApi playerApi,
-            NatsClient nats,
+            NatsClient natsClient,
             String networkId,
             ModelsOnlinePlayerResponse response
     ) {
         assert response.getId() != null;
         return new CloudPlayerImpl(
                 playerApi,
-                nats,
+                natsClient,
                 networkId,
                 UUID.fromString(response.getId()),
                 response.getName(),

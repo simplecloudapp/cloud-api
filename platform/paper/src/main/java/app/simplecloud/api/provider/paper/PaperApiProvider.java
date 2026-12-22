@@ -17,13 +17,13 @@ public class PaperApiProvider extends JavaPlugin {
     @Override
     public void onEnable() {
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.getNatsClient();
+        NatsClient natsClient = client.getNatsClient();
         String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
         this.adventureActionHandler = new AdventureActionHandler(
-                nats,
+                natsClient,
                 networkId,
                 new PaperPlayerAudiences(),
                 serverId,
@@ -31,7 +31,7 @@ public class PaperApiProvider extends JavaPlugin {
         );
         adventureActionHandler.start();
 
-        this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
+        this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
         heapUsageReporter.start();
 
         getLogger().info("SimpleCloud v3 API provider initialized!");

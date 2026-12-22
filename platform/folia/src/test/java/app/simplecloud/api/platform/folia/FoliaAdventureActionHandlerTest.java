@@ -40,7 +40,7 @@ class FoliaAdventureActionHandlerTest {
     private static final Component HELLO = Component.text("Hello");
 
     private final JavaPlugin plugin = mock(JavaPlugin.class);
-    private final NatsClient nats = mock(NatsClient.class);
+    private final NatsClient natsClient = mock(NatsClient.class);
     private final Map<String, MessageHandler> handlers = new HashMap<>();
 
     private final Queue<Runnable> globalTasks = new ArrayDeque<>();
@@ -63,13 +63,13 @@ class FoliaAdventureActionHandlerTest {
         bukkit.when(() -> Bukkit.getPlayer(aliceId)).thenReturn(alice);
 
         NatsDispatcher dispatcher = mock(NatsDispatcher.class);
-        when(nats.openDispatcher()).thenReturn(dispatcher);
+        when(natsClient.openDispatcher()).thenReturn(dispatcher);
         when(dispatcher.subscribe(any(), any())).thenAnswer(call -> {
             handlers.put(call.getArgument(0), call.getArgument(1));
             return null;
         });
 
-        new FoliaAdventureActionHandler(plugin, nats, "test-network", "server-1", "lobby").start();
+        new FoliaAdventureActionHandler(plugin, natsClient, "test-network", "server-1", "lobby").start();
     }
 
     @AfterEach

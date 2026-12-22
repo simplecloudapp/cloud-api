@@ -8,13 +8,13 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /** The current jnats connection, if there is one, and the dispatchers that move on to every new one. */
-final class SharedNatsConnection {
+final class NatsConnectionHolder {
 
     private final String natsUrl;
     private final Set<ResubscribingDispatcher> dispatchers = new LinkedHashSet<>();
     private @Nullable Connection currentConnection;
 
-    SharedNatsConnection(String natsUrl) {
+    NatsConnectionHolder(String natsUrl) {
         this.natsUrl = natsUrl;
     }
 

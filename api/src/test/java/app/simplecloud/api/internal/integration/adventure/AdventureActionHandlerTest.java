@@ -38,14 +38,14 @@ class AdventureActionHandlerTest {
 
     private final RecordingAudience player = new RecordingAudience();
     private final RecordingAudience allPlayers = new RecordingAudience();
-    private final FakeNatsClient nats = FakeNatsClient.withoutRequests();
+    private final FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
 
     @Test
     void playerMessage_reachesThePlayerOnThisServer() throws Exception {
         startHandler();
         String playerSubject = NETWORK_ID + ".adventure.player." + PLAYER_ID + ".message";
 
-        nats.deliver(PLAYER_MESSAGE_SUBSCRIPTION, messageAction(playerSubject));
+        natsClient.deliver(PLAYER_MESSAGE_SUBSCRIPTION, messageAction(playerSubject));
 
         assertEquals(List.of(Component.text("Hello")), player.messages);
         assertEquals(List.of(), allPlayers.messages);
@@ -56,7 +56,7 @@ class AdventureActionHandlerTest {
         startHandler();
         String otherPlayerSubject = NETWORK_ID + ".adventure.player." + OTHER_PLAYER_ID + ".message";
 
-        nats.deliver(PLAYER_MESSAGE_SUBSCRIPTION, messageAction(otherPlayerSubject));
+        natsClient.deliver(PLAYER_MESSAGE_SUBSCRIPTION, messageAction(otherPlayerSubject));
 
         assertEquals(List.of(), player.messages);
         assertEquals(List.of(), allPlayers.messages);
@@ -68,8 +68,8 @@ class AdventureActionHandlerTest {
         String serverSubject = NETWORK_ID + ".adventure.server." + SERVER_ID + ".message";
         String groupSubject = NETWORK_ID + ".adventure.group." + GROUP_NAME + ".message";
 
-        nats.deliver(serverSubject, messageAction(serverSubject));
-        nats.deliver(groupSubject, messageAction(groupSubject));
+        natsClient.deliver(serverSubject, messageAction(serverSubject));
+        natsClient.deliver(groupSubject, messageAction(groupSubject));
 
         assertEquals(List.of(Component.text("Hello"), Component.text("Hello")), allPlayers.messages);
         assertEquals(List.of(), player.messages);
@@ -90,8 +90,8 @@ class AdventureActionHandlerTest {
                 .setBossBarId("event")
                 .build();
 
-        nats.deliver(PLAYER_BOSS_BAR_SUBSCRIPTION, action(playerBossBarSubject, showBossBar.toByteArray()));
-        nats.deliver(serverRemoveSubject, action(serverRemoveSubject, removeBossBar.toByteArray()));
+        natsClient.deliver(PLAYER_BOSS_BAR_SUBSCRIPTION, action(playerBossBarSubject, showBossBar.toByteArray()));
+        natsClient.deliver(serverRemoveSubject, action(serverRemoveSubject, removeBossBar.toByteArray()));
 
         // The boss bar was never registered here, so there is nothing to hide.
         assertEquals(List.of(), allPlayers.hiddenBossBars);
@@ -107,9 +107,9 @@ class AdventureActionHandlerTest {
         TitleTimes times = TitleTimes.newBuilder().setFadeInMs(100).setStayMs(200).setFadeOutMs(300).build();
         SendTitleTimesRequest titleTimes = SendTitleTimesRequest.newBuilder().setTimes(times).build();
 
-        nats.deliver(prefix + "title-times", action(prefix + "title-times", titleTimes.toByteArray()));
-        nats.deliver(prefix + "subtitle", action(prefix + "subtitle", subtitle.toByteArray()));
-        nats.deliver(prefix + "title", action(prefix + "title", title.toByteArray()));
+        natsClient.deliver(prefix + "title-times", action(prefix + "title-times", titleTimes.toByteArray()));
+        natsClient.deliver(prefix + "subtitle", action(prefix + "subtitle", subtitle.toByteArray()));
+        natsClient.deliver(prefix + "title", action(prefix + "title", title.toByteArray()));
 
         assertEquals(List.of(TitlePart.TIMES, TitlePart.SUBTITLE, TitlePart.TITLE), allPlayers.titleParts);
     }
@@ -117,7 +117,7 @@ class AdventureActionHandlerTest {
     private void startHandler() {
         PlayerAudiences playerAudiences = new FakePlayerAudiences(Map.of(PLAYER_ID, player), allPlayers);
         AdventureActionHandler integration = new AdventureActionHandler(
-                nats, NETWORK_ID, playerAudiences, SERVER_ID, GROUP_NAME);
+                natsClient, NETWORK_ID, playerAudiences, SERVER_ID, GROUP_NAME);
         integration.start();
     }
 

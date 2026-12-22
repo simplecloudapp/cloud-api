@@ -236,7 +236,7 @@ class PlayerSessionReporterTest {
     }
 
     private static PlayerSessionReporter reporterAnswering(FakeNatsClient.RequestHandler requestHandler) {
-        FakeNatsClient nats = FakeNatsClient.answering(requestHandler);
-        return new PlayerSessionReporter(nats, NETWORK_ID, ForkJoinPool.commonPool());
+        FakeNatsClient natsClient = FakeNatsClient.answering(requestHandler);
+        return new PlayerSessionReporter(natsClient, NETWORK_ID, ForkJoinPool.commonPool());
     }
 }

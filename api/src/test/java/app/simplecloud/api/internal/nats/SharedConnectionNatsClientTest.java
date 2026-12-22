@@ -20,11 +20,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class SharedConnectionNatsClientTest {
 
     private final String subject = "test." + UUID.randomUUID();
-    private final SharedNatsConnection shared = new SharedNatsConnection("nats://localhost");
+    private final NatsConnectionHolder connectionHolder = new NatsConnectionHolder("nats://localhost");
 
     @Test
     void aClosedClientCannotSendOrOpenNewSubscriptions() {
-        SharedConnectionNatsClient client = new SharedConnectionNatsClient(shared);
+        SharedConnectionNatsClient client = new SharedConnectionNatsClient(connectionHolder);
         NatsDispatcher dispatcher = client.openDispatcher();
         Subscription subscription = dispatcher.subscribe(subject, message -> fail());
         assertUnavailable(() -> client.publish(subject, new byte[0]));
@@ -44,7 +44,7 @@ class SharedConnectionNatsClientTest {
         String url = brokerUrl();
         try (Connection first = Nats.connect(url);
              Connection replacement = Nats.connect(url);
-             SharedConnectionNatsClient client = new SharedConnectionNatsClient(shared)) {
+             SharedConnectionNatsClient client = new SharedConnectionNatsClient(connectionHolder)) {
             NatsDispatcher dispatcher = client.openDispatcher();
             AtomicInteger deliveries = new AtomicInteger();
             MessageHandler handler = message -> deliveries.incrementAndGet();
@@ -53,13 +53,13 @@ class SharedConnectionNatsClientTest {
             dispatcher.subscribe(subject, handler);
 
             cancelledBeforeConnect.unsubscribe();
-            shared.attach(first);
+            connectionHolder.attach(first);
             publishAndWaitForDelivery(client, dispatcher);
             assertEquals(2, deliveries.get());
 
-            shared.detach();
+            connectionHolder.detach();
             first.close();
-            shared.attach(replacement);
+            connectionHolder.attach(replacement);
             cancelledAfterSwitch.unsubscribe();
             cancelledAfterSwitch.unsubscribe();
             publishAndWaitForDelivery(client, dispatcher);
@@ -72,9 +72,9 @@ class SharedConnectionNatsClientTest {
         String url = brokerUrl();
         try (Connection first = Nats.connect(url);
              Connection replacement = Nats.connect(url);
-             SharedConnectionNatsClient client = new SharedConnectionNatsClient(shared)) {
-            shared.attach(first);
-            shared.detach();
+             SharedConnectionNatsClient client = new SharedConnectionNatsClient(connectionHolder)) {
+            connectionHolder.attach(first);
+            connectionHolder.detach();
             assertFalse(client.isConnected());
             assertUnavailable(() -> client.publish(subject, new byte[0]));
             assertUnavailable(() -> client.request(subject, new byte[0], Duration.ofSeconds(1)));
@@ -82,7 +82,7 @@ class SharedConnectionNatsClientTest {
             NatsDispatcher dispatcher = client.openDispatcher();
             AtomicInteger deliveries = new AtomicInteger();
             dispatcher.subscribe(subject, message -> deliveries.incrementAndGet());
-            shared.attach(replacement);
+            connectionHolder.attach(replacement);
             publishAndWaitForDelivery(client, dispatcher);
             assertEquals(1, deliveries.get());
         }
@@ -93,15 +93,15 @@ class SharedConnectionNatsClientTest {
         String url = brokerUrl();
         try (Connection first = Nats.connect(url);
              Connection replacement = Nats.connect(url);
-             SharedConnectionNatsClient client = new SharedConnectionNatsClient(shared)) {
-            shared.attach(first);
+             SharedConnectionNatsClient client = new SharedConnectionNatsClient(connectionHolder)) {
+            connectionHolder.attach(first);
             first.close();
             NatsDispatcher dispatcher = client.openDispatcher();
             AtomicInteger deliveries = new AtomicInteger();
             dispatcher.subscribe(subject, message -> deliveries.incrementAndGet());
 
-            shared.detach();
-            shared.attach(replacement);
+            connectionHolder.detach();
+            connectionHolder.attach(replacement);
             publishAndWaitForDelivery(client, dispatcher);
             assertEquals(1, deliveries.get());
         }
@@ -111,8 +111,8 @@ class SharedConnectionNatsClientTest {
     void cancellationAlsoCoversMessagesThatAreAlreadyQueued() throws Exception {
         String url = brokerUrl();
         try (Connection first = Nats.connect(url);
-             SharedConnectionNatsClient client = new SharedConnectionNatsClient(shared)) {
-            shared.attach(first);
+             SharedConnectionNatsClient client = new SharedConnectionNatsClient(connectionHolder)) {
+            connectionHolder.attach(first);
             NatsDispatcher dispatcher = client.openDispatcher();
             CountDownLatch blocked = new CountDownLatch(1);
             CountDownLatch resume = new CountDownLatch(1);
@@ -144,8 +144,8 @@ class SharedConnectionNatsClientTest {
     @Test
     void aPluginCanCancelAfterTheBrokerConnectionHasClosed() throws Exception {
         try (Connection first = Nats.connect(brokerUrl());
-             SharedConnectionNatsClient client = new SharedConnectionNatsClient(shared)) {
-            shared.attach(first);
+             SharedConnectionNatsClient client = new SharedConnectionNatsClient(connectionHolder)) {
+            connectionHolder.attach(first);
             Subscription subscription = client.openDispatcher().subscribe(subject, message -> fail());
             first.close();
             subscription.unsubscribe();

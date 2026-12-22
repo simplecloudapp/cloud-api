@@ -20,8 +20,8 @@ public class GroupEventApiImpl implements GroupEventApi {
 
     private final EventSubscriber eventSubscriber;
 
-    public GroupEventApiImpl(NatsClient nats, String networkId) {
-        this.eventSubscriber = new EventSubscriber(nats.openDispatcher(), networkId, "group", LOGGER);
+    public GroupEventApiImpl(NatsClient natsClient, String networkId) {
+        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "group", LOGGER);
     }
 
     @Override

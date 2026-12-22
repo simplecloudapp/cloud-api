@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class FoliaAdventureActionHandler {
 
     private final JavaPlugin plugin;
-    private final NatsClient nats;
+    private final NatsClient natsClient;
     private final String networkId;
     private final String serverId;
     private final String groupName;
@@ -31,10 +31,10 @@ public final class FoliaAdventureActionHandler {
     private NatsDispatcher dispatcher;
 
     public FoliaAdventureActionHandler(
-            JavaPlugin plugin, NatsClient nats, String networkId, String serverId, String groupName
+            JavaPlugin plugin, NatsClient natsClient, String networkId, String serverId, String groupName
     ) {
         this.plugin = plugin;
-        this.nats = nats;
+        this.natsClient = natsClient;
         this.networkId = networkId;
         this.serverId = serverId;
         this.groupName = groupName;
@@ -45,7 +45,7 @@ public final class FoliaAdventureActionHandler {
             return;
         }
 
-        dispatcher = nats.openDispatcher();
+        dispatcher = natsClient.openDispatcher();
         AdventureActions.subscribeToPlayers(dispatcher, networkId, this::handlePlayerMessage);
         AdventureActions.subscribeToServer(dispatcher, networkId, serverId, this::handleBroadcastMessage);
         AdventureActions.subscribeToGroup(dispatcher, networkId, groupName, this::handleBroadcastMessage);

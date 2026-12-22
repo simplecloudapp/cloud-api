@@ -51,19 +51,19 @@ public class CloudApiVelocityPlugin {
         this.logger = logger;
         this.proxyServer = proxyServer;
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.getNatsClient();
+        NatsClient natsClient = client.getNatsClient();
         String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(nats, networkId, client.getExecutor());
+        this.playerSessionReporter = new PlayerSessionReporter(natsClient, networkId, client.getExecutor());
         this.playerCommandHandler = new PlayerCommandHandler(
-                nats, networkId, client.getExecutor(), new VelocityPlayers(proxyServer)
+                natsClient, networkId, client.getExecutor(), new VelocityPlayers(proxyServer)
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
         this.proxyPresenceResponder = new ProxyPresenceResponder(
-                nats, networkId, serverId, new VelocityPresencePlayers(proxyServer, proxyPresenceTracker)
+                natsClient, networkId, serverId, new VelocityPresencePlayers(proxyServer, proxyPresenceTracker)
         );
-        this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
+        this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
     }
 
     @Subscribe

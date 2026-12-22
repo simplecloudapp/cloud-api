@@ -61,21 +61,21 @@ public class PlayerApiImpl implements PlayerApi {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final String networkId;
-    private final NatsClient nats;
+    private final NatsClient natsClient;
     private final PlayersApi playersApi;
     private final ControllerRequestRunner requestRunner;
     private final PlayerConnector playerConnector;
 
-    public PlayerApiImpl(CloudApiOptions options, NatsClient nats, ApiClient httpClient, Executor executor) {
-        this(options, nats, new PlayersApi(httpClient), executor);
+    public PlayerApiImpl(CloudApiOptions options, NatsClient natsClient, ApiClient httpClient, Executor executor) {
+        this(options, natsClient, new PlayersApi(httpClient), executor);
     }
 
-    PlayerApiImpl(CloudApiOptions options, NatsClient nats, PlayersApi playersApi, Executor executor) {
+    PlayerApiImpl(CloudApiOptions options, NatsClient natsClient, PlayersApi playersApi, Executor executor) {
         this.networkId = options.getNetworkId();
-        this.nats = nats;
+        this.natsClient = natsClient;
         this.playersApi = playersApi;
         this.requestRunner = new ControllerRequestRunner(executor);
-        PlayerProxyClient playerProxyClient = new PlayerProxyClient(nats, networkId);
+        PlayerProxyClient playerProxyClient = new PlayerProxyClient(natsClient, networkId);
         this.playerConnector = new PlayerConnector(networkId, playersApi, playerProxyClient, requestRunner, executor);
     }
 
@@ -130,7 +130,7 @@ public class PlayerApiImpl implements PlayerApi {
 
         List<CloudPlayer> players = new ArrayList<>();
         for (ModelsOnlinePlayerResponse player : response.getPlayers()) {
-            players.add(PlayerHttpMapper.mapPlayer(this, nats, networkId, player));
+            players.add(PlayerHttpMapper.mapPlayer(this, natsClient, networkId, player));
         }
         return players;
     }
@@ -421,7 +421,7 @@ public class PlayerApiImpl implements PlayerApi {
     }
 
     private CloudPlayer toCloudPlayer(ModelsPlayerResponse response) {
-        return PlayerHttpMapper.mapPlayer(this, nats, networkId, response);
+        return PlayerHttpMapper.mapPlayer(this, natsClient, networkId, response);
     }
 
     private Map<String, String> fetchPlayerProperties(UUID uniqueId) throws ApiException {

@@ -10,35 +10,35 @@ import java.util.List;
 /** One client on the shared connection. Closing it ends only its own subscriptions. */
 public final class SharedConnectionNatsClient implements NatsClient, AutoCloseable {
 
-    private final SharedNatsConnection sharedConnection;
+    private final NatsConnectionHolder connectionHolder;
     private final List<NatsDispatcher> dispatchers = new ArrayList<>();
     private volatile boolean closed;
 
-    SharedConnectionNatsClient(SharedNatsConnection sharedConnection) {
-        this.sharedConnection = sharedConnection;
+    SharedConnectionNatsClient(NatsConnectionHolder connectionHolder) {
+        this.connectionHolder = connectionHolder;
     }
 
     @Override
     public boolean isConnected() {
-        return !closed && sharedConnection.isConnected();
+        return !closed && connectionHolder.isConnected();
     }
 
     @Override
     public void publish(String subject, byte[] data) {
         requireOpen();
-        sharedConnection.requireConnection().publish(subject, data);
+        connectionHolder.requireConnection().publish(subject, data);
     }
 
     @Override
     public @Nullable Message request(String subject, byte[] data, Duration timeout) throws InterruptedException {
         requireOpen();
-        return sharedConnection.requireConnection().request(subject, data, timeout);
+        return connectionHolder.requireConnection().request(subject, data, timeout);
     }
 
     @Override
     public synchronized NatsDispatcher openDispatcher() {
         requireOpen();
-        NatsDispatcher dispatcher = sharedConnection.openDispatcher();
+        NatsDispatcher dispatcher = connectionHolder.openDispatcher();
         dispatchers.add(dispatcher);
         return dispatcher;
     }

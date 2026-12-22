@@ -6,24 +6,25 @@ import app.simplecloud.api.web.ApiClient;
 import okhttp3.OkHttpClient;
 
 /**
- * The registry owns the physical connections. Each client configures its own HTTP
- * credentials and timeouts on a client that uses the same pool and dispatcher.
+ * Owns the physical connections that several clients use. {@link SharedConnectionsRegistry} counts those
+ * clients. Each one configures its own HTTP credentials and timeouts on an HTTP client that uses the same
+ * pool and dispatcher.
  */
-final class SharedResources {
+final class SharedConnections {
 
-    final SharedResourcesKey key;
+    final SharedConnectionsKey key;
     int clientCount;
     private final NatsConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
 
-    SharedResources(SharedResourcesKey key) {
+    SharedConnections(SharedConnectionsKey key) {
         this.key = key;
         this.httpClient = new ApiClient().getHttpClient();
         this.natsConnectionManager = new NatsConnectionManager(
                 key.natsUrl(),
                 key.networkId(),
                 key.networkSecret(),
-                key.natsFailoverReconnectAfter()
+                key.replaceNatsConnectionAfter()
         );
         natsConnectionManager.start();
     }

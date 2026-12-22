@@ -32,7 +32,7 @@ public final class NatsConnectionManager {
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(3);
 
     private final String natsUrl;
-    private final SharedNatsConnection sharedConnection;
+    private final NatsConnectionHolder connectionHolder;
     private final NatsConnector connector;
     private final Duration replaceConnectionAfter;
     private final CountDownLatch closeRequest = new CountDownLatch(1);
@@ -51,7 +51,7 @@ public final class NatsConnectionManager {
             Duration replaceConnectionAfter
     ) {
         this.natsUrl = natsUrl;
-        this.sharedConnection = new SharedNatsConnection(natsUrl);
+        this.connectionHolder = new NatsConnectionHolder(natsUrl);
         this.connector = new NatsConnector(natsUrl, networkId, networkSecret);
         this.replaceConnectionAfter = replaceConnectionAfter;
     }
@@ -62,7 +62,7 @@ public final class NatsConnectionManager {
     }
 
     public SharedConnectionNatsClient openClient() {
-        return new SharedConnectionNatsClient(sharedConnection);
+        return new SharedConnectionNatsClient(connectionHolder);
     }
 
     /** Sends what the clients have published, then closes the connection. */
@@ -88,17 +88,17 @@ public final class NatsConnectionManager {
     }
 
     private void connectAndShare() throws InterruptedException {
-        NatsErrorLogger errorLogger = new NatsErrorLogger();
+        NatsErrorListener errorListener = new NatsErrorListener();
         try {
-            Connection connection = connector.connect(errorLogger);
+            Connection connection = connector.connect(errorListener);
             shareUntilLost(connection);
         } catch (AuthenticationException rejectedLogin) {
             reportOutage(rejectedLogin.getMessage());
             awaitCloseRequest(PAUSE_AFTER_REJECTED_LOGIN);
         } catch (IOException failedAttempt) {
-            // jnats tells the reason only to the error logger, on another thread and sometimes late.
+            // jnats tells the reason only to the error listener, on another thread and sometimes late.
             awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
-            reportOutage(errorLogger.getLastConnectionFailure());
+            reportOutage(errorListener.getLastFailureReason());
         } catch (RuntimeException failure) {
             reportOutage(failure.toString());
             awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
@@ -107,11 +107,11 @@ public final class NatsConnectionManager {
 
     private void shareUntilLost(Connection connection) throws InterruptedException {
         try {
-            sharedConnection.attach(connection);
+            connectionHolder.attach(connection);
             reportConnected();
             awaitLoss(connection);
         } finally {
-            sharedConnection.detach();
+            connectionHolder.detach();
             flushIfConnected(connection);
             connection.close();
         }

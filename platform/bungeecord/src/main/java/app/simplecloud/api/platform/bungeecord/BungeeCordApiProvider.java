@@ -32,22 +32,22 @@ public class BungeeCordApiProvider extends Plugin {
     @Override
     public void onEnable() {
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.getNatsClient();
+        NatsClient natsClient = client.getNatsClient();
         String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
 
         // Started first, so that onDisable() can stop it even if a later step here fails.
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
-        this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
+        this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
         heapUsageReporter.start();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(nats, networkId, client.getExecutor());
+        this.playerSessionReporter = new PlayerSessionReporter(natsClient, networkId, client.getExecutor());
         this.playerCommandHandler = new PlayerCommandHandler(
-                nats, networkId, client.getExecutor(), new BungeeCordPlayers(getProxy())
+                natsClient, networkId, client.getExecutor(), new BungeeCordPlayers(getProxy())
         );
         this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
         this.proxyPresenceResponder = new ProxyPresenceResponder(
-                nats, networkId, serverId, new BungeeCordPresencePlayers(getProxy(), proxyPresenceTracker)
+                natsClient, networkId, serverId, new BungeeCordPresencePlayers(getProxy(), proxyPresenceTracker)
         );
 
         this.bungeeAudiences = BungeeAudiences.create(this);

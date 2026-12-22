@@ -13,7 +13,7 @@ import java.util.Set;
 /** Remembers its subscriptions and subscribes them again on every new connection. */
 final class ResubscribingDispatcher implements NatsDispatcher {
 
-    private final SharedNatsConnection sharedConnection;
+    private final NatsConnectionHolder connectionHolder;
     private final Set<NatsSubscription> subscriptions = new LinkedHashSet<>();
     private boolean closed;
 
@@ -21,8 +21,8 @@ final class ResubscribingDispatcher implements NatsDispatcher {
     // Belongs to the connection. It has its own thread, so only the first subscription creates it.
     private @Nullable Dispatcher jnatsDispatcher;
 
-    ResubscribingDispatcher(SharedNatsConnection sharedConnection) {
-        this.sharedConnection = sharedConnection;
+    ResubscribingDispatcher(NatsConnectionHolder connectionHolder) {
+        this.connectionHolder = connectionHolder;
     }
 
     @Override
@@ -59,7 +59,7 @@ final class ResubscribingDispatcher implements NatsDispatcher {
 
     @Override
     public void close() {
-        sharedConnection.remove(this);
+        connectionHolder.remove(this);
         closeAndCancelSubscriptions();
     }
 

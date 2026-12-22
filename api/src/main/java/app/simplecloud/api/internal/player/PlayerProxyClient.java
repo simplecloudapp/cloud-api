@@ -19,11 +19,11 @@ final class PlayerProxyClient {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
-    private final NatsClient nats;
+    private final NatsClient natsClient;
     private final String networkId;
 
-    PlayerProxyClient(NatsClient nats, String networkId) {
-        this.nats = nats;
+    PlayerProxyClient(NatsClient natsClient, String networkId) {
+        this.natsClient = natsClient;
         this.networkId = networkId;
     }
 
@@ -45,7 +45,7 @@ final class PlayerProxyClient {
         String subject = networkId + ".player." + uniqueId + ".connect";
         Message answer;
         try {
-            answer = nats.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
+            answer = natsClient.request(subject, request.toByteArray(), REQUEST_TIMEOUT);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             String message = "The connect for player '" + uniqueId + "' was interrupted; "

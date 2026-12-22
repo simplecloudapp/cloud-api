@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Runs the adventure actions that other servers and proxies send to the players on this server. */
 public class AdventureActionHandler {
 
-    private final NatsClient nats;
+    private final NatsClient natsClient;
     private final String networkId;
     private final PlayerAudiences playerAudiences;
     private final String serverId;
@@ -29,9 +29,9 @@ public class AdventureActionHandler {
     private NatsDispatcher dispatcher;
 
     public AdventureActionHandler(
-            NatsClient nats, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName
+            NatsClient natsClient, String networkId, PlayerAudiences playerAudiences, String serverId, String groupName
     ) {
-        this.nats = nats;
+        this.natsClient = natsClient;
         this.networkId = networkId;
         this.playerAudiences = playerAudiences;
         this.serverId = serverId;
@@ -43,7 +43,7 @@ public class AdventureActionHandler {
             return;
         }
 
-        dispatcher = nats.openDispatcher();
+        dispatcher = natsClient.openDispatcher();
         AdventureActions.subscribeToPlayers(dispatcher, networkId, this::handlePlayerMessage);
         AdventureActions.subscribeToServer(dispatcher, networkId, serverId, this::handleBroadcastMessage);
         AdventureActions.subscribeToGroup(dispatcher, networkId, groupName, this::handleBroadcastMessage);

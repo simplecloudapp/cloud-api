@@ -37,17 +37,17 @@ final class NatsConnector {
         this.networkSecret = networkSecret;
     }
 
-    Connection connect(NatsErrorLogger errorLogger) throws IOException, InterruptedException {
-        return Nats.connect(createOptions(errorLogger));
+    Connection connect(NatsErrorListener errorListener) throws IOException, InterruptedException {
+        return Nats.connect(createOptions(errorListener));
     }
 
-    Options createOptions(NatsErrorLogger errorLogger) {
+    Options createOptions(NatsErrorListener errorListener) {
         return Options.builder()
                 .server(natsUrl)
                 .userInfo(networkId, networkSecret)
                 .inboxPrefix(networkId + "._INBOX")
                 .maxReconnects(-1)
-                .errorListener(errorLogger)
+                .errorListener(errorListener)
                 .executor(executor)
                 .scheduledExecutor(scheduledExecutor)
                 .connectExecutor(executor)

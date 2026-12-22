@@ -19,8 +19,8 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
 
     private final EventSubscriber eventSubscriber;
 
-    public PersistentServerEventApiImpl(NatsClient nats, String networkId) {
-        this.eventSubscriber = new EventSubscriber(nats.openDispatcher(), networkId, "persistent-server", LOGGER);
+    public PersistentServerEventApiImpl(NatsClient natsClient, String networkId) {
+        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "persistent-server", LOGGER);
     }
 
     @Override

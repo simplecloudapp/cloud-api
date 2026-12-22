@@ -21,15 +21,15 @@ import java.util.concurrent.Executor;
  */
 public class PlayerCommandHandler {
 
-    private final NatsClient nats;
+    private final NatsClient natsClient;
     private final String networkId;
     private final Executor executor;
     private final ProxyPlayers proxyPlayers;
 
     private NatsDispatcher requestDispatcher;
 
-    public PlayerCommandHandler(NatsClient nats, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
-        this.nats = nats;
+    public PlayerCommandHandler(NatsClient natsClient, String networkId, Executor executor, ProxyPlayers proxyPlayers) {
+        this.natsClient = natsClient;
         this.networkId = networkId;
         this.executor = executor;
         this.proxyPlayers = proxyPlayers;
@@ -40,7 +40,7 @@ public class PlayerCommandHandler {
             return;
         }
 
-        requestDispatcher = nats.openDispatcher();
+        requestDispatcher = natsClient.openDispatcher();
         requestDispatcher.subscribe(networkId + ".player.*.kick", this::handleKickRequest);
         requestDispatcher.subscribe(networkId + ".player.*.connect", this::handleConnectRequest);
     }
@@ -128,7 +128,7 @@ public class PlayerCommandHandler {
             return;
         }
         try {
-            nats.publish(msg.getReplyTo(), response.toByteArray());
+            natsClient.publish(msg.getReplyTo(), response.toByteArray());
         } catch (Exception ignored) {
         }
     }

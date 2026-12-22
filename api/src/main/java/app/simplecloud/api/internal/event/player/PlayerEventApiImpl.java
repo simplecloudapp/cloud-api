@@ -22,9 +22,9 @@ public class PlayerEventApiImpl implements PlayerEventApi {
     private final EventPlayerFactory playerFactory;
     private final EventSubscriber eventSubscriber;
 
-    public PlayerEventApiImpl(NatsClient nats, String networkId, PlayerApi playerApi) {
-        this.playerFactory = new EventPlayerFactory(playerApi, nats);
-        this.eventSubscriber = new EventSubscriber(nats.openDispatcher(), networkId, "player", LOGGER);
+    public PlayerEventApiImpl(NatsClient natsClient, String networkId, PlayerApi playerApi) {
+        this.playerFactory = new EventPlayerFactory(playerApi, natsClient);
+        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "player", LOGGER);
     }
 
     @Override

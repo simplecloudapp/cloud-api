@@ -22,12 +22,12 @@ public class EventApiImpl implements EventApi {
     private final BlueprintEventApi blueprintEventApi;
     private final PlayerEventApi playerEventApi;
 
-    public EventApiImpl(NatsClient nats, String networkId, PlayerApi playerApi) {
-        this.groupEventApi = new GroupEventApiImpl(nats, networkId);
-        this.serverEventApi = new ServerEventApiImpl(nats, networkId);
-        this.persistentServerEventApi = new PersistentServerEventApiImpl(nats, networkId);
-        this.blueprintEventApi = new BlueprintEventApiImpl(nats, networkId);
-        this.playerEventApi = new PlayerEventApiImpl(nats, networkId, playerApi);
+    public EventApiImpl(NatsClient natsClient, String networkId, PlayerApi playerApi) {
+        this.groupEventApi = new GroupEventApiImpl(natsClient, networkId);
+        this.serverEventApi = new ServerEventApiImpl(natsClient, networkId);
+        this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkId);
+        this.blueprintEventApi = new BlueprintEventApiImpl(natsClient, networkId);
+        this.playerEventApi = new PlayerEventApiImpl(natsClient, networkId, playerApi);
     }
 
     @Override

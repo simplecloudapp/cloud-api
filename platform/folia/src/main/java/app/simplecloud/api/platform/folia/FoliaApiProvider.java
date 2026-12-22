@@ -16,16 +16,16 @@ public class FoliaApiProvider extends JavaPlugin {
     @Override
     public void onEnable() {
         this.client = PlatformClient.open(CloudApiOptions.DEFAULT);
-        NatsClient nats = client.getNatsClient();
+        NatsClient natsClient = client.getNatsClient();
         String networkId = client.getApi().getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
         this.adventureActionHandler = new FoliaAdventureActionHandler(
-                this, nats, networkId, serverId, groupName
+                this, natsClient, networkId, serverId, groupName
         );
         this.adventureActionHandler.start();
-        this.heapUsageReporter = new HeapUsageReporter(nats, networkId, serverId);
+        this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
         this.heapUsageReporter.start();
 
         getLogger().info("SimpleCloud v3 API provider initialized!");

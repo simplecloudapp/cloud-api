@@ -14,8 +14,8 @@ class EventSubscriberTest {
 
     @Test
     void keepsDeliveringEventsAfterDecodeAndHandlerFailures() throws InterruptedException {
-        FakeNatsClient nats = FakeNatsClient.withoutRequests();
-        GroupEventApiImpl groups = new GroupEventApiImpl(nats, "network");
+        FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+        GroupEventApiImpl groups = new GroupEventApiImpl(natsClient, "network");
         List<String> received = new ArrayList<>();
         groups.onCreated(event -> {
             received.add(event.getServerGroupId());
@@ -25,10 +25,10 @@ class EventSubscriberTest {
         });
 
         String subject = "network.event.group.created";
-        nats.deliver(subject, FakeNatsClient.reply(new byte[]{0}));
+        natsClient.deliver(subject, FakeNatsClient.reply(new byte[]{0}));
         for (String id : List.of("lobby", "game")) {
             ServerGroupCreatedEvent event = ServerGroupCreatedEvent.newBuilder().setServerGroupId(id).build();
-            nats.deliver(subject, FakeNatsClient.reply(event.toByteArray()));
+            natsClient.deliver(subject, FakeNatsClient.reply(event.toByteArray()));
         }
 
         assertEquals(List.of("lobby", "game"), received);

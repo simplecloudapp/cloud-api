@@ -40,12 +40,12 @@ public class CloudApiImpl implements CloudApi {
         this.networkId = options.getNetworkId();
         this.resources = resources;
         try {
-            NatsClient nats = resources.getNatsClient();
+            NatsClient natsClient = resources.getNatsClient();
             Executor executor = resources.getExecutor();
             ApiClient apiClient = resources.getApiClient();
             this.cache = resources.getCache();
-            this.playerApi = new PlayerApiImpl(options, nats, apiClient, executor);
-            this.eventApi = new EventApiImpl(nats, networkId, playerApi);
+            this.playerApi = new PlayerApiImpl(options, natsClient, apiClient, executor);
+            this.eventApi = new EventApiImpl(natsClient, networkId, playerApi);
             this.serverApi = new ServerApiImpl(options, cache, apiClient, executor);
 
             OwnedBlueprints ownedBlueprints = new OwnedBlueprints(options, new BlueprintsApi(apiClient));

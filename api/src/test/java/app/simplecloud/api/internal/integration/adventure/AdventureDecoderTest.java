@@ -26,8 +26,8 @@ class AdventureDecoderTest {
 
     private static final Key SOUND_KEY = Key.key("minecraft:block.bell.use");
 
-    private final FakeNatsClient nats = FakeNatsClient.withoutRequests();
-    private final RemoteAudience sender = RemoteAudience.forPlayer(nats, "test-network", UUID.randomUUID());
+    private final FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+    private final RemoteAudience sender = RemoteAudience.forPlayer(natsClient, "test-network", UUID.randomUUID());
 
     @ParameterizedTest
     @EnumSource(value = Sound.Source.class, names = "UI", mode = EnumSource.Mode.EXCLUDE)
@@ -107,6 +107,6 @@ class AdventureDecoderTest {
     }
 
     private byte[] lastSentData() {
-        return nats.published().getLast().getData();
+        return natsClient.published().getLast().getData();
     }
 }

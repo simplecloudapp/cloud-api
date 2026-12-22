@@ -15,18 +15,18 @@ import static app.simplecloud.api.internal.event.player.PlayerEventMapper.toIsoT
 final class EventPlayerFactory {
 
     private final PlayerApi playerApi;
-    private final NatsClient nats;
+    private final NatsClient natsClient;
 
-    EventPlayerFactory(PlayerApi playerApi, NatsClient nats) {
+    EventPlayerFactory(PlayerApi playerApi, NatsClient natsClient) {
         this.playerApi = playerApi;
-        this.nats = nats;
+        this.natsClient = natsClient;
     }
 
     /** Uses {@code onlineByDefault} when the event does not say whether the player is online. */
     CloudPlayer createPlayer(String networkId, PlayerConfig config, boolean onlineByDefault) {
         return new CloudPlayerImpl(
                 playerApi,
-                nats,
+                natsClient,
                 networkId,
                 UUID.fromString(config.getUniqueId()),
                 config.getName(),

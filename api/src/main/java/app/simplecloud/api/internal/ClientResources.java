@@ -29,36 +29,36 @@ final class ClientResources {
 
     private static final Logger LOGGER = Logger.getLogger(ClientResources.class.getName());
 
-    private final SharedResources shared;
+    private final SharedConnections sharedConnections;
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final SharedConnectionNatsClient nats;
+    private final SharedConnectionNatsClient natsClient;
     private final ExecutorService executor;
     private final ApiClient apiClient;
     private final ClosableQueryCache cache;
     private CacheInvalidator cacheInvalidator;
 
     static ClientResources open(CloudApiOptions options) {
-        SharedResources shared = SharedResourceRegistry.acquire(options);
+        SharedConnections sharedConnections = SharedConnectionsRegistry.acquire(options);
         try {
-            return new ClientResources(options, shared);
+            return new ClientResources(options, sharedConnections);
         } catch (RuntimeException | Error failure) {
-            stop("shared connections", () -> SharedResourceRegistry.release(shared));
+            stop("shared connections", () -> SharedConnectionsRegistry.release(sharedConnections));
             throw failure;
         }
     }
 
-    private ClientResources(CloudApiOptions options, SharedResources shared) {
-        this.shared = shared;
-        this.apiClient = ApiClients.create(options, shared.getHttpClient());
+    private ClientResources(CloudApiOptions options, SharedConnections sharedConnections) {
+        this.sharedConnections = sharedConnections;
+        this.apiClient = ApiClients.create(options, sharedConnections.getHttpClient());
         this.cache = options.getCacheConfig().isEnabled()
                 ? new QueryCacheImpl(options.getCacheConfig(), ApiClients.maxRequestDuration(options))
                 : new NoOpQueryCache();
-        this.nats = shared.openNatsClient();
+        this.natsClient = sharedConnections.openNatsClient();
         this.executor = Executors.newVirtualThreadPerTaskExecutor();
     }
 
     NatsClient getNatsClient() {
-        return nats;
+        return natsClient;
     }
 
     Executor getExecutor() {
@@ -89,8 +89,8 @@ final class ClientResources {
         stop("query cache", cache::close);
         // Pending player session reports still need NATS to publish their messages.
         stopExecutor();
-        stop("NATS client", nats::close);
-        stop("shared connections", () -> SharedResourceRegistry.release(shared));
+        stop("NATS client", natsClient::close);
+        stop("shared connections", () -> SharedConnectionsRegistry.release(sharedConnections));
     }
 
     private void stopExecutor() {

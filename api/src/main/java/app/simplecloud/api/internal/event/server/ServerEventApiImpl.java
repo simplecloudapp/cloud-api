@@ -19,8 +19,8 @@ public class ServerEventApiImpl implements ServerEventApi {
 
     private final EventSubscriber eventSubscriber;
 
-    public ServerEventApiImpl(NatsClient nats, String networkId) {
-        this.eventSubscriber = new EventSubscriber(nats.openDispatcher(), networkId, "server", LOGGER);
+    public ServerEventApiImpl(NatsClient natsClient, String networkId) {
+        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "server", LOGGER);
     }
 
     @Override

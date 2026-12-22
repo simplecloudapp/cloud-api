@@ -18,10 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class NatsErrorLoggerTest {
+class NatsErrorListenerTest {
 
     private final RecordedLog defaultLog = RecordedLog.of(ErrorListenerLoggerImpl.class);
-    private final NatsErrorLogger logger = new NatsErrorLogger();
+    private final NatsErrorListener errorListener = new NatsErrorListener();
 
     @AfterEach
     void stopRecording() {
@@ -30,25 +30,25 @@ class NatsErrorLoggerTest {
 
     @Test
     void connectionFailuresDoNotLookLikeErrors() {
-        logger.exceptionOccurred(null, new IOException("Read channel closed."));
-        logger.exceptionOccurred(null, new SocketException("Connection reset"));
-        logger.exceptionOccurred(null, new TimeoutException("connection timed out"));
-        logger.exceptionOccurred(null, new ExecutionException(new IOException("No INFO from the server")));
-        logger.exceptionOccurred(null, new IllegalStateException("Max outgoing Ping count exceeded."));
+        errorListener.exceptionOccurred(null, new IOException("Read channel closed."));
+        errorListener.exceptionOccurred(null, new SocketException("Connection reset"));
+        errorListener.exceptionOccurred(null, new TimeoutException("connection timed out"));
+        errorListener.exceptionOccurred(null, new ExecutionException(new IOException("No INFO from the server")));
+        errorListener.exceptionOccurred(null, new IllegalStateException("Max outgoing Ping count exceeded."));
 
         assertEquals(List.of(), defaultLog.getRecords());
     }
 
     @Test
     void anUnansweredLoginIsDescribedInWords() {
-        logger.exceptionOccurred(null, new TimeoutException());
+        errorListener.exceptionOccurred(null, new TimeoutException());
 
-        assertEquals("the server did not answer in time", logger.getLastConnectionFailure());
+        assertEquals("the server did not answer in time", errorListener.getLastFailureReason());
     }
 
     @Test
     void otherExceptionsKeepTheDefaultLogging() {
-        logger.exceptionOccurred(null, new IllegalStateException("A handler failed"));
+        errorListener.exceptionOccurred(null, new IllegalStateException("A handler failed"));
 
         assertEquals(1, defaultLog.getRecords().size());
         String record = defaultLog.getRecords().getFirst();
@@ -60,24 +60,24 @@ class NatsErrorLoggerTest {
         assumeTrue(NatsServerProcess.isInstalled(), "put nats-server on the PATH to run the server error test");
         try (NatsServerProcess broker = NatsServerProcess.startOnFreePort();
              Connection connection = Nats.connect(broker.getUrl())) {
-            logger.errorOccurred(connection, "Permissions Violation");
+            errorListener.errorOccurred(connection, "Permissions Violation");
             assertEquals(1, defaultLog.getRecords().size());
 
-            logger.errorOccurred(connection, "Stale Connection");
+            errorListener.errorOccurred(connection, "Stale Connection");
             connection.close();
-            logger.errorOccurred(connection, "Authorization Violation");
+            errorListener.errorOccurred(connection, "Authorization Violation");
             assertEquals(1, defaultLog.getRecords().size());
         }
     }
 
     @Test
-    void connectionsUseNetworkInboxesAndTheSimpleCloudLogger() {
+    void connectionsUseNetworkInboxesAndTheSimpleCloudErrorListener() {
         NatsConnector connector = new NatsConnector(
                 "nats://localhost:4222", "network", "secret"
         );
-        Options options = connector.createOptions(logger);
+        Options options = connector.createOptions(errorListener);
 
-        assertSame(logger, options.getErrorListener());
+        assertSame(errorListener, options.getErrorListener());
         assertEquals("network._INBOX.", options.getInboxPrefix());
         connector.shutdown();
     }
@@ -87,7 +87,7 @@ class NatsErrorLoggerTest {
         NatsConnector connector = new NatsConnector(
                 "nats://localhost:4222", "network", "secret"
         );
-        Options options = connector.createOptions(logger);
+        Options options = connector.createOptions(errorListener);
 
         assertTrue(options.getSocketReadTimeoutMillis() > 2 * options.getPingInterval().toMillis());
         connector.shutdown();

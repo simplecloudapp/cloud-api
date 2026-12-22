@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class SharedResourcesTest {
+class SharedConnectionsTest {
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
     private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(30);
@@ -459,8 +459,8 @@ class SharedResourcesTest {
     // The SDK exposes events and requests. Only these lifecycle checks need the underlying objects.
     private static NatsConnectionManager natsConnectionManager(CloudApi api) throws ReflectiveOperationException {
         ClientResources resources = field(api, "resources", ClientResources.class);
-        SharedResources shared = field(resources, "shared", SharedResources.class);
-        return field(shared, "natsConnectionManager", NatsConnectionManager.class);
+        SharedConnections sharedConnections = field(resources, "sharedConnections", SharedConnections.class);
+        return field(sharedConnections, "natsConnectionManager", NatsConnectionManager.class);
     }
 
     private static boolean isShutDown(NatsConnectionManager manager) throws ReflectiveOperationException {
@@ -468,8 +468,8 @@ class SharedResourcesTest {
     }
 
     private static Connection currentBrokerConnection(NatsConnectionManager manager) throws ReflectiveOperationException {
-        Object connection = field(manager, "sharedConnection", Object.class);
-        return field(connection, "currentConnection", Connection.class);
+        Object connectionHolder = field(manager, "connectionHolder", Object.class);
+        return field(connectionHolder, "currentConnection", Connection.class);
     }
 
     private static Map<?, ?> brokerDispatchers(Connection broker) throws ReflectiveOperationException {
@@ -477,9 +477,9 @@ class SharedResourcesTest {
     }
 
     private static int dispatcherCount(NatsConnectionManager manager) throws ReflectiveOperationException {
-        Object connection = field(manager, "sharedConnection", Object.class);
-        synchronized (connection) {
-            return field(connection, "dispatchers", Set.class).size();
+        Object connectionHolder = field(manager, "connectionHolder", Object.class);
+        synchronized (connectionHolder) {
+            return field(connectionHolder, "dispatchers", Set.class).size();
         }
     }
 

@@ -17,8 +17,8 @@ public class BlueprintEventApiImpl implements BlueprintEventApi {
 
     private final EventSubscriber eventSubscriber;
 
-    public BlueprintEventApiImpl(NatsClient nats, String networkId) {
-        this.eventSubscriber = new EventSubscriber(nats.openDispatcher(), networkId, "blueprint", LOGGER);
+    public BlueprintEventApiImpl(NatsClient natsClient, String networkId) {
+        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "blueprint", LOGGER);
     }
 
     @Override

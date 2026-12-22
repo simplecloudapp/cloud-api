@@ -27,20 +27,20 @@ public class RemoteAudience implements Audience {
 
     private static final Map<BossBar, String> BOSS_BAR_IDS = Collections.synchronizedMap(new WeakHashMap<>());
 
-    private final NatsClient nats;
+    private final NatsClient natsClient;
     private final String subjectPrefix;
 
-    private RemoteAudience(NatsClient nats, String subjectPrefix) {
-        this.nats = nats;
+    private RemoteAudience(NatsClient natsClient, String subjectPrefix) {
+        this.natsClient = natsClient;
         this.subjectPrefix = subjectPrefix;
     }
 
-    public static RemoteAudience forPlayer(NatsClient nats, String networkId, UUID playerId) {
-        return new RemoteAudience(nats, networkId + ".adventure.player." + playerId + ".");
+    public static RemoteAudience forPlayer(NatsClient natsClient, String networkId, UUID playerId) {
+        return new RemoteAudience(natsClient, networkId + ".adventure.player." + playerId + ".");
     }
 
     private void publish(String action, byte[] data) {
-        nats.publish(subjectPrefix + action, data);
+        natsClient.publish(subjectPrefix + action, data);
     }
 
     private AdventureComponent serialize(Component component) {
