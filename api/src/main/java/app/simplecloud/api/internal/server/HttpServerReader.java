@@ -55,6 +55,32 @@ final class HttpServerReader {
         return null;
     }
 
+    @Nullable Server findServerByNumericalId(String groupName, int numericalId) throws ApiException {
+        ModelsListServersResponse response = serversApi.listServers(
+                networkId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                String.valueOf(groupName),
+                null,
+                String.valueOf(numericalId),
+                null,
+                null,
+                null,
+                null
+        );
+        for (ModelsServerSummary summary : extractSummaries(response)) {
+            Server server = new ServerImpl(summary);
+            if (server.getNumericalId() == numericalId) {
+                return server;
+            }
+        }
+        return null;
+    }
+
     private static List<ModelsServerSummary> extractSummaries(ModelsListServersResponse response) {
         List<ModelsServerSummary> servers = response.getServers();
         return servers != null ? servers : List.of();
@@ -65,6 +91,6 @@ final class HttpServerReader {
         if (values == null || values.isEmpty()) {
             return null;
         }
-        return values.stream().map(Object::toString).collect(Collectors.joining(","));
+        return values.stream().map(String::valueOf).collect(Collectors.joining(","));
     }
 }

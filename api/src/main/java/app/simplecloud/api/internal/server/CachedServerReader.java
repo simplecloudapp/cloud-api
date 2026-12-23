@@ -1,11 +1,11 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.cache.QueryCache;
+import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.cache.RetryingLookups;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.server.Server;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
@@ -29,11 +29,11 @@ final class CachedServerReader {
     }
 
     CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        ServerListRequest request = ServerListRequest.withNumericalId(groupName, numericalId);
+        QueryKey cacheKey = ServerCacheKeys.byNumericalId(groupName, numericalId);
         return RetryingLookups.findOne(
                 cache,
-                request.cacheKey(),
-                () -> requestServerByNumericalId(request, numericalId)
+                cacheKey,
+                () -> requestServerByNumericalId(groupName, numericalId)
         );
     }
 
@@ -48,20 +48,11 @@ final class CachedServerReader {
         return requestRunner.call(() -> httpServerReader.findServerById(id));
     }
 
-    private CompletableFuture<Server> requestServerByNumericalId(ServerListRequest request, int numericalId) {
-        return requestServers(request).thenApply(servers -> selectByNumericalId(servers, numericalId));
+    private CompletableFuture<Server> requestServerByNumericalId(String groupName, int numericalId) {
+        return requestRunner.call(() -> httpServerReader.findServerByNumericalId(groupName, numericalId));
     }
 
     private CompletableFuture<List<Server>> requestServers(ServerListRequest request) {
         return requestRunner.call(() -> httpServerReader.listServers(request));
-    }
-
-    private static @Nullable Server selectByNumericalId(List<Server> servers, int numericalId) {
-        for (Server server : servers) {
-            if (server.getNumericalId() == numericalId) {
-                return server;
-            }
-        }
-        return null;
     }
 }

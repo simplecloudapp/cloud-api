@@ -32,7 +32,7 @@ record ServerListRequest(
 
     static ServerListRequest capture(@Nullable ServerQuery query) {
         if (query == null) {
-            return limitedTo(ServerCacheKeys.unfilteredList(), null, null);
+            return limitedTo(ServerCacheKeys.unfilteredList(), null);
         }
 
         return new ServerListRequest(
@@ -52,20 +52,11 @@ record ServerListRequest(
 
     static ServerListRequest inGroup(String groupName) {
         QueryKey cacheKey = ServerCacheKeys.byGroupName(groupName);
-        return limitedTo(cacheKey, Collections.singletonList(groupName), null);
+        return limitedTo(cacheKey, Collections.singletonList(groupName));
     }
 
-    static ServerListRequest withNumericalId(String groupName, int numericalId) {
-        QueryKey cacheKey = ServerCacheKeys.byNumericalId(groupName, numericalId);
-        return limitedTo(cacheKey, Collections.singletonList(groupName), List.of(numericalId));
-    }
-
-    private static ServerListRequest limitedTo(
-            QueryKey cacheKey,
-            @Nullable List<String> groupNames,
-            @Nullable List<Integer> numericalIds
-    ) {
-        return new ServerListRequest(cacheKey, null, null, null, null, null, groupNames, null, numericalIds, null, null);
+    private static ServerListRequest limitedTo(QueryKey cacheKey, @Nullable List<String> groupNames) {
+        return new ServerListRequest(cacheKey, null, null, null, null, null, groupNames, null, null, null, null);
     }
 
     /** Returns whether the filters name exactly one server, by its group name and numerical ID. */
