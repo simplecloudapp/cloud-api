@@ -79,7 +79,7 @@ public class PlayerSessionReporter {
             }
         } catch (Exception failure) {
             restoreInterrupt(failure);
-            String message = "Failed to disconnect player " + playerId + ": " + failure.getMessage();
+            String message = "Failed to report the disconnect of player " + playerId + ": " + failure.getMessage();
             throw new CompletionException(message, failure);
         }
     }
@@ -97,7 +97,7 @@ public class PlayerSessionReporter {
             }
         } catch (Exception failure) {
             restoreInterrupt(failure);
-            String message = "Failed to switch player " + playerId + " to server " + newServerName + ": "
+            String message = "Failed to report the switch of player " + playerId + " to server " + newServerName + ": "
                     + failure.getMessage();
             throw new CompletionException(message, failure);
         }

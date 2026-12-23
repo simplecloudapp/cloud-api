@@ -28,7 +28,7 @@ public interface LuckPermsSynchronizer {
     };
 
     /**
-     * Starts synchronization after the controller acknowledges this player's login.
+     * Starts synchronization for a player. Call it only once the controller has accepted the login.
      */
     void startSynchronizing(UUID playerId);
 

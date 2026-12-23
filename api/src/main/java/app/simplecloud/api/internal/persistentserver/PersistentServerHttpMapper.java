@@ -23,7 +23,7 @@ final class PersistentServerHttpMapper {
     }
 
     /**
-     * Maps the requested source. An inline blueprint has no ID yet, so its source replaces this one later.
+     * Maps the whole request. An inline blueprint has no ID yet, so the caller sets the source later.
      */
     static ModelsCreatePersistentServerRequest mapCreateRequest(
             CreatePersistentServerRequest request,

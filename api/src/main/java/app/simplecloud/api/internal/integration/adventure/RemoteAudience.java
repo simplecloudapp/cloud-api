@@ -20,8 +20,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * An Adventure Audience implementation that sends all actions via NATS
- * to be handled by the target (player, server, or group).
+ * A player on another server. Every action goes over NATS to the server that holds the player.
  */
 public class RemoteAudience implements Audience {
 
