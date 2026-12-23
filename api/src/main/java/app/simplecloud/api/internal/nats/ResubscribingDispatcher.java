@@ -17,8 +17,7 @@ final class ResubscribingDispatcher implements NatsDispatcher {
     private final Set<NatsSubscription> subscriptions = new LinkedHashSet<>();
     private boolean closed;
 
-    // Changed under this object's lock. Handlers read it without the lock.
-    private volatile @Nullable Connection connection;
+    private @Nullable Connection connection;
     // Belongs to the connection. It has its own thread, so only the first subscription creates it.
     private @Nullable Dispatcher jnatsDispatcher;
 
@@ -48,7 +47,7 @@ final class ResubscribingDispatcher implements NatsDispatcher {
 
     synchronized void attach(Connection newConnection) {
         connection = newConnection;
-        // A detach() on a full heap may have failed before it reached this dispatcher.
+        // The last detach() can have failed on a full heap.
         jnatsDispatcher = null;
         for (NatsSubscription subscription : subscriptions) {
             startReceiving(subscription);
@@ -58,10 +57,6 @@ final class ResubscribingDispatcher implements NatsDispatcher {
     synchronized void detach() {
         connection = null;
         jnatsDispatcher = null;
-    }
-
-    boolean isAttachedTo(Connection candidate) {
-        return connection == candidate;
     }
 
     @Override
@@ -77,17 +72,9 @@ final class ResubscribingDispatcher implements NatsDispatcher {
         }
         subscriptions.clear();
         if (isReceiving()) {
-            closeJnatsDispatcher();
+            connection.closeDispatcher(jnatsDispatcher);
         }
         detach();
-    }
-
-    private void closeJnatsDispatcher() {
-        try {
-            connection.closeDispatcher(jnatsDispatcher);
-        } catch (IllegalStateException | IllegalArgumentException alreadyClosed) {
-            // jnats is closing the connection by itself, and closes its dispatchers first.
-        }
     }
 
     private void startReceiving(NatsSubscription subscription) {

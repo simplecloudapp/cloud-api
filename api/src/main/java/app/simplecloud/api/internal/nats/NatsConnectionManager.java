@@ -78,7 +78,7 @@ public final class NatsConnectionManager {
     private void keepConnected() {
         try {
             while (!closeRequested) {
-                connectAndShareOrPause();
+                tryToConnectAndShare();
             }
         } catch (InterruptedException e) {
             LOGGER.log(Level.SEVERE, "The NATS connection thread was interrupted; NATS stays down", e);
@@ -88,10 +88,10 @@ public final class NatsConnectionManager {
     }
 
     /**
-     * On a full heap, even the handling of a failed attempt can fail. This thread must survive that, because
-     * nothing else opens a connection again. It logs nothing here because logging can be what failed.
+     * Survives every failure, because no other thread opens a connection again. connectAndShare() already logs
+     * its failures. One that arrives here comes from the logging itself, for example on a full heap.
      */
-    private void connectAndShareOrPause() throws InterruptedException {
+    private void tryToConnectAndShare() throws InterruptedException {
         try {
             connectAndShare();
         } catch (RuntimeException | Error ignored) {
@@ -150,19 +150,17 @@ public final class NatsConnectionManager {
             }
             if (status == Status.CONNECTED) {
                 lastConnectedNanos = System.nanoTime();
-            } else {
-                Duration downtime = Duration.ofNanos(System.nanoTime() - lastConnectedNanos);
-                if (isTooLong(downtime)) {
-                    reportOutage("the connection was down for " + downtime.toSeconds() + " seconds");
-                    return;
-                }
+            } else if (isDownTooLong(lastConnectedNanos)) {
+                reportOutage("the connection was down for " + replaceConnectionAfter.toSeconds() + " seconds");
+                return;
             }
             awaitCloseRequest(CHECK_INTERVAL);
         }
     }
 
-    private boolean isTooLong(Duration downtime) {
+    private boolean isDownTooLong(long lastConnectedNanos) {
         boolean replacesLostConnections = replaceConnectionAfter.isPositive();
+        Duration downtime = Duration.ofNanos(System.nanoTime() - lastConnectedNanos);
         return replacesLostConnections && downtime.compareTo(replaceConnectionAfter) >= 0;
     }
 

@@ -6,10 +6,7 @@ import io.nats.client.Message;
 import io.nats.client.MessageHandler;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * One handler on one subject. Once it is cancelled or its connection is replaced, it also drops the messages
- * that jnats has already queued.
- */
+/** One handler on one subject. Once cancelled, it also drops the messages that jnats has already queued. */
 final class NatsSubscription implements Subscription {
 
     private final String subject;
@@ -44,7 +41,7 @@ final class NatsSubscription implements Subscription {
     }
 
     private void deliver(Message message) throws InterruptedException {
-        if (!cancelled && dispatcher.isAttachedTo(message.getConnection())) {
+        if (!cancelled) {
             handler.onMessage(message);
         }
     }
