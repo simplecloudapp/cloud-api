@@ -7,7 +7,7 @@ import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.server.ServerQuery;
@@ -137,7 +137,7 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties) {
-        Map<String, Object> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, Object> submittedProperties = CollectionCopies.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ModelsPatchPropertiesResponse response = serversApi.patchServerProperties(networkId, id, request);
@@ -148,7 +148,7 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys) {
-        List<String> submittedKeys = SubmittedCollections.copyList(keys);
+        List<String> submittedKeys = CollectionCopies.copyList(keys);
         return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ModelsDeletePropertiesResponse response = serversApi.deleteServerProperties(networkId, id, request);

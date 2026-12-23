@@ -55,20 +55,20 @@ public class PlayerConnectionListener implements Listener {
         ProxiedPlayer player = event.getPlayer();
         playerSessions.start(player.getUniqueId());
 
-        CompletableFuture<Void> login = logIn(player);
+        CompletableFuture<Void> loginCompletion = logIn(player);
         // Keep the initial backend connection behind the login at the controller.
         event.registerIntent(plugin);
         // The wait ends on a copy, so a login failure after it is still logged.
         CompletableFuture<Void> loginOrTimeout =
-                login.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
+                loginCompletion.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
         loginOrTimeout.whenComplete((ignored, failure) -> event.completeIntent(plugin));
     }
 
     private CompletableFuture<Void> logIn(ProxiedPlayer player) {
         PlayerLogin login = toPlayerLogin(player);
         CompletableFuture<String> loginReport = playerSessionReporter.reportLogin(login);
-        CompletableFuture<Void> loginCompleted = loginReport.thenAccept(sessionId -> completeLogin(player, sessionId));
-        return loginCompleted.exceptionally(failure -> {
+        CompletableFuture<Void> loginCompletion = loginReport.thenAccept(sessionId -> completeLogin(player, sessionId));
+        return loginCompletion.exceptionally(failure -> {
             logger.warning("Login failed for " + player.getName() + ": " + failure.getMessage());
             return null;
         });

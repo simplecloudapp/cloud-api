@@ -10,7 +10,7 @@ import java.util.logging.Logger;
 /** Warns about empty server lists while {@code SIMPLECLOUD_CLOUD_API_DEBUG} is on. */
 final class EmptyServerListLog {
 
-    private static final Logger LOGGER = Logger.getLogger(ServerApiImpl.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(EmptyServerListLog.class.getName());
 
     private final CloudApiOptions options;
 

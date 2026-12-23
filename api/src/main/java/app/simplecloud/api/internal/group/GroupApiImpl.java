@@ -17,7 +17,7 @@ import app.simplecloud.api.internal.config.RequestDefaults;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
@@ -183,7 +183,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> updateGroupProperties(String id, Map<String, Object> properties) {
-        Map<String, Object> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, Object> submittedProperties = CollectionCopies.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(networkId, id, request);
@@ -194,7 +194,7 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Map<String, Object>> deleteGroupProperties(String id, List<String> keys) {
-        List<String> submittedKeys = SubmittedCollections.copyList(keys);
+        List<String> submittedKeys = CollectionCopies.copyList(keys);
         return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(networkId, id, request);

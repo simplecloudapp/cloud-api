@@ -4,7 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.event.EventApi;
 import app.simplecloud.api.internal.cache.CacheInvalidator;
-import app.simplecloud.api.internal.cache.ClosableQueryCache;
+import app.simplecloud.api.internal.cache.CloseableQueryCache;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.nats.NatsClient;
@@ -34,7 +34,7 @@ final class ClientResources {
     private final SharedConnectionNatsClient natsClient;
     private final ExecutorService executor;
     private final ApiClient apiClient;
-    private final ClosableQueryCache cache;
+    private final CloseableQueryCache cache;
     private CacheInvalidator cacheInvalidator;
 
     static ClientResources open(CloudApiOptions options) {

@@ -11,7 +11,7 @@ import org.bukkit.entity.Player;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Runs the adventure actions that other servers and proxies send to the players on this server. */
+/** Receives the adventure actions for players on this server and runs each one on its player. */
 final class PaperAdventureActionHandler {
 
     private final NatsClient natsClient;

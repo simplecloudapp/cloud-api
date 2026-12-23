@@ -6,7 +6,7 @@ import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectTarget;
@@ -232,7 +232,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> setPlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        Map<String, String> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, String> submittedProperties = CollectionCopies.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
             request.setProperties(submittedProperties);
@@ -248,7 +248,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> updatePlayerProperties(UUID uniqueId, Map<String, String> properties) {
-        Map<String, String> submittedProperties = SubmittedCollections.copyMap(properties);
+        Map<String, String> submittedProperties = CollectionCopies.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsUpdatePlayerPropertiesRequest request = new ModelsUpdatePlayerPropertiesRequest();
             request.setProperties(submittedProperties);
@@ -264,7 +264,7 @@ public class PlayerApiImpl implements PlayerApi {
 
     @Override
     public CompletableFuture<Map<String, String>> deletePlayerProperties(UUID uniqueId, List<String> keys) {
-        List<String> submittedKeys = SubmittedCollections.copyList(keys);
+        List<String> submittedKeys = CollectionCopies.copyList(keys);
         return requestRunner.call(() -> {
             ModelsDeletePlayerPropertiesRequest request = new ModelsDeletePlayerPropertiesRequest();
             request.setKeys(submittedKeys);

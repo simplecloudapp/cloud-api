@@ -35,25 +35,25 @@ public class PlayerSessionReporter {
      * valid reply is received.
      */
     public CompletableFuture<String> reportLogin(PlayerLogin login) {
-        return CompletableFuture.supplyAsync(() -> sendLogin(login), executor);
+        return CompletableFuture.supplyAsync(() -> requestLogin(login), executor);
     }
 
     /** Fails the future if the controller rejects the request or no valid reply is received. */
     public CompletableFuture<Void> reportDisconnect(UUID playerId) {
-        return CompletableFuture.runAsync(() -> sendDisconnect(playerId), executor);
+        return CompletableFuture.runAsync(() -> requestDisconnect(playerId), executor);
     }
 
     /** Fails the future if the controller rejects the request or no valid reply is received. */
     public CompletableFuture<Void> reportServerSwitch(UUID playerId, String newServerName) {
-        return CompletableFuture.runAsync(() -> sendServerSwitch(playerId, newServerName), executor);
+        return CompletableFuture.runAsync(() -> requestServerSwitch(playerId, newServerName), executor);
     }
 
     /** Fails the future if no reply is received. */
     public CompletableFuture<Void> reportClientSettings(String sessionId, PlayerClientSettings settings) {
-        return CompletableFuture.runAsync(() -> sendClientSettings(sessionId, settings), executor);
+        return CompletableFuture.runAsync(() -> requestClientSettings(sessionId, settings), executor);
     }
 
-    private String sendLogin(PlayerLogin login) {
+    private String requestLogin(PlayerLogin login) {
         try {
             byte[] reply = request("login", toLoginRequest(login));
             PlayerLoginResponse response = PlayerLoginResponse.parseFrom(reply);
@@ -67,7 +67,7 @@ public class PlayerSessionReporter {
         }
     }
 
-    private void sendDisconnect(UUID playerId) {
+    private void requestDisconnect(UUID playerId) {
         try {
             PlayerDisconnectRequest request = PlayerDisconnectRequest.newBuilder()
                     .setPlayerId(playerId.toString())
@@ -84,7 +84,7 @@ public class PlayerSessionReporter {
         }
     }
 
-    private void sendServerSwitch(UUID playerId, String newServerName) {
+    private void requestServerSwitch(UUID playerId, String newServerName) {
         try {
             PlayerServerSwitchRequest request = PlayerServerSwitchRequest.newBuilder()
                     .setPlayerId(playerId.toString())
@@ -103,7 +103,7 @@ public class PlayerSessionReporter {
         }
     }
 
-    private void sendClientSettings(String sessionId, PlayerClientSettings settings) {
+    private void requestClientSettings(String sessionId, PlayerClientSettings settings) {
         try {
             request("settings", toClientSettingsRequest(sessionId, settings));
         } catch (Exception failure) {

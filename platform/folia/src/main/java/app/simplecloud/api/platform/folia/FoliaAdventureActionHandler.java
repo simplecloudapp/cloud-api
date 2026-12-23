@@ -14,8 +14,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Runs the adventure actions that other servers and proxies send to the players on this server. Folia has no
- * main thread, so each action runs on the thread of its player.
+ * Receives the adventure actions for players on this server and runs each one on its player. Folia has no main
+ * thread, so each action runs on the thread of its player.
  */
 public final class FoliaAdventureActionHandler {
 

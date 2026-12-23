@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-class SubmittedCollectionsTest {
+class CollectionCopiesTest {
 
     @Test
     void mapCopy_keepsOrderNullsAndTheValuesThemselves() {
@@ -21,7 +21,7 @@ class SubmittedCollectionsTest {
         original.put(null, "value");
         original.put("a", null);
 
-        Map<String, Object> copy = SubmittedCollections.copyMap(original);
+        Map<String, Object> copy = CollectionCopies.copyMap(original);
         original.clear();
 
         assertEquals(Arrays.asList("z", null, "a"), new ArrayList<>(copy.keySet()));
@@ -31,7 +31,7 @@ class SubmittedCollectionsTest {
 
     @Test
     void missingCollection_staysNull() {
-        assertNull(SubmittedCollections.copyMap(null));
-        assertNull(SubmittedCollections.copyList(null));
+        assertNull(CollectionCopies.copyMap(null));
+        assertNull(CollectionCopies.copyList(null));
     }
 }

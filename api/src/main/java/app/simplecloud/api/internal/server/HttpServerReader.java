@@ -56,6 +56,8 @@ final class HttpServerReader {
     }
 
     @Nullable Server findServerByNumericalId(String groupName, int numericalId) throws ApiException {
+        // A null filter would be left out, and the controller would search all groups.
+        String groupNameFilter = String.valueOf(groupName);
         ModelsListServersResponse response = serversApi.listServers(
                 networkId,
                 null,
@@ -64,7 +66,7 @@ final class HttpServerReader {
                 null,
                 null,
                 null,
-                String.valueOf(groupName),
+                groupNameFilter,
                 null,
                 String.valueOf(numericalId),
                 null,

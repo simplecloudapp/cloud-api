@@ -6,7 +6,10 @@ import app.simplecloud.api.internal.nats.NatsDispatcher;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/** Each event API has its own dispatcher so a slow handler only delays events in its category. */
+/**
+ * Subscribes handlers to the events of one category, such as "server". Each category has its own dispatcher,
+ * so a slow handler only delays events of its own category.
+ */
 public final class EventSubscriber {
 
     private final NatsDispatcher dispatcher;

@@ -19,7 +19,7 @@ import java.util.logging.Logger;
 /**
  * Caffeine-backed implementation of QueryCache with stale-while-revalidate semantics.
  */
-public class QueryCacheImpl implements ClosableQueryCache {
+public class QueryCacheImpl implements CloseableQueryCache {
 
     private static final Logger LOGGER = Logger.getLogger(QueryCacheImpl.class.getName());
     private static final Duration DEFAULT_IN_FLIGHT_TIMEOUT = Duration.ofSeconds(30);

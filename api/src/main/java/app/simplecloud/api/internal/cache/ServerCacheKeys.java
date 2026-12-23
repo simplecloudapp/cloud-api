@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.server.ServerQuery;
 
 import java.util.List;
@@ -40,14 +40,14 @@ public final class ServerCacheKeys {
     /** Copies the lists of the query, because the key hashes them once. */
     public static QueryKey byQuery(ServerQuery query) {
         return QueryKey.of("servers", "query",
-                SubmittedCollections.copyFilter(query.getServerGroupIds()),
-                SubmittedCollections.copyFilter(query.getStates()),
+                CollectionCopies.copyFilter(query.getServerGroupIds()),
+                CollectionCopies.copyFilter(query.getStates()),
                 query.getServerhostId(),
                 query.getPersistentServerId(),
-                SubmittedCollections.copyFilter(query.getServerGroupTypes()),
-                SubmittedCollections.copyFilter(query.getServerGroupNames()),
-                SubmittedCollections.copyFilter(query.getServerGroupTags()),
-                SubmittedCollections.copyFilter(query.getNumericalIds()),
+                CollectionCopies.copyFilter(query.getServerGroupTypes()),
+                CollectionCopies.copyFilter(query.getServerGroupNames()),
+                CollectionCopies.copyFilter(query.getServerGroupTags()),
+                CollectionCopies.copyFilter(query.getNumericalIds()),
                 query.getSortBy(),
                 query.getSortOrder()
         );

@@ -3,7 +3,7 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
-import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
@@ -37,14 +37,14 @@ record ServerListRequest(
 
         return new ServerListRequest(
                 ServerCacheKeys.byQuery(query),
-                SubmittedCollections.copyFilter(query.getServerGroupIds()),
-                SubmittedCollections.copyFilter(query.getStates()),
+                CollectionCopies.copyFilter(query.getServerGroupIds()),
+                CollectionCopies.copyFilter(query.getStates()),
                 query.getServerhostId(),
                 query.getPersistentServerId(),
-                SubmittedCollections.copyFilter(query.getServerGroupTypes()),
-                SubmittedCollections.copyFilter(query.getServerGroupNames()),
-                SubmittedCollections.copyFilter(query.getServerGroupTags()),
-                SubmittedCollections.copyFilter(query.getNumericalIds()),
+                CollectionCopies.copyFilter(query.getServerGroupTypes()),
+                CollectionCopies.copyFilter(query.getServerGroupNames()),
+                CollectionCopies.copyFilter(query.getServerGroupTags()),
+                CollectionCopies.copyFilter(query.getNumericalIds()),
                 query.getSortBy(),
                 query.getSortOrder()
         );

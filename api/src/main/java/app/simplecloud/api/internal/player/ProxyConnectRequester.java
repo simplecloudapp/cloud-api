@@ -35,13 +35,13 @@ final class ProxyConnectRequester {
                 .setPlayerId(uniqueId.toString())
                 .setServerName(registeredServerName)
                 .build();
-        Message answer = sendConnect(uniqueId, request);
+        Message answer = requestAnswer(uniqueId, request);
         ConnectPlayerResponse response = parseConnectAnswer(answer);
         ConnectStatus status = toConnectStatus(response);
         return ConnectOutcome.of(status, null);
     }
 
-    private Message sendConnect(UUID uniqueId, ConnectPlayerRequest request) {
+    private Message requestAnswer(UUID uniqueId, ConnectPlayerRequest request) {
         String subject = networkId + ".player." + uniqueId + ".connect";
         Message answer;
         try {

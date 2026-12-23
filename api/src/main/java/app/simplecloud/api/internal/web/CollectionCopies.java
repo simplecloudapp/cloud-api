@@ -11,9 +11,9 @@ import java.util.Map;
  * Copies a caller's map or list when the caller submits a request, so that changes made while the
  * request waits for its executor are not sent. Only the collection is copied, not the values in it.
  */
-public final class SubmittedCollections {
+public final class CollectionCopies {
 
-    private SubmittedCollections() {
+    private CollectionCopies() {
     }
 
     // Not Map.copyOf(): it rejects nulls and loses the order.

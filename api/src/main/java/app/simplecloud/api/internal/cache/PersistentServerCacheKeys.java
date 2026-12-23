@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.cache;
 
 import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.web.SubmittedCollections;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 
 import java.util.List;
@@ -43,7 +43,7 @@ public final class PersistentServerCacheKeys {
         return QueryKey.of("persistentServers", "query",
                 query.getActive(),
                 query.getServerhostId(),
-                SubmittedCollections.copyFilter(query.getTags()),
+                CollectionCopies.copyFilter(query.getTags()),
                 query.getLimit()
         );
     }
