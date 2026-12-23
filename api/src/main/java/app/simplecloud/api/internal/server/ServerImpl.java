@@ -1,132 +1,36 @@
 package app.simplecloud.api.internal.server;
 
-import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
-import app.simplecloud.api.internal.ProtoEnumMapper;
-import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
-import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
-import app.simplecloud.api.web.models.ModelsServerGroupInfo;
+import app.simplecloud.api.base.ServerBase;
 import app.simplecloud.api.web.models.ModelsServerSummary;
-import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
-import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.Map;
 
 public class ServerImpl implements Server {
-    private final String serverId;
-    private final String networkId;
-    private final String serverGroupId;
-    private final String persistentServerId;
-    private final String serverhostId;
-    private final Integer numericalId;
-    private final String ip;
-    private final Integer port;
-    private final Integer minMemory;
-    private final Integer maxMemory;
-    private final Integer maxPlayers;
-    private final Integer playerCount;
-    private final Double cpuUsage;
-    private final Double memoryUsage;
-    private final ServerState state;
-    private final Map<String, Object> properties;
-    private final Group group;
-    private final PersistentServer persistentServer;
-    private final String createdAt;
-    private final String updatedAt;
-    private final String lastActivity;
+    private final ModelsServerSummary delegate;
+    private Blueprint blueprint;
+    private Group group;
+    private PersistentServer persistentServer;
 
-    public ServerImpl(ModelsServerSummary summary) {
-        this.serverId = summary.getServerId();
-        this.networkId = summary.getNetworkId();
-        this.serverGroupId = summary.getServerGroupId();
-        this.persistentServerId = summary.getPersistentServerId();
-        this.serverhostId = summary.getServerhostId();
-        this.numericalId = summary.getNumericalId();
-        this.ip = summary.getIp();
-        this.port = summary.getPort();
-        this.minMemory = summary.getMinMemory();
-        this.maxMemory = summary.getMaxMemory();
-        this.maxPlayers = summary.getMaxPlayers();
-        this.playerCount = summary.getPlayerCount();
-        this.cpuUsage = toDouble(summary.getCpuUsage());
-        this.memoryUsage = toDouble(summary.getMemoryUsage());
-        this.state = mapState(summary.getState());
-        this.properties = summary.getProperties();
-        this.group = mapGroup(summary.getServerGroup());
-        this.persistentServer = mapPersistentServer(summary.getPersistentServer());
-        this.createdAt = summary.getCreatedAt();
-        this.updatedAt = summary.getUpdatedAt();
-        this.lastActivity = summary.getLastActivity();
+    public ServerImpl(ModelsServerSummary delegate) {
+        this.delegate = delegate;
     }
 
-    /**
-     * Creates the server carried by a server event. Events do not say when the server was created,
-     * so both timestamps are the event time.
-     */
-    public ServerImpl(
-            String networkId,
-            String serverId,
-            String serverGroupId,
-            String persistentServerId,
-            @Nullable BaseServerConfig config,
-            @Nullable ServerRuntimeInfo runtimeInfo,
-            @Nullable build.buf.gen.simplecloud.controller.v2.ServerState state,
-            @Nullable Group group,
-            @Nullable PersistentServer persistentServer,
-            String eventTime
-    ) {
-        this.networkId = networkId;
-        this.serverId = serverId;
-        this.serverGroupId = blankToNull(serverGroupId);
-        this.persistentServerId = blankToNull(persistentServerId);
-
-        if (config != null) {
-            this.minMemory = config.getMinMemory();
-            this.maxMemory = config.getMaxMemory();
-            this.maxPlayers = EventConfigMapper.selectMaxPlayers(config, runtimeInfo);
-            this.properties = EventConfigMapper.mapProperties(config);
-        } else {
-            this.minMemory = null;
-            this.maxMemory = null;
-            this.maxPlayers = null;
-            this.properties = new HashMap<>();
-        }
-
-        if (runtimeInfo != null) {
-            this.numericalId = runtimeInfo.getNumericalId();
-            this.ip = runtimeInfo.getIp();
-            this.port = runtimeInfo.getPort();
-            this.serverhostId = blankToNull(runtimeInfo.getServerhostId());
-            this.playerCount = runtimeInfo.getPlayerCount();
-        } else {
-            this.numericalId = null;
-            this.ip = null;
-            this.port = null;
-            this.serverhostId = null;
-            this.playerCount = 0;
-        }
-
-        this.cpuUsage = null;
-        this.memoryUsage = null;
-        this.lastActivity = null;
-        this.state = selectState(state, runtimeInfo);
-        this.group = group;
+    public void setPersistentServer(PersistentServer persistentServer) {
         this.persistentServer = persistentServer;
-        this.createdAt = eventTime;
-        this.updatedAt = eventTime;
     }
 
     @Override
     public String getServerId() {
+        String serverId = delegate.getServerId();
         if (serverId == null) {
             throw new IllegalStateException("Server ID is null");
         }
@@ -136,11 +40,12 @@ public class ServerImpl implements Server {
     @Override
     @Nullable
     public String getPersistentServerId() {
-        return persistentServerId;
+        return delegate.getPersistentServerId();
     }
 
     @Override
     public int getNumericalId() {
+        Integer numericalId = delegate.getNumericalId();
         if (numericalId == null) {
             throw new IllegalStateException("Numerical ID is null");
         }
@@ -150,11 +55,12 @@ public class ServerImpl implements Server {
     @Override
     @Nullable
     public String getServerGroupId() {
-        return serverGroupId;
+        return delegate.getServerGroupId();
     }
 
     @Override
     public String getServerhostId() {
+        String serverhostId = delegate.getServerhostId();
         if (serverhostId == null) {
             throw new IllegalStateException("Serverhost ID is null");
         }
@@ -163,6 +69,7 @@ public class ServerImpl implements Server {
 
     @Override
     public String getNetworkId() {
+        String networkId = delegate.getNetworkId();
         if (networkId == null) {
             throw new IllegalStateException("Network ID is null");
         }
@@ -172,17 +79,18 @@ public class ServerImpl implements Server {
     @Override
     @Nullable
     public String getIp() {
-        return ip;
+        return delegate.getIp();
     }
 
     @Override
     @Nullable
     public Integer getPort() {
-        return port;
+        return delegate.getPort();
     }
 
     @Override
     public Integer getMinMemory() {
+        Integer minMemory = delegate.getMinMemory();
         if (minMemory == null) {
             throw new IllegalStateException("Min memory is null");
         }
@@ -191,6 +99,7 @@ public class ServerImpl implements Server {
 
     @Override
     public Integer getMaxMemory() {
+        Integer maxMemory = delegate.getMaxMemory();
         if (maxMemory == null) {
             throw new IllegalStateException("Max memory is null");
         }
@@ -200,23 +109,26 @@ public class ServerImpl implements Server {
     @Override
     @Nullable
     public Double getCpuUsage() {
-        return cpuUsage;
+        BigDecimal cpuUsage = delegate.getCpuUsage();
+        return cpuUsage != null ? cpuUsage.doubleValue() : null;
     }
 
     @Override
     @Nullable
     public Double getMemoryUsage() {
-        return memoryUsage;
+        BigDecimal memoryUsage = delegate.getMemoryUsage();
+        return memoryUsage != null ? memoryUsage.doubleValue() : null;
     }
 
     @Override
     @Nullable
     public Integer getPlayerCount() {
-        return playerCount;
+        return delegate.getPlayerCount();
     }
 
     @Override
     public Integer getMaxPlayers() {
+        Integer maxPlayers = delegate.getMaxPlayers();
         if (maxPlayers == null) {
             throw new IllegalStateException("Max players is null");
         }
@@ -225,14 +137,20 @@ public class ServerImpl implements Server {
 
     @Override
     public ServerState getState() {
-        if (state == null) {
+        ModelsServerSummary.StateEnum stateStr = delegate.getState();
+        if (stateStr == null) {
             throw new IllegalStateException("Server state is null");
         }
-        return state;
+        try {
+            return ServerState.parse(stateStr);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Invalid server state: " + stateStr, e);
+        }
     }
 
     @Override
     public String getCreatedAt() {
+        String createdAt = delegate.getCreatedAt();
         if (createdAt == null) {
             throw new IllegalStateException("Created at timestamp is null");
         }
@@ -241,6 +159,7 @@ public class ServerImpl implements Server {
 
     @Override
     public String getUpdatedAt() {
+        String updatedAt = delegate.getUpdatedAt();
         if (updatedAt == null) {
             throw new IllegalStateException("Updated at timestamp is null");
         }
@@ -250,13 +169,13 @@ public class ServerImpl implements Server {
     @Override
     @Nullable
     public String getLastActivity() {
-        return lastActivity;
+        return delegate.getLastActivity();
     }
 
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return delegate.getProperties();
     }
 
     @Override
@@ -273,57 +192,33 @@ public class ServerImpl implements Server {
         if (persistentServer != null) {
             return persistentServer;
         }
+        Group g = getGroup();
+        if (g != null) {
+            return g;
+        }
+        PersistentServer ps = getPersistentServer();
+        if (ps != null) {
+            return ps;
+        }
         throw new IllegalStateException("Server has no base configuration (neither group nor persistent server)");
     }
 
     @Override
     @Nullable
     public Group getGroup() {
+        if (group == null && delegate.getServerGroup() != null) {
+            group = new GroupImpl(delegate.getServerGroup());
+        }
         return group;
     }
 
     @Override
     @Nullable
     public PersistentServer getPersistentServer() {
+        if  (persistentServer == null && delegate.getPersistentServer() != null) {
+            persistentServer = new PersistentServerImpl(delegate.getPersistentServer());
+        }
+
         return persistentServer;
-    }
-
-    @Nullable
-    private static Double toDouble(@Nullable BigDecimal value) {
-        return value != null ? value.doubleValue() : null;
-    }
-
-    @Nullable
-    private static ServerState mapState(@Nullable ModelsServerSummary.StateEnum state) {
-        return state != null ? ServerState.parse(state) : null;
-    }
-
-    @Nullable
-    private static Group mapGroup(@Nullable ModelsServerGroupInfo info) {
-        return info != null ? new GroupImpl(info) : null;
-    }
-
-    @Nullable
-    private static PersistentServer mapPersistentServer(@Nullable ModelsPersistentServerInfo info) {
-        return info != null ? new PersistentServerImpl(info) : null;
-    }
-
-    @Nullable
-    private static ServerState selectState(
-            @Nullable build.buf.gen.simplecloud.controller.v2.ServerState eventState,
-            @Nullable ServerRuntimeInfo runtimeInfo
-    ) {
-        if (eventState != null) {
-            return ProtoEnumMapper.mapServerState(eventState);
-        }
-        if (runtimeInfo != null) {
-            return ProtoEnumMapper.mapServerState(runtimeInfo.getState());
-        }
-        return null;
-    }
-
-    @Nullable
-    private static String blankToNull(@Nullable String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

@@ -18,10 +18,6 @@ import java.util.Map;
  * Use {@link #getServerBase()} to access common configuration properties regardless
  * of the source type, or use {@link #getGroup()} / {@link #getPersistentServer()} to
  * access type-specific properties.
- *
- * <p>A server taken from an event holds what the event says. Its {@link #getCreatedAt()} and
- * {@link #getUpdatedAt()} are the time of the event, and it has no CPU usage, memory usage or last
- * activity. {@link ServerApi#getServerById(String)} can return them while the server exists.
  */
 public interface Server {
 
@@ -29,7 +25,6 @@ public interface Server {
      * Returns the unique identifier of this server.
      *
      * @return the server ID
-     * @throws IllegalStateException if the ID is not available
      */
     String getServerId();
 
@@ -44,7 +39,6 @@ public interface Server {
      * Returns the numerical ID of this server (typically a sequential number).
      *
      * @return the numerical ID
-     * @throws IllegalStateException if the numerical ID is not available
      */
     int getNumericalId();
 
@@ -59,7 +53,6 @@ public interface Server {
      * Returns the ID of the host machine running this server.
      *
      * @return the serverhost ID
-     * @throws IllegalStateException if the serverhost ID is not available
      */
     String getServerhostId();
 
@@ -67,7 +60,6 @@ public interface Server {
      * Returns the network ID this server belongs to.
      *
      * @return the network ID
-     * @throws IllegalStateException if the network ID is not available
      */
     String getNetworkId();
 
@@ -89,7 +81,6 @@ public interface Server {
      * Returns the minimum memory allocation for this server (in MB).
      *
      * @return the minimum memory
-     * @throws IllegalStateException if the minimum memory is not available
      */
     Integer getMinMemory();
 
@@ -97,7 +88,6 @@ public interface Server {
      * Returns the maximum memory allocation for this server (in MB).
      *
      * @return the maximum memory
-     * @throws IllegalStateException if the maximum memory is not available
      */
     Integer getMaxMemory();
 
@@ -126,7 +116,6 @@ public interface Server {
      * Returns the maximum number of players allowed on this server.
      *
      * @return the max players
-     * @throws IllegalStateException if the player limit is not available
      */
     Integer getMaxPlayers();
 
@@ -134,25 +123,20 @@ public interface Server {
      * Returns the current lifecycle state of this server.
      *
      * @return the server state
-     * @throws IllegalStateException if the state is not available
      */
     ServerState getState();
 
     /**
      * Returns the timestamp when this server was created (ISO 8601 format).
      *
-     * <p>A server taken from an event returns the time of that event, not its creation time.
-     *
-     * @return the creation timestamp, or the event time for a server taken from an event
-     * @throws IllegalStateException if the timestamp is not available
+     * @return the creation timestamp
      */
     String getCreatedAt();
 
     /**
      * Returns the timestamp when this server was last updated (ISO 8601 format).
      *
-     * @return the update timestamp, or the event time for a server taken from an event
-     * @throws IllegalStateException if the timestamp is not available
+     * @return the update timestamp
      */
     String getUpdatedAt();
 
@@ -171,12 +155,9 @@ public interface Server {
     @Nullable Map<String, Object> getProperties();
 
     /**
-     * Always returns null.
+     * Returns the blueprint this server was created from.
      *
-     * <p>To get the blueprint's ID, call {@link ServerBase#getSource()} on {@link #getServerBase()}
-     * and read {@link app.simplecloud.api.group.SourceConfig#getBlueprint()}.
-     *
-     * @return null
+     * @return the blueprint, or null if not available
      */
     @Nullable Blueprint getBlueprint();
 
@@ -187,15 +168,11 @@ public interface Server {
      * this server was spawned from a group or a persistent server.
      *
      * @return the server base (either a Group or PersistentServer)
-     * @throws IllegalStateException if this server has neither a group nor a persistent server
      */
     ServerBase getServerBase();
 
     /**
      * Returns the server group this server belongs to, if spawned from a group.
-     *
-     * <p>The memory limits, player limit, active flag and priority of this group are null even when
-     * they are set. Look the group up by its ID to read them.
      *
      * @return the server group, or null if this server was spawned from a persistent server
      */
@@ -203,9 +180,6 @@ public interface Server {
 
     /**
      * Returns the persistent server configuration, if spawned from a persistent server.
-     *
-     * <p>Its priority is null and its player count is 0 whatever the real values are. Look the
-     * persistent server up by its ID to read them.
      *
      * @return the persistent server, or null if this server was spawned from a group
      */

@@ -13,7 +13,6 @@ dependencies {
         exclude(group = "net.kyori")
     }
 
-    testImplementation(libs.controller.proto)
     testImplementation(libs.mockito.core)
     testImplementation(libs.velocity)
 }

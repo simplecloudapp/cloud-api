@@ -39,7 +39,7 @@ public interface ServerStateChangedEvent {
     ServerState getNewState();
 
     /**
-     * Returns the server as this event describes it. {@link Server} says what such a server lacks.
+     * Returns the server instance with complete configuration and runtime information.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

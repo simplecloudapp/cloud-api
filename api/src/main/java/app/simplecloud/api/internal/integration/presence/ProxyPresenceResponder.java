@@ -1,11 +1,11 @@
 package app.simplecloud.api.internal.integration.presence;
 
-import app.simplecloud.api.internal.nats.NatsClient;
-import app.simplecloud.api.internal.nats.NatsDispatcher;
 import app.simplecloud.api.presence.ProxyPresencePlayer;
 import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import build.buf.gen.simplecloud.controller.v2.PresenceCompareRequest;
 import build.buf.gen.simplecloud.controller.v2.ProxyPresenceCompareResponse;
+import io.nats.client.Connection;
+import io.nats.client.Dispatcher;
 import io.nats.client.Message;
 
 import java.nio.charset.StandardCharsets;
@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -25,42 +26,45 @@ public final class ProxyPresenceResponder {
     private static final int FNV_32A_OFFSET_BASIS = 0x811c9dc5;
     private static final int FNV_32A_PRIME = 0x01000193;
 
-    private final NatsClient natsClient;
+    private final Connection natsConnection;
     private final String serverId;
     private final String subject;
+    private final AtomicBoolean running = new AtomicBoolean(false);
     private final ProxyPresencePlayerProvider playerProvider;
 
-    private NatsDispatcher dispatcher;
+    private Dispatcher dispatcher;
 
     public ProxyPresenceResponder(
-            NatsClient natsClient,
+            Connection natsConnection,
             String networkId,
             String serverId,
             ProxyPresencePlayerProvider playerProvider
     ) {
-        this.natsClient = Objects.requireNonNull(natsClient, "natsClient");
+        this.natsConnection = Objects.requireNonNull(natsConnection, "natsConnection");
         this.serverId = serverId == null ? "" : serverId;
         this.subject = Objects.requireNonNull(networkId, "networkId") + ".server." + this.serverId + ".presence.compare";
         this.playerProvider = playerProvider;
     }
 
-    public synchronized void start() {
+    public void start() {
         if (serverId.isBlank()) {
             LOGGER.warning("Presence responder not started because SIMPLECLOUD_UNIQUE_ID is missing");
             return;
         }
-        if (dispatcher != null) {
+        if (!running.compareAndSet(false, true)) {
             return;
         }
 
-        dispatcher = natsClient.openDispatcher();
+        dispatcher = natsConnection.createDispatcher(null);
         dispatcher.subscribe(subject, this::handleCompareRequest);
     }
 
-    public synchronized void stop() {
+    public void stop() {
+        if (!running.compareAndSet(true, false)) {
+            return;
+        }
         if (dispatcher != null) {
-            dispatcher.close();
-            dispatcher = null;
+            dispatcher.unsubscribe(subject);
         }
     }
 
@@ -83,7 +87,7 @@ public final class ProxyPresenceResponder {
                 response.addAllPlayers(players.stream().map(ProxyPresencePlayer::toProto).toList());
             }
 
-            natsClient.publish(replyTo, response.build().toByteArray());
+            natsConnection.publish(replyTo, response.build().toByteArray());
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to process presence compare request for " + subject, e);
         }

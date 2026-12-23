@@ -29,19 +29,15 @@ public final class ApiClients {
     }
 
     /**
-     * Creates a client with its own controller URL, credential, headers and timeouts that sends its
-     * requests through the connection pool and dispatcher of {@code httpClient}. For its timeouts it
-     * derives its own {@link OkHttpClient}, which keeps that pool and dispatcher.
+     * Creates a client with its own credential, headers and timeouts that sends its requests through the
+     * connection pool and dispatcher of {@code httpClient}. For its timeouts it derives its own
+     * {@link OkHttpClient}, which keeps that pool and dispatcher.
      */
     public static ApiClient create(CloudApiOptions options, OkHttpClient httpClient) {
         return configure(new ResponseValidatingApiClient(httpClient), options);
     }
 
     private static ApiClient configure(ApiClient client, CloudApiOptions options) {
-        // Without a URL the generated client keeps its default, the public controller.
-        if (options.getControllerUrl() != null) {
-            client.setBasePath(options.getControllerUrl());
-        }
         applyTimeouts(client, options);
         ApiKeyAuth credential = (ApiKeyAuth) client.getAuthentication("NetworkCredential");
         credential.setApiKey(options.getNetworkSecret());
@@ -58,7 +54,7 @@ public final class ApiClients {
      * map entry (via deduplication), and every subsequent caller with the same key
      * shares the zombie future and times out client-side.
      */
-    private static void applyTimeouts(ApiClient client, CloudApiOptions options) {
+    public static void applyTimeouts(ApiClient client, CloudApiOptions options) {
         client.setConnectTimeout(toMillis(options.getHttpConnectTimeout()));
         client.setReadTimeout(toMillis(options.getHttpReadTimeout()));
         client.setWriteTimeout(toMillis(options.getHttpWriteTimeout()));

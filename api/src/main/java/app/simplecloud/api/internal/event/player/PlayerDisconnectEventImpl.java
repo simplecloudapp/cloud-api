@@ -2,18 +2,22 @@ package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.event.player.PlayerDisconnectEvent;
 import app.simplecloud.api.player.CloudPlayer;
+import app.simplecloud.api.player.PlayerApi;
+import io.nats.client.Connection;
 
 import java.time.Instant;
 import java.util.UUID;
 
 class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate;
-    private final EventPlayerFactory playerFactory;
+    private final PlayerApi playerApi;
+    private final Connection natsConnection;
     private CloudPlayer player;
 
-    PlayerDisconnectEventImpl(build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate, EventPlayerFactory playerFactory) {
+    PlayerDisconnectEventImpl(build.buf.gen.simplecloud.player.v2.PlayerDisconnectEvent delegate, PlayerApi playerApi, Connection natsConnection) {
         this.delegate = delegate;
-        this.playerFactory = playerFactory;
+        this.playerApi = playerApi;
+        this.natsConnection = natsConnection;
     }
 
     @Override
@@ -33,12 +37,12 @@ class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
 
     @Override
     public String getProxyName() {
-        return PlayerEventMapper.emptyToNull(delegate.getProxyName());
+        return PlayerEventModelMapper.emptyToNull(delegate.getProxyName());
     }
 
     @Override
     public String getServerName() {
-        return PlayerEventMapper.emptyToNull(delegate.getServerName());
+        return PlayerEventModelMapper.emptyToNull(delegate.getServerName());
     }
 
     @Override
@@ -49,7 +53,7 @@ class PlayerDisconnectEventImpl implements PlayerDisconnectEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = playerFactory.createPlayer(delegate.getNetworkId(), delegate.getConfig(), false);
+            player = PlayerEventModelMapper.mapPlayer(playerApi, natsConnection, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

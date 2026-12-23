@@ -31,27 +31,23 @@ class ServerUpdatedEventImpl implements ServerUpdatedEvent {
     @Override
     public Server getServer() {
         if (server == null) {
-            server = createServer();
+            if (!delegate.hasConfig() && !delegate.hasGroupConfig() && !delegate.hasPersistentServerConfig()) {
+                throw new IllegalStateException("Server data is not available in ServerUpdatedEvent");
+            }
+            server = ServerEventModelMapper.mapServer(
+                    delegate.getNetworkId(),
+                    delegate.getServerId(),
+                    delegate.getServerGroupId(),
+                    delegate.getPersistentServerId(),
+                    delegate.hasConfig() ? delegate.getConfig() : null,
+                    delegate.hasRuntimeInfo() ? delegate.getRuntimeInfo() : null,
+                    null,
+                    delegate.hasGroupConfig() ? delegate.getGroupConfig() : null,
+                    delegate.hasPersistentServerConfig() ? delegate.getPersistentServerConfig() : null,
+                    delegate.getTimestamp()
+            );
         }
         return server;
-    }
-
-    private Server createServer() {
-        if (!delegate.hasConfig() && !delegate.hasGroupConfig() && !delegate.hasPersistentServerConfig()) {
-            throw new IllegalStateException("Server data is not available in ServerUpdatedEvent");
-        }
-        return ServerEventMapper.mapServer(
-                delegate.getNetworkId(),
-                delegate.getServerId(),
-                delegate.getServerGroupId(),
-                delegate.getPersistentServerId(),
-                delegate.hasConfig() ? delegate.getConfig() : null,
-                delegate.hasRuntimeInfo() ? delegate.getRuntimeInfo() : null,
-                null,
-                delegate.hasGroupConfig() ? delegate.getGroupConfig() : null,
-                delegate.hasPersistentServerConfig() ? delegate.getPersistentServerConfig() : null,
-                delegate.getTimestamp()
-        );
     }
 
     @Override
@@ -60,4 +56,5 @@ class ServerUpdatedEventImpl implements ServerUpdatedEvent {
     }
 
 }
+
 

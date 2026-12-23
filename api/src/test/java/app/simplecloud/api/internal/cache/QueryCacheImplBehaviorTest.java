@@ -37,7 +37,7 @@ class QueryCacheImplBehaviorTest {
     @AfterEach
     void shutdownCache() {
         if (cacheToShutDown != null) {
-            cacheToShutDown.close();
+            cacheToShutDown.shutdown();
         }
     }
 
@@ -326,7 +326,7 @@ class QueryCacheImplBehaviorTest {
         cache.set(SERVER_KEY, "old");
         cache.get(SERVER_KEY).markStale();
 
-        cache.close();
+        cache.shutdown();
         String result = await(cache.fetch(SERVER_KEY, () -> CompletableFuture.completedFuture("new")));
 
         assertEquals("old", result);

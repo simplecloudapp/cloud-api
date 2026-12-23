@@ -19,9 +19,6 @@ import app.simplecloud.api.server.ServerApi;
  * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
  * of the API does not. The shared connections stay open until the last instance that uses them is closed.
  *
- * <p>The API runs on daemon threads only, so an open instance does not keep a program running. A program that
- * only waits for events must stay alive itself, for example by waiting in its main method.
- *
  * <p>Example usage:
  * <pre>{@code
  * CloudApi api = CloudApi.create(CloudApiOptions.builder()

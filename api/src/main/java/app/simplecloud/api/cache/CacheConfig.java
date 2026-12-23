@@ -15,8 +15,7 @@ import java.util.Map;
  *   <li><b>cacheTime</b>: How long data stays in memory after it was last fetched or set.
  *       Reads do not extend it, so it is not an idle timeout. Default: 2 minutes.</li>
  *   <li><b>autoInvalidateOnEvents</b>: When enabled, NATS events automatically invalidate
- *       affected cache entries. Default: true. Property edits that another client makes to a
- *       persistent server are an exception: they can stay unseen until the entry is refreshed.</li>
+ *       affected cache entries. Default: true.</li>
  * </ul>
  *
  * <p>Default stale times by entity type (optimized for typical usage patterns):
@@ -24,7 +23,7 @@ import java.util.Map;
  *   <li>SERVER: 3 seconds (metrics like CPU/memory may change without events)</li>
  *   <li>GROUP: 10 seconds (configuration rarely changes, events handle updates)</li>
  *   <li>PERSISTENT_SERVER: 10 seconds (similar to groups)</li>
- *   <li>PLAYER: 5 seconds (only for player data you cache yourself, see {@link EntityType#PLAYER})</li>
+ *   <li>PLAYER: 5 seconds (balance between freshness and load)</li>
  * </ul>
  *
  * <p>Example:
@@ -118,9 +117,6 @@ public class CacheConfig {
      * Returns the batching window for event-based cache invalidation.
      * The first event opens the window, and events arriving before it closes are applied together
      * when it does. Later events do not extend the window.
-     *
-     * <p>Until an event is applied, reads can still return data cached before it, also from within
-     * a handler of that event.
      */
     public Duration getEventBatchWindow() {
         return eventBatchWindow;
@@ -154,11 +150,11 @@ public class CacheConfig {
             Map<EntityType, EntityCacheConfig> configs = new HashMap<>();
             // Server metrics (CPU, memory, player count) change without events.
             configs.put(EntityType.SERVER, staleAfter(Duration.ofSeconds(3)));
-            // Groups and persistent servers rarely change, and events invalidate their entries for
-            // most changes.
+            // Groups and persistent servers rarely change, and events invalidate their entries
+            // when they do.
             configs.put(EntityType.GROUP, staleAfter(Duration.ofSeconds(10)));
             configs.put(EntityType.PERSISTENT_SERVER, staleAfter(Duration.ofSeconds(10)));
-            // Only for player data that callers cache themselves; player calls are not cached.
+            // Players: a balance between freshness and load on the controller.
             configs.put(EntityType.PLAYER, staleAfter(Duration.ofSeconds(5)));
             return configs;
         }
@@ -243,11 +239,9 @@ public class CacheConfig {
         /**
          * Sets the batching window for event-based cache invalidation.
          * The first event opens the window, and events arriving before it closes are
-         * applied together when it does. Later events do not extend the window, so a steady
-         * stream of events, such as during a rolling restart, does not postpone it.
-         *
-         * <p>Until an event is applied, reads can still return data cached before it, also from
-         * within a handler of that event. A longer window saves requests but keeps such data longer.
+         * applied together when it does. Later events do not extend the window, so every
+         * event is applied at most one window after it arrives, even while events keep
+         * coming, such as during a rolling restart.
          *
          * @param batchWindow the window length (default: 50ms)
          * @return this builder

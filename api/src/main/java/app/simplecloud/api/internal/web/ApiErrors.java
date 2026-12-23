@@ -3,8 +3,8 @@ package app.simplecloud.api.internal.web;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.web.ApiException;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 
@@ -68,32 +68,21 @@ public final class ApiErrors {
 
     private static String errorMessage(ApiException exception) {
         String body = exception.getResponseBody();
-        if (body == null || body.isBlank()) {
-            return "Controller request failed";
-        }
-        String reportedError = findReportedError(body);
-        if (reportedError != null) {
-            return reportedError;
-        }
-        return body.length() > 200 ? body.substring(0, 200) : body;
-    }
-
-    /** Returns null when the body is not the controller's usual {@code {"error": "..."}}. */
-    private static @Nullable String findReportedError(String body) {
-        try {
-            JsonElement json = JsonParser.parseString(body);
-            if (!json.isJsonObject()) {
-                return null;
+        if (body != null && !body.isBlank()) {
+            try {
+                JsonElement json = JsonParser.parseString(body);
+                if (json.isJsonObject()) {
+                    JsonObject object = json.getAsJsonObject();
+                    JsonElement error = object.get("error");
+                    if (error != null && error.isJsonPrimitive() && !error.getAsString().isBlank()) {
+                        return error.getAsString();
+                    }
+                }
+            } catch (RuntimeException ignored) {
             }
-            JsonElement error = json.getAsJsonObject().get("error");
-            if (error == null || !error.isJsonPrimitive()) {
-                return null;
-            }
-            String message = error.getAsString();
-            return message.isBlank() ? null : message;
-        } catch (RuntimeException invalidJson) {
-            return null;
+            return body.length() > 200 ? body.substring(0, 200) : body;
         }
+        return "Controller request failed";
     }
 
     private static String causeMessage(ApiException exception) {

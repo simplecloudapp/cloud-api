@@ -29,7 +29,7 @@ public interface ServerUpdatedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the updated server as this event describes it. {@link Server} says what such a server lacks.
+     * Returns the updated server instance with complete configuration and runtime information.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

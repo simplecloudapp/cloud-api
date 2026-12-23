@@ -29,7 +29,7 @@ public interface ServerStartedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the started server as this event describes it. {@link Server} says what such a server lacks.
+     * Returns the started server instance with complete configuration and runtime information.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

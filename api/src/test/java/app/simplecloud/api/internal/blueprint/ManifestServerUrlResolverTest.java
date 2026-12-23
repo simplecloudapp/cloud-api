@@ -69,14 +69,20 @@ class ManifestServerUrlResolverTest {
     void resolve_returnsDownloadLinkForMinecraftVersion() {
         server.enqueue(new MockResponse().setBody(MANIFEST));
 
-        assertEquals("https://example.com/paper-1.21.11.jar", resolver(manifestUrl()).resolve("paper", "1.21.11"));
+        assertEquals("https://example.com/paper-1.21.11.jar", resolver(manifestUrl()).resolve(paper("1.21.11")));
     }
 
     @Test
     void resolve_returnsNullWhenVersionIsMissingFromManifest() {
         server.enqueue(new MockResponse().setBody(MANIFEST));
 
-        assertNull(resolver(manifestUrl()).resolve("paper", "1.21.10"));
+        assertNull(resolver(manifestUrl()).resolve(paper("1.21.10")));
+    }
+
+    @Test
+    void resolve_doesNotTouchManifestWithoutSoftwareOrVersion() {
+        assertNull(resolver(manifestUrl()).resolve(CreateBlueprintRequest.builder().serverSoftware("paper").build()));
+        assertEquals(0, server.getRequestCount());
     }
 
     @Test
@@ -85,7 +91,7 @@ class ManifestServerUrlResolverTest {
 
         CloudApiException failure = assertThrows(
                 CloudApiException.class,
-                () -> resolver(httpUrl).resolve("paper", "1.21.11")
+                () -> resolver(httpUrl).resolve(paper("1.21.11"))
         );
 
         assertTrue(failure.getMessage().contains("non-HTTPS"), failure.getMessage());
@@ -96,7 +102,7 @@ class ManifestServerUrlResolverTest {
     void resolve_rejectsPrivateIpLiteralManifestUrl() {
         CloudApiException failure = assertThrows(
                 CloudApiException.class,
-                () -> resolver("https://127.0.0.1:" + server.getPort() + "/server_versions.json").resolve("paper", "1.21.11")
+                () -> resolver("https://127.0.0.1:" + server.getPort() + "/server_versions.json").resolve(paper("1.21.11"))
         );
 
         assertInstanceOf(UnknownHostException.class, failure.getCause());
@@ -111,7 +117,7 @@ class ManifestServerUrlResolverTest {
                 new PublicAddressDns(hostname -> List.of(privateAddress))
         );
 
-        CloudApiException failure = assertThrows(CloudApiException.class, () -> resolver.resolve("paper", "1.21.11"));
+        CloudApiException failure = assertThrows(CloudApiException.class, () -> resolver.resolve(paper("1.21.11")));
 
         assertInstanceOf(UnknownHostException.class, failure.getCause());
     }
@@ -122,20 +128,20 @@ class ManifestServerUrlResolverTest {
                 .serverVersionManifestUrl("https://localhost:" + server.getPort() + "/server_versions.json")
                 .build());
 
-        CloudApiException failure = assertThrows(CloudApiException.class, () -> resolver.resolve("paper", "1.21.11"));
+        CloudApiException failure = assertThrows(CloudApiException.class, () -> resolver.resolve(paper("1.21.11")));
 
         assertInstanceOf(UnknownHostException.class, failure.getCause());
         assertEquals(0, server.getRequestCount());
     }
 
     @Test
-    void blueprintWriter_usesAddressFilteringClient() {
+    void inlineBlueprintSupport_usesAddressFilteringClient() {
         CloudApiOptions options = CloudApiOptions.builder()
                 .serverVersionManifestUrl("https://localhost:" + server.getPort() + "/server_versions.json")
                 .build();
-        BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(ApiClients.create(options)));
+        InlineBlueprintSupport support = new InlineBlueprintSupport(options, new BlueprintsApi(ApiClients.create(options)));
 
-        CloudApiException failure = assertThrows(CloudApiException.class, () -> blueprintWriter.createBlueprint("paper", paper("1.21.11")));
+        CloudApiException failure = assertThrows(CloudApiException.class, () -> support.createBlueprint("paper", paper("1.21.11")));
 
         assertInstanceOf(UnknownHostException.class, failure.getCause());
         assertEquals(0, server.getRequestCount());
@@ -146,7 +152,7 @@ class ManifestServerUrlResolverTest {
         server.enqueue(redirectTo("/moved.json"));
         server.enqueue(new MockResponse().setBody(MANIFEST));
 
-        assertEquals("https://example.com/paper-1.21.11.jar", resolver(manifestUrl()).resolve("paper", "1.21.11"));
+        assertEquals("https://example.com/paper-1.21.11.jar", resolver(manifestUrl()).resolve(paper("1.21.11")));
         assertEquals(2, server.getRequestCount());
     }
 
@@ -156,7 +162,7 @@ class ManifestServerUrlResolverTest {
 
         CloudApiException failure = assertThrows(
                 CloudApiException.class,
-                () -> resolver(manifestUrl()).resolve("paper", "1.21.11")
+                () -> resolver(manifestUrl()).resolve(paper("1.21.11"))
         );
 
         assertTrue(failure.getMessage().contains("non-HTTPS"), failure.getMessage());
@@ -169,7 +175,7 @@ class ManifestServerUrlResolverTest {
 
         CloudApiException failure = assertThrows(
                 CloudApiException.class,
-                () -> resolver(manifestUrl()).resolve("paper", "1.21.11")
+                () -> resolver(manifestUrl()).resolve(paper("1.21.11"))
         );
 
         assertInstanceOf(UnknownHostException.class, failure.getCause());
@@ -181,7 +187,7 @@ class ManifestServerUrlResolverTest {
 
         CloudApiException failure = assertThrows(
                 CloudApiException.class,
-                () -> resolver(manifestUrl()).resolve("paper", "1.21.11")
+                () -> resolver(manifestUrl()).resolve(paper("1.21.11"))
         );
 
         assertTrue(failure.getMessage().contains("without Location"), failure.getMessage());
@@ -193,7 +199,7 @@ class ManifestServerUrlResolverTest {
             server.enqueue(redirectTo("/server_versions.json"));
         }
 
-        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve("paper", "1.21.11"));
+        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve(paper("1.21.11")));
         assertEquals(ManifestServerUrlResolver.MAX_REDIRECTS + 1, server.getRequestCount());
     }
 
@@ -201,14 +207,14 @@ class ManifestServerUrlResolverTest {
     void resolve_acceptsManifestAtSizeLimit() {
         server.enqueue(new MockResponse().setBody(paddedManifest(ManifestServerUrlResolver.MAX_MANIFEST_BYTES)));
 
-        assertNull(resolver(manifestUrl()).resolve("paper", "1.21.11"));
+        assertNull(resolver(manifestUrl()).resolve(paper("1.21.11")));
     }
 
     @Test
     void resolve_rejectsManifestOverSizeLimit() {
         server.enqueue(new MockResponse().setBody(paddedManifest(ManifestServerUrlResolver.MAX_MANIFEST_BYTES + 1)));
 
-        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve("paper", "1.21.11"));
+        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve(paper("1.21.11")));
     }
 
     @Test
@@ -218,7 +224,7 @@ class ManifestServerUrlResolverTest {
                 64 * 1024
         ));
 
-        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve("paper", "1.21.11"));
+        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve(paper("1.21.11")));
     }
 
     @Test
@@ -228,7 +234,7 @@ class ManifestServerUrlResolverTest {
 
         assertThrows(
                 CloudApiException.class,
-                () -> resolver(manifestUrl(), LOOPBACK_DNS, Duration.ofMillis(300)).resolve("paper", "1.21.11")
+                () -> resolver(manifestUrl(), LOOPBACK_DNS, Duration.ofMillis(300)).resolve(paper("1.21.11"))
         );
     }
 
@@ -243,7 +249,7 @@ class ManifestServerUrlResolverTest {
                 .build()
                 .toString();
 
-        CloudApiException failure = assertThrows(CloudApiException.class, () -> resolver(url).resolve("paper", "1.21.11"));
+        CloudApiException failure = assertThrows(CloudApiException.class, () -> resolver(url).resolve(paper("1.21.11")));
 
         assertFalse(failure.getMessage().contains("hunter2"), failure.getMessage());
         assertFalse(failure.getMessage().contains("s3cret"), failure.getMessage());
@@ -253,7 +259,7 @@ class ManifestServerUrlResolverTest {
     void resolve_wrapsMalformedManifest() {
         server.enqueue(new MockResponse().setBody("{ not json"));
 
-        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve("paper", "1.21.11"));
+        assertThrows(CloudApiException.class, () -> resolver(manifestUrl()).resolve(paper("1.21.11")));
     }
 
     private ManifestServerUrlResolver resolver(String manifestUrl) {

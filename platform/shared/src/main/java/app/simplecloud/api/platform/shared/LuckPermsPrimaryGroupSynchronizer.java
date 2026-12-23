@@ -1,7 +1,6 @@
 package app.simplecloud.api.platform.shared;
 
 import app.simplecloud.api.CloudApi;
-import app.simplecloud.api.internal.integration.player.ProxyPlayers;
 import app.simplecloud.api.player.CloudPlayer;
 import net.luckperms.api.LuckPerms;
 import net.luckperms.api.event.EventSubscription;
@@ -25,15 +24,19 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
 
     private final CloudApi cloudApi;
     private final LuckPerms luckPerms;
-    private final Object plugin;
-    private final ProxyPlayers proxyPlayers;
+    private final Object eventSubscriber;
+    private final OnlinePlayers onlinePlayers;
     private final FailureLog failureLog;
     // Players whose login the controller accepted; only their primary groups are stored.
-    private final Set<UUID> synchronizedPlayers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> registeredPlayers = ConcurrentHashMap.newKeySet();
+    // The primary group LuckPerms last reported for each player.
+    private final Map<UUID, String> desiredPrimaryGroups = new ConcurrentHashMap<>();
     // The primary group last stored in each player's cloud properties.
     private final Map<UUID, String> storedPrimaryGroups = new ConcurrentHashMap<>();
-    // Each player's last update that has not finished. The next one starts after it.
-    private final Map<UUID, CompletableFuture<Void>> lastUpdates = new ConcurrentHashMap<>();
+    // Players with a store in flight. Stores for one player never overlap.
+    private final Set<UUID> storesInFlight = ConcurrentHashMap.newKeySet();
+    // Players whose group changed while a store was in flight, so another store follows it.
+    private final Set<UUID> storeAgainRequested = ConcurrentHashMap.newKeySet();
 
     private EventSubscription<UserDataRecalculateEvent> subscription;
     private volatile boolean running;
@@ -41,14 +44,14 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
     public LuckPermsPrimaryGroupSynchronizer(
             CloudApi cloudApi,
             LuckPerms luckPerms,
-            Object plugin,
-            ProxyPlayers proxyPlayers,
+            Object eventSubscriber,
+            OnlinePlayers onlinePlayers,
             FailureLog failureLog
     ) {
         this.cloudApi = cloudApi;
         this.luckPerms = luckPerms;
-        this.plugin = plugin;
-        this.proxyPlayers = proxyPlayers;
+        this.eventSubscriber = eventSubscriber;
+        this.onlinePlayers = onlinePlayers;
         this.failureLog = failureLog;
     }
 
@@ -57,9 +60,9 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
             return;
         }
         subscription = luckPerms.getEventBus().subscribe(
-                plugin,
+                eventSubscriber,
                 UserDataRecalculateEvent.class,
-                event -> queueUpdate(event.getUser().getUniqueId())
+                event -> synchronize(event.getUser())
         );
         running = true;
     }
@@ -71,80 +74,125 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
             subscription.close();
             subscription = null;
         }
-        synchronizedPlayers.clear();
+        registeredPlayers.clear();
+        desiredPrimaryGroups.clear();
         storedPrimaryGroups.clear();
+        storesInFlight.clear();
+        storeAgainRequested.clear();
     }
 
     @Override
-    public void startSynchronizing(UUID playerId) {
-        if (!running || !isOnline(playerId)) {
+    public void synchronize(UUID playerId) {
+        if (!running || !onlinePlayers.isOnline(playerId)) {
             return;
         }
-        synchronizedPlayers.add(playerId);
-        queueUpdate(playerId);
+        registeredPlayers.add(playerId);
+        User user = luckPerms.getUserManager().getUser(playerId);
+        if (user != null) {
+            synchronize(user);
+        }
     }
 
     @Override
-    public void stopSynchronizing(UUID playerId) {
-        synchronizedPlayers.remove(playerId);
+    public void forget(UUID playerId) {
+        registeredPlayers.remove(playerId);
+        desiredPrimaryGroups.remove(playerId);
         storedPrimaryGroups.remove(playerId);
+        storeAgainRequested.remove(playerId);
     }
 
-    /** Updates for one player run one after another, so the group they have last is also stored last. */
-    private synchronized void queueUpdate(UUID playerId) {
+    private void synchronize(User user) {
+        UUID playerId = user.getUniqueId();
         if (!shouldSynchronize(playerId)) {
             return;
         }
-        CompletableFuture<Void> previousUpdate =
-                lastUpdates.getOrDefault(playerId, CompletableFuture.completedFuture(null));
-        CompletableFuture<Void> update = previousUpdate
-                .thenCompose(ignored -> updatePrimaryGroup(playerId))
-                .exceptionally(failure -> {
-                    failureLog.logFailure("Failed to synchronize the LuckPerms primary group of " + playerId, failure);
-                    return null;
-                });
-        lastUpdates.put(playerId, update);
-        update.thenRun(() -> lastUpdates.remove(playerId, update));
+
+        String primaryGroup = user.getPrimaryGroup();
+        desiredPrimaryGroups.put(playerId, primaryGroup);
+        String storedPrimaryGroup = storedPrimaryGroups.get(playerId);
+        if (primaryGroup.equals(storedPrimaryGroup)) {
+            return;
+        }
+        storeDesiredPrimaryGroup(playerId);
     }
 
-    private CompletableFuture<Void> updatePrimaryGroup(UUID playerId) {
-        User user = luckPerms.getUserManager().getUser(playerId);
-        if (user == null || !shouldSynchronize(playerId)) {
-            return CompletableFuture.completedFuture(null);
+    /**
+     * Stores the player's desired primary group in their cloud properties. If a store for the player is
+     * already in flight, it only asks for another one to follow it.
+     */
+    private void storeDesiredPrimaryGroup(UUID playerId) {
+        boolean storeStarted = storesInFlight.add(playerId);
+        if (!storeStarted) {
+            storeAgainRequested.add(playerId);
+            return;
         }
-        String primaryGroup = user.getPrimaryGroup();
-        if (primaryGroup.equals(storedPrimaryGroups.get(playerId))) {
-            return CompletableFuture.completedFuture(null);
-        }
+
+        String primaryGroup = desiredPrimaryGroups.get(playerId);
+        CompletableFuture<Boolean> store = storePrimaryGroup(playerId, primaryGroup);
+        store.whenComplete((stored, failure) -> finishStore(playerId, primaryGroup, stored, failure));
+    }
+
+    /**
+     * Stores the primary group in the player's cloud properties unless it is already there.
+     * Completes with {@code false} if the cloud doesn't know the player.
+     */
+    private CompletableFuture<Boolean> storePrimaryGroup(UUID playerId, String primaryGroup) {
         CompletableFuture<Optional<CloudPlayer>> lookup = cloudApi.player().find(playerId);
         return lookup.thenCompose(cloudPlayer -> {
             if (cloudPlayer.isEmpty()) {
-                return CompletableFuture.completedFuture(null);
+                return CompletableFuture.completedFuture(false);
             }
-            return updatePropertyIfChanged(cloudPlayer.get(), playerId, primaryGroup)
-                    .thenRun(() -> rememberStoredPrimaryGroup(playerId, primaryGroup));
+            return storePrimaryGroupIfChanged(playerId, cloudPlayer.get(), primaryGroup);
         });
     }
 
-    private CompletableFuture<?> updatePropertyIfChanged(CloudPlayer cloudPlayer, UUID playerId, String primaryGroup) {
+    private CompletableFuture<Boolean> storePrimaryGroupIfChanged(UUID playerId, CloudPlayer cloudPlayer, String primaryGroup) {
         String propertyValue = cloudPlayer.getProperties().get(PRIMARY_GROUP_PROPERTY);
         if (primaryGroup.equals(propertyValue)) {
-            return CompletableFuture.completedFuture(null);
+            return CompletableFuture.completedFuture(true);
         }
-        return cloudApi.player().updatePlayerProperty(playerId, PRIMARY_GROUP_PROPERTY, primaryGroup);
+        CompletableFuture<Map<String, String>> update =
+                cloudApi.player().updatePlayerProperty(playerId, PRIMARY_GROUP_PROPERTY, primaryGroup);
+        return update.thenApply(updatedProperties -> true);
     }
 
-    private void rememberStoredPrimaryGroup(UUID playerId, String primaryGroup) {
-        if (shouldSynchronize(playerId)) {
+    /**
+     * Records the result of a store, then forgets the player, stores again or stops.
+     *
+     * @param stored whether the group is now stored; {@code null} if the store failed
+     */
+    private void finishStore(UUID playerId, String primaryGroup, Boolean stored, Throwable failure) {
+        boolean storedSuccessfully = failure == null && stored;
+        if (failure != null) {
+            failureLog.logFailure("Failed to synchronize the LuckPerms primary group of " + playerId, failure);
+        }
+        if (storedSuccessfully) {
             storedPrimaryGroups.put(playerId, primaryGroup);
         }
+
+        // Clear the in-flight mark before taking the request for another store. A group change that
+        // arrives in between then starts its own store instead of leaving a request nobody takes.
+        storesInFlight.remove(playerId);
+        boolean storeAgain = storeAgainRequested.remove(playerId);
+
+        if (!shouldSynchronize(playerId)) {
+            forget(playerId);
+            return;
+        }
+        // Store again if a change arrived during this store, or if the group changed back to the one stored
+        // before: synchronize(User) skips such a change because it matches the old stored group.
+        String desiredPrimaryGroup = desiredPrimaryGroups.get(playerId);
+        boolean desiredGroupChanged = storedSuccessfully && !primaryGroup.equals(desiredPrimaryGroup);
+        if (storeAgain || desiredGroupChanged) {
+            storeDesiredPrimaryGroup(playerId);
+        }
     }
 
+    /**
+     * Whether the player's primary group is still synchronized: the synchronizer runs, the controller
+     * accepted the player's login, and the player is still on this server.
+     */
     private boolean shouldSynchronize(UUID playerId) {
-        return running && synchronizedPlayers.contains(playerId) && isOnline(playerId);
-    }
-
-    private boolean isOnline(UUID playerId) {
-        return proxyPlayers.findPlayer(playerId).isPresent();
+        return running && registeredPlayers.contains(playerId) && onlinePlayers.isOnline(playerId);
     }
 }

@@ -30,11 +30,11 @@ class PlayerProfileChangedEventImpl implements PlayerProfileChangedEvent {
 
     @Override
     public PlayerProfile getOldProfile() {
-        return delegate.hasOldProfile() ? PlayerEventMapper.mapProfile(delegate.getOldProfile()) : null;
+        return delegate.hasOldProfile() ? PlayerEventModelMapper.mapProfile(delegate.getOldProfile()) : null;
     }
 
     @Override
     public PlayerProfile getNewProfile() {
-        return delegate.hasNewProfile() ? PlayerEventMapper.mapProfile(delegate.getNewProfile()) : null;
+        return delegate.hasNewProfile() ? PlayerEventModelMapper.mapProfile(delegate.getNewProfile()) : null;
     }
 }

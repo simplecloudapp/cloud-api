@@ -1,28 +1,32 @@
 package app.simplecloud.api.platform.bungeecord;
 
-import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.internal.CloudApiImpl;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
-import app.simplecloud.api.internal.integration.player.PlayerRequestResponder;
+import app.simplecloud.api.internal.integration.player.PlayerCommandHandler;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
-import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
-import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.presence.ProxyPresencePlayer;
+import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import app.simplecloud.api.platform.shared.LuckPermsPrimaryGroupSynchronizer;
 import app.simplecloud.api.platform.shared.LuckPermsSynchronizer;
 import net.kyori.adventure.platform.bungeecord.BungeeAudiences;
+import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.luckperms.api.LuckPermsProvider;
 
+import java.util.List;
+import java.util.Locale;
 
-public class BungeeCordApiProvider extends Plugin {
+public class BungeeCordApiProvider extends Plugin implements ProxyPresencePlayerProvider {
 
     private CloudApiImpl cloudApi;
     private String proxyName;
     private PlayerSessionReporter playerSessionReporter;
-    private PlayerRequestResponder playerRequestResponder;
-    private PlayerSessions playerSessions;
+    private PlayerCommandHandler playerCommandHandler;
+    private ProxyPresenceTracker proxyPresenceTracker;
     private ProxyPresenceResponder proxyPresenceResponder;
     private LuckPermsSynchronizer luckPermsSynchronizer;
     private HeapUsageReporter heapUsageReporter;
@@ -31,23 +35,21 @@ public class BungeeCordApiProvider extends Plugin {
 
     @Override
     public void onEnable() {
-        this.cloudApi = new CloudApiImpl(CloudApiOptions.DEFAULT);
-        NatsClient natsClient = cloudApi.getNatsClient();
-        String networkId = cloudApi.getNetworkId();
-        String serverId = SimpleCloudRuntime.serverId();
-
-        // Started first, so that onDisable() can stop it even if a later step here fails.
+        this.cloudApi = (CloudApiImpl) CloudApi.create();
+        // Started right after the CloudApi and stopped first in onDisable, so onDisable stops it
+        // even if a later step of onEnable fails.
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
-        this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
+        this.heapUsageReporter = new HeapUsageReporter(cloudApi);
         heapUsageReporter.start();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(natsClient, networkId, cloudApi.getExecutor());
-        this.playerRequestResponder = new PlayerRequestResponder(
-                natsClient, networkId, cloudApi.getExecutor(), new BungeeCordPlayers(getProxy())
-        );
-        this.playerSessions = new PlayerSessions();
+        this.playerSessionReporter = new PlayerSessionReporter(cloudApi);
+        this.playerCommandHandler = new PlayerCommandHandler(cloudApi, new BungeeCordPlayers(getProxy()));
+        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
         this.proxyPresenceResponder = new ProxyPresenceResponder(
-                natsClient, networkId, serverId, new BungeeCordPresencePlayers(getProxy(), proxyName, playerSessions)
+                cloudApi.getNatsConnection(),
+                cloudApi.getNetworkId(),
+                SimpleCloudRuntime.serverId(),
+                this
         );
 
         this.bungeeAudiences = BungeeAudiences.create(this);
@@ -56,12 +58,12 @@ public class BungeeCordApiProvider extends Plugin {
         getProxy().getPluginManager().registerListener(this, new PlayerConnectionListener(
                 this,
                 playerSessionReporter,
-                playerSessions,
+                proxyPresenceTracker,
                 proxyName,
                 luckPermsSynchronizer
         ));
 
-        playerRequestResponder.start();
+        playerCommandHandler.start();
         proxyPresenceResponder.start();
     }
 
@@ -71,7 +73,7 @@ public class BungeeCordApiProvider extends Plugin {
         luckPermsSynchronizer.stop();
         heapUsageReporter.stop();
         proxyPresenceResponder.stop();
-        playerRequestResponder.stop();
+        playerCommandHandler.stop();
 
         if (bungeeAudiences != null) {
             bungeeAudiences.close();
@@ -88,7 +90,7 @@ public class BungeeCordApiProvider extends Plugin {
                     cloudApi,
                     LuckPermsProvider.get(),
                     this,
-                    new BungeeCordPlayers(getProxy()),
+                    playerId -> getProxy().getPlayer(playerId) != null,
                     (message, cause) -> getLogger().log(java.util.logging.Level.SEVERE, message, cause)
             );
             primaryGroupSynchronizer.start();
@@ -98,5 +100,28 @@ public class BungeeCordApiProvider extends Plugin {
             getLogger().log(java.util.logging.Level.WARNING, "LuckPerms is present but its API is not available", exception);
             return LuckPermsSynchronizer.DISABLED;
         }
+    }
+
+    @Override
+    public List<ProxyPresencePlayer> getProxyPresencePlayers() {
+        return getProxy().getPlayers().stream()
+                .map(this::toPresencePlayer)
+                .toList();
+    }
+
+    private ProxyPresencePlayer toPresencePlayer(ProxiedPlayer player) {
+        String connectedServerName = player.getServer() != null ? player.getServer().getInfo().getName() : "";
+        Locale locale = player.getLocale();
+        var pendingConnection = player.getPendingConnection();
+
+        return proxyPresenceTracker.createSnapshot(
+                player.getUniqueId().toString(),
+                player.getName(),
+                player.getDisplayName(),
+                connectedServerName,
+                locale != null ? locale.toString() : "en_US",
+                pendingConnection != null ? pendingConnection.getVersion() : 0,
+                pendingConnection != null && pendingConnection.isOnlineMode()
+        );
     }
 }

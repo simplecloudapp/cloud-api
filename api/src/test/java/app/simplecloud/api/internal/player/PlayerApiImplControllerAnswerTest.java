@@ -6,8 +6,6 @@ import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectStatus;
 import app.simplecloud.api.player.ConnectTarget;
-import app.simplecloud.api.player.PlayerClientSettings;
-import app.simplecloud.api.player.PlayerSession;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import org.junit.jupiter.api.AfterEach;
@@ -15,21 +13,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ForkJoinPool;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Reads controller answers through the generated REST client from a local HTTP server, because how that
- * client treats omitted fields and answers it can't read decides what plugins see.
+ * Runs connects through the generated REST client against a local HTTP server, because how that client
+ * fails on an answer it can't read decides which exception plugins see.
  */
 class PlayerApiImplControllerAnswerTest {
 
@@ -76,48 +69,6 @@ class PlayerApiImplControllerAnswerTest {
         assertEquals(CloudApiException.Reason.UNKNOWN, failure.getReason());
     }
 
-    @Test
-    void findCurrentSession_readsSettingsAndDefaultsOmittedFields() {
-        controller.enqueue(jsonAnswer("""
-                {
-                  "session": {
-                    "id": "session-1",
-                    "network_id": "network",
-                    "player_id": "11111111-1111-1111-1111-111111111111",
-                    "address_hash": "",
-                    "login_time": "2026-01-01T00:00:00Z"
-                  },
-                  "settings": {
-                    "chat_mode": "COMMANDS_ONLY",
-                    "locale": "",
-                    "chat_colors": true,
-                    "skin_parts": ["CAPE"]
-                  }
-                }
-                """));
-
-        PlayerSession session = playerApi().findCurrentSession(PLAYER_ID).join().orElseThrow();
-
-        assertEquals("session-1", session.getId());
-        assertEquals("network", session.getNetworkId());
-        assertEquals(PLAYER_ID, session.getPlayerId());
-        assertEquals("2026-01-01T00:00:00Z", session.getLoginTime());
-        assertNull(session.getAddressHash());
-        assertNull(session.getLogoutTime());
-        assertNull(session.getDurationSeconds());
-        assertEquals(0, session.getClientVersion());
-        assertFalse(session.isOnlineMode());
-
-        PlayerClientSettings settings = session.getClientSettings();
-        assertEquals(PlayerClientSettings.ChatMode.COMMANDS_ONLY, settings.getChatMode());
-        assertEquals(PlayerClientSettings.MainHand.UNKNOWN, settings.getMainHand());
-        assertNull(settings.getLocale());
-        assertEquals(0, settings.getViewDistance());
-        assertTrue(settings.hasChatColors());
-        assertFalse(settings.isClientListingAllowed());
-        assertEquals(List.of("CAPE"), settings.getSkinParts());
-    }
-
     private CloudApiException connectFailure() {
         PlayerApiImpl api = playerApi();
         CompletionException error = assertThrows(CompletionException.class, () -> api.connectTo(PLAYER_ID, TARGET).join());
@@ -130,7 +81,7 @@ class PlayerApiImplControllerAnswerTest {
                 .networkId("network")
                 .networkSecret("secret")
                 .build();
-        return new PlayerApiImpl(options, null, ApiClients.create(options), ForkJoinPool.commonPool());
+        return new PlayerApiImpl(options, null, ApiClients.create(options));
     }
 
     private static MockResponse jsonAnswer(String body) {

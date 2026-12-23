@@ -22,14 +22,10 @@ public interface GroupUpdatedEvent {
     String getServerGroupId();
 
     /**
-     * Always throws. Look the group up with
-     * {@link app.simplecloud.api.group.GroupApi#getGroupById(String)} and {@link #getServerGroupId()}.
+     * Returns the updated server group.
      *
-     * <p>The lookup can still return the group cached before the update. To avoid that, call
-     * {@code api.cache().invalidateByType(EntityType.GROUP)} first.
-     *
-     * @return never returns
-     * @throws IllegalStateException always
+     * @return the group
+     * @throws IllegalStateException if group data is not available
      */
     Group getGroup();
 

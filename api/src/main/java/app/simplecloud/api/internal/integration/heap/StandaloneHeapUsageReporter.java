@@ -1,8 +1,7 @@
 package app.simplecloud.api.internal.integration.heap;
 
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.internal.nats.NatsConnectionManager;
-import app.simplecloud.api.internal.nats.SharedConnectionNatsClient;
+import app.simplecloud.api.internal.nats.NatsFailoverConnectionManager;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 
 /**
@@ -12,8 +11,7 @@ import app.simplecloud.api.runtime.SimpleCloudRuntime;
  */
 public final class StandaloneHeapUsageReporter {
 
-    private NatsConnectionManager natsConnectionManager;
-    private SharedConnectionNatsClient natsClient;
+    private NatsFailoverConnectionManager natsConnectionManager;
     private HeapUsageReporter heapUsageReporter;
 
     public void start() {
@@ -22,15 +20,17 @@ public final class StandaloneHeapUsageReporter {
             return;
         }
         CloudApiOptions options = CloudApiOptions.DEFAULT;
-        natsConnectionManager = new NatsConnectionManager(
+        natsConnectionManager = NatsFailoverConnectionManager.createOnDaemonThreads(
                 options.getNatsUrl(),
                 options.getNetworkId(),
                 options.getNetworkSecret(),
                 options.getNatsFailoverReconnectAfter()
         );
-        natsConnectionManager.start();
-        natsClient = natsConnectionManager.openClient();
-        heapUsageReporter = new HeapUsageReporter(natsClient, options.getNetworkId(), serverId);
+        heapUsageReporter = new HeapUsageReporter(
+                natsConnectionManager.getConnection(),
+                options.getNetworkId(),
+                serverId
+        );
         heapUsageReporter.start();
     }
 
@@ -39,7 +39,6 @@ public final class StandaloneHeapUsageReporter {
             return;
         }
         heapUsageReporter.stop();
-        natsClient.close();
-        natsConnectionManager.close();
+        natsConnectionManager.shutdown();
     }
 }

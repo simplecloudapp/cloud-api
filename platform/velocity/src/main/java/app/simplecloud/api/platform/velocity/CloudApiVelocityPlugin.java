@@ -1,13 +1,14 @@
 package app.simplecloud.api.platform.velocity;
 
-import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.internal.CloudApiImpl;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
-import app.simplecloud.api.internal.integration.player.PlayerRequestResponder;
+import app.simplecloud.api.internal.integration.player.PlayerCommandHandler;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
-import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.internal.integration.presence.ProxyPresenceResponder;
-import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.presence.ProxyPresencePlayer;
+import app.simplecloud.api.presence.ProxyPresencePlayerProvider;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import app.simplecloud.api.platform.shared.LuckPermsPrimaryGroupSynchronizer;
 import app.simplecloud.api.platform.shared.LuckPermsSynchronizer;
@@ -17,10 +18,13 @@ import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import net.luckperms.api.LuckPermsProvider;
 import org.slf4j.Logger;
 
+import java.util.List;
+import java.util.Locale;
 
 @Plugin(
         id = "simplecloud-api",
@@ -29,15 +33,15 @@ import org.slf4j.Logger;
         authors = {"Fllip"},
         dependencies = {@Dependency(id = "luckperms", optional = true)}
 )
-public class CloudApiVelocityPlugin {
+public class CloudApiVelocityPlugin implements ProxyPresencePlayerProvider {
 
     private final Logger logger;
     private final ProxyServer proxyServer;
     private final CloudApiImpl cloudApi;
     private final String proxyName;
     private final PlayerSessionReporter playerSessionReporter;
-    private final PlayerRequestResponder playerRequestResponder;
-    private final PlayerSessions playerSessions;
+    private final PlayerCommandHandler playerCommandHandler;
+    private final ProxyPresenceTracker proxyPresenceTracker;
     private final ProxyPresenceResponder proxyPresenceResponder;
     private final HeapUsageReporter heapUsageReporter;
     // Replaced while the proxy initializes, because LuckPerms only provides its API then.
@@ -50,20 +54,18 @@ public class CloudApiVelocityPlugin {
     ) {
         this.logger = logger;
         this.proxyServer = proxyServer;
-        this.cloudApi = new CloudApiImpl(CloudApiOptions.DEFAULT);
-        NatsClient natsClient = cloudApi.getNatsClient();
-        String networkId = cloudApi.getNetworkId();
-        String serverId = SimpleCloudRuntime.serverId();
+        this.cloudApi = (CloudApiImpl) CloudApi.create();
         this.proxyName = SimpleCloudRuntime.serverName();
-        this.playerSessionReporter = new PlayerSessionReporter(natsClient, networkId, cloudApi.getExecutor());
-        this.playerRequestResponder = new PlayerRequestResponder(
-                natsClient, networkId, cloudApi.getExecutor(), new VelocityPlayers(proxyServer)
-        );
-        this.playerSessions = new PlayerSessions();
+        this.playerSessionReporter = new PlayerSessionReporter(cloudApi);
+        this.playerCommandHandler = new PlayerCommandHandler(cloudApi, new VelocityPlayers(proxyServer));
+        this.proxyPresenceTracker = new ProxyPresenceTracker(proxyName);
         this.proxyPresenceResponder = new ProxyPresenceResponder(
-                natsClient, networkId, serverId, new VelocityPresencePlayers(proxyServer, proxyName, playerSessions)
+                cloudApi.getNatsConnection(),
+                cloudApi.getNetworkId(),
+                SimpleCloudRuntime.serverId(),
+                this
         );
-        this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
+        this.heapUsageReporter = new HeapUsageReporter(cloudApi);
     }
 
     @Subscribe
@@ -72,12 +74,12 @@ public class CloudApiVelocityPlugin {
         this.luckPermsSynchronizer = startLuckPermsSynchronizer();
         proxyServer.getEventManager().register(this, new PlayerConnectionListener(
                 playerSessionReporter,
-                playerSessions,
+                proxyPresenceTracker,
                 proxyName,
                 luckPermsSynchronizer
         ));
 
-        playerRequestResponder.start();
+        playerCommandHandler.start();
         proxyPresenceResponder.start();
         heapUsageReporter.start();
     }
@@ -88,7 +90,7 @@ public class CloudApiVelocityPlugin {
         luckPermsSynchronizer.stop();
         heapUsageReporter.stop();
         proxyPresenceResponder.stop();
-        playerRequestResponder.stop();
+        playerCommandHandler.stop();
         cloudApi.close();
     }
 
@@ -101,7 +103,7 @@ public class CloudApiVelocityPlugin {
                     cloudApi,
                     LuckPermsProvider.get(),
                     this,
-                    new VelocityPlayers(proxyServer),
+                    playerId -> proxyServer.getPlayer(playerId).isPresent(),
                     logger::error
             );
             primaryGroupSynchronizer.start();
@@ -111,5 +113,29 @@ public class CloudApiVelocityPlugin {
             logger.warn("LuckPerms is present but its API is not available", exception);
             return LuckPermsSynchronizer.DISABLED;
         }
+    }
+
+    @Override
+    public List<ProxyPresencePlayer> getProxyPresencePlayers() {
+        return proxyServer.getAllPlayers().stream()
+                .map(this::toPresencePlayer)
+                .toList();
+    }
+
+    private ProxyPresencePlayer toPresencePlayer(Player player) {
+        String connectedServerName = player.getCurrentServer()
+                .map(serverConnection -> serverConnection.getServerInfo().getName())
+                .orElse("");
+        Locale locale = player.getEffectiveLocale();
+
+        return proxyPresenceTracker.createSnapshot(
+                player.getUniqueId().toString(),
+                player.getUsername(),
+                player.getUsername(),
+                connectedServerName,
+                locale != null ? locale.toString() : "en_US",
+                player.getProtocolVersion().getProtocol(),
+                player.isOnlineMode()
+        );
     }
 }

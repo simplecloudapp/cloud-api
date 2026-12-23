@@ -2,6 +2,8 @@ package app.simplecloud.api.internal.event.player;
 
 import app.simplecloud.api.event.player.PlayerKickEvent;
 import app.simplecloud.api.player.CloudPlayer;
+import app.simplecloud.api.player.PlayerApi;
+import io.nats.client.Connection;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 
@@ -10,12 +12,14 @@ import java.util.UUID;
 
 class PlayerKickEventImpl implements PlayerKickEvent {
     private final build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate;
-    private final EventPlayerFactory playerFactory;
+    private final PlayerApi playerApi;
+    private final Connection natsConnection;
     private CloudPlayer player;
 
-    PlayerKickEventImpl(build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate, EventPlayerFactory playerFactory) {
+    PlayerKickEventImpl(build.buf.gen.simplecloud.player.v2.PlayerKickEvent delegate, PlayerApi playerApi, Connection natsConnection) {
         this.delegate = delegate;
-        this.playerFactory = playerFactory;
+        this.playerApi = playerApi;
+        this.natsConnection = natsConnection;
     }
 
     @Override
@@ -35,7 +39,7 @@ class PlayerKickEventImpl implements PlayerKickEvent {
 
     @Override
     public String getServerName() {
-        return PlayerEventMapper.emptyToNull(delegate.getServerName());
+        return PlayerEventModelMapper.emptyToNull(delegate.getServerName());
     }
 
     @Override
@@ -49,7 +53,7 @@ class PlayerKickEventImpl implements PlayerKickEvent {
     @Override
     public CloudPlayer getPlayer() {
         if (player == null && delegate.hasConfig()) {
-            player = playerFactory.createPlayer(delegate.getNetworkId(), delegate.getConfig(), false);
+            player = PlayerEventModelMapper.mapPlayer(playerApi, natsConnection, delegate.getNetworkId(), delegate.getConfig(), false);
         }
         return player;
     }

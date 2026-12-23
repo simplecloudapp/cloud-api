@@ -19,7 +19,7 @@ import java.util.logging.Logger;
 /**
  * Caffeine-backed implementation of QueryCache with stale-while-revalidate semantics.
  */
-public class QueryCacheImpl implements ClosableQueryCache {
+public class QueryCacheImpl implements QueryCache {
 
     private static final Logger LOGGER = Logger.getLogger(QueryCacheImpl.class.getName());
     private static final Duration DEFAULT_IN_FLIGHT_TIMEOUT = Duration.ofSeconds(30);
@@ -49,7 +49,7 @@ public class QueryCacheImpl implements ClosableQueryCache {
         this.inFlightTimeout = inFlightTimeout;
         this.cache = Caffeine.newBuilder()
                 .maximumSize(config.getMaxEntries())
-                .expireAfter(new EntryExpiry())
+                .expireAfter(new EntryExpiresAtExpiry())
                 .evictionListener((key, value, cause) -> evictionCount.incrementAndGet())
                 .build();
     }
@@ -130,12 +130,8 @@ public class QueryCacheImpl implements ClosableQueryCache {
     }
 
     private void failAfterInFlightTimeout(QueryKey key, CompletableFuture<?> request) {
-        CompletableFuture<Void> timeout = new CompletableFuture<Void>()
-                .completeOnTimeout(null, inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
-        // Async: failing the request runs callers' callbacks, which must not block the JDK's one timer thread.
-        timeout.thenRunAsync(() -> unregisterAndFail(key, request, newTimeoutException()));
-        // A pending timeout keeps the request and its result in memory.
-        request.whenComplete((data, error) -> timeout.cancel(false));
+        Executor afterTimeout = CompletableFuture.delayedExecutor(inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        afterTimeout.execute(() -> unregisterAndFail(key, request, newTimeoutException()));
     }
 
     // Unregister before failing: callers' futures fail inside completeExceptionally(), and a caller
@@ -312,12 +308,10 @@ public class QueryCacheImpl implements ClosableQueryCache {
      * Shuts down the background revalidation executor.
      * Call this when the CloudApi is being shut down.
      */
-    @Override
-    public void close() {
+    public void shutdown() {
         revalidationExecutor.shutdown();
         try {
-            boolean terminated = revalidationExecutor.awaitTermination(5, TimeUnit.SECONDS);
-            if (!terminated) {
+            if (!revalidationExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
                 revalidationExecutor.shutdownNow();
             }
         } catch (InterruptedException e) {
@@ -330,7 +324,7 @@ public class QueryCacheImpl implements ClosableQueryCache {
      * Makes Caffeine drop an entry at its {@link CacheEntry#getExpiresAt()}, which {@link #set}
      * and a finished fetch reset on every write. Reads do not extend it.
      */
-    private static final class EntryExpiry implements Expiry<QueryKey, CacheEntry<?>> {
+    private static final class EntryExpiresAtExpiry implements Expiry<QueryKey, CacheEntry<?>> {
 
         @Override
         public long expireAfterCreate(QueryKey key, CacheEntry<?> entry, long currentTime) {

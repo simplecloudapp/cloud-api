@@ -11,8 +11,8 @@ import app.simplecloud.api.internal.event.group.GroupEventApiImpl;
 import app.simplecloud.api.internal.event.persistentserver.PersistentServerEventApiImpl;
 import app.simplecloud.api.internal.event.player.PlayerEventApiImpl;
 import app.simplecloud.api.internal.event.server.ServerEventApiImpl;
-import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.player.PlayerApi;
+import io.nats.client.Connection;
 
 public class EventApiImpl implements EventApi {
 
@@ -22,7 +22,7 @@ public class EventApiImpl implements EventApi {
     private final BlueprintEventApi blueprintEventApi;
     private final PlayerEventApi playerEventApi;
 
-    public EventApiImpl(NatsClient natsClient, String networkId, PlayerApi playerApi) {
+    public EventApiImpl(Connection natsClient, String networkId, PlayerApi playerApi) {
         this.groupEventApi = new GroupEventApiImpl(natsClient, networkId);
         this.serverEventApi = new ServerEventApiImpl(natsClient, networkId);
         this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkId);

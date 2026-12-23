@@ -15,11 +15,11 @@ public interface LuckPermsSynchronizer {
      */
     LuckPermsSynchronizer DISABLED = new LuckPermsSynchronizer() {
         @Override
-        public void startSynchronizing(UUID playerId) {
+        public void synchronize(UUID playerId) {
         }
 
         @Override
-        public void stopSynchronizing(UUID playerId) {
+        public void forget(UUID playerId) {
         }
 
         @Override
@@ -30,12 +30,12 @@ public interface LuckPermsSynchronizer {
     /**
      * Starts synchronization after the controller acknowledges this player's login.
      */
-    void startSynchronizing(UUID playerId);
+    void synchronize(UUID playerId);
 
     /**
      * Stops synchronization for a player who left.
      */
-    void stopSynchronizing(UUID playerId);
+    void forget(UUID playerId);
 
     /**
      * Stops synchronization for all players when the plugin shuts down.
