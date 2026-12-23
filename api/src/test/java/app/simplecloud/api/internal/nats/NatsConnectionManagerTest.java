@@ -17,6 +17,10 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -169,6 +173,24 @@ class NatsConnectionManagerTest {
     }
 
     @Test
+    void anErrorDoesNotEndTheReconnecting() throws Exception {
+        broker.kill();
+        AtomicBoolean errorThrown = new AtomicBoolean();
+        Handler failingHandler = new FailingHandler(errorThrown);
+        Logger logger = Logger.getLogger(NatsConnectionManager.class.getName());
+        logger.addHandler(failingHandler);
+        try {
+            startManager(NEVER_IN_THIS_TEST);
+            log.awaitRecord(outageWarning(CONNECTION_REFUSED));
+            broker.start();
+            awaitConnected();
+        } finally {
+            logger.removeHandler(failingHandler);
+        }
+        assertTrue(errorThrown.get(), "the test threw no error");
+    }
+
+    @Test
     void theNextOutageReportsItsReasonsAgain() throws Exception {
         broker.kill();
         startManager(Duration.ofSeconds(1));
@@ -280,5 +302,31 @@ class NatsConnectionManagerTest {
         natsThreads.removeAll(threadsBefore);
         natsThreads.removeIf(thread -> !thread.getName().startsWith("simplecloud-nats"));
         return natsThreads;
+    }
+
+    /** Fails for the first record, like logging on a full heap. */
+    private static final class FailingHandler extends Handler {
+
+        private final AtomicBoolean errorThrown;
+
+        FailingHandler(AtomicBoolean errorThrown) {
+            this.errorThrown = errorThrown;
+        }
+
+        @Override
+        public void publish(LogRecord record) {
+            boolean isFirstRecord = errorThrown.compareAndSet(false, true);
+            if (isFirstRecord) {
+                throw new OutOfMemoryError("thrown by the test");
+            }
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
     }
 }

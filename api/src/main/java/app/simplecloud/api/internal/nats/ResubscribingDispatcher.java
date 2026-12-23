@@ -70,9 +70,17 @@ final class ResubscribingDispatcher implements NatsDispatcher {
         }
         subscriptions.clear();
         if (isReceiving()) {
-            connection.closeDispatcher(jnatsDispatcher);
+            closeJnatsDispatcher();
         }
         detach();
+    }
+
+    private void closeJnatsDispatcher() {
+        try {
+            connection.closeDispatcher(jnatsDispatcher);
+        } catch (IllegalStateException closedMeanwhile) {
+            // jnats just closed the connection by itself, and its dispatchers with it.
+        }
     }
 
     private void startReceiving(NatsSubscription subscription) {

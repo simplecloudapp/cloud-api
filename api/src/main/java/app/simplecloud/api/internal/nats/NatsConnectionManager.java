@@ -8,8 +8,6 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -35,7 +33,6 @@ public final class NatsConnectionManager {
     private final NatsConnectionHolder connectionHolder;
     private final NatsConnector connector;
     private final Duration replaceConnectionAfter;
-    private final CountDownLatch closeRequest = new CountDownLatch(1);
     private final Thread connectionThread = Thread.ofPlatform()
             .daemon()
             .name("simplecloud-nats-connection")
@@ -43,6 +40,9 @@ public final class NatsConnectionManager {
 
     // The reasons of the current outage. Only the connection thread uses them.
     private final Set<String> reportedReasons = new HashSet<>();
+
+    // Written under this object's lock, so that a waiting connection thread notices it.
+    private volatile boolean closeRequested;
 
     public NatsConnectionManager(
             String natsUrl,
@@ -67,7 +67,7 @@ public final class NatsConnectionManager {
 
     /** Sends what the clients have published, then closes the connection. */
     public void close() {
-        closeRequest.countDown();
+        requestClose();
         try {
             connectionThread.join(CLOSE_TIMEOUT);
         } catch (InterruptedException e) {
@@ -77,13 +77,25 @@ public final class NatsConnectionManager {
 
     private void keepConnected() {
         try {
-            while (!isCloseRequested()) {
-                connectAndShare();
+            while (!closeRequested) {
+                connectAndShareOrPause();
             }
         } catch (InterruptedException e) {
             LOGGER.log(Level.SEVERE, "The NATS connection thread was interrupted; NATS stays down", e);
         } finally {
             connector.shutdown();
+        }
+    }
+
+    /**
+     * On a full heap, even the handling of a failed attempt can fail. This thread must survive that, because
+     * nothing else opens a connection again. It logs nothing here because logging can be what failed.
+     */
+    private void connectAndShareOrPause() throws InterruptedException {
+        try {
+            connectAndShare();
+        } catch (RuntimeException | Error ignored) {
+            awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
         }
     }
 
@@ -99,7 +111,7 @@ public final class NatsConnectionManager {
             // jnats tells the reason only to the error listener, on another thread and sometimes late.
             awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
             reportOutage(errorListener.getLastFailureReason());
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             reportOutage(failure.toString());
             awaitCloseRequest(PAUSE_AFTER_FAILED_ATTEMPT);
         }
@@ -117,10 +129,13 @@ public final class NatsConnectionManager {
         }
     }
 
-    /** Returns when the connection is down for too long, when jnats gave up on it, or on a close request. */
+    /**
+     * Returns when the connection is down for too long, when jnats gave up on it, or on a close request.
+     * It creates no objects while the connection works, so a full heap does not end a working connection.
+     */
     private void awaitLoss(Connection connection) throws InterruptedException {
         long lastConnectedNanos = System.nanoTime();
-        while (!isCloseRequested()) {
+        while (!closeRequested) {
             Status status = connection.getStatus();
             if (status == Status.CLOSED) {
                 reportOutage("the server rejected the login twice");
@@ -128,11 +143,12 @@ public final class NatsConnectionManager {
             }
             if (status == Status.CONNECTED) {
                 lastConnectedNanos = System.nanoTime();
-            }
-            Duration downtime = Duration.ofNanos(System.nanoTime() - lastConnectedNanos);
-            if (isTooLong(downtime)) {
-                reportOutage("the connection was down for " + downtime.toSeconds() + " seconds");
-                return;
+            } else {
+                Duration downtime = Duration.ofNanos(System.nanoTime() - lastConnectedNanos);
+                if (isTooLong(downtime)) {
+                    reportOutage("the connection was down for " + downtime.toSeconds() + " seconds");
+                    return;
+                }
             }
             awaitCloseRequest(CHECK_INTERVAL);
         }
@@ -155,12 +171,16 @@ public final class NatsConnectionManager {
         }
     }
 
-    private boolean isCloseRequested() {
-        return closeRequest.getCount() == 0;
+    private synchronized void requestClose() {
+        closeRequested = true;
+        notifyAll();
     }
 
-    private void awaitCloseRequest(Duration timeout) throws InterruptedException {
-        closeRequest.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
+    // Not a CountDownLatch: on a full heap, its await() ignores the timeout.
+    private synchronized void awaitCloseRequest(Duration timeout) throws InterruptedException {
+        if (!closeRequested) {
+            wait(timeout.toMillis());
+        }
     }
 
     /** Warns once per reason, because the next attempt follows after a few seconds. */
