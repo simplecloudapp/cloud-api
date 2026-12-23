@@ -123,15 +123,22 @@ public final class NatsConnectionManager {
             reportConnected();
             awaitLoss(connection);
         } finally {
+            detachAndClose(connection);
+        }
+    }
+
+    private void detachAndClose(Connection connection) throws InterruptedException {
+        try {
             connectionHolder.detach();
             flushIfConnected(connection);
+        } finally {
             connection.close();
         }
     }
 
     /**
      * Returns when the connection is down for too long, when jnats gave up on it, or on a close request.
-     * It creates no objects while the connection works, so a full heap does not end a working connection.
+     * It creates no objects while the connection works, so a full heap does not make this thread give it up.
      */
     private void awaitLoss(Connection connection) throws InterruptedException {
         long lastConnectedNanos = System.nanoTime();
