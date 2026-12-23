@@ -217,6 +217,8 @@ public interface PlayerApi {
      * <p>Keys not contained in {@code properties} are removed. Use
      * {@link #updatePlayerProperties(UUID, Map)} to merge instead.
      *
+     * <p>The map is copied when you call this method, so you can change it afterwards.
+     *
      * @param uniqueId the player's UUID
      * @param properties the new properties
      * @return a future containing the stored properties
@@ -225,6 +227,8 @@ public interface PlayerApi {
 
     /**
      * Updates player properties by merging with existing properties.
+     *
+     * <p>The map is copied when you call this method, so you can change it afterwards.
      *
      * @param uniqueId the player's UUID
      * @param properties the properties to merge
@@ -246,6 +250,8 @@ public interface PlayerApi {
 
     /**
      * Deletes specific property keys from a player.
+     *
+     * <p>The list is copied when you call this method, so you can change it afterwards.
      *
      * @param uniqueId the player's UUID
      * @param keys the property keys to delete

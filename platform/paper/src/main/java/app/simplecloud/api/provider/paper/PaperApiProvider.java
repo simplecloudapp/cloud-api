@@ -1,34 +1,35 @@
 package app.simplecloud.api.provider.paper;
 
-import app.simplecloud.api.CloudApi;
+import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.CloudApiImpl;
-import app.simplecloud.api.internal.integration.adventure.AdventureIntegration;
+import app.simplecloud.api.internal.integration.adventure.AdventureActionRunner;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public class PaperApiProvider extends JavaPlugin {
 
     private CloudApiImpl cloudApi;
-    private AdventureIntegration adventureIntegration;
+    private PaperAdventureActionHandler adventureActionHandler;
     private HeapUsageReporter heapUsageReporter;
 
     @Override
     public void onEnable() {
-        this.cloudApi = (CloudApiImpl) CloudApi.create();
-
+        this.cloudApi = new CloudApiImpl(CloudApiOptions.DEFAULT);
+        NatsClient natsClient = cloudApi.getNatsClient();
+        String networkId = cloudApi.getNetworkId();
         String serverId = SimpleCloudRuntime.serverId();
         String groupName = SimpleCloudRuntime.groupName();
 
-        this.adventureIntegration = new AdventureIntegration(
-                cloudApi,
-                new PaperPlayerAudiences(),
-                serverId,
-                groupName != null ? groupName : serverId
+        AdventureActionRunner actionRunner = new AdventureActionRunner();
+        getServer().getPluginManager().registerEvents(new PlayerQuitListener(actionRunner), this);
+        this.adventureActionHandler = new PaperAdventureActionHandler(
+                natsClient, networkId, serverId, groupName, actionRunner
         );
-        adventureIntegration.start();
+        adventureActionHandler.start();
 
-        this.heapUsageReporter = new HeapUsageReporter(cloudApi);
+        this.heapUsageReporter = new HeapUsageReporter(natsClient, networkId, serverId);
         heapUsageReporter.start();
 
         getLogger().info("SimpleCloud v3 API provider initialized!");
@@ -39,8 +40,8 @@ public class PaperApiProvider extends JavaPlugin {
         if (heapUsageReporter != null) {
             heapUsageReporter.stop();
         }
-        if (adventureIntegration != null) {
-            adventureIntegration.stop();
+        if (adventureActionHandler != null) {
+            adventureActionHandler.stop();
         }
         if (cloudApi != null) {
             cloudApi.close();

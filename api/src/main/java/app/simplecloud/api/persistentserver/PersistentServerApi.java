@@ -96,6 +96,10 @@ public interface PersistentServerApi {
     /**
      * Updates persistent server properties by merging with existing properties (deep merge).
      *
+     * <p>The map is copied when you call this method, but the values in it are not. Do not change
+     * a nested map or list until the write has finished. Cancelling the returned future does not
+     * stop a write that is already running.
+     *
      * @param id the unique ID of the persistent server
      * @param properties the properties to merge
      * @return a CompletableFuture that completes with the updated properties
@@ -116,6 +120,8 @@ public interface PersistentServerApi {
 
     /**
      * Deletes specific property keys from a persistent server.
+     *
+     * <p>The list is copied when you call this method, so you can change it afterwards.
      *
      * @param id the unique ID of the persistent server
      * @param keys the property keys to delete
