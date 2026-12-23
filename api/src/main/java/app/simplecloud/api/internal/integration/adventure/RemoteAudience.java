@@ -20,7 +20,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * A player on another server. Every action goes over NATS to the server that holds the player.
+ * A player reached over NATS. Every action goes to the server that holds the player.
  */
 public class RemoteAudience implements Audience {
 
