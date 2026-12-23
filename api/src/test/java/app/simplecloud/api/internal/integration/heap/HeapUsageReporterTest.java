@@ -1,14 +1,11 @@
 package app.simplecloud.api.internal.integration.heap;
 
-import app.simplecloud.api.internal.nats.FakeNatsConnection;
-import io.nats.client.Connection;
+import app.simplecloud.api.internal.nats.FakeNatsClient;
 import io.nats.client.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,12 +39,12 @@ class HeapUsageReporterTest {
 
     @Test
     void publishesUsedHeapAsDecimalNumberOnTheServerSubject() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
-        HeapUsageReporter reporter = new HeapUsageReporter(nats.connection(), NETWORK_ID, SERVER_ID);
+        FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+        HeapUsageReporter reporter = new HeapUsageReporter(natsClient, NETWORK_ID, SERVER_ID);
 
         reporter.reportIfDue();
 
-        Message report = nats.published().getFirst();
+        Message report = natsClient.published().getFirst();
         assertEquals(NETWORK_ID + ".server." + SERVER_ID + ".heap-usage", report.getSubject());
         String heapUsedBytesText = new String(report.getData(), StandardCharsets.US_ASCII);
         assertTrue(Long.parseLong(heapUsedBytesText) > 0);
@@ -55,78 +52,55 @@ class HeapUsageReporterTest {
 
     @Test
     void startPublishesNothingWithoutServerId() throws InterruptedException {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
-        HeapUsageReporter reporter = new HeapUsageReporter(nats.connection(), NETWORK_ID, "");
+        FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+        HeapUsageReporter reporter = new HeapUsageReporter(natsClient, NETWORK_ID, "");
 
         reporter.start();
         Thread.sleep(50);
         reporter.stop();
 
-        assertTrue(nats.published().isEmpty());
+        assertTrue(natsClient.published().isEmpty());
     }
 
     @Test
     void publishesOnlyOnDueTicksAsTheTicksAdvance() {
-        FakeNatsConnection nats = FakeNatsConnection.withoutRequests();
-        HeapUsageReporter reporter = new HeapUsageReporter(nats.connection(), NETWORK_ID, SERVER_ID);
+        FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+        HeapUsageReporter reporter = new HeapUsageReporter(natsClient, NETWORK_ID, SERVER_ID);
 
         for (int tick = 0; tick <= TICK_AT_NINETY_SECONDS; tick++) {
             reporter.reportIfDue();
         }
 
         int reportsInFirstMinute = TICK_AT_ONE_MINUTE + 1;
-        assertEquals(reportsInFirstMinute + 1, nats.published().size());
+        assertEquals(reportsInFirstMinute + 1, natsClient.published().size());
     }
 
     @Test
     void skipsReportWhileDisconnected() {
-        AtomicInteger publishCalls = new AtomicInteger();
-        Connection disconnectedConnection = (Connection) Proxy.newProxyInstance(
-                Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> answerAsDisconnected(method.getName(), publishCalls)
-        );
-        HeapUsageReporter reporter = new HeapUsageReporter(disconnectedConnection, NETWORK_ID, SERVER_ID);
+        FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+        natsClient.disconnect();
+        HeapUsageReporter reporter = new HeapUsageReporter(natsClient, NETWORK_ID, SERVER_ID);
 
         reporter.reportIfDue();
 
-        assertEquals(0, publishCalls.get());
+        assertTrue(natsClient.published().isEmpty());
     }
 
     @Test
     void failedPublishDoesNotEndTheRepeatingTask() {
-        Connection failingConnection = newConnectionThrowing(new IllegalStateException("connection closed"));
-        HeapUsageReporter reporter = new HeapUsageReporter(failingConnection, NETWORK_ID, SERVER_ID);
+        FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+        natsClient.failPublishWith(new IllegalStateException("connection closed"));
+        HeapUsageReporter reporter = new HeapUsageReporter(natsClient, NETWORK_ID, SERVER_ID);
 
         assertDoesNotThrow(reporter::reportIfDue);
     }
 
     @Test
     void outOfMemoryErrorDoesNotEndTheRepeatingTask() {
-        Connection failingConnection = newConnectionThrowing(new OutOfMemoryError("Java heap space"));
-        HeapUsageReporter reporter = new HeapUsageReporter(failingConnection, NETWORK_ID, SERVER_ID);
+        FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
+        natsClient.failPublishWith(new OutOfMemoryError("Java heap space"));
+        HeapUsageReporter reporter = new HeapUsageReporter(natsClient, NETWORK_ID, SERVER_ID);
 
         assertDoesNotThrow(reporter::reportIfDue);
-    }
-
-    private static Object answerAsDisconnected(String methodName, AtomicInteger publishCalls) {
-        if (methodName.equals("getStatus")) {
-            return Connection.Status.DISCONNECTED;
-        }
-        publishCalls.incrementAndGet();
-        return null;
-    }
-
-    private static Connection newConnectionThrowing(Throwable publishFailure) {
-        return (Connection) Proxy.newProxyInstance(
-                Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> {
-                    if (method.getName().equals("getStatus")) {
-                        return Connection.Status.CONNECTED;
-                    }
-                    throw publishFailure;
-                }
-        );
     }
 }

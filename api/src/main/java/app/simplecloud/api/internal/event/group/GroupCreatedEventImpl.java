@@ -25,7 +25,7 @@ class GroupCreatedEventImpl implements GroupCreatedEvent {
 
     @Override
     public Group getGroup() {
-        throw new IllegalStateException("Group data is not available in GroupCreatedEvent. Use CloudApi.group().getGroup(serverGroupId) to fetch the group.");
+        throw new IllegalStateException("Group data is not available in GroupCreatedEvent. Use CloudApi.group().getGroupById(serverGroupId) to fetch the group.");
     }
 
     @Override

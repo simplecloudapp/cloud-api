@@ -12,6 +12,10 @@ import app.simplecloud.api.event.server.ServerEventApi;
  * <p>Provides access to event streams for various system entities.
  * All event subscriptions return a {@link Subscription} that must be
  * closed when no longer needed to prevent resource leaks.
+ *
+ * <p>With caching enabled, a lookup made from a handler can still return data cached before the
+ * event. Use the data the event carries, or call
+ * {@link app.simplecloud.api.cache.QueryCache#invalidateByType} before the lookup.
  */
 public interface EventApi {
 

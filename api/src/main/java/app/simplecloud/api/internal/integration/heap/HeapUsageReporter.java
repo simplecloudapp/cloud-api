@@ -1,8 +1,6 @@
 package app.simplecloud.api.internal.integration.heap;
 
-import app.simplecloud.api.internal.CloudApiImpl;
-import app.simplecloud.api.runtime.SimpleCloudRuntime;
-import io.nats.client.Connection;
+import app.simplecloud.api.internal.nats.NatsClient;
 
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryUsage;
@@ -14,8 +12,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 /**
- * Publishes the used Java heap of this server to the controller, as a decimal number of bytes:
- * every 5 seconds in the first minute, then every 30 seconds.
+ * Reports how many bytes of Java heap this server uses. The controller receives a decimal
+ * byte count every 5 seconds in the first minute, then every 30 seconds.
  */
 public final class HeapUsageReporter {
 
@@ -26,7 +24,7 @@ public final class HeapUsageReporter {
     private static final long LAST_STARTUP_TICK = STARTUP_PHASE_DURATION.dividedBy(TICK_INTERVAL);
     private static final long TICKS_PER_REGULAR_REPORT = REGULAR_REPORT_INTERVAL.dividedBy(TICK_INTERVAL);
 
-    private final Connection natsConnection;
+    private final NatsClient natsClient;
     private final String serverId;
     private final String subject;
     private final ScheduledExecutorService tickScheduler =
@@ -34,12 +32,8 @@ public final class HeapUsageReporter {
 
     private long nextTick;
 
-    public HeapUsageReporter(CloudApiImpl cloudApi) {
-        this(cloudApi.getNatsConnection(), cloudApi.getNetworkId(), SimpleCloudRuntime.serverId());
-    }
-
-    HeapUsageReporter(Connection natsConnection, String networkId, String serverId) {
-        this.natsConnection = natsConnection;
+    public HeapUsageReporter(NatsClient natsClient, String networkId, String serverId) {
+        this.natsClient = natsClient;
         this.serverId = serverId;
         this.subject = networkId + ".server." + serverId + ".heap-usage";
     }
@@ -80,12 +74,12 @@ public final class HeapUsageReporter {
      * after the reconnect.
      */
     private void publishHeapUsage() {
-        if (natsConnection.getStatus() != Connection.Status.CONNECTED) {
+        if (!natsClient.isConnected()) {
             return;
         }
         MemoryUsage heapMemoryUsage = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
         String heapUsedBytesText = Long.toString(heapMemoryUsage.getUsed());
-        natsConnection.publish(subject, heapUsedBytesText.getBytes(StandardCharsets.US_ASCII));
+        natsClient.publish(subject, heapUsedBytesText.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static Thread newTickThread(Runnable tickTask) {

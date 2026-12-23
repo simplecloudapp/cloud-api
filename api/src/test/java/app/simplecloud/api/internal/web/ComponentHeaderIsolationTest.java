@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.web;
 
 import app.simplecloud.api.CloudApi;
 import app.simplecloud.api.CloudApiOptions;
+import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
@@ -9,6 +10,7 @@ import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.Configuration;
+import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.PlayersApi;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +23,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,8 +81,8 @@ class ComponentHeaderIsolationTest {
 
     @Test
     void generatedRequestsKeepEachInstancesNetworkCredential() throws Exception {
-        PlayerApiImpl first = new PlayerApiImpl(options(null, "network-1", "secret-1"), null);
-        PlayerApiImpl second = new PlayerApiImpl(options(null, "network-2", "secret-2"), null);
+        PlayerApiImpl first = playerApi(options(null, "network-1", "secret-1"));
+        PlayerApiImpl second = playerApi(options(null, "network-2", "secret-2"));
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
 
@@ -108,22 +111,22 @@ class ComponentHeaderIsolationTest {
                 assertSame(client, apiClient(api.server(), "serversApi"));
                 assertSame(client, apiClient(api.group(), "serverGroupsApi"));
                 assertSame(client, apiClient(api.persistentServer(), "persistentServersApi"));
-                assertSame(client, apiClient(api.group(), "inlineBlueprintSupport", "blueprintsApi"));
-                assertSame(client, apiClient(api.persistentServer(), "inlineBlueprintSupport", "blueprintsApi"));
+                assertSame(client, apiClient(api.group(), "blueprintWriter", "blueprintsApi"));
+                assertSame(client, apiClient(api.persistentServer(), "blueprintWriter", "blueprintsApi"));
             }
         }
     }
 
     @Test
     void constructingAnyFacadeDoesNotTagOtherInstancesOrTheGeneratedDefaultClient() throws Exception {
-        PlayerApiImpl untagged = new PlayerApiImpl(options(null), null);
+        PlayerApiImpl untagged = playerApi(options(null));
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
-                options -> new ServerApiImpl(options, new NoOpQueryCache()),
-                options -> new GroupApiImpl(options, new NoOpQueryCache()),
-                options -> new PersistentServerApiImpl(options, new NoOpQueryCache()),
-                options -> new PlayerApiImpl(options, null)
+                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
+                ComponentHeaderIsolationTest::groupApi,
+                ComponentHeaderIsolationTest::persistentServerApi,
+                ComponentHeaderIsolationTest::playerApi
         );
 
         for (Consumer<CloudApiOptions> constructor : constructors) {
@@ -133,6 +136,22 @@ class ComponentHeaderIsolationTest {
         }
 
         assertEquals(Collections.nCopies(constructors.size() * 2, null), components);
+    }
+
+    private static GroupApiImpl groupApi(CloudApiOptions options) {
+        ApiClient http = ApiClients.create(options);
+        BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
+        return new GroupApiImpl(options, new NoOpQueryCache(), http, blueprintWriter, ForkJoinPool.commonPool());
+    }
+
+    private static PersistentServerApiImpl persistentServerApi(CloudApiOptions options) {
+        ApiClient http = ApiClients.create(options);
+        BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
+        return new PersistentServerApiImpl(options, new NoOpQueryCache(), http, blueprintWriter, ForkJoinPool.commonPool());
+    }
+
+    private static PlayerApiImpl playerApi(CloudApiOptions options) {
+        return new PlayerApiImpl(options, null, ApiClients.create(options), ForkJoinPool.commonPool());
     }
 
     private CloudApiOptions options(String component) {

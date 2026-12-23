@@ -4,9 +4,16 @@ plugins {
 
 dependencies {
     compileOnly(libs.paper.api)
+    compileOnly(libs.jnats)
+    compileOnly(libs.adventure.proto)
+    compileOnly(libs.adventure.api)
     implementation(project(":api")) {
         exclude(group = "net.kyori")
     }
+
+    testImplementation(libs.paper.api)
+    testImplementation(libs.jnats)
+    testImplementation(libs.mockito.core)
 }
 
 val generateArtifactsClass = tasks.register("generateArtifactsClass") {

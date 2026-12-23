@@ -30,7 +30,7 @@ public interface ServerStoppedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the stopped server instance with complete configuration and runtime information.
+     * Returns the stopped server as this event describes it. {@link Server} says what such a server lacks.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available

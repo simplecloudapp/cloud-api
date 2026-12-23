@@ -29,7 +29,7 @@ public interface ServerDeletedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the deleted server instance with complete configuration and runtime information.
+     * Returns the deleted server as this event describes it. {@link Server} says what such a server lacks.
      *
      * @return the server
      * @throws IllegalStateException if server data is not available
