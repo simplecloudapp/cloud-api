@@ -168,9 +168,9 @@ public class GroupApiImpl implements GroupApi {
             ModelsPatchServerGroupRequest patch = GroupHttpMapper.mapPatchRequest(request);
             ApiResponse<ModelsUpdateServerGroupResponse> response =
                     serverGroupsApi.patchServerGroupWithHttpInfo(networkId, id, patch);
-            Group group = GroupHttpMapper.mapUpdatedGroup(response.getData());
 
             makeWriteVisible(id, response);
+            Group group = GroupHttpMapper.mapUpdatedGroup(response.getData());
             cache.set(GroupCacheKeys.createIdKey(id), group);
             return group;
         });

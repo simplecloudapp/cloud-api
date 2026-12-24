@@ -13,6 +13,8 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Server groups define templates for server instances, including memory limits,
  * scaling configuration, deployment strategy, and source configuration.
+ *
+ * <p>Reads can come from a network copy, see {@link app.simplecloud.api.cache.CacheConfig}.
  */
 public interface GroupApi {
 

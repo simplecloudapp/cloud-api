@@ -236,6 +236,17 @@ class ResourceApiCacheTest {
         assertEquals(SEEDED, Set.copyOf(cache.getKeys()));
     }
 
+    @Test
+    void editWhoseAnswerCannotBeRead_stillDropsItsEntries() {
+        controller.answer("PATCH /v0/servers", 200, "{}");
+        cache.set(QueryKey.of("server", ID), "seeded");
+
+        CompletableFuture<?> edit = apisOn(Runnable::run).server().updateServer(ID, new UpdateServerRequest());
+
+        assertTrue(edit.isCompletedExceptionally());
+        assertEquals(Set.of(), Set.copyOf(cache.getKeys()));
+    }
+
     /** The server read started before the edit, so its answer can still embed the old group. */
     @Test
     void serverReadRunningDuringAGroupEdit_isNotCached() {

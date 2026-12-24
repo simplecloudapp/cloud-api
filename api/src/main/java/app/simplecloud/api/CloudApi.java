@@ -14,8 +14,8 @@ import app.simplecloud.api.server.ServerApi;
  * <p>This interface provides access to manage server groups, individual servers,
  * and subscribe to system events. Use the static factory methods to create an instance.
  *
- * <p>Instances whose API classes come from one class loader, and that have the same NATS URL, network,
- * secret and failover reconnect delay, share one NATS connection and one HTTP connection pool. So plugins
+ * <p>Instances whose API classes come from one class loader, and that have the same controller URL, NATS URL,
+ * network, secret and failover reconnect delay, share one NATS connection and one HTTP connection pool. So plugins
  * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
  * of the API does not. The shared connections stay open until the last instance that uses them is closed.
  *
@@ -132,6 +132,9 @@ public interface CloudApi extends AutoCloseable {
 
     /**
      * Returns the query cache for manual cache operations.
+     *
+     * <p>Invalidating entries does not change the network copy, and the statistics do not count reads from it,
+     * see {@link app.simplecloud.api.cache.CacheConfig}.
      *
      * <p>Use this for manual invalidation or to inspect cache state:
      * <pre>{@code

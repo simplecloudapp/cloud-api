@@ -13,8 +13,8 @@ import java.util.List;
  * <p>Use the builder methods to construct queries. Example:
  * <pre>
  * ServerQuery query = ServerQuery.create()
- *     .filterByServerGroupId("group-123")
- *     .filterByState(ServerState.RUNNING, ServerState.STARTING)
+ *     .filterByServerGroupId("0a7d1b2c-3e4f-4a5b-8c6d-7e8f9a0b1c2d")
+ *     .filterByState(ServerState.AVAILABLE, ServerState.STARTING)
  *     .filterByNumericalId(1, 5, 10)
  *     .sortBy("created_at")
  *     .sortOrder("desc");
@@ -62,7 +62,7 @@ public class ServerQuery {
     /**
      * Filter by one or more server states.
      *
-     * @param states the states to filter by (e.g., RUNNING, STARTING)
+     * @param states the states to filter by (e.g., AVAILABLE, STARTING)
      * @return this query for chaining
      */
     public ServerQuery filterByState(ServerState... states) {

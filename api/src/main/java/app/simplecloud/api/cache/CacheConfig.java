@@ -21,7 +21,16 @@ import java.util.Map;
  *
  * <p>The controller can switch on a network copy for a network. Servers, groups and persistent servers are then
  * read from that copy, also when this cache is disabled. The cache serves these reads only when the copy cannot
- * answer them.
+ * answer them. With the network copy:
+ * <ul>
+ *   <li>Reads can complete on the calling thread.</li>
+ *   <li>Player counts, CPU and memory usage are up to 5 seconds old.</li>
+ *   <li>A write completes when the copy has it, or after 3 seconds. Waiting for a write in an event handler delays
+ *       later events.</li>
+ *   <li>The handler of a server, group or persistent server event runs when the copy has the change, or after 3
+ *       seconds.</li>
+ *   <li>Plugins can get the same objects. Do not edit the maps and lists they return.</li>
+ * </ul>
  *
  * <p>Default stale times by entity type (optimized for typical usage patterns):
  * <ul>

@@ -15,7 +15,8 @@ import app.simplecloud.api.event.server.ServerEventApi;
  *
  * <p>With caching enabled, a lookup made from a handler can still return data cached before the
  * event. Use the data the event carries, or call
- * {@link app.simplecloud.api.cache.QueryCache#invalidateByType} before the lookup.
+ * {@link app.simplecloud.api.cache.QueryCache#invalidateByType} before the lookup. With a network copy, the
+ * handler is called when lookups show the change, see {@link app.simplecloud.api.cache.CacheConfig}.
  */
 public interface EventApi {
 

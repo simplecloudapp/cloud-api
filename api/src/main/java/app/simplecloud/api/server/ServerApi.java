@@ -12,6 +12,8 @@ import java.util.concurrent.CompletableFuture;
  * API for managing server instances.
  *
  * <p>Provides methods to query running servers and stop/update server instances.
+ *
+ * <p>Reads can come from a network copy, see {@link app.simplecloud.api.cache.CacheConfig}.
  */
 public interface ServerApi {
 

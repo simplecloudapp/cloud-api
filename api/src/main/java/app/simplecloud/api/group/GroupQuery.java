@@ -38,6 +38,7 @@ public class GroupQuery {
         return sortBy;
     }
 
+    /** Has no effect. The controller does not sort groups. */
     public GroupQuery sortBy(String sortBy) {
         this.sortBy = sortBy;
         return this;
@@ -48,6 +49,7 @@ public class GroupQuery {
         return sortOrder;
     }
 
+    /** Has no effect. The controller does not sort groups. */
     public GroupQuery sortOrder(String sortOrder) {
         this.sortOrder = sortOrder;
         return this;

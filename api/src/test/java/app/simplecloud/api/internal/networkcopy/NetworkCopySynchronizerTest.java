@@ -180,11 +180,16 @@ class NetworkCopySynchronizerTest {
     void aWrongChecksumReloadsTheNetworkAtMostEvery30Seconds() throws InterruptedException {
         network.load(createSnapshot(5)
                 .addServerGroups(createGroup(1, "lobby").setContentHash(12))
-                .addServers(createServer(2, 1).setContentHash(10)));
-        network.receive(createPulse(5).setChecksum(12 ^ 10));
+                .addServers(createServer(2, 1).setContentHash(10))
+                .addPersistentServers(createPersistentServer(3, "build").setContentHash(7)));
+        network.receive(createPulse(5).setChecksum(12 ^ 10 ^ 7));
         assertEquals(5, network.findReadableRevision());
 
-        network.receive(createPulse(5).setChecksum(99));
+        network.receive(createBatch(5, 6).addServerGroups(createGroup(1, "lobby").setContentHash(13)));
+        network.receive(createPulse(6).setChecksum(13 ^ 10 ^ 7));
+        assertEquals(6, network.findReadableRevision());
+
+        network.receive(createPulse(6).setChecksum(99));
         assertNull(network.findReadableRevision());
         assertEquals(List.of("start"), network.takeLoadReasons());
 

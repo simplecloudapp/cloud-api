@@ -168,9 +168,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             ModelsPatchPersistentServerRequest patch = PersistentServerHttpMapper.mapPatchRequest(request);
             ApiResponse<ModelsUpdatePersistentServerResponse> response =
                     persistentServersApi.patchPersistentServerWithHttpInfo(networkId, id, patch);
-            PersistentServer persistentServer = PersistentServerHttpMapper.mapUpdatedPersistentServer(response.getData());
 
             makeWriteVisible(id, response);
+            PersistentServer persistentServer = PersistentServerHttpMapper.mapUpdatedPersistentServer(response.getData());
             cache.set(PersistentServerCacheKeys.createIdKey(id), persistentServer);
             return persistentServer;
         });

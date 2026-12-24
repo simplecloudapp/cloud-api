@@ -7,6 +7,7 @@ import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.nats.NatsServerProcess;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import com.google.protobuf.ByteString;
@@ -43,6 +44,7 @@ import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.creat
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createPulse;
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -181,6 +183,40 @@ class NetworkCopyIntegrationTest {
 
         assertEquals("renamed", names.poll(5, TimeUnit.SECONDS));
         assertEquals(List.of(), requests);
+    }
+
+    @Test
+    void theControllerAnswersFromALostConnectionUntilTheNextPulse() throws Exception {
+        BlockingQueue<String> events = new LinkedBlockingQueue<>();
+        cloudApi.event().group().onDeleted(event -> events.add(event.getServerGroupId()));
+
+        broker.kill();
+        awaitLostConnection();
+        broker.start();
+        controllerNats.close();
+        controllerNats = Nats.connect(broker.getUrl());
+        awaitEvent(events);
+
+        assertFalse(isAnsweredByCopy());
+        awaitCopy();
+    }
+
+    private void awaitLostConnection() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (isAnsweredByCopy()) {
+            assertTrue(System.nanoTime() < deadline, "the copy still answers");
+            Thread.sleep(10);
+        }
+    }
+
+    /** An event arrives once the client is connected and subscribed again. */
+    private void awaitEvent(BlockingQueue<String> events) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        ServerGroupDeletedEvent event = ServerGroupDeletedEvent.newBuilder().setServerGroupId(LOBBY).build();
+        while (events.poll(50, TimeUnit.MILLISECONDS) == null) {
+            assertTrue(System.nanoTime() < deadline, "the client does not connect again");
+            publish("event.group.deleted", event, null);
+        }
     }
 
     private MockResponse answer(RecordedRequest request) {

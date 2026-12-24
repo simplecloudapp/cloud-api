@@ -14,6 +14,8 @@ import java.util.concurrent.CompletableFuture;
  * <p>Persistent servers are long-lived server instances that maintain state across restarts.
  * Unlike servers spawned from a group, persistent servers don't have scaling or deployment
  * configuration - they are single instances that run on a specific host.
+ *
+ * <p>Reads can come from a network copy, see {@link app.simplecloud.api.cache.CacheConfig}.
  */
 public interface PersistentServerApi {
 

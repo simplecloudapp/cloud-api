@@ -131,8 +131,8 @@ public class ServerApiImpl implements ServerApi {
         return requestRunner.call(() -> {
             ModelsPatchServerRequest patch = ServerPatchMapper.mapPatchRequest(request);
             ApiResponse<ModelsPatchServerResponse> response = serversApi.patchServerWithHttpInfo(networkId, id, patch);
-            Server server = mapPatchedServer(response.getData());
             makeWriteVisible(id, response);
+            Server server = mapPatchedServer(response.getData());
             cache.set(ServerCacheKeys.createIdKey(id), server);
             return server;
         });
