@@ -10,6 +10,7 @@ import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.config.ResponseConfigMapper;
 import app.simplecloud.api.internal.config.StateColumnMapper;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
@@ -17,9 +18,9 @@ import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public class GroupImpl implements Group {
     private final String serverGroupId;
@@ -30,11 +31,12 @@ public class GroupImpl implements Group {
     private final Integer maxPlayers;
     private final Boolean active;
     private final Integer priority;
-    // An invalid config must not hide the group, or the server that carries it. Only reading that config fails.
-    private final ValueOrFailure<DeploymentConfig> deployment;
-    private final ValueOrFailure<ScalingConfig> scaling;
-    private final ValueOrFailure<SourceConfig> source;
-    private final ValueOrFailure<WorkflowsConfig> workflows;
+    // Callers may edit a config, so each of them gets a new one. An invalid config fails only there. It must not
+    // hide the group, or the server that carries it.
+    private final Supplier<@Nullable DeploymentConfig> deployment;
+    private final Supplier<@Nullable ScalingConfig> scaling;
+    private final Supplier<@Nullable SourceConfig> source;
+    private final Supplier<@Nullable WorkflowsConfig> workflows;
     private final Map<String, Object> properties;
     private final List<String> tags;
     private final String createdAt;
@@ -49,12 +51,12 @@ public class GroupImpl implements Group {
         this.maxPlayers = summary.getMaxPlayers();
         this.active = summary.getActive();
         this.priority = summary.getPriority();
-        this.deployment = ValueOrFailure.capture(() -> ResponseConfigMapper.mapDeployment(summary.getDeployment()));
-        this.scaling = ValueOrFailure.capture(() -> ResponseConfigMapper.mapScaling(summary.getScaling()));
-        this.source = ValueOrFailure.capture(() -> ResponseConfigMapper.mapSource(summary.getSource()));
-        this.workflows = ValueOrFailure.capture(() -> ResponseConfigMapper.mapWorkflows(summary.getWorkflows()));
-        this.properties = summary.getProperties();
-        this.tags = summary.getTags();
+        this.deployment = () -> ResponseConfigMapper.mapDeployment(summary.getDeployment());
+        this.scaling = () -> ResponseConfigMapper.mapScaling(summary.getScaling());
+        this.source = () -> ResponseConfigMapper.mapSource(summary.getSource());
+        this.workflows = () -> ResponseConfigMapper.mapWorkflows(summary.getWorkflows());
+        this.properties = CollectionCopies.copyMap(summary.getProperties());
+        this.tags = CollectionCopies.copyList(summary.getTags());
         this.createdAt = summary.getCreatedAt();
         this.updatedAt = summary.getUpdatedAt();
     }
@@ -72,12 +74,12 @@ public class GroupImpl implements Group {
         this.maxPlayers = null;
         this.active = null;
         this.priority = null;
-        this.deployment = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedDeployment(info));
-        this.scaling = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedScaling(info));
-        this.source = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedSource(info));
-        this.workflows = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedWorkflows(info));
-        this.properties = info.getProperties();
-        this.tags = info.getTags();
+        this.deployment = () -> ResponseConfigMapper.mapEmbeddedDeployment(info);
+        this.scaling = () -> ResponseConfigMapper.mapEmbeddedScaling(info);
+        this.source = () -> ResponseConfigMapper.mapEmbeddedSource(info);
+        this.workflows = () -> ResponseConfigMapper.mapEmbeddedWorkflows(info);
+        this.properties = CollectionCopies.copyMap(info.getProperties());
+        this.tags = CollectionCopies.copyList(info.getTags());
         this.createdAt = info.getCreatedAt();
         this.updatedAt = info.getUpdatedAt();
     }
@@ -96,12 +98,12 @@ public class GroupImpl implements Group {
         this.maxPlayers = null;
         this.active = null;
         this.priority = null;
-        this.deployment = ValueOrFailure.capture(() -> EventConfigMapper.mapDeployment(config));
-        this.scaling = ValueOrFailure.capture(() -> EventConfigMapper.mapScaling(config));
-        this.source = ValueOrFailure.capture(() -> EventConfigMapper.mapSource(base));
-        this.workflows = ValueOrFailure.capture(() -> EventConfigMapper.mapWorkflows(base));
-        this.properties = EventConfigMapper.mapProperties(base);
-        this.tags = new ArrayList<>(base.getTagsList());
+        this.deployment = () -> EventConfigMapper.mapDeployment(config);
+        this.scaling = () -> EventConfigMapper.mapScaling(config);
+        this.source = () -> EventConfigMapper.mapSource(base);
+        this.workflows = () -> EventConfigMapper.mapWorkflows(base);
+        this.properties = CollectionCopies.copyMap(EventConfigMapper.mapProperties(base));
+        this.tags = List.copyOf(base.getTagsList());
         this.createdAt = eventTime;
         this.updatedAt = eventTime;
     }
@@ -116,12 +118,12 @@ public class GroupImpl implements Group {
         this.maxPlayers = row.getMaxPlayers();
         this.active = row.getActive();
         this.priority = row.getPriority();
-        this.deployment = ValueOrFailure.capture(() -> StateColumnMapper.mapDeployment(row.getDeploymentJson()));
-        this.scaling = ValueOrFailure.capture(() -> StateColumnMapper.mapScaling(row.getScalingJson()));
-        this.source = ValueOrFailure.capture(() -> mapSource(row));
-        this.workflows = ValueOrFailure.capture(() -> StateColumnMapper.mapWorkflows(row.getWorkflowsJson()));
-        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
-        this.tags = new ArrayList<>(row.getTagsList());
+        this.deployment = () -> StateColumnMapper.mapDeployment(row.getDeploymentJson());
+        this.scaling = () -> StateColumnMapper.mapScaling(row.getScalingJson());
+        this.source = () -> mapSource(row);
+        this.workflows = () -> StateColumnMapper.mapWorkflows(row.getWorkflowsJson());
+        this.properties = CollectionCopies.copyMap(StateColumnMapper.mapProperties(row.getPropertiesJson()));
+        this.tags = List.copyOf(row.getTagsList());
         this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());
         this.updatedAt = StateColumnMapper.formatEpochMicros(row.getUpdatedAtMicros());
     }
@@ -175,25 +177,25 @@ public class GroupImpl implements Group {
     @Override
     @Nullable
     public DeploymentConfig getDeployment() {
-        return deployment.getOrThrow();
+        return deployment.get();
     }
 
     @Override
     @Nullable
     public ScalingConfig getScaling() {
-        return scaling.getOrThrow();
+        return scaling.get();
     }
 
     @Override
     @Nullable
     public SourceConfig getSource() {
-        return source.getOrThrow();
+        return source.get();
     }
 
     @Override
     @Nullable
     public WorkflowsConfig getWorkflows() {
-        return workflows.getOrThrow();
+        return workflows.get();
     }
 
     @Override

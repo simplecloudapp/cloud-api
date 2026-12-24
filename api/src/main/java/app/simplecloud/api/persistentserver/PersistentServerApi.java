@@ -38,6 +38,8 @@ public interface PersistentServerApi {
 
     /**
      * Retrieves a persistent server by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or fails with a
@@ -47,6 +49,8 @@ public interface PersistentServerApi {
 
     /**
      * Finds a persistent server by its name.
+     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
+     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or an empty Optional if it does not exist
@@ -98,13 +102,12 @@ public interface PersistentServerApi {
     /**
      * Updates persistent server properties by merging with existing properties (deep merge).
      *
-     * <p>The map is copied when you call this method, but the values in it are not. Do not change
-     * a nested map or list until the write has finished. Cancelling the returned future does not
-     * stop a write that is already running.
+     * <p>The map and the maps and lists in it are copied when you call this method. Cancelling the
+     * returned future does not stop a write that is already running.
      *
      * @param id the unique ID of the persistent server
      * @param properties the properties to merge
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     CompletableFuture<Map<String, Object>> updatePersistentServerProperties(String id, Map<String, Object> properties);
 
@@ -114,7 +117,7 @@ public interface PersistentServerApi {
      * @param id the unique ID of the persistent server
      * @param key the property key to update
      * @param value the property value to set
-     * @return a CompletableFuture that completes with the updated properties
+     * @return a CompletableFuture that completes with a read-only map of the updated properties
      */
     default CompletableFuture<Map<String, Object>> updatePersistentServerProperty(String id, String key, Object value) {
         return updatePersistentServerProperties(id, Map.of(key, value));
@@ -127,7 +130,7 @@ public interface PersistentServerApi {
      *
      * @param id the unique ID of the persistent server
      * @param keys the property keys to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     CompletableFuture<Map<String, Object>> deletePersistentServerProperties(String id, List<String> keys);
 
@@ -136,7 +139,7 @@ public interface PersistentServerApi {
      *
      * @param id the unique ID of the persistent server
      * @param key the property key to delete
-     * @return a CompletableFuture that completes with the remaining properties
+     * @return a CompletableFuture that completes with a read-only map of the remaining properties
      */
     default CompletableFuture<Map<String, Object>> deletePersistentServerProperty(String id, String key) {
         return deletePersistentServerProperties(id, List.of(key));

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeoutException;
 
 /**
  * A NATS client for tests. Requests are answered by a handler, subscriptions and publishes are recorded.
@@ -64,6 +65,12 @@ public final class FakeNatsClient implements NatsClient {
     @Override
     public NatsSession findSession() {
         return connected ? new NatsSession(null, reconnects) : null;
+    }
+
+    /** Fails, so that a network copy loads only when the test sends a pulse. */
+    @Override
+    public void awaitSubscriptions() throws TimeoutException {
+        throw new TimeoutException("the test has no broker");
     }
 
     public void failPublishWith(RuntimeException failure) {

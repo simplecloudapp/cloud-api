@@ -40,14 +40,14 @@ public final class ServerCacheKeys {
     /** Copies the lists of the query, because the key hashes them once. */
     public static QueryKey createQueryListKey(ServerQuery query) {
         return QueryKey.of("servers", "query",
-                CollectionCopies.copyFilter(query.getServerGroupIds()),
-                CollectionCopies.copyFilter(query.getStates()),
+                CollectionCopies.copyList(query.getServerGroupIds()),
+                CollectionCopies.copyList(query.getStates()),
                 query.getServerhostId(),
                 query.getPersistentServerId(),
-                CollectionCopies.copyFilter(query.getServerGroupTypes()),
-                CollectionCopies.copyFilter(query.getServerGroupNames()),
-                CollectionCopies.copyFilter(query.getServerGroupTags()),
-                CollectionCopies.copyFilter(query.getNumericalIds()),
+                CollectionCopies.copyList(query.getServerGroupTypes()),
+                CollectionCopies.copyList(query.getServerGroupNames()),
+                CollectionCopies.copyList(query.getServerGroupTags()),
+                CollectionCopies.copyList(query.getNumericalIds()),
                 query.getSortBy(),
                 query.getSortOrder()
         );

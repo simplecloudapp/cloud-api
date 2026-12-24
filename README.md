@@ -75,6 +75,55 @@ compileOnly 'app.simplecloud.api:api:VERSION'
 </dependencies>
 ```
 
+#### Updating properties and configurations in 0.1.0-platform.65
+
+Maps and tag lists returned by the Java API are read-only, including nested maps and lists.
+Editing them throws `UnsupportedOperationException`. To save a change, send just the keys you
+want to update.
+
+```java
+api.server().updateServerProperty(server.getServerId(), "gameState", "INGAME");
+```
+
+For request objects, set the properties or tags on the builder or use the request's setter.
+Requests copy the maps and tag lists you supply, including nested maps and lists.
+You can still edit your original collections.
+
+On a `Group` or `PersistentServer`, each call to `getSource()` or `getWorkflows()` returns
+an independent, editable copy when the configuration exists. The same applies to
+`getScaling()` and `getDeployment()` on a `Group`, including nested settings. Keep the copy
+you edit and send it in an update. Calling the getter again gives you the original
+settings.
+
+```java
+ScalingConfig scaling = group.getScaling();
+if (scaling != null) {
+    scaling.setMinServers(2);
+    UpdateGroupRequest update = UpdateGroupRequest.builder().scaling(scaling).build();
+    api.group().updateGroup(group.getServerGroupId(), update);
+}
+```
+
+#### Filters and the Controller URL in 0.1.0-platform.65
+
+Pass each filter value separately, so `filterByServerGroupName("lobby", "bedwars")` instead of
+`filterByServerGroupName("lobby,bedwars")`. These filters fail the returned future with
+`INVALID_REQUEST`:
+
+- a name or tag that is blank, contains a comma or has spaces around it
+- an ID that is not a UUID
+- a limit outside 1–500 for groups or persistent servers
+
+`CloudApiOptions.Builder.build()` and `CloudApi.create(...)` throw `IllegalArgumentException` if the
+Controller URL is not an HTTP or HTTPS URL.
+
+#### Sharing connections
+
+Plugins using the same installed API share connections when their network, credential,
+Controller URL, NATS URL and failover delay match. Plugins bundling their own API classes
+use separate connections. Close each instance when you finish using it. The last close
+releases the shared connections.
+
 ### Go
 
 > Requires Go 1.26 or newer. For usage and examples see the [Go SDK README](go/README.md).

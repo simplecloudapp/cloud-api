@@ -4,7 +4,7 @@ import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
-import app.simplecloud.api.internal.networkcopy.AnswerableFilters;
+import app.simplecloud.api.internal.web.FilterChecks;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -18,6 +18,14 @@ record GroupListRequest(
         @Nullable Integer limit
 ) {
 
+    GroupListRequest {
+        FilterChecks.checkKnown("group type", type, GroupServerType.UNKNOWN_SERVER);
+        if (tag != null) {
+            FilterChecks.requireName("group tag", tag);
+        }
+        FilterChecks.checkLimit(limit);
+    }
+
     static GroupListRequest capture(@Nullable GroupQuery query) {
         if (query == null) {
             return new GroupListRequest(GroupCacheKeys.createUnfilteredListKey(), null, null, null);
@@ -29,12 +37,5 @@ record GroupListRequest(
                 query.getTag(),
                 query.getLimit()
         );
-    }
-
-    /** Returns whether the network copy gives the same answer. See {@link AnswerableFilters} for the exceptions. */
-    boolean isAnswerableByCopy() {
-        return type != GroupServerType.UNKNOWN_SERVER
-                && AnswerableFilters.isAnswerableText(tag)
-                && AnswerableFilters.isAnswerableLimit(limit);
     }
 }

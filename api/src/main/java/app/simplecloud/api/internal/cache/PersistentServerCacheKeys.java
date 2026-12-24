@@ -43,7 +43,7 @@ public final class PersistentServerCacheKeys {
         return QueryKey.of("persistentServers", "query",
                 query.getActive(),
                 query.getServerhostId(),
-                CollectionCopies.copyFilter(query.getTags()),
+                CollectionCopies.copyList(query.getTags()),
                 query.getLimit()
         );
     }

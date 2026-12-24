@@ -188,9 +188,8 @@ class PropertyWriteCaptureTest {
         assertEquals("{}", nextRequestBody());
     }
 
-    /** The documented limit: only the map itself is copied, not the values in it. */
     @Test
-    void write_sendsLaterChangesInsideANestedValue() throws Exception {
+    void write_sendsNestedValuesAsTheyWereWhenCalled() throws Exception {
         List<String> nested = new ArrayList<>(List.of("before"));
 
         CompletableFuture<?> written = apis().group().updateGroupProperties(ID, Map.of("nested", nested));
@@ -198,6 +197,6 @@ class PropertyWriteCaptureTest {
         waiting.remove().run();
         written.join();
 
-        assertEquals("{\"properties\":{\"nested\":[\"before\",\"after\"]}}", nextRequestBody());
+        assertEquals("{\"properties\":{\"nested\":[\"before\"]}}", nextRequestBody());
     }
 }

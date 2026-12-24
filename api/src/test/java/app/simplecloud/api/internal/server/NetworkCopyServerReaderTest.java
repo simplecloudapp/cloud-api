@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.server;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.internal.networkcopy.StateRows;
@@ -23,8 +24,7 @@ import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NetworkCopyServerReaderTest {
 
@@ -80,12 +80,11 @@ class NetworkCopyServerReaderTest {
     void listsServersLikeTheController(String name, ServerQuery query, List<String> expectedIds) {
         ServerListRequest request = ServerListRequest.capture(query);
 
-        assertTrue(request.isAnswerableByCopy());
         List<Server> servers = reader.listServers(request).join();
         assertEquals(expectedIds, servers.stream().map(Server::getServerId).toList());
     }
 
-    static Stream<ServerQuery> queriesForTheController() {
+    static Stream<ServerQuery> invalidQueries() {
         return Stream.of(
                 ServerQuery.create().filterByServerGroupName("lobby,game"),
                 ServerQuery.create().filterByServerGroupName(" lobby"),
@@ -94,15 +93,18 @@ class NetworkCopyServerReaderTest {
                 ServerQuery.create().filterByServerhostId(""),
                 ServerQuery.create().filterByState(ServerState.UNKNOWN_STATE),
                 ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER),
+                ServerQuery.create().filterByNumericalId(1, null),
+                ServerQuery.create().filterByServerGroupName("lobby", null),
                 ServerQuery.create().sortBy("name"),
                 ServerQuery.create().sortOrder("DESC")
         );
     }
 
     @ParameterizedTest
-    @MethodSource("queriesForTheController")
-    void leavesUnusualQueriesToTheController(ServerQuery query) {
-        assertFalse(ServerListRequest.capture(query).isAnswerableByCopy());
+    @MethodSource("invalidQueries")
+    void rejectsInvalidFilters(ServerQuery query) {
+        CloudApiException rejection = assertThrows(CloudApiException.class, () -> ServerListRequest.capture(query));
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, rejection.getReason());
     }
 
     @Test
@@ -110,7 +112,6 @@ class NetworkCopyServerReaderTest {
         assertEquals(Optional.of(createId(2)), findId("lobby", 2));
         assertEquals(Optional.of(createId(5)), findId("build", 1));
         assertEquals(Optional.empty(), findId("lobby", 3));
-        assertEquals(Optional.empty(), findId(null, 1));
     }
 
     @Test

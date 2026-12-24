@@ -6,9 +6,12 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 
 /** One client on the shared connection. Closing it ends only its own subscriptions. */
 public final class SharedConnectionNatsClient implements NatsClient, AutoCloseable {
+
+    private static final Duration SUBSCRIBE_TIMEOUT = Duration.ofSeconds(3);
 
     private final NatsConnectionHolder connectionHolder;
     private final List<NatsDispatcher> dispatchers = new ArrayList<>();
@@ -26,6 +29,11 @@ public final class SharedConnectionNatsClient implements NatsClient, AutoCloseab
     @Override
     public @Nullable NatsSession findSession() {
         return closed ? null : connectionHolder.findSession();
+    }
+
+    @Override
+    public void awaitSubscriptions() throws InterruptedException, TimeoutException {
+        connectionHolder.awaitConnection().flush(SUBSCRIBE_TIMEOUT);
     }
 
     @Override

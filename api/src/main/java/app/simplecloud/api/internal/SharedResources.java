@@ -26,6 +26,7 @@ final class SharedResources {
     private final OkHttpClient httpClient;
     private final SharedConnectionNatsClient networkCopyNatsClient;
     private final NetworkCopy networkCopy;
+    private final NetworkCopySynchronizer networkCopySynchronizer;
     // Guarded by OPEN_RESOURCES.
     private int clientCount;
 
@@ -40,7 +41,8 @@ final class SharedResources {
         );
         this.networkCopyNatsClient = natsConnectionManager.openClient();
         this.networkCopy = new NetworkCopy(networkCopyNatsClient);
-        startNetworkCopySynchronizer();
+        this.networkCopySynchronizer = createNetworkCopySynchronizer();
+        networkCopySynchronizer.start();
         natsConnectionManager.start();
     }
 
@@ -54,14 +56,14 @@ final class SharedResources {
         }
     }
 
-    private void startNetworkCopySynchronizer() {
+    private NetworkCopySynchronizer createNetworkCopySynchronizer() {
         SnapshotLoader snapshotLoader = new SnapshotLoader(
                 httpClient,
                 key.controllerUrl(),
                 key.networkId(),
                 key.networkSecret()
         );
-        new NetworkCopySynchronizer(networkCopy, networkCopyNatsClient, snapshotLoader, key.networkId()).start();
+        return new NetworkCopySynchronizer(networkCopy, networkCopyNatsClient, snapshotLoader, key.networkId());
     }
 
     void release() {
@@ -90,6 +92,7 @@ final class SharedResources {
 
     private void close() {
         try {
+            networkCopySynchronizer.close();
             networkCopyNatsClient.close();
             natsConnectionManager.close();
         } finally {

@@ -7,6 +7,7 @@ import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.config.ResponseConfigMapper;
 import app.simplecloud.api.internal.config.StateColumnMapper;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
@@ -16,9 +17,9 @@ import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
 import build.buf.gen.simplecloud.controller.v2.StatePersistentServer;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public class PersistentServerImpl implements PersistentServer {
     private final String persistentServerId;
@@ -31,8 +32,9 @@ public class PersistentServerImpl implements PersistentServer {
     private final Boolean active;
     private final Integer priority;
     private final String serverhostId;
-    private final SourceConfig source;
-    private final WorkflowsConfig workflows;
+    // Callers may edit a config, so each of them gets a new one.
+    private final Supplier<@Nullable SourceConfig> source;
+    private final Supplier<@Nullable WorkflowsConfig> workflows;
     private final Map<String, Object> properties;
     private final List<String> tags;
     private final String createdAt;
@@ -50,10 +52,10 @@ public class PersistentServerImpl implements PersistentServer {
         this.active = summary.getActive();
         this.priority = summary.getPriority();
         this.serverhostId = summary.getServerhostId();
-        this.source = ResponseConfigMapper.mapSource(summary.getSource());
-        this.workflows = ResponseConfigMapper.mapWorkflows(summary.getWorkflows());
-        this.properties = summary.getProperties();
-        this.tags = summary.getTags();
+        this.source = () -> ResponseConfigMapper.mapSource(summary.getSource());
+        this.workflows = () -> ResponseConfigMapper.mapWorkflows(summary.getWorkflows());
+        this.properties = CollectionCopies.copyMap(summary.getProperties());
+        this.tags = CollectionCopies.copyList(summary.getTags());
         this.createdAt = summary.getCreatedAt();
         this.updatedAt = summary.getUpdatedAt();
     }
@@ -73,10 +75,10 @@ public class PersistentServerImpl implements PersistentServer {
         this.active = info.getActive();
         this.priority = null;
         this.serverhostId = info.getServerhostId();
-        this.source = ResponseConfigMapper.mapSource(info.getSource());
-        this.workflows = ResponseConfigMapper.mapWorkflows(info.getWorkflows());
-        this.properties = info.getProperties();
-        this.tags = info.getTags();
+        this.source = () -> ResponseConfigMapper.mapSource(info.getSource());
+        this.workflows = () -> ResponseConfigMapper.mapWorkflows(info.getWorkflows());
+        this.properties = CollectionCopies.copyMap(info.getProperties());
+        this.tags = CollectionCopies.copyList(info.getTags());
         this.createdAt = info.getCreatedAt();
         this.updatedAt = info.getUpdatedAt();
     }
@@ -102,10 +104,10 @@ public class PersistentServerImpl implements PersistentServer {
         this.active = base.getActive();
         this.priority = null;
         this.serverhostId = selectServerhostId(config, runtimeInfo);
-        this.source = EventConfigMapper.mapSource(base);
-        this.workflows = mapWorkflowsOrNull(base);
-        this.properties = EventConfigMapper.mapProperties(base);
-        this.tags = new ArrayList<>(base.getTagsList());
+        this.source = () -> EventConfigMapper.mapSource(base);
+        this.workflows = () -> mapWorkflowsOrNull(base);
+        this.properties = CollectionCopies.copyMap(EventConfigMapper.mapProperties(base));
+        this.tags = List.copyOf(base.getTagsList());
         this.createdAt = eventTime;
         this.updatedAt = eventTime;
     }
@@ -122,10 +124,10 @@ public class PersistentServerImpl implements PersistentServer {
         this.active = row.getActive();
         this.priority = row.getPriority();
         this.serverhostId = StateColumnMapper.mapId(row.getServerhostId());
-        this.source = mapSource(row);
-        this.workflows = StateColumnMapper.mapWorkflows(row.getWorkflowsJson());
-        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
-        this.tags = new ArrayList<>(row.getTagsList());
+        this.source = () -> mapSource(row);
+        this.workflows = () -> StateColumnMapper.mapWorkflows(row.getWorkflowsJson());
+        this.properties = CollectionCopies.copyMap(StateColumnMapper.mapProperties(row.getPropertiesJson()));
+        this.tags = List.copyOf(row.getTagsList());
         this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());
         this.updatedAt = StateColumnMapper.formatEpochMicros(row.getUpdatedAtMicros());
     }
@@ -190,13 +192,13 @@ public class PersistentServerImpl implements PersistentServer {
     @Override
     @Nullable
     public SourceConfig getSource() {
-        return source;
+        return source.get();
     }
 
     @Override
     @Nullable
     public WorkflowsConfig getWorkflows() {
-        return workflows;
+        return workflows.get();
     }
 
     @Override

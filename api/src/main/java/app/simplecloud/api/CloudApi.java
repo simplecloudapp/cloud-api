@@ -19,6 +19,9 @@ import app.simplecloud.api.server.ServerApi;
  * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
  * of the API does not. The shared connections stay open until the last instance that uses them is closed.
  *
+ * <p>The maps and tag lists that the API returns are read-only, and so are the maps and lists in them. To change a
+ * property, use the methods that update properties.
+ *
  * <p>The API runs on daemon threads only, so an open instance does not keep a program running. A program that
  * only waits for events must stay alive itself, for example by waiting in its main method.
  *
@@ -60,6 +63,7 @@ public interface CloudApi extends AutoCloseable {
      * </ul>
      *
      * @return a new CloudApi instance
+     * @throws IllegalArgumentException if the controller URL is invalid
      */
     static CloudApi create() {
         return create(CloudApiOptions.DEFAULT);
@@ -70,8 +74,10 @@ public interface CloudApi extends AutoCloseable {
      *
      * @param options the configuration options for the API client
      * @return a new CloudApi instance
+     * @throws IllegalArgumentException if the controller URL is invalid
      */
     static CloudApi create(CloudApiOptions options) {
+        options.requireValidControllerUrl();
         return new CloudApiImpl(options);
     }
 

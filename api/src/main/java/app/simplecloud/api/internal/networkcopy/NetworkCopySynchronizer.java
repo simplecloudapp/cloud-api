@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
 /**
@@ -22,9 +23,10 @@ import java.util.logging.Logger;
  * that names the newest revision, its checksum and whether clients keep a copy at all. When a batch or a pulse
  * does not fit the copy, the copy is discarded and the whole network is loaded again.
  *
- * <p>Batches that arrive during a load wait for it. They then continue from the loaded revision.
+ * <p>At the start it loads the network at once instead of waiting for a pulse, so that the first reads can use the
+ * copy. Batches that arrive during a load wait for it. They then continue from the loaded revision.
  */
-public final class NetworkCopySynchronizer {
+public final class NetworkCopySynchronizer implements AutoCloseable {
 
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration LONGEST_LOAD_DELAY = Duration.ofSeconds(3);
@@ -36,6 +38,11 @@ public final class NetworkCopySynchronizer {
     private final String networkId;
     private final Duration longestLoadDelay;
     private final Ticker ticker;
+    // Not a virtual thread. It would block its carrier thread, because it loads inside a lock.
+    private final Thread startThread = Thread.ofPlatform()
+            .daemon()
+            .name("simplecloud-network-copy-start")
+            .unstarted(this::loadAtStart);
 
     private @Nullable Long lastLoadAtNanos;
     private boolean problemReported;
@@ -71,6 +78,33 @@ public final class NetworkCopySynchronizer {
         NatsDispatcher dispatcher = natsClient.openDispatcher();
         dispatcher.subscribe(networkId + ".state.v1.batch", message -> handleBatch(message.getData()));
         dispatcher.subscribe(networkId + ".state.v1.pulse", message -> handlePulse(message.getData()));
+        startThread.start();
+    }
+
+    /** Ends the start, if it still runs. The subscriptions end with the NATS client. */
+    @Override
+    public void close() {
+        startThread.interrupt();
+    }
+
+    private void loadAtStart() {
+        try {
+            // A batch sent between the load and the subscription would be lost.
+            natsClient.awaitSubscriptions();
+            loadUnlessPulseWasFaster();
+        } catch (InterruptedException closed) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | TimeoutException | RuntimeException failure) {
+            LOGGER.info("The network copy could not be loaded at the start. A pulse will load it later: " + failure);
+        } finally {
+            networkCopy.finishStart();
+        }
+    }
+
+    private synchronized void loadUnlessPulseWasFaster() throws IOException {
+        if (lastLoadAtNanos == null) {
+            load();
+        }
     }
 
     // Synchronized, because handlers can overlap when the NATS connection is replaced.
@@ -174,7 +208,6 @@ public final class NetworkCopySynchronizer {
         if (lastLoadAtNanos != null && ticker.read() - lastLoadAtNanos < SHORTEST_LOAD_INTERVAL.toNanos()) {
             return;
         }
-        lastLoadAtNanos = ticker.read();
         try {
             waitRandomly();
             load();
@@ -191,9 +224,13 @@ public final class NetworkCopySynchronizer {
     }
 
     private void load() throws IOException {
+        lastLoadAtNanos = ticker.read();
         // Read before the load. If the connection breaks meanwhile, batches can be missing.
         NatsSession session = natsClient.findSession();
         NetworkState snapshot = snapshotLoader.load(networkCopy.getNextLoadReason());
+        if (snapshot == null) {
+            return;
+        }
         NetworkContents contents = new NetworkContents(networkId, NetworkRows.createFrom(snapshot));
         networkCopy.storeConfirmedContents(contents, createConfirmation(session, snapshot.getCopyMode()));
     }

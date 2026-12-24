@@ -1,11 +1,13 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.CloudApi;
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.nats.NatsServerProcess;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
+import app.simplecloud.api.server.ServerQuery;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
@@ -27,9 +29,9 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -45,6 +47,7 @@ import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.creat
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -110,16 +113,22 @@ class NetworkCopyIntegrationTest {
     }
 
     @Test
-    void theControllerAnswersUnusualQueries() {
-        cloudApi.group().getAllGroups(GroupQuery.create().filterByTag("eu,us")).join();
-        cloudApi.server().getServersByGroup("lobby,game").join();
-        cloudApi.server().findServerByNumericalId("lobby,game", 1).join();
-        cloudApi.persistentServer().getAllPersistentServers(PersistentServerQuery.create().filterByTags("eu ")).join();
+    void invalidFiltersFailTheFuture() {
+        assertInvalid(cloudApi.group().getAllGroups(GroupQuery.create().filterByTag("eu,us")));
+        assertInvalid(cloudApi.group().findGroupByName(null));
+        assertInvalid(cloudApi.server().getAllServers(ServerQuery.create().sortBy("name")));
+        assertInvalid(cloudApi.server().getServersByGroup("lobby,game"));
+        assertInvalid(cloudApi.server().findServerByNumericalId("lobby,game", 1));
+        assertInvalid(cloudApi.persistentServer().getAllPersistentServers(PersistentServerQuery.create().limit(0)));
+        assertInvalid(cloudApi.persistentServer().getPersistentServerByName(" build"));
 
-        assertEquals(
-                Set.of("GET /v0/server-groups", "GET /v0/servers", "GET /v0/persistent-servers"),
-                Set.copyOf(requests)
-        );
+        assertEquals(List.of(), requests);
+    }
+
+    private static void assertInvalid(CompletableFuture<?> read) {
+        CompletionException failure = assertThrows(CompletionException.class, read::join);
+        CloudApiException rejection = assertInstanceOf(CloudApiException.class, failure.getCause());
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, rejection.getReason());
     }
 
     @Test

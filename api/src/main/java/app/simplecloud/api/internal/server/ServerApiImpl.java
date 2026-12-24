@@ -4,12 +4,11 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
-import app.simplecloud.api.internal.networkcopy.AnswerableFilters;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
+import app.simplecloud.api.internal.web.FilterChecks;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
@@ -26,10 +25,8 @@ import app.simplecloud.api.web.models.ModelsPatchServerRequest;
 import app.simplecloud.api.web.models.ModelsPatchServerResponse;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -84,7 +81,7 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectReader().findServerById(id);
+        return selectReader().thenCompose(reader -> reader.findServerById(id));
     }
 
     @Override
@@ -96,26 +93,38 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        // The controller reads the name as a list filter, so unusual names can match other groups.
-        ServerReader reader = AnswerableFilters.isAnswerableText(groupName) ? selectReader() : cachedServerReader;
-        return reader.findServerByNumericalId(groupName, numericalId);
+        // An invalid name or filter fails the future, not the call.
+        return CompletableFuture.completedFuture(groupName)
+                .thenApply(name -> FilterChecks.requireName("group name", name))
+                .thenCompose(validName -> selectReader())
+                .thenCompose(reader -> reader.findServerByNumericalId(groupName, numericalId));
     }
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
-        ServerListRequest request = ServerListRequest.createForGroup(groupName);
-        return selectReader(request).listServers(request);
+        return CompletableFuture.completedFuture(groupName)
+                .thenApply(ServerListRequest::createForGroup)
+                .thenCompose(this::listServers);
     }
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
-        ServerListRequest request = ServerListRequest.capture(query);
-        return selectReader(request).listServers(request).thenApply(servers -> {
+        return CompletableFuture.completedFuture(query)
+                .thenApply(ServerListRequest::capture)
+                .thenCompose(this::listServersAndWarnIfEmpty);
+    }
+
+    private CompletableFuture<List<Server>> listServersAndWarnIfEmpty(ServerListRequest request) {
+        return listServers(request).thenApply(servers -> {
             if (servers.isEmpty()) {
                 emptyServerListLog.warnIfEnabled(request);
             }
             return servers;
         });
+    }
+
+    private CompletableFuture<List<Server>> listServers(ServerListRequest request) {
+        return selectReader().thenCompose(reader -> reader.listServers(request));
     }
 
     @Override
@@ -156,7 +165,7 @@ public class ServerApiImpl implements ServerApi {
             ApiResponse<ModelsPatchPropertiesResponse> response =
                     serversApi.patchServerPropertiesWithHttpInfo(networkId, id, request);
             makeWriteVisible(id, response);
-            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
+            return CollectionCopies.copyMapOrEmpty(response.getData().getProperties());
         });
     }
 
@@ -168,7 +177,7 @@ public class ServerApiImpl implements ServerApi {
             ApiResponse<ModelsDeletePropertiesResponse> response =
                     serversApi.deleteServerPropertiesWithHttpInfo(networkId, id, request);
             makeWriteVisible(id, response);
-            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
+            return CollectionCopies.copyMapOrEmpty(response.getData().getProperties());
         });
     }
 
@@ -178,13 +187,8 @@ public class ServerApiImpl implements ServerApi {
         ServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 
-    private ServerReader selectReader(ServerListRequest request) {
-        return request.isAnswerableByCopy() ? selectReader() : cachedServerReader;
-    }
-
-    /** The reader stays at one revision, even if the network changes during the read. */
-    private ServerReader selectReader() {
-        NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new NetworkCopyServerReader(contents) : cachedServerReader;
+    private CompletableFuture<ServerReader> selectReader() {
+        return networkCopy.findContentsAfterStart()
+                .thenApply(contents -> contents != null ? new NetworkCopyServerReader(contents) : cachedServerReader);
     }
 }

@@ -47,7 +47,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -242,7 +241,7 @@ public class PlayerApiImpl implements PlayerApi {
                     uniqueId.toString(),
                     request
             );
-            return emptyIfNull(response.getProperties());
+            return CollectionCopies.copyMapOrEmpty(response.getProperties());
         });
     }
 
@@ -258,7 +257,7 @@ public class PlayerApiImpl implements PlayerApi {
                     uniqueId.toString(),
                     request
             );
-            return emptyIfNull(response.getProperties());
+            return CollectionCopies.copyMapOrEmpty(response.getProperties());
         });
     }
 
@@ -429,11 +428,7 @@ public class PlayerApiImpl implements PlayerApi {
                 networkId,
                 uniqueId.toString()
         );
-        return emptyIfNull(response.getProperties());
-    }
-
-    private static Map<String, String> emptyIfNull(Map<String, String> properties) {
-        return properties != null ? properties : new HashMap<>();
+        return CollectionCopies.copyMapOrEmpty(response.getProperties());
     }
 
     private static void validatePagination(int limit, int offset) {

@@ -23,13 +23,14 @@ import java.util.Map;
  * read from that copy, also when this cache is disabled. The cache serves these reads only when the copy cannot
  * answer them. With the network copy:
  * <ul>
+ *   <li>In the first 3 seconds after the start, a read can wait for the copy. If it does not come, the controller
+ *       answers.</li>
  *   <li>Reads can complete on the calling thread.</li>
  *   <li>Player counts, CPU and memory usage are refreshed every 5 seconds.</li>
  *   <li>A write completes when the copy has it, or after 3 seconds. Waiting for a write in an event handler delays
  *       later events.</li>
  *   <li>The handler of a server, group or persistent server event runs when the copy has the change, or after 3
  *       seconds.</li>
- *   <li>Plugins can get the same objects. Do not edit the maps and lists they return.</li>
  * </ul>
  *
  * <p>Default stale times by entity type (optimized for typical usage patterns):

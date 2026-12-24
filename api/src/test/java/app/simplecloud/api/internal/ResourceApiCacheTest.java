@@ -49,6 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ResourceApiCacheTest {
 
+    private static final String GROUP_ID = "0a000000-0000-4000-8000-000000000001";
+    private static final String HOST_ID = "0a000000-0000-4000-8000-000000000002";
+    private static final String PERSISTENT_SERVER_ID = "0a000000-0000-4000-8000-000000000003";
     private static final String ID = "6f1c2d3e-4a5b-4c6d-8e7f-901234567890";
 
     private final QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
@@ -103,7 +106,7 @@ class ResourceApiCacheTest {
                 read("servers, empty filter", apis -> apis.server().getAllServers(ServerQuery.create().filterByState()),
                         "servers", "query", null, List.of(), null, null, null, null, null, null, null, null),
                 read("servers, every filter", apis -> apis.server().getAllServers(everyServerFilter()),
-                        "servers", "query", List.of("group-1"), List.of(ServerState.AVAILABLE), "host-1", "persistent-1",
+                        "servers", "query", List.of(GROUP_ID), List.of(ServerState.AVAILABLE), HOST_ID, PERSISTENT_SERVER_ID,
                         List.of(GroupServerType.SERVER), List.of("Lobby"), List.of("tag-1"), List.of(1), "state", "asc"),
                 read("group by ID", apis -> apis.group().getGroupById(ID), "group", ID),
                 read("group by name", apis -> apis.group().getGroupByName("Lobby"), "group", "name", "Lobby"),
@@ -262,10 +265,10 @@ class ResourceApiCacheTest {
 
     private static ServerQuery everyServerFilter() {
         return ServerQuery.create()
-                .filterByServerGroupId("group-1")
+                .filterByServerGroupId(GROUP_ID)
                 .filterByState(ServerState.AVAILABLE)
-                .filterByServerhostId("host-1")
-                .filterByPersistentServerId("persistent-1")
+                .filterByServerhostId(HOST_ID)
+                .filterByPersistentServerId(PERSISTENT_SERVER_ID)
                 .filterByServerGroupType(GroupServerType.SERVER)
                 .filterByServerGroupName("Lobby")
                 .filterByServerGroupTags("tag-1")
@@ -285,7 +288,7 @@ class ResourceApiCacheTest {
         ServerQuery servers = everyServerFilter();
         GroupQuery groups = GroupQuery.create().filterByType(GroupServerType.PROXY).filterByTag("tag-1").limit(5);
         PersistentServerQuery persistentServers = PersistentServerQuery.create()
-                .filterByTags("tag-1", "tag-2").filterByActive(true).filterByServerhostId("host-1").limit(5);
+                .filterByTags("tag-1", "tag-2").filterByActive(true).filterByServerhostId(HOST_ID).limit(5);
 
         apis.server().getAllServers(servers);
         apis.group().getAllGroups(groups);
@@ -299,11 +302,11 @@ class ResourceApiCacheTest {
         waiting.forEach(Runnable::run);
 
         assertEquals(List.of(
-                "GET /v0/servers?server_group_id=group-1&state=AVAILABLE&serverhost_id=host-1"
-                        + "&persistent_server_id=persistent-1&type=SERVER&name=Lobby&tags=tag-1&numerical_id=1"
+                "GET /v0/servers?server_group_id=" + GROUP_ID + "&state=AVAILABLE&serverhost_id=" + HOST_ID
+                        + "&persistent_server_id=" + PERSISTENT_SERVER_ID + "&type=SERVER&name=Lobby&tags=tag-1&numerical_id=1"
                         + "&sort_by=state&sort_order=asc",
                 "GET /v0/server-groups?type=PROXY&tags=tag-1&limit=5",
-                "GET /v0/persistent-servers?tags=tag-1,tag-2&active=true&serverhost_id=host-1&limit=5"
+                "GET /v0/persistent-servers?tags=tag-1,tag-2&active=true&serverhost_id=" + HOST_ID + "&limit=5"
         ), controller.requests());
     }
 

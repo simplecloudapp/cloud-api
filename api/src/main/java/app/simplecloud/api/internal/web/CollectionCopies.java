@@ -3,13 +3,15 @@ package app.simplecloud.api.internal.web;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Copies a caller's map or list when the caller submits a request, so that changes made while the
- * request waits for its executor are not sent. Only the collection is copied, not the values in it.
+ * Creates read-only copies of maps and lists, including the maps and lists inside them. Plugins can get the same
+ * object, so they must not change it for each other. What a caller passes in is copied too, so that changes made
+ * while the request waits for its executor are not sent.
  */
 public final class CollectionCopies {
 
@@ -18,16 +20,37 @@ public final class CollectionCopies {
 
     // Not Map.copyOf(): it rejects nulls and loses the order.
     public static <K, V> @Nullable Map<K, V> copyMap(@Nullable Map<K, V> map) {
-        return map != null ? new LinkedHashMap<>(map) : null;
+        if (map == null) {
+            return null;
+        }
+        Map<K, V> copy = new LinkedHashMap<>();
+        map.forEach((key, value) -> copy.put(key, copyValue(value)));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    public static <K, V> Map<K, V> copyMapOrEmpty(@Nullable Map<K, V> map) {
+        return map != null ? copyMap(map) : Map.of();
     }
 
     // Not List.copyOf(): it rejects nulls.
     public static <E> @Nullable List<E> copyList(@Nullable List<E> list) {
-        return list != null ? new ArrayList<>(list) : null;
+        if (list == null) {
+            return null;
+        }
+        List<E> copy = new ArrayList<>();
+        list.forEach(element -> copy.add(copyValue(element)));
+        return Collections.unmodifiableList(copy);
     }
 
-    /** The copy is immutable, so it can be part of a cache key. Rejects null values. */
-    public static <E> @Nullable List<E> copyFilter(@Nullable List<E> filter) {
-        return filter != null ? List.copyOf(filter) : null;
+    // A map is copied to a map and a list to a list, so the type stays.
+    @SuppressWarnings("unchecked")
+    private static <V> V copyValue(V value) {
+        if (value instanceof Map<?, ?> map) {
+            return (V) copyMap(map);
+        }
+        if (value instanceof List<?> list) {
+            return (V) copyList(list);
+        }
+        return value;
     }
 }

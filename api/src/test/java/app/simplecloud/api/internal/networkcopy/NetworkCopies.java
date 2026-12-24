@@ -11,7 +11,9 @@ public final class NetworkCopies {
 
     /** Creates the copy of a network whose copies are off, so every read goes to the controller. */
     public static NetworkCopy createEmpty() {
-        return new NetworkCopy(FakeNatsClient.withoutRequests());
+        NetworkCopy networkCopy = new NetworkCopy(FakeNatsClient.withoutRequests());
+        networkCopy.finishStart();
+        return networkCopy;
     }
 
     public static NetworkContents createContents(NetworkState snapshot) {

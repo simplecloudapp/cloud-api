@@ -28,6 +28,11 @@ public final class ApiErrors {
         return new CloudApiException(CloudApiException.Reason.NOT_FOUND, 404, message, null);
     }
 
+    /** With the status that the controller would answer. */
+    public static CloudApiException createInvalidRequest(String message) {
+        return new CloudApiException(CloudApiException.Reason.INVALID_REQUEST, 400, message, null);
+    }
+
     private static CloudApiException.Reason selectReason(ApiException exception) {
         int statusCode = exception.getCode();
         if (statusCode <= 0) {

@@ -4,6 +4,7 @@ import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -26,7 +27,8 @@ public final class SnapshotLoader {
         this.networkSecret = networkSecret;
     }
 
-    NetworkState load(LoadReason reason) throws IOException {
+    /** Returns null when the controller has switched copies off for the network. */
+    @Nullable NetworkState load(LoadReason reason) throws IOException {
         Request request = new Request.Builder()
                 .url(controllerUrl + "/v0/network-state")
                 .header("X-Network-ID", networkId)
@@ -35,6 +37,9 @@ public final class SnapshotLoader {
                 .header("X-SC-State-Load-Reason", reason.getHeaderValue())
                 .build();
         try (Response response = httpClient.newCall(request).execute()) {
+            if (response.code() == HttpURLConnection.HTTP_NO_CONTENT) {
+                return null;
+            }
             if (response.code() != HttpURLConnection.HTTP_OK) {
                 throw new IOException("the controller answered " + response.code());
             }

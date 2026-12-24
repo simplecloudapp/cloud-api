@@ -2,8 +2,8 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
-import app.simplecloud.api.internal.networkcopy.AnswerableFilters;
 import app.simplecloud.api.internal.web.CollectionCopies;
+import app.simplecloud.api.internal.web.FilterChecks;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,6 +22,12 @@ record PersistentServerListRequest(
         @Nullable Integer limit
 ) {
 
+    PersistentServerListRequest {
+        FilterChecks.checkId("serverhost ID", serverhostId);
+        FilterChecks.checkNames("tag", tags);
+        FilterChecks.checkLimit(limit);
+    }
+
     static PersistentServerListRequest capture(@Nullable PersistentServerQuery query) {
         if (query == null) {
             return new PersistentServerListRequest(PersistentServerCacheKeys.createUnfilteredListKey(), null, null, null, null);
@@ -31,15 +37,8 @@ record PersistentServerListRequest(
                 PersistentServerCacheKeys.createQueryListKey(query),
                 query.getActive(),
                 query.getServerhostId(),
-                CollectionCopies.copyFilter(query.getTags()),
+                CollectionCopies.copyList(query.getTags()),
                 query.getLimit()
         );
-    }
-
-    /** Returns whether the network copy gives the same answer. See {@link AnswerableFilters} for the exceptions. */
-    boolean isAnswerableByCopy() {
-        return AnswerableFilters.isAnswerableId(serverhostId)
-                && AnswerableFilters.areAnswerableTexts(tags)
-                && AnswerableFilters.isAnswerableLimit(limit);
     }
 }

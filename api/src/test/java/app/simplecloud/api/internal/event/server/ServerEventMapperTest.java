@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -98,14 +97,13 @@ class ServerEventMapperTest {
     }
 
     @Test
-    void mapServer_decodesJsonPropertiesIntoMutableMaps() {
+    void mapServer_decodesJsonPropertiesIntoReadOnlyMaps() {
         Server server = mapGroupServer(BASE, RUNTIME, ServerGroupConfig.newBuilder().setBaseConfig(BASE).build());
 
         assertDecodedProperties(server.getProperties());
         assertDecodedProperties(server.getGroup().getProperties());
-        server.getProperties().put("added", 1);
-        assertEquals(1, server.getProperties().get("added"));
-        assertFalse(server.getGroup().getProperties().containsKey("added"));
+        assertThrows(UnsupportedOperationException.class, server.getProperties()::clear);
+        assertThrows(UnsupportedOperationException.class, server.getGroup().getProperties()::clear);
     }
 
     @Test
@@ -158,8 +156,7 @@ class ServerEventMapperTest {
         assertMissing("Max memory is null", server::getMaxMemory);
         assertMissing("Max players is null", server::getMaxPlayers);
         assertEquals(12, server.getPlayerCount());
-        server.getProperties().put("added", 1);
-        assertEquals(Map.of("added", 1), server.getProperties());
+        assertEquals(Map.of(), server.getProperties());
     }
 
     @Test
@@ -251,7 +248,7 @@ class ServerEventMapperTest {
     }
 
     @Test
-    void eventGroup_returnsSameMutableObjects() {
+    void eventGroup_givesEachCallerItsOwnConfigs() {
         Group group = mapGroup(ServerGroupConfig.newBuilder()
                 .setBaseConfig(BASE)
                 .setScaling(ScalingConfig.newBuilder()
@@ -261,12 +258,11 @@ class ServerEventMapperTest {
         group.getScaling().setMaxServers(9);
         group.getWorkflows().getManual().add("restart");
         group.getWorkflows().getWhen().getStart().add("warm-up");
-        group.getTags().add("tag-2");
 
-        assertEquals(9, group.getScaling().getMaxServers());
-        assertEquals(List.of("backup", "restart"), group.getWorkflows().getManual());
-        assertEquals(List.of("prepare", "warm-up"), group.getWorkflows().getWhen().getStart());
-        assertEquals(List.of("tag-1", "tag-2"), group.getTags());
+        assertEquals(0, group.getScaling().getMaxServers());
+        assertEquals(List.of("backup"), group.getWorkflows().getManual());
+        assertEquals(List.of("prepare"), group.getWorkflows().getWhen().getStart());
+        assertThrows(UnsupportedOperationException.class, group.getTags()::clear);
     }
 
     @Test
@@ -364,8 +360,8 @@ class ServerEventMapperTest {
         assertEquals(List.of("backup"), persistentServer.getWorkflows().getManual());
         assertEquals(List.of("save"), persistentServer.getWorkflows().getWhen().getStop());
         assertDecodedProperties(persistentServer.getProperties());
-        persistentServer.getTags().add("tag-2");
-        assertEquals(List.of("tag-1", "tag-2"), persistentServer.getTags());
+        assertEquals(List.of("tag-1"), persistentServer.getTags());
+        assertThrows(UnsupportedOperationException.class, persistentServer.getTags()::clear);
     }
 
     @Test
@@ -386,12 +382,15 @@ class ServerEventMapperTest {
     }
 
     @Test
-    void eventPersistentServerWithUnspecifiedSource_failsWhileMapping() {
+    void eventPersistentServerWithUnspecifiedSource_failsOnlyWhenTheSourceIsRead() {
         BaseServerConfig base = BASE.toBuilder()
                 .setSourceConfig(SourceConfig.newBuilder().setImage(ImageConfig.newBuilder().setImage("image-1")))
                 .build();
 
-        assertInvalid("Unexpected value 'unspecified'", () -> mapPersistentServer(base, RUNTIME, ""));
+        PersistentServer persistentServer = mapPersistentServer(base, RUNTIME, "");
+
+        assertEquals("Lobby", persistentServer.getName());
+        assertInvalid("Unexpected value 'unspecified'", persistentServer::getSource);
     }
 
     private static Server mapGroupServer(

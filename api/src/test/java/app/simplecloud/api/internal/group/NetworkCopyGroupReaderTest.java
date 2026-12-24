@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.group;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
@@ -12,7 +13,7 @@ import java.util.List;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkCopyGroupReaderTest {
@@ -42,12 +43,10 @@ class NetworkCopyGroupReaderTest {
     }
 
     @Test
-    void leavesUnusualQueriesToTheController() {
-        assertFalse(isAnswerableByCopy(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER)));
-        assertFalse(isAnswerableByCopy(GroupQuery.create().filterByTag("eu,us")));
-        assertFalse(isAnswerableByCopy(GroupQuery.create().limit(0)));
-        assertFalse(isAnswerableByCopy(GroupQuery.create().limit(501)));
-        assertTrue(isAnswerableByCopy(GroupQuery.create().limit(500)));
+    void rejectsInvalidFilters() {
+        assertRejected(GroupQuery.create().filterByType(GroupServerType.UNKNOWN_SERVER));
+        assertRejected(GroupQuery.create().filterByTag("eu,us"));
+        assertRejected(GroupQuery.create().limit(501));
     }
 
     private List<String> listNames(GroupQuery query) {
@@ -55,7 +54,8 @@ class NetworkCopyGroupReaderTest {
         return groups.stream().map(Group::getName).toList();
     }
 
-    private static boolean isAnswerableByCopy(GroupQuery query) {
-        return GroupListRequest.capture(query).isAnswerableByCopy();
+    private static void assertRejected(GroupQuery query) {
+        CloudApiException rejection = assertThrows(CloudApiException.class, () -> GroupListRequest.capture(query));
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, rejection.getReason());
     }
 }

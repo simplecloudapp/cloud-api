@@ -8,6 +8,7 @@ import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.config.StateColumnMapper;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
@@ -21,7 +22,6 @@ import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.Map;
 
 public class ServerImpl implements Server {
@@ -63,7 +63,7 @@ public class ServerImpl implements Server {
         this.cpuUsage = toDouble(summary.getCpuUsage());
         this.memoryUsage = toDouble(summary.getMemoryUsage());
         this.state = mapState(summary.getState());
-        this.properties = summary.getProperties();
+        this.properties = CollectionCopies.copyMap(summary.getProperties());
         this.group = mapGroup(summary.getServerGroup());
         this.persistentServer = mapPersistentServer(summary.getPersistentServer());
         this.createdAt = summary.getCreatedAt();
@@ -96,12 +96,12 @@ public class ServerImpl implements Server {
             this.minMemory = config.getMinMemory();
             this.maxMemory = config.getMaxMemory();
             this.maxPlayers = EventConfigMapper.selectMaxPlayers(config, runtimeInfo);
-            this.properties = EventConfigMapper.mapProperties(config);
+            this.properties = CollectionCopies.copyMap(EventConfigMapper.mapProperties(config));
         } else {
             this.minMemory = null;
             this.maxMemory = null;
             this.maxPlayers = null;
-            this.properties = new HashMap<>();
+            this.properties = Map.of();
         }
 
         if (runtimeInfo != null) {
@@ -148,7 +148,7 @@ public class ServerImpl implements Server {
         this.maxMemory = Math.toIntExact(row.getMaxMemory());
         this.maxPlayers = Math.toIntExact(row.getMaxPlayers());
         this.state = StateColumnMapper.mapServerState(row.getState());
-        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
+        this.properties = CollectionCopies.copyMap(StateColumnMapper.mapProperties(row.getPropertiesJson()));
         this.group = group;
         this.persistentServer = persistentServer;
         this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());

@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.persistentserver;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
@@ -15,7 +16,7 @@ import static app.simplecloud.api.internal.networkcopy.StateRows.encodeId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkCopyPersistentServerReaderTest {
@@ -62,10 +63,10 @@ class NetworkCopyPersistentServerReaderTest {
     }
 
     @Test
-    void leavesUnusualQueriesToTheController() {
-        assertFalse(isAnswerableByCopy(PersistentServerQuery.create().filterByServerhostId("host-1")));
-        assertFalse(isAnswerableByCopy(PersistentServerQuery.create().filterByTags("eu ")));
-        assertFalse(isAnswerableByCopy(PersistentServerQuery.create().limit(501)));
+    void rejectsInvalidFilters() {
+        assertRejected(PersistentServerQuery.create().filterByServerhostId("host-1"));
+        assertRejected(PersistentServerQuery.create().filterByTags("eu "));
+        assertRejected(PersistentServerQuery.create().limit(501));
     }
 
     private List<String> listNames(PersistentServerQuery query) {
@@ -73,8 +74,10 @@ class NetworkCopyPersistentServerReaderTest {
         return reader.listPersistentServers(request).join().stream().map(PersistentServer::getName).toList();
     }
 
-    private static boolean isAnswerableByCopy(PersistentServerQuery query) {
-        return PersistentServerListRequest.capture(query).isAnswerableByCopy();
+    private static void assertRejected(PersistentServerQuery query) {
+        CloudApiException rejection =
+                assertThrows(CloudApiException.class, () -> PersistentServerListRequest.capture(query));
+        assertEquals(CloudApiException.Reason.INVALID_REQUEST, rejection.getReason());
     }
 
     private static StateServer createServerOf(int persistentServerId, int serverId, String state) {

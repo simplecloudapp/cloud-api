@@ -14,10 +14,10 @@ import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
 import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.config.RequestDefaults;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
+import app.simplecloud.api.internal.web.FilterChecks;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.web.ApiClient;
@@ -36,10 +36,8 @@ import app.simplecloud.api.web.models.ModelsQueueServerGroupStartRequest;
 import app.simplecloud.api.web.models.ModelsUpdateServerGroupResponse;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -99,7 +97,7 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectReader().findGroupById(id);
+        return selectReader().thenCompose(reader -> reader.findGroupById(id));
     }
 
     @Override
@@ -111,13 +109,22 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        return selectReader().findGroupByName(name);
+        // An invalid name or filter fails the future, not the call.
+        return CompletableFuture.completedFuture(name)
+                .thenApply(requestedName -> FilterChecks.requireName("group name", requestedName))
+                .thenCompose(validName -> selectReader())
+                .thenCompose(reader -> reader.findGroupByName(name));
     }
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
-        GroupListRequest request = GroupListRequest.capture(query);
-        return selectReader(request).listGroups(request);
+        return CompletableFuture.completedFuture(query)
+                .thenApply(GroupListRequest::capture)
+                .thenCompose(this::listGroups);
+    }
+
+    private CompletableFuture<List<Group>> listGroups(GroupListRequest request) {
+        return selectReader().thenCompose(reader -> reader.listGroups(request));
     }
 
     @Override
@@ -199,7 +206,7 @@ public class GroupApiImpl implements GroupApi {
             ApiResponse<ModelsPatchPropertiesResponse> response =
                     serverGroupsApi.patchServerGroupPropertiesWithHttpInfo(networkId, id, request);
             makeWriteVisible(id, response);
-            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
+            return CollectionCopies.copyMapOrEmpty(response.getData().getProperties());
         });
     }
 
@@ -211,7 +218,7 @@ public class GroupApiImpl implements GroupApi {
             ApiResponse<ModelsDeletePropertiesResponse> response =
                     serverGroupsApi.deleteServerGroupPropertiesWithHttpInfo(networkId, id, request);
             makeWriteVisible(id, response);
-            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
+            return CollectionCopies.copyMapOrEmpty(response.getData().getProperties());
         });
     }
 
@@ -254,13 +261,8 @@ public class GroupApiImpl implements GroupApi {
         GroupCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 
-    private GroupReader selectReader(GroupListRequest request) {
-        return request.isAnswerableByCopy() ? selectReader() : cachedGroupReader;
-    }
-
-    /** The reader stays at one revision, even if the network changes during the read. */
-    private GroupReader selectReader() {
-        NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new NetworkCopyGroupReader(contents) : cachedGroupReader;
+    private CompletableFuture<GroupReader> selectReader() {
+        return networkCopy.findContentsAfterStart()
+                .thenApply(contents -> contents != null ? new NetworkCopyGroupReader(contents) : cachedGroupReader);
     }
 }

@@ -8,10 +8,10 @@ import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
 import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.config.RequestDefaults;
-import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
+import app.simplecloud.api.internal.web.FilterChecks;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
@@ -33,10 +33,8 @@ import app.simplecloud.api.web.models.ModelsPatchPropertiesResponse;
 import app.simplecloud.api.web.models.ModelsUpdatePersistentServerResponse;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -96,7 +94,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return selectReader().findPersistentServerById(id);
+        return selectReader().thenCompose(reader -> reader.findPersistentServerById(id));
     }
 
     @Override
@@ -108,13 +106,22 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
-        return selectReader().findPersistentServerByName(name);
+        // An invalid name or filter fails the future, not the call.
+        return CompletableFuture.completedFuture(name)
+                .thenApply(requestedName -> FilterChecks.requireName("persistent server name", requestedName))
+                .thenCompose(validName -> selectReader())
+                .thenCompose(reader -> reader.findPersistentServerByName(name));
     }
 
     @Override
     public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
-        PersistentServerListRequest request = PersistentServerListRequest.capture(query);
-        return selectReader(request).listPersistentServers(request);
+        return CompletableFuture.completedFuture(query)
+                .thenApply(PersistentServerListRequest::capture)
+                .thenCompose(this::listPersistentServers);
+    }
+
+    private CompletableFuture<List<PersistentServer>> listPersistentServers(PersistentServerListRequest request) {
+        return selectReader().thenCompose(reader -> reader.listPersistentServers(request));
     }
 
     @Override
@@ -199,7 +206,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             ApiResponse<ModelsPatchPropertiesResponse> response =
                     persistentServersApi.patchPersistentServerPropertiesWithHttpInfo(networkId, id, request);
             makeWriteVisible(id, response);
-            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
+            return CollectionCopies.copyMapOrEmpty(response.getData().getProperties());
         });
     }
 
@@ -211,7 +218,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             ApiResponse<ModelsDeletePropertiesResponse> response =
                     persistentServersApi.deletePersistentServerPropertiesWithHttpInfo(networkId, id, request);
             makeWriteVisible(id, response);
-            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
+            return CollectionCopies.copyMapOrEmpty(response.getData().getProperties());
         });
     }
 
@@ -221,13 +228,8 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         PersistentServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 
-    private PersistentServerReader selectReader(PersistentServerListRequest request) {
-        return request.isAnswerableByCopy() ? selectReader() : cachedPersistentServerReader;
-    }
-
-    /** The reader stays at one revision, even if the network changes during the read. */
-    private PersistentServerReader selectReader() {
-        NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new NetworkCopyPersistentServerReader(contents) : cachedPersistentServerReader;
+    private CompletableFuture<PersistentServerReader> selectReader() {
+        return networkCopy.findContentsAfterStart()
+                .thenApply(contents -> contents != null ? new NetworkCopyPersistentServerReader(contents) : cachedPersistentServerReader);
     }
 }

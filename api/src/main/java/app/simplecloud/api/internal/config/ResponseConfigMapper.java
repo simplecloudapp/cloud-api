@@ -23,6 +23,7 @@ import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import com.google.gson.Gson;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +32,8 @@ import java.util.Map;
  *
  * <p>A group embedded in a server carries its deployment, scaling and workflows as untyped JSON
  * maps. The {@code mapEmbedded} methods throw when such a config is invalid.</p>
+ *
+ * <p>Callers may edit the result. The response stays unchanged.</p>
  */
 public final class ResponseConfigMapper {
     private static final Gson GSON = new Gson();
@@ -122,7 +125,7 @@ public final class ResponseConfigMapper {
             return null;
         }
         WorkflowsConfig workflows = new WorkflowsConfig();
-        workflows.setManual(config.getManual());
+        workflows.setManual(copyEditable(config.getManual()));
         workflows.setWhen(mapWorkflowWhen(config.getWhen()));
         return workflows;
     }
@@ -207,9 +210,13 @@ public final class ResponseConfigMapper {
             return null;
         }
         WorkflowWhen when = new WorkflowWhen();
-        when.setStart(config.getStart());
-        when.setStop(config.getStop());
+        when.setStart(copyEditable(config.getStart()));
+        when.setStop(copyEditable(config.getStop()));
         return when;
+    }
+
+    private static @Nullable List<String> copyEditable(@Nullable List<String> steps) {
+        return steps != null ? new ArrayList<>(steps) : null;
     }
 
     private static int zeroIfNull(@Nullable Integer value) {

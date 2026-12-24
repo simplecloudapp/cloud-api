@@ -8,6 +8,7 @@ import io.nats.client.Message;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -17,9 +18,12 @@ import java.util.concurrent.TimeUnit;
 public final class NetworkCopy {
 
     private static final Duration LONGEST_WAIT = Duration.ofSeconds(3);
+    private static final Duration LONGEST_START = Duration.ofSeconds(3);
 
     private final NatsClient natsClient;
     private final Ticker ticker;
+    // Completes when the first load has ended, however it ended, or after a few seconds.
+    private final CompletableFuture<Void> start = new CompletableFuture<>();
 
     private @Nullable NetworkContents contents;
     private @Nullable NetworkCopyConfirmation confirmation;
@@ -35,10 +39,26 @@ public final class NetworkCopy {
     NetworkCopy(NatsClient natsClient, Ticker ticker) {
         this.natsClient = natsClient;
         this.ticker = ticker;
+        start.completeOnTimeout(null, LONGEST_START.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    /** Returns null when the copy is off or may be outdated. The caller then asks the controller. */
-    public synchronized @Nullable NetworkContents findReadableContents() {
+    /**
+     * Returns the contents for one read, which then sees a single revision. The first reads wait for the first load.
+     * The contents are null when the copy is off or may be outdated. The caller then asks the controller.
+     */
+    public CompletableFuture<@Nullable NetworkContents> findContentsAfterStart() {
+        if (start.isDone()) {
+            return CompletableFuture.completedFuture(findReadableContents());
+        }
+        // The caller's next steps can block, so they must not run on the thread that loads the copy.
+        return start.thenApplyAsync(started -> findReadableContents(), Thread::startVirtualThread);
+    }
+
+    void finishStart() {
+        start.complete(null);
+    }
+
+    synchronized @Nullable NetworkContents findReadableContents() {
         if (contents == null) {
             return null;
         }

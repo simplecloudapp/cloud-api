@@ -22,6 +22,7 @@ import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import com.google.gson.JsonSyntaxException;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -29,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -183,21 +183,40 @@ class GroupImplTest {
     }
 
     @Test
-    void summary_keepsReturnedObjectsAndTheirChanges() {
+    void summary_givesEachCallerItsOwnConfigs() {
         ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
-        summary.setScaling(new ModelsScalingConfig().maxServers(2));
+        summary.setScaling(new ModelsScalingConfig().maxServers(2).scaleDown(new ModelsScaleDownConfig().idleTime("5m")));
+        summary.setDeployment(new ModelsDeploymentConfig().addHostsItem(new ModelsDeploymentHost().name("host-1")));
+        summary.setSource(new ModelsSourceConfig().blueprint("blueprint-1"));
         summary.setWorkflows(new ModelsWorkflowsConfig().addManualItem("backup"));
         Group group = new GroupImpl(summary);
 
         group.getScaling().setMaxServers(9);
+        group.getScaling().getScaleDown().setIdleTime("1h");
+        group.getDeployment().getHosts()[0].setName("host-2");
+        group.getSource().setBlueprint("blueprint-2");
         group.getWorkflows().getManual().add("restart");
-        group.getProperties().put("key", "value");
-        group.getTags().add("tag");
 
-        assertEquals(9, group.getScaling().getMaxServers());
-        assertEquals(List.of("backup", "restart"), group.getWorkflows().getManual());
-        assertSame(summary.getProperties(), group.getProperties());
-        assertSame(summary.getTags(), group.getTags());
+        assertEquals(2, group.getScaling().getMaxServers());
+        assertEquals("5m", group.getScaling().getScaleDown().getIdleTime());
+        assertEquals("host-1", group.getDeployment().getHosts()[0].getName());
+        assertEquals("blueprint-1", group.getSource().getBlueprint());
+        assertEquals(List.of("backup"), group.getWorkflows().getManual());
+    }
+
+    @Test
+    void propertiesAndTags_areReadOnly() {
+        ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
+        summary.putPropertiesItem("modes", new ArrayList<>(List.of("solo")));
+        ModelsServerGroupInfo info = new ModelsServerGroupInfo();
+        info.putPropertiesItem("modes", new ArrayList<>(List.of("solo")));
+
+        for (Group group : List.of(new GroupImpl(summary), new GroupImpl(info))) {
+            List<?> modes = (List<?>) group.getProperties().get("modes");
+            assertThrows(UnsupportedOperationException.class, group.getProperties()::clear);
+            assertThrows(UnsupportedOperationException.class, modes::clear);
+            assertThrows(UnsupportedOperationException.class, () -> group.getTags().add("tag"));
+        }
     }
 
     @Test
@@ -270,13 +289,6 @@ class GroupImplTest {
         assertEquals(List.of(), group.getWorkflows().getManual());
         assertEquals(List.of("prepare"), group.getWorkflows().getWhen().getStart());
         assertEquals(List.of(), group.getWorkflows().getWhen().getStop());
-
-        assertSame(group.getDeployment(), group.getDeployment());
-        assertSame(group.getScaling(), group.getScaling());
-        assertSame(group.getSource(), group.getSource());
-        assertSame(group.getWorkflows(), group.getWorkflows());
-        assertSame(info.getProperties(), group.getProperties());
-        assertSame(info.getTags(), group.getTags());
     }
 
     @Test
