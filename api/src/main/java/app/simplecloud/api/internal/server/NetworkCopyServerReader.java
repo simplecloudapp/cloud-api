@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -55,7 +54,7 @@ final class NetworkCopyServerReader implements ServerReader {
         if (request.sortBy() != null) {
             servers.sort(createOrder(request.sortBy(), request.sortOrder()));
         }
-        return CompletableFuture.completedFuture(Collections.unmodifiableList(servers));
+        return CompletableFuture.completedFuture(servers);
     }
 
     private static boolean matchesServerFilters(ServerImpl server, ServerListRequest request) {

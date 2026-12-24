@@ -55,8 +55,8 @@ public class GroupImpl implements Group {
         this.scaling = () -> ResponseConfigMapper.mapScaling(summary.getScaling());
         this.source = () -> ResponseConfigMapper.mapSource(summary.getSource());
         this.workflows = () -> ResponseConfigMapper.mapWorkflows(summary.getWorkflows());
-        this.properties = CollectionCopies.copyMap(summary.getProperties());
-        this.tags = CollectionCopies.copyList(summary.getTags());
+        this.properties = summary.getProperties();
+        this.tags = summary.getTags();
         this.createdAt = summary.getCreatedAt();
         this.updatedAt = summary.getUpdatedAt();
     }
@@ -78,8 +78,8 @@ public class GroupImpl implements Group {
         this.scaling = () -> ResponseConfigMapper.mapEmbeddedScaling(info);
         this.source = () -> ResponseConfigMapper.mapEmbeddedSource(info);
         this.workflows = () -> ResponseConfigMapper.mapEmbeddedWorkflows(info);
-        this.properties = CollectionCopies.copyMap(info.getProperties());
-        this.tags = CollectionCopies.copyList(info.getTags());
+        this.properties = info.getProperties();
+        this.tags = info.getTags();
         this.createdAt = info.getCreatedAt();
         this.updatedAt = info.getUpdatedAt();
     }
@@ -102,8 +102,8 @@ public class GroupImpl implements Group {
         this.scaling = () -> EventConfigMapper.mapScaling(config);
         this.source = () -> EventConfigMapper.mapSource(base);
         this.workflows = () -> EventConfigMapper.mapWorkflows(base);
-        this.properties = CollectionCopies.copyMap(EventConfigMapper.mapProperties(base));
-        this.tags = List.copyOf(base.getTagsList());
+        this.properties = EventConfigMapper.mapProperties(base);
+        this.tags = base.getTagsList();
         this.createdAt = eventTime;
         this.updatedAt = eventTime;
     }
@@ -122,8 +122,8 @@ public class GroupImpl implements Group {
         this.scaling = () -> StateColumnMapper.mapScaling(row.getScalingJson());
         this.source = () -> mapSource(row);
         this.workflows = () -> StateColumnMapper.mapWorkflows(row.getWorkflowsJson());
-        this.properties = CollectionCopies.copyMap(StateColumnMapper.mapProperties(row.getPropertiesJson()));
-        this.tags = List.copyOf(row.getTagsList());
+        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
+        this.tags = row.getTagsList();
         this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());
         this.updatedAt = StateColumnMapper.formatEpochMicros(row.getUpdatedAtMicros());
     }
@@ -201,13 +201,13 @@ public class GroupImpl implements Group {
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return CollectionCopies.copyMap(properties);
     }
 
     @Override
     @Nullable
     public List<String> getTags() {
-        return tags;
+        return CollectionCopies.copyList(tags);
     }
 
     @Override

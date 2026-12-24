@@ -28,12 +28,12 @@ public class RuntimeConfig {
     }
 
     /**
-     * Returns a read-only snapshot of the runtime settings, or {@code null} if unset.
-     * Nested maps and lists are also read-only.
+     * Returns an editable copy of the runtime settings, or {@code null} if unset. Edits do not change this
+     * config.
      */
     @Nullable
     public Map<String, Object> getWith() {
-        return with;
+        return CollectionCopies.copyMap(with);
     }
 
     public void setWith(@Nullable Map<String, Object> with) {

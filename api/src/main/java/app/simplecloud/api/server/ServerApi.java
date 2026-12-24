@@ -116,7 +116,7 @@ public interface ServerApi {
      *
      * @param id the unique ID of the server
      * @param properties the properties to merge
-     * @return a CompletableFuture that completes with a read-only map of the updated properties
+     * @return a CompletableFuture that completes with an editable map of the updated properties
      */
     CompletableFuture<Map<String, Object>> updateServerProperties(String id, Map<String, Object> properties);
 
@@ -126,7 +126,7 @@ public interface ServerApi {
      * @param id the unique ID of the server
      * @param key the property key to update
      * @param value the property value to set
-     * @return a CompletableFuture that completes with a read-only map of the updated properties
+     * @return a CompletableFuture that completes with an editable map of the updated properties
      */
     default CompletableFuture<Map<String, Object>> updateServerProperty(String id, String key, Object value) {
         return updateServerProperties(id, Map.of(key, value));
@@ -139,7 +139,7 @@ public interface ServerApi {
      *
      * @param id the unique ID of the server
      * @param keys the property keys to delete
-     * @return a CompletableFuture that completes with a read-only map of the remaining properties
+     * @return a CompletableFuture that completes with an editable map of the remaining properties
      */
     CompletableFuture<Map<String, Object>> deleteServerProperties(String id, List<String> keys);
 
@@ -148,7 +148,7 @@ public interface ServerApi {
      *
      * @param id the unique ID of the server
      * @param key the property key to delete
-     * @return a CompletableFuture that completes with a read-only map of the remaining properties
+     * @return a CompletableFuture that completes with an editable map of the remaining properties
      */
     default CompletableFuture<Map<String, Object>> deleteServerProperty(String id, String key) {
         return deleteServerProperties(id, List.of(key));

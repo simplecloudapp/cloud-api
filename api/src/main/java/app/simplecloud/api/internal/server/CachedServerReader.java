@@ -7,6 +7,7 @@ import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.server.Server;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -41,6 +42,11 @@ final class CachedServerReader implements ServerReader {
 
     @Override
     public CompletableFuture<List<Server>> listServers(ServerListRequest request) {
+        // Every caller gets the cached list, so each one needs its own copy to edit.
+        return fetchServers(request).thenApply(ArrayList::new);
+    }
+
+    private CompletableFuture<List<Server>> fetchServers(ServerListRequest request) {
         if (request.isExactLookup()) {
             return RetryingLookups.listMatches(cache, request.cacheKey(), () -> requestServers(request));
         }

@@ -19,8 +19,8 @@ import app.simplecloud.api.server.ServerApi;
  * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
  * of the API does not. The shared connections stay open until the last instance that uses them is closed.
  *
- * <p>The maps, tag lists and lists of servers, groups and persistent servers that the API returns are read-only. So
- * are the maps and lists inside properties. To change a property, use the methods that update properties.
+ * <p>The maps and lists that the API returns are copies for the caller, including the maps and lists inside properties.
+ * They can be edited, but that alone saves nothing. To change a property, use the methods that update properties.
  *
  * <p>The controller can switch on a network copy for a network. Servers, groups and persistent servers are then
  * read from a copy in memory, also when the cache is disabled. With the network copy:

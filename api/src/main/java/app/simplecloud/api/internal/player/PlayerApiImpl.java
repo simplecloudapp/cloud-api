@@ -123,11 +123,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     private List<CloudPlayer> listOnlinePlayers(@Nullable String serverName) throws ApiException {
         ModelsOnlinePlayersResponse response = playersApi.listOnlinePlayers(networkId, serverName);
-        if (response.getPlayers() == null) {
-            return List.of();
-        }
-
         List<CloudPlayer> players = new ArrayList<>();
+        if (response.getPlayers() == null) {
+            return players;
+        }
         for (ModelsOnlinePlayerResponse player : response.getPlayers()) {
             players.add(PlayerHttpMapper.mapPlayer(this, natsClient, networkId, player));
         }

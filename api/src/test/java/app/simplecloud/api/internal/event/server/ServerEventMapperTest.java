@@ -97,13 +97,14 @@ class ServerEventMapperTest {
     }
 
     @Test
-    void mapServer_decodesJsonPropertiesIntoReadOnlyMaps() {
+    void mapServer_decodesJsonPropertiesForEachCaller() {
         Server server = mapGroupServer(BASE, RUNTIME, ServerGroupConfig.newBuilder().setBaseConfig(BASE).build());
+
+        server.getProperties().clear();
+        server.getGroup().getProperties().clear();
 
         assertDecodedProperties(server.getProperties());
         assertDecodedProperties(server.getGroup().getProperties());
-        assertThrows(UnsupportedOperationException.class, server.getProperties()::clear);
-        assertThrows(UnsupportedOperationException.class, server.getGroup().getProperties()::clear);
     }
 
     @Test
@@ -258,11 +259,12 @@ class ServerEventMapperTest {
         group.getScaling().setMaxServers(9);
         group.getWorkflows().getManual().add("restart");
         group.getWorkflows().getWhen().getStart().add("warm-up");
+        group.getTags().clear();
 
         assertEquals(0, group.getScaling().getMaxServers());
         assertEquals(List.of("backup"), group.getWorkflows().getManual());
         assertEquals(List.of("prepare"), group.getWorkflows().getWhen().getStart());
-        assertThrows(UnsupportedOperationException.class, group.getTags()::clear);
+        assertEquals(List.of("tag-1"), group.getTags());
     }
 
     @Test
@@ -360,8 +362,8 @@ class ServerEventMapperTest {
         assertEquals(List.of("backup"), persistentServer.getWorkflows().getManual());
         assertEquals(List.of("save"), persistentServer.getWorkflows().getWhen().getStop());
         assertDecodedProperties(persistentServer.getProperties());
+        persistentServer.getTags().clear();
         assertEquals(List.of("tag-1"), persistentServer.getTags());
-        assertThrows(UnsupportedOperationException.class, persistentServer.getTags()::clear);
     }
 
     @Test

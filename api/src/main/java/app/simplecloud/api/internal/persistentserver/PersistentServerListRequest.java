@@ -2,7 +2,6 @@ package app.simplecloud.api.internal.persistentserver;
 
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
-import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.internal.web.FilterChecks;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import org.jetbrains.annotations.Nullable;
@@ -37,7 +36,7 @@ record PersistentServerListRequest(
                 PersistentServerCacheKeys.createQueryListKey(query),
                 query.getActive(),
                 query.getServerhostId(),
-                CollectionCopies.copyList(query.getTags()),
+                query.getTags(),
                 query.getLimit()
         );
     }

@@ -1,11 +1,11 @@
 package app.simplecloud.api.server;
 
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -39,9 +39,10 @@ public class ServerQuery {
     public ServerQuery() {
     }
 
+    /** Returns an editable copy of the group ID filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<String> getServerGroupIds() {
-        return serverGroupIds;
+        return CollectionCopies.copyList(serverGroupIds);
     }
 
     /**
@@ -59,9 +60,10 @@ public class ServerQuery {
         return this;
     }
 
+    /** Returns an editable copy of the state filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<ServerState> getStates() {
-        return states;
+        return CollectionCopies.copyList(states);
     }
 
     /**
@@ -112,9 +114,10 @@ public class ServerQuery {
         return this;
     }
 
+    /** Returns an editable copy of the group type filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<GroupServerType> getServerGroupTypes() {
-        return serverGroupTypes;
+        return CollectionCopies.copyList(serverGroupTypes);
     }
 
     /**
@@ -133,9 +136,10 @@ public class ServerQuery {
         return this;
     }
 
+    /** Returns an editable copy of the group name filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<String> getServerGroupNames() {
-        return serverGroupNames;
+        return CollectionCopies.copyList(serverGroupNames);
     }
 
     /**
@@ -157,10 +161,10 @@ public class ServerQuery {
         return this;
     }
 
-    /** Returns a read-only view of the tag filter, or {@code null} if unset. */
+    /** Returns an editable copy of the tag filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<String> getServerGroupTags() {
-        return serverGroupTags == null ? null : Collections.unmodifiableList(serverGroupTags);
+        return CollectionCopies.copyList(serverGroupTags);
     }
 
     /**
@@ -178,9 +182,10 @@ public class ServerQuery {
         return this;
     }
 
+    /** Returns an editable copy of the numerical ID filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<Integer> getNumericalIds() {
-        return numericalIds;
+        return CollectionCopies.copyList(numericalIds);
     }
 
     /**

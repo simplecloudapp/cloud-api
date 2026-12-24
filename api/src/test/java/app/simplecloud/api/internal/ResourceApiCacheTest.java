@@ -24,6 +24,7 @@ import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -131,6 +132,26 @@ class ResourceApiCacheTest {
         read.apply(apisOn(Runnable::run)).join();
 
         assertEquals(Set.of(expected), Set.copyOf(cache.getKeys()));
+    }
+
+    static Stream<Named<Function<Apis, CompletableFuture<? extends List<?>>>>> lists() {
+        return Stream.of(
+                Named.of("servers", apis -> apis.server().getAllServers()),
+                Named.of("servers of a group", apis -> apis.server().getServersByGroup("Lobby")),
+                Named.of("groups", apis -> apis.group().getAllGroups()),
+                Named.of("persistent servers", apis -> apis.persistentServer().getAllPersistentServers())
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("lists")
+    void cachedList_isCopiedForEachCaller(Function<Apis, CompletableFuture<? extends List<?>>> list) {
+        Apis apis = apisOn(Runnable::run);
+
+        list.apply(apis).join().clear();
+
+        assertEquals(1, list.apply(apis).join().size());
+        assertEquals(1, controller.requests().size());
     }
 
     private static Arguments write(String name, Function<Apis, CompletableFuture<?>> write, Set<QueryKey> dropped) {

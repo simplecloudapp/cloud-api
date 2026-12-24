@@ -13,6 +13,7 @@ import java.util.List;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,8 +36,10 @@ class NetworkCopyGroupReaderTest {
     }
 
     @Test
-    void returnsReadOnlyListsLikeTheHttpReader() {
-        assertThrows(UnsupportedOperationException.class, () -> reader.listGroups(GroupListRequest.capture(null)).join().clear());
+    void givesEachCallerItsOwnList() {
+        reader.listGroups(GroupListRequest.capture(null)).join().clear();
+
+        assertFalse(reader.listGroups(GroupListRequest.capture(null)).join().isEmpty());
     }
 
     @Test

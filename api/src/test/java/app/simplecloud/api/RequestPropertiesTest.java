@@ -1,12 +1,16 @@
 package app.simplecloud.api;
 
+import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.blueprint.RuntimeConfig;
 import app.simplecloud.api.group.CreateGroupRequest;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
+import app.simplecloud.api.player.PlayerQuery;
 import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.server.UpdateServerRequest;
 import org.junit.jupiter.api.Test;
 
@@ -14,14 +18,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RequestPropertiesTest {
 
     @Test
-    void builtRequestsKeepReadOnlySnapshotsOfCallerMaps() {
+    void builtRequestsKeepTheirPropertiesWhenAMapIsEdited() {
         var options = new ArrayList<>(List.of("nogui"));
         var input = new HashMap<String, Object>();
         input.put("options", options);
@@ -36,48 +41,51 @@ class RequestPropertiesTest {
         input.clear();
         options.clear();
 
-        assertReadOnlySnapshot(createGroup.getProperties());
-        assertReadOnlySnapshot(updateGroup.getProperties());
-        assertReadOnlySnapshot(updateServer.getProperties());
-        assertReadOnlySnapshot(createPersistent.getProperties());
-        assertReadOnlySnapshot(updatePersistent.getProperties());
-        assertReadOnlySnapshot(runtime.getWith());
+        List<Supplier<Map<String, Object>>> getters = List.of(
+                createGroup::getProperties, updateGroup::getProperties, updateServer::getProperties,
+                createPersistent::getProperties, updatePersistent::getProperties, runtime::getWith);
+        for (Supplier<Map<String, Object>> getter : getters) {
+            ((List<?>) getter.get().get("options")).clear();
+            getter.get().clear();
+            assertEquals(Map.of("options", List.of("nogui")), getter.get());
+        }
     }
 
     @Test
-    void builtRequestsKeepTheirTagsWhenTheCallerEditsTheInput() {
+    void builtRequestsKeepTheirListsWhenAListIsEdited() {
         var tags = new ArrayList<>(List.of("hub"));
         var createGroup = CreateGroupRequest.builder().name("lobby").tags(tags).build();
         var updateGroup = UpdateGroupRequest.builder().tags(tags).build();
         var createPersistent = CreatePersistentServerRequest.builder().name("lobby").tags(tags).build();
         var updatePersistent = UpdatePersistentServerRequest.builder().tags(tags).build();
+        var createBlueprint = CreateBlueprintRequest.builder().workflowSteps(tags).build();
 
         tags.clear();
 
-        for (var saved : List.of(createGroup.getTags(), updateGroup.getTags(),
-                createPersistent.getTags(), updatePersistent.getTags())) {
-            assertEquals(List.of("hub"), saved);
-            assertThrows(UnsupportedOperationException.class, saved::clear);
+        List<Supplier<List<String>>> getters = List.of(createGroup::getTags, updateGroup::getTags,
+                createPersistent::getTags, updatePersistent::getTags, createBlueprint::getWorkflowSteps);
+        for (Supplier<List<String>> getter : getters) {
+            getter.get().clear();
+            assertEquals(List.of("hub"), getter.get());
         }
     }
 
     @Test
-    void onlyTheFilterMethodsCanAddTagsToQueries() {
-        var persistent = PersistentServerQuery.create().filterByTags("lobby");
-        var servers = ServerQuery.create().filterByServerGroupTags("lobby");
-        assertThrows(UnsupportedOperationException.class, persistent.getTags()::clear);
-        assertThrows(UnsupportedOperationException.class, servers.getServerGroupTags()::clear);
+    void onlyTheFilterMethodsChangeAQuery() {
+        var player = new UUID(0, 1);
+        var servers = ServerQuery.create().filterByServerGroupId("group-1").filterByState(ServerState.AVAILABLE)
+                .filterByServerGroupType(GroupServerType.PROXY).filterByServerGroupName("lobby")
+                .filterByServerGroupTags("eu").filterByNumericalId(1);
+        var persistentServers = PersistentServerQuery.create().filterByTags("eu");
+        var players = PlayerQuery.create().filterByPlayerId(player);
 
-        persistent.filterByTags("game");
-        servers.filterByServerGroupTags("game");
-        assertEquals(List.of("lobby", "game"), persistent.getTags());
-        assertEquals(List.of("lobby", "game"), servers.getServerGroupTags());
-    }
+        List<Supplier<List<?>>> getters = List.of(servers::getServerGroupIds, servers::getStates,
+                servers::getServerGroupTypes, servers::getServerGroupNames, servers::getServerGroupTags,
+                servers::getNumericalIds, persistentServers::getTags, players::getPlayerIds);
+        getters.forEach(getter -> getter.get().clear());
 
-    private static void assertReadOnlySnapshot(Map<String, Object> snapshot) {
-        assertEquals(Map.of("options", List.of("nogui")), snapshot);
-        assertThrows(UnsupportedOperationException.class, snapshot::clear);
-        var options = (List<?>) snapshot.get("options");
-        assertThrows(UnsupportedOperationException.class, options::clear);
+        assertEquals(List.of(List.of("group-1"), List.of(ServerState.AVAILABLE), List.of(GroupServerType.PROXY),
+                List.of("lobby"), List.of("eu"), List.of(1), List.of("eu"), List.of(player)),
+                getters.stream().map(Supplier::get).toList());
     }
 }

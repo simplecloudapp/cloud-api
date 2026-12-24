@@ -24,6 +24,7 @@ import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NetworkCopyServerReaderTest {
@@ -71,8 +72,10 @@ class NetworkCopyServerReaderTest {
     }
 
     @Test
-    void returnsReadOnlyListsLikeTheHttpReader() {
-        assertThrows(UnsupportedOperationException.class, () -> reader.listServers(ServerListRequest.capture(null)).join().clear());
+    void givesEachCallerItsOwnList() {
+        reader.listServers(ServerListRequest.capture(null)).join().clear();
+
+        assertFalse(reader.listServers(ServerListRequest.capture(null)).join().isEmpty());
     }
 
     private static Arguments createCase(String name, ServerQuery query, int... expectedIds) {

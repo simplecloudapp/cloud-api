@@ -1,5 +1,6 @@
 package app.simplecloud.api.player;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -67,7 +68,7 @@ public class PlayerClientSettings {
     }
 
     public List<String> getSkinParts() {
-        return skinParts;
+        return CollectionCopies.copyList(skinParts);
     }
 
     public void setSkinParts(@Nullable List<String> skinParts) {

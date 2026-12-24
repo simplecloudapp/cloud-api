@@ -140,12 +140,11 @@ public class UpdateGroupRequest {
     }
 
     /**
-     * Returns a read-only snapshot of the properties, or {@code null} if unset.
-     * Nested maps and lists are also read-only.
+     * Returns an editable copy of the properties, or {@code null} if unset. Edits do not change the request.
      */
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return CollectionCopies.copyMap(properties);
     }
 
     public UpdateGroupRequest setProperties(Map<String, Object> properties) {
@@ -153,10 +152,10 @@ public class UpdateGroupRequest {
         return this;
     }
 
-    /** Returns the read-only tags, or {@code null} if unset. */
+    /** Returns an editable copy of the tags, or {@code null} if unset. Edits do not change the request. */
     @Nullable
     public List<String> getTags() {
-        return tags;
+        return CollectionCopies.copyList(tags);
     }
 
     public UpdateGroupRequest setTags(List<String> tags) {

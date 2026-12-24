@@ -1,10 +1,10 @@
 package app.simplecloud.api.persistentserver;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -22,10 +22,10 @@ public class PersistentServerQuery {
     public PersistentServerQuery() {
     }
 
-    /** Returns a read-only view of the tag filter, or {@code null} if unset. */
+    /** Returns an editable copy of the tag filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<String> getTags() {
-        return tags == null ? null : Collections.unmodifiableList(tags);
+        return CollectionCopies.copyList(tags);
     }
 
     /**

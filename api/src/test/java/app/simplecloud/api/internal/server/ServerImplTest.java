@@ -61,8 +61,8 @@ class ServerImplTest {
         assertEquals("2026-04-22T00:00:00Z", server.getCreatedAt());
         assertEquals("2026-04-23T00:00:00Z", server.getUpdatedAt());
         assertEquals("2026-04-24T00:00:00Z", server.getLastActivity());
+        server.getProperties().clear();
         assertEquals(Map.of("key", "value"), server.getProperties());
-        assertThrows(UnsupportedOperationException.class, server.getProperties()::clear);
     }
 
     @Test

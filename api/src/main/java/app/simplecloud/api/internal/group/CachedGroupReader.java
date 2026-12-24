@@ -6,6 +6,7 @@ import app.simplecloud.api.internal.cache.RetryingLookups;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -35,7 +36,8 @@ final class CachedGroupReader implements GroupReader {
 
     @Override
     public CompletableFuture<List<Group>> listGroups(GroupListRequest request) {
-        return cache.fetch(request.cacheKey(), () -> requestGroups(request));
+        // Every caller gets the cached list, so each one needs its own copy to edit.
+        return cache.fetch(request.cacheKey(), () -> requestGroups(request)).thenApply(ArrayList::new);
     }
 
     private CompletableFuture<Group> requestGroupById(String id) {

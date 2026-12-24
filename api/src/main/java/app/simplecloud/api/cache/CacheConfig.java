@@ -1,7 +1,6 @@
 package app.simplecloud.api.cache;
 
 import java.time.Duration;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -69,7 +68,7 @@ public class CacheConfig {
         this.enabled = builder.enabled;
         this.defaultStaleTime = builder.defaultStaleTime;
         this.defaultCacheTime = builder.defaultCacheTime;
-        this.entityConfigs = Collections.unmodifiableMap(new HashMap<>(builder.entityConfigs));
+        this.entityConfigs = new HashMap<>(builder.entityConfigs);
         this.autoInvalidateOnEvents = builder.autoInvalidateOnEvents;
         this.maxEntries = builder.maxEntries;
         this.eventBatchWindow = builder.eventBatchWindow;
@@ -97,10 +96,10 @@ public class CacheConfig {
     }
 
     /**
-     * Returns the entity-specific cache configurations.
+     * Returns an editable copy of the entity-specific cache configurations.
      */
     public Map<EntityType, EntityCacheConfig> getEntityConfigs() {
-        return entityConfigs;
+        return new HashMap<>(entityConfigs);
     }
 
     /**

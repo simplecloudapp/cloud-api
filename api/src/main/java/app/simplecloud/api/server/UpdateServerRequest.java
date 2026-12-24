@@ -58,12 +58,11 @@ public class UpdateServerRequest {
     }
 
     /**
-     * Returns a read-only snapshot of the properties, or {@code null} if unset.
-     * Nested maps and lists are also read-only.
+     * Returns an editable copy of the properties, or {@code null} if unset. Edits do not change the request.
      */
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return CollectionCopies.copyMap(properties);
     }
 
     public void setProperties(@Nullable Map<String, Object> properties) {

@@ -6,6 +6,7 @@ import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.persistentserver.PersistentServer;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -47,7 +48,8 @@ final class CachedPersistentServerReader implements PersistentServerReader {
 
     @Override
     public CompletableFuture<List<PersistentServer>> listPersistentServers(PersistentServerListRequest request) {
-        return cache.fetch(request.cacheKey(), () -> requestPersistentServers(request));
+        // Every caller gets the cached list, so each one needs its own copy to edit.
+        return cache.fetch(request.cacheKey(), () -> requestPersistentServers(request)).thenApply(ArrayList::new);
     }
 
     private CompletableFuture<PersistentServer> requestPersistentServerById(String id) {

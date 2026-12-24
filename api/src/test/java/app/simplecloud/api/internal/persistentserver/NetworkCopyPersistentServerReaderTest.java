@@ -16,6 +16,7 @@ import static app.simplecloud.api.internal.networkcopy.StateRows.encodeId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,8 +49,10 @@ class NetworkCopyPersistentServerReaderTest {
     }
 
     @Test
-    void returnsReadOnlyListsLikeTheHttpReader() {
-        assertThrows(UnsupportedOperationException.class, () -> reader.listPersistentServers(PersistentServerListRequest.capture(null)).join().clear());
+    void givesEachCallerItsOwnList() {
+        reader.listPersistentServers(PersistentServerListRequest.capture(null)).join().clear();
+
+        assertFalse(reader.listPersistentServers(PersistentServerListRequest.capture(null)).join().isEmpty());
     }
 
     @Test

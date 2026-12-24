@@ -72,14 +72,16 @@ public interface ServerBase {
     @Nullable WorkflowsConfig getWorkflows();
 
     /**
-     * Returns custom properties. The map and all nested maps and lists are read-only.
+     * Returns an editable copy of the custom properties, including nested maps and lists.
+     * Changes to the copy leave this resource unchanged.
      *
      * @return the properties map, or null if none set
      */
     @Nullable Map<String, Object> getProperties();
 
     /**
-     * Returns a read-only list of tags for organization and filtering.
+     * Returns an editable copy of the tags for organization and filtering.
+     * Changes to the copy leave this resource unchanged.
      *
      * @return the list of tags, or null if none set
      */

@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.player;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.internal.integration.adventure.RemoteAudience;
 import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.player.CloudPlayer;
 import app.simplecloud.api.player.ConnectOutcome;
 import app.simplecloud.api.player.ConnectTarget;
@@ -14,7 +15,6 @@ import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
 
-import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -64,11 +64,7 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
         this.sessionId = sessionId;
         this.firstSeen = firstSeen;
         this.lastSeen = lastSeen;
-        if (properties == null || properties.isEmpty()) {
-            this.properties = Collections.emptyMap();
-        } else {
-            this.properties = Map.copyOf(properties);
-        }
+        this.properties = properties;
     }
 
     @Override
@@ -128,7 +124,7 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
 
     @Override
     public Map<String, String> getProperties() {
-        return properties;
+        return CollectionCopies.copyMapOrEmpty(properties);
     }
 
     @Override

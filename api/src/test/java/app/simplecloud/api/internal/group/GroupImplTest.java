@@ -205,17 +205,21 @@ class GroupImplTest {
     }
 
     @Test
-    void propertiesAndTags_areReadOnly() {
+    void givesEachCallerItsOwnPropertiesAndTags() {
         ModelsServerGroupSummary summary = new ModelsServerGroupSummary();
         summary.putPropertiesItem("modes", new ArrayList<>(List.of("solo")));
+        summary.addTagsItem("eu");
         ModelsServerGroupInfo info = new ModelsServerGroupInfo();
         info.putPropertiesItem("modes", new ArrayList<>(List.of("solo")));
+        info.addTagsItem("eu");
 
         for (Group group : List.of(new GroupImpl(summary), new GroupImpl(info))) {
-            List<?> modes = (List<?>) group.getProperties().get("modes");
-            assertThrows(UnsupportedOperationException.class, group.getProperties()::clear);
-            assertThrows(UnsupportedOperationException.class, modes::clear);
-            assertThrows(UnsupportedOperationException.class, () -> group.getTags().add("tag"));
+            ((List<?>) group.getProperties().get("modes")).clear();
+            group.getProperties().clear();
+            group.getTags().clear();
+
+            assertEquals(Map.of("modes", List.of("solo")), group.getProperties());
+            assertEquals(List.of("eu"), group.getTags());
         }
     }
 

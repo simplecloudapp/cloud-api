@@ -115,9 +115,9 @@ public interface CloudPlayer extends Audience {
     String getLastSeen();
 
     /**
-     * Returns custom player properties.
+     * Returns an editable copy of the custom player properties. Changes to the copy leave this player unchanged.
      *
-     * @return immutable map of properties (empty if none)
+     * @return the properties (empty if none)
      */
     Map<String, String> getProperties();
 

@@ -10,7 +10,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class CollectionCopiesTest {
 
@@ -29,28 +28,28 @@ class CollectionCopiesTest {
     }
 
     @Test
-    void copies_areReadOnlyAtEveryLevel() {
+    void copies_areIndependentAndEditableAtEveryLevel() {
         List<Object> modes = new ArrayList<>(Arrays.asList("solo", null));
         Map<String, Object> limits = new LinkedHashMap<>(Map.of("modes", modes));
         List<Object> original = new ArrayList<>(List.of(limits));
 
         List<Object> copy = CollectionCopies.copyList(original);
-        modes.clear();
-        limits.clear();
-        original.clear();
-
         Map<?, ?> copiedLimits = (Map<?, ?>) copy.getFirst();
         List<?> copiedModes = (List<?>) copiedLimits.get("modes");
-        assertEquals(Arrays.asList("solo", null), copiedModes);
-        assertThrows(UnsupportedOperationException.class, copy::clear);
-        assertThrows(UnsupportedOperationException.class, copiedLimits::clear);
-        assertThrows(UnsupportedOperationException.class, copiedModes::clear);
+        copiedModes.clear();
+        copiedLimits.clear();
+        copy.clear();
+
+        assertEquals(List.of(Map.of("modes", Arrays.asList("solo", null))), original);
     }
 
     @Test
     void missingCollection_staysNullUnlessTheCallerWantsAnEmptyOne() {
         assertNull(CollectionCopies.copyMap(null));
         assertNull(CollectionCopies.copyList(null));
-        assertEquals(Map.of(), CollectionCopies.copyMapOrEmpty(null));
+
+        Map<String, Object> empty = CollectionCopies.copyMapOrEmpty(null);
+        empty.put("key", "value");
+        assertEquals(Map.of("key", "value"), empty);
     }
 }

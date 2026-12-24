@@ -77,24 +77,17 @@ compileOnly 'app.simplecloud.api:api:VERSION'
 
 #### Updating properties and configurations in 0.1.0-platform.67
 
-Maps, tag lists and lists of servers, groups and persistent servers returned by the Java API
-are read-only, including the maps and lists inside properties.
-Editing them throws `UnsupportedOperationException`. To save a change, send just the keys you
-want to update.
+The Java API gives you your own copy of every map and list it returns, including the maps and
+lists inside properties. You can edit it, but that alone changes nothing for other plugins and
+saves nothing. To save a change, send it with an update method.
 
 ```java
 api.server().updateServerProperty(server.getServerId(), "gameState", "INGAME");
 ```
 
-For request objects, set the properties or tags on the builder or use the request's setter.
-Requests copy the maps and tag lists you supply, including nested maps and lists.
-You can still edit your original collections.
-
-On a `Group` or `PersistentServer`, each call to `getSource()` or `getWorkflows()` returns
-an independent, editable copy when the configuration exists. The same applies to
-`getScaling()` and `getDeployment()` on a `Group`, including nested settings. Keep the copy
-you edit and send it in an update. Calling the getter again gives you the original
-settings.
+Each getter call returns a new copy. Keep the one you edit and send that one. Calling the getter
+again gives you the original values. This also applies to `getSource()`, `getWorkflows()`,
+`getScaling()` and `getDeployment()`.
 
 ```java
 ScalingConfig scaling = group.getScaling();
@@ -104,6 +97,9 @@ if (scaling != null) {
     api.group().updateGroup(group.getServerGroupId(), update);
 }
 ```
+
+For request objects, set the properties, tags or workflow steps on the builder or use the
+request's setter. Requests copy the maps and lists you supply. The getters for them return copies too.
 
 #### Filters and the Controller URL in 0.1.0-platform.67
 

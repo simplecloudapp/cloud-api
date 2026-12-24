@@ -164,7 +164,7 @@ public interface Server {
     @Nullable String getLastActivity();
 
     /**
-     * Returns the server's custom properties. The map and all nested maps and lists are read-only.
+     * Returns an editable copy of the server's custom properties, including nested maps and lists.
      * Use {@link ServerApi#updateServerProperties(String, Map)} to save changes.
      *
      * @return the properties map, or null if none set

@@ -1,5 +1,6 @@
 package app.simplecloud.api.group;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -37,7 +38,7 @@ public final class GroupStartQueue {
     }
 
     public List<GroupStartQueueEntry> getItems() {
-        return items;
+        return CollectionCopies.copyList(items);
     }
 
     public int getQueuedStarts() {

@@ -11,6 +11,7 @@ import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -74,13 +75,16 @@ class PersistentServerImplTest {
     }
 
     @Test
-    void propertiesAndTags_areReadOnly() {
+    void givesEachCallerItsOwnPropertiesAndTags() {
         PersistentServer listed = new PersistentServerImpl(new ModelsPersistentServerSummary());
         PersistentServer embedded = new PersistentServerImpl(new ModelsPersistentServerInfo());
 
         for (PersistentServer server : List.of(listed, embedded)) {
-            assertThrows(UnsupportedOperationException.class, () -> server.getProperties().put("key", "value"));
-            assertThrows(UnsupportedOperationException.class, () -> server.getTags().add("tag"));
+            server.getProperties().put("key", "value");
+            server.getTags().add("tag");
+
+            assertEquals(Map.of(), server.getProperties());
+            assertEquals(List.of(), server.getTags());
         }
     }
 

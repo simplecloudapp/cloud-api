@@ -5,7 +5,6 @@ import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.persistentserver.PersistentServer;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -46,7 +45,7 @@ final class NetworkCopyPersistentServerReader implements PersistentServerReader 
                 persistentServers.add(persistentServer);
             }
         }
-        return CompletableFuture.completedFuture(Collections.unmodifiableList(persistentServers));
+        return CompletableFuture.completedFuture(persistentServers);
     }
 
     private static boolean matches(PersistentServer persistentServer, PersistentServerListRequest request) {
