@@ -348,7 +348,7 @@ jobs:
 
       - name: Upload JARs to GitHub Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
           for jar in $(find ./artifacts -type f -name "*.jar"); do
             if [[ $(basename "$jar") =~ -[0-9]+\.[0-9]+ ]]; then
