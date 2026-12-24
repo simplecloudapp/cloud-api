@@ -24,6 +24,11 @@ public final class SharedConnectionNatsClient implements NatsClient, AutoCloseab
     }
 
     @Override
+    public @Nullable NatsSession findSession() {
+        return closed ? null : connectionHolder.findSession();
+    }
+
+    @Override
     public void publish(String subject, byte[] data) {
         requireOpen();
         connectionHolder.requireConnection().publish(subject, data);

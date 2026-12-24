@@ -27,6 +27,14 @@ final class NatsConnectionHolder {
         return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
     }
 
+    @Nullable NatsSession findSession() {
+        Connection connection = getCurrentConnection();
+        if (connection == null || connection.getStatus() != Connection.Status.CONNECTED) {
+            return null;
+        }
+        return new NatsSession(connection, connection.getStatistics().getReconnects());
+    }
+
     Connection requireConnection() {
         Connection connection = getCurrentConnection();
         if (connection == null || connection.getStatus() == Connection.Status.CLOSED) {

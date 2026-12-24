@@ -3,6 +3,9 @@ package app.simplecloud.api.internal;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.nats.NatsConnectionManager;
 import app.simplecloud.api.internal.nats.SharedConnectionNatsClient;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
+import app.simplecloud.api.internal.networkcopy.NetworkCopySynchronizer;
+import app.simplecloud.api.internal.networkcopy.SnapshotLoader;
 import app.simplecloud.api.web.ApiClient;
 import okhttp3.OkHttpClient;
 
@@ -10,9 +13,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The physical connections that clients with the same settings share within this class loader. The first such
- * client opens them, and the last one to release them closes them. Each client configures its own HTTP
- * credentials and timeouts on an HTTP client that uses the same pool and dispatcher.
+ * The physical connections and the network copy that clients with the same settings share within this class
+ * loader. The first such client opens them, and the last one to release them closes them. Each client configures
+ * its own HTTP credentials and timeouts on an HTTP client that uses the same pool and dispatcher.
  */
 final class SharedConnections {
 
@@ -21,6 +24,8 @@ final class SharedConnections {
     private final SharedConnectionsKey key;
     private final NatsConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
+    private final SharedConnectionNatsClient networkCopyNatsClient;
+    private final NetworkCopy networkCopy;
     // Guarded by OPEN_CONNECTIONS.
     private int clientCount;
 
@@ -33,6 +38,9 @@ final class SharedConnections {
                 key.networkSecret(),
                 key.replaceNatsConnectionAfter()
         );
+        this.networkCopyNatsClient = natsConnectionManager.openClient();
+        this.networkCopy = new NetworkCopy(networkCopyNatsClient);
+        startNetworkCopySynchronizer();
         natsConnectionManager.start();
     }
 
@@ -44,6 +52,16 @@ final class SharedConnections {
             sharedConnections.clientCount++;
             return sharedConnections;
         }
+    }
+
+    private void startNetworkCopySynchronizer() {
+        SnapshotLoader snapshotLoader = new SnapshotLoader(
+                httpClient,
+                key.controllerUrl(),
+                key.networkId(),
+                key.networkSecret()
+        );
+        new NetworkCopySynchronizer(networkCopy, networkCopyNatsClient, snapshotLoader, key.networkId()).start();
     }
 
     void release() {
@@ -62,12 +80,17 @@ final class SharedConnections {
         return natsConnectionManager.openClient();
     }
 
+    NetworkCopy getNetworkCopy() {
+        return networkCopy;
+    }
+
     OkHttpClient getHttpClient() {
         return httpClient;
     }
 
     private void close() {
         try {
+            networkCopyNatsClient.close();
             natsConnectionManager.close();
         } finally {
             httpClient.dispatcher().executorService().shutdown();

@@ -10,6 +10,7 @@ import app.simplecloud.api.event.player.PlayerProfileChangedEvent;
 import app.simplecloud.api.event.player.PlayerServerSwitchEvent;
 import app.simplecloud.api.internal.event.EventSubscriber;
 import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.player.PlayerApi;
 
 import java.util.function.Consumer;
@@ -22,9 +23,15 @@ public class PlayerEventApiImpl implements PlayerEventApi {
     private final EventPlayerFactory playerFactory;
     private final EventSubscriber eventSubscriber;
 
-    public PlayerEventApiImpl(NatsClient natsClient, String networkId, PlayerApi playerApi) {
+    public PlayerEventApiImpl(NatsClient natsClient, NetworkCopy networkCopy, String networkId, PlayerApi playerApi) {
         this.playerFactory = new EventPlayerFactory(playerApi, natsClient);
-        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "player", LOGGER);
+        this.eventSubscriber = new EventSubscriber(
+                natsClient.openDispatcher(),
+                networkCopy,
+                networkId,
+                "player",
+                LOGGER
+        );
     }
 
     @Override

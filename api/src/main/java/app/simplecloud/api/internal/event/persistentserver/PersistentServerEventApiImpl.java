@@ -4,6 +4,7 @@ import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.persistentserver.PersistentServerEventApi;
 import app.simplecloud.api.internal.event.EventSubscriber;
 import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerCreatedEvent;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerStartedEvent;
@@ -19,8 +20,14 @@ public class PersistentServerEventApiImpl implements PersistentServerEventApi {
 
     private final EventSubscriber eventSubscriber;
 
-    public PersistentServerEventApiImpl(NatsClient natsClient, String networkId) {
-        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "persistent-server", LOGGER);
+    public PersistentServerEventApiImpl(NatsClient natsClient, NetworkCopy networkCopy, String networkId) {
+        this.eventSubscriber = new EventSubscriber(
+                natsClient.openDispatcher(),
+                networkCopy,
+                networkId,
+                "persistent-server",
+                LOGGER
+        );
     }
 
     @Override

@@ -4,6 +4,8 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
+import app.simplecloud.api.internal.networkcopy.NetworkContents;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
@@ -13,7 +15,7 @@ import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.UpdateServerRequest;
 import app.simplecloud.api.web.ApiClient;
-import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.ServersApi;
 import app.simplecloud.api.web.models.ModelsDeletePropertiesRequest;
 import app.simplecloud.api.web.models.ModelsDeletePropertiesResponse;
@@ -35,16 +37,24 @@ public class ServerApiImpl implements ServerApi {
 
     private final String networkId;
     private final ServersApi serversApi;
-    private final CachedServerReader cachedServerReader;
+    private final ServerReader cachedServerReader;
     private final EmptyServerListLog emptyServerListLog;
     private final QueryCache cache;
+    private final NetworkCopy networkCopy;
     private final ControllerRequestRunner requestRunner;
 
-    public ServerApiImpl(CloudApiOptions options, QueryCache cache, ApiClient apiClient, Executor executor) {
+    public ServerApiImpl(
+            CloudApiOptions options,
+            QueryCache cache,
+            NetworkCopy networkCopy,
+            ApiClient apiClient,
+            Executor executor
+    ) {
         this.networkId = options.getNetworkId();
         this.serversApi = new ServersApi(apiClient);
         this.emptyServerListLog = new EmptyServerListLog(options);
         this.cache = cache;
+        this.networkCopy = networkCopy;
         this.requestRunner = new ControllerRequestRunner(executor);
         HttpServerReader httpServerReader = new HttpServerReader(serversApi, networkId);
         this.cachedServerReader = new CachedServerReader(cache, httpServerReader, requestRunner);
@@ -73,7 +83,7 @@ public class ServerApiImpl implements ServerApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return cachedServerReader.findServerById(id);
+        return selectReader().findServerById(id);
     }
 
     @Override
@@ -85,19 +95,20 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        return cachedServerReader.findServerByNumericalId(groupName, numericalId);
+        ServerReader reader = selectReader(ServerListRequest.createForGroup(groupName));
+        return reader.findServerByNumericalId(groupName, numericalId);
     }
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
         ServerListRequest request = ServerListRequest.createForGroup(groupName);
-        return cachedServerReader.listServers(request);
+        return selectReader(request).listServers(request);
     }
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
         ServerListRequest request = ServerListRequest.capture(query);
-        return cachedServerReader.listServers(request).thenApply(servers -> {
+        return selectReader(request).listServers(request).thenApply(servers -> {
             if (servers.isEmpty()) {
                 emptyServerListLog.warnIfEnabled(request);
             }
@@ -108,24 +119,24 @@ public class ServerApiImpl implements ServerApi {
     @Override
     public CompletableFuture<Void> stopServer(String id) {
         return requestRunner.run(() -> {
-            serversApi.stopServer(networkId, id);
-            invalidateServer(id);
+            ApiResponse<?> response = serversApi.stopServerWithHttpInfo(networkId, id);
+            refreshServer(id, response);
         });
     }
 
     @Override
     public CompletableFuture<Server> updateServer(String id, UpdateServerRequest request) {
         return requestRunner.call(() -> {
-            Server server = patchServer(id, request);
-            invalidateServer(id);
+            ModelsPatchServerRequest patch = ServerPatchMapper.mapPatchRequest(request);
+            ApiResponse<ModelsPatchServerResponse> response = serversApi.patchServerWithHttpInfo(networkId, id, patch);
+            Server server = mapPatchedServer(response.getData());
+            refreshServer(id, response);
             cache.set(ServerCacheKeys.createIdKey(id), server);
             return server;
         });
     }
 
-    private Server patchServer(String id, UpdateServerRequest request) throws ApiException {
-        ModelsPatchServerRequest patch = ServerPatchMapper.mapPatchRequest(request);
-        ModelsPatchServerResponse response = serversApi.patchServer(networkId, id, patch);
+    private static Server mapPatchedServer(ModelsPatchServerResponse response) {
         if (response.getServer() == null) {
             throw new CloudApiException(
                     CloudApiException.Reason.UNKNOWN,
@@ -140,9 +151,10 @@ public class ServerApiImpl implements ServerApi {
         Map<String, Object> submittedProperties = CollectionCopies.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
-            ModelsPatchPropertiesResponse response = serversApi.patchServerProperties(networkId, id, request);
-            invalidateServer(id);
-            return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
+            ApiResponse<ModelsPatchPropertiesResponse> response =
+                    serversApi.patchServerPropertiesWithHttpInfo(networkId, id, request);
+            refreshServer(id, response);
+            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
 
@@ -151,14 +163,27 @@ public class ServerApiImpl implements ServerApi {
         List<String> submittedKeys = CollectionCopies.copyList(keys);
         return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
-            ModelsDeletePropertiesResponse response = serversApi.deleteServerProperties(networkId, id, request);
-            invalidateServer(id);
-            return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
+            ApiResponse<ModelsDeletePropertiesResponse> response =
+                    serversApi.deleteServerPropertiesWithHttpInfo(networkId, id, request);
+            refreshServer(id, response);
+            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
 
-    private void invalidateServer(String id) {
+    /** Makes sure that the caller's next read shows its write. */
+    private void refreshServer(String id, ApiResponse<?> response) {
+        networkCopy.awaitWrite(response);
         cache.invalidate(ServerCacheKeys.createIdKey(id));
         ServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
+    }
+
+    private ServerReader selectReader(ServerListRequest request) {
+        return request.isAnswerableByCopy() ? selectReader() : cachedServerReader;
+    }
+
+    /** One read uses one copy to the end, even if the network changes meanwhile. */
+    private ServerReader selectReader() {
+        NetworkContents contents = networkCopy.findReadableContents();
+        return contents != null ? new CopiedServerReader(contents) : cachedServerReader;
     }
 }

@@ -14,12 +14,15 @@ import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
 import app.simplecloud.api.internal.config.RequestConfigMapper;
 import app.simplecloud.api.internal.config.RequestDefaults;
+import app.simplecloud.api.internal.networkcopy.NetworkContents;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupResponse;
@@ -46,19 +49,22 @@ public class GroupApiImpl implements GroupApi {
     private final String networkId;
     private final ServerGroupsApi serverGroupsApi;
     private final HttpGroupReader httpGroupReader;
-    private final CachedGroupReader cachedGroupReader;
+    private final GroupReader cachedGroupReader;
     private final BlueprintWriter blueprintWriter;
     private final QueryCache cache;
+    private final NetworkCopy networkCopy;
     private final ControllerRequestRunner requestRunner;
 
     public GroupApiImpl(CloudApiOptions options,
                         QueryCache cache,
+                        NetworkCopy networkCopy,
                         ApiClient apiClient,
                         BlueprintWriter blueprintWriter,
                         Executor executor) {
         this(
                 options,
                 cache,
+                networkCopy,
                 new ServerGroupsApi(apiClient),
                 blueprintWriter,
                 executor
@@ -67,6 +73,7 @@ public class GroupApiImpl implements GroupApi {
 
     GroupApiImpl(CloudApiOptions options,
                  QueryCache cache,
+                 NetworkCopy networkCopy,
                  ServerGroupsApi serverGroupsApi,
                  BlueprintWriter blueprintWriter,
                  Executor executor) {
@@ -74,6 +81,7 @@ public class GroupApiImpl implements GroupApi {
         this.serverGroupsApi = serverGroupsApi;
         this.blueprintWriter = blueprintWriter;
         this.cache = cache;
+        this.networkCopy = networkCopy;
         this.requestRunner = new ControllerRequestRunner(executor);
         this.httpGroupReader = new HttpGroupReader(serverGroupsApi, networkId);
         this.cachedGroupReader = new CachedGroupReader(cache, httpGroupReader, requestRunner);
@@ -91,7 +99,7 @@ public class GroupApiImpl implements GroupApi {
         if (!Identifiers.isUuid(id)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return cachedGroupReader.findGroupById(id);
+        return selectReader().findGroupById(id);
     }
 
     @Override
@@ -103,13 +111,13 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        return cachedGroupReader.findGroupByName(name);
+        return selectReader().findGroupByName(name);
     }
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
         GroupListRequest request = GroupListRequest.capture(query);
-        return cachedGroupReader.listGroups(request);
+        return selectReader(request).listGroups(request);
     }
 
     @Override
@@ -128,25 +136,26 @@ public class GroupApiImpl implements GroupApi {
         ModelsCreateServerGroupRequest groupRequest = GroupHttpMapper.mapCreateRequest(request, workflows);
         RequestConfigMapper.validateInlineBlueprintSource(inlineBlueprint, request.getSource());
 
-        ModelsCreateServerGroupResponse response;
+        ApiResponse<ModelsCreateServerGroupResponse> response;
         if (inlineBlueprint == null) {
-            response = serverGroupsApi.createServerGroup(networkId, groupRequest);
+            response = serverGroupsApi.createServerGroupWithHttpInfo(networkId, groupRequest);
         } else {
             response = createGroupWithBlueprint(groupRequest, inlineBlueprint);
         }
 
-        invalidateGroup(response.getServerGroupId());
-        return GroupHttpMapper.mapCreatedGroup(response);
+        ModelsCreateServerGroupResponse createdGroup = response.getData();
+        refreshGroup(createdGroup.getServerGroupId(), response);
+        return GroupHttpMapper.mapCreatedGroup(createdGroup);
     }
 
-    private ModelsCreateServerGroupResponse createGroupWithBlueprint(
+    private ApiResponse<ModelsCreateServerGroupResponse> createGroupWithBlueprint(
             ModelsCreateServerGroupRequest groupRequest,
             CreateBlueprintRequest inlineBlueprint
     ) throws ApiException {
         String blueprintId = blueprintWriter.createBlueprint(groupRequest.getName(), inlineBlueprint);
         groupRequest.setSource(RequestConfigMapper.mapBlueprintSource(blueprintId));
         try {
-            return serverGroupsApi.createServerGroup(networkId, groupRequest);
+            return serverGroupsApi.createServerGroupWithHttpInfo(networkId, groupRequest);
         } catch (ApiException createFailure) {
             blueprintWriter.deleteAfterFailedCreation(blueprintId, "group", createFailure);
             throw createFailure;
@@ -157,10 +166,11 @@ public class GroupApiImpl implements GroupApi {
     public CompletableFuture<Group> updateGroup(String id, UpdateGroupRequest request) {
         return requestRunner.call(() -> {
             ModelsPatchServerGroupRequest patch = GroupHttpMapper.mapPatchRequest(request);
-            ModelsUpdateServerGroupResponse response = serverGroupsApi.patchServerGroup(networkId, id, patch);
-            Group group = GroupHttpMapper.mapUpdatedGroup(response);
+            ApiResponse<ModelsUpdateServerGroupResponse> response =
+                    serverGroupsApi.patchServerGroupWithHttpInfo(networkId, id, patch);
+            Group group = GroupHttpMapper.mapUpdatedGroup(response.getData());
 
-            invalidateGroup(id);
+            refreshGroup(id, response);
             cache.set(GroupCacheKeys.createIdKey(id), group);
             return group;
         });
@@ -171,8 +181,8 @@ public class GroupApiImpl implements GroupApi {
         return requestRunner.run(() -> {
             String blueprintId = httpGroupReader.findGroupBlueprintId(id);
 
-            serverGroupsApi.deleteServerGroup(networkId, id);
-            invalidateGroup(id);
+            ApiResponse<?> response = serverGroupsApi.deleteServerGroupWithHttpInfo(networkId, id);
+            refreshGroup(id, response);
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the group stays deleted.
@@ -186,9 +196,10 @@ public class GroupApiImpl implements GroupApi {
         Map<String, Object> submittedProperties = CollectionCopies.copyMap(properties);
         return requestRunner.call(() -> {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
-            ModelsPatchPropertiesResponse response = serverGroupsApi.patchServerGroupProperties(networkId, id, request);
-            invalidateGroup(id);
-            return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
+            ApiResponse<ModelsPatchPropertiesResponse> response =
+                    serverGroupsApi.patchServerGroupPropertiesWithHttpInfo(networkId, id, request);
+            refreshGroup(id, response);
+            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
 
@@ -197,9 +208,10 @@ public class GroupApiImpl implements GroupApi {
         List<String> submittedKeys = CollectionCopies.copyList(keys);
         return requestRunner.call(() -> {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
-            ModelsDeletePropertiesResponse response = serverGroupsApi.deleteServerGroupProperties(networkId, id, request);
-            invalidateGroup(id);
-            return Objects.requireNonNullElseGet(response.getProperties(), HashMap::new);
+            ApiResponse<ModelsDeletePropertiesResponse> response =
+                    serverGroupsApi.deleteServerGroupPropertiesWithHttpInfo(networkId, id, request);
+            refreshGroup(id, response);
+            return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
 
@@ -236,8 +248,20 @@ public class GroupApiImpl implements GroupApi {
         }
     }
 
-    private void invalidateGroup(String id) {
+    /** Makes sure that the caller's next read shows its write. */
+    private void refreshGroup(String id, ApiResponse<?> response) {
+        networkCopy.awaitWrite(response);
         cache.invalidate(GroupCacheKeys.createIdKey(id));
         GroupCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
+    }
+
+    private GroupReader selectReader(GroupListRequest request) {
+        return request.isAnswerableByCopy() ? selectReader() : cachedGroupReader;
+    }
+
+    /** One read uses one copy to the end, even if the network changes meanwhile. */
+    private GroupReader selectReader() {
+        NetworkContents contents = networkCopy.findReadableContents();
+        return contents != null ? new CopiedGroupReader(contents) : cachedGroupReader;
     }
 }

@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.persistentserver;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
 import app.simplecloud.api.internal.web.CollectionCopies;
+import app.simplecloud.api.internal.web.ListFilters;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,5 +34,10 @@ record PersistentServerListRequest(
                 CollectionCopies.copyFilter(query.getTags()),
                 query.getLimit()
         );
+    }
+
+    /** Returns whether the network copy gives the same answer. See {@link ListFilters} for the exceptions. */
+    boolean isAnswerableByCopy() {
+        return ListFilters.isValidId(serverhostId) && ListFilters.areLiteral(tags) && ListFilters.isValidLimit(limit);
     }
 }

@@ -4,6 +4,7 @@ import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.blueprint.BlueprintEventApi;
 import app.simplecloud.api.internal.event.EventSubscriber;
 import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import build.buf.gen.simplecloud.controller.v2.BlueprintCreatedEvent;
 import build.buf.gen.simplecloud.controller.v2.BlueprintDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.BlueprintUpdatedEvent;
@@ -17,8 +18,14 @@ public class BlueprintEventApiImpl implements BlueprintEventApi {
 
     private final EventSubscriber eventSubscriber;
 
-    public BlueprintEventApiImpl(NatsClient natsClient, String networkId) {
-        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "blueprint", LOGGER);
+    public BlueprintEventApiImpl(NatsClient natsClient, NetworkCopy networkCopy, String networkId) {
+        this.eventSubscriber = new EventSubscriber(
+                natsClient.openDispatcher(),
+                networkCopy,
+                networkId,
+                "blueprint",
+                LOGGER
+        );
     }
 
     @Override

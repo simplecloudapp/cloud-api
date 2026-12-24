@@ -9,6 +9,7 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.SharedConnectionNatsClient;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiClients;
 import app.simplecloud.api.web.ApiClient;
 
@@ -59,6 +60,10 @@ final class ClientResources {
 
     NatsClient getNatsClient() {
         return natsClient;
+    }
+
+    NetworkCopy getNetworkCopy() {
+        return sharedConnections.getNetworkCopy();
     }
 
     Executor getExecutor() {

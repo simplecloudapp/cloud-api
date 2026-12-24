@@ -25,6 +25,7 @@ public final class FakeNatsClient implements NatsClient {
     private final List<FakeDispatcher> dispatchers = new CopyOnWriteArrayList<>();
     private final List<Message> published = new CopyOnWriteArrayList<>();
     private boolean connected = true;
+    private long reconnects;
     private Throwable publishFailure;
 
     private FakeNatsClient(RequestHandler requestHandler) {
@@ -52,6 +53,17 @@ public final class FakeNatsClient implements NatsClient {
     @Override
     public boolean isConnected() {
         return connected;
+    }
+
+    /** Connects again after an interruption, in which messages can have been lost. */
+    public void reconnect() {
+        connected = true;
+        reconnects++;
+    }
+
+    @Override
+    public NatsSession findSession() {
+        return connected ? new NatsSession(null, reconnects) : null;
     }
 
     public void failPublishWith(RuntimeException failure) {

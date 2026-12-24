@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /** Reads groups from the cache, and asks the controller for what the cache does not hold. */
-final class CachedGroupReader {
+final class CachedGroupReader implements GroupReader {
 
     private final QueryCache cache;
     private final HttpGroupReader httpGroupReader;
@@ -23,15 +23,18 @@ final class CachedGroupReader {
         this.requestRunner = requestRunner;
     }
 
-    CompletableFuture<Optional<Group>> findGroupById(String id) {
+    @Override
+    public CompletableFuture<Optional<Group>> findGroupById(String id) {
         return RetryingLookups.findOne(cache, GroupCacheKeys.createIdKey(id), () -> requestGroupById(id));
     }
 
-    CompletableFuture<Optional<Group>> findGroupByName(String name) {
+    @Override
+    public CompletableFuture<Optional<Group>> findGroupByName(String name) {
         return RetryingLookups.findOne(cache, GroupCacheKeys.createNameKey(name), () -> requestGroupByName(name));
     }
 
-    CompletableFuture<List<Group>> listGroups(GroupListRequest request) {
+    @Override
+    public CompletableFuture<List<Group>> listGroups(GroupListRequest request) {
         return cache.fetch(request.cacheKey(), () -> requestGroups(request));
     }
 

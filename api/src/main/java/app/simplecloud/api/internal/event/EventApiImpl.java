@@ -12,6 +12,7 @@ import app.simplecloud.api.internal.event.persistentserver.PersistentServerEvent
 import app.simplecloud.api.internal.event.player.PlayerEventApiImpl;
 import app.simplecloud.api.internal.event.server.ServerEventApiImpl;
 import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.player.PlayerApi;
 
 public class EventApiImpl implements EventApi {
@@ -22,12 +23,12 @@ public class EventApiImpl implements EventApi {
     private final BlueprintEventApi blueprintEventApi;
     private final PlayerEventApi playerEventApi;
 
-    public EventApiImpl(NatsClient natsClient, String networkId, PlayerApi playerApi) {
-        this.groupEventApi = new GroupEventApiImpl(natsClient, networkId);
-        this.serverEventApi = new ServerEventApiImpl(natsClient, networkId);
-        this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkId);
-        this.blueprintEventApi = new BlueprintEventApiImpl(natsClient, networkId);
-        this.playerEventApi = new PlayerEventApiImpl(natsClient, networkId, playerApi);
+    public EventApiImpl(NatsClient natsClient, NetworkCopy networkCopy, String networkId, PlayerApi playerApi) {
+        this.groupEventApi = new GroupEventApiImpl(natsClient, networkCopy, networkId);
+        this.serverEventApi = new ServerEventApiImpl(natsClient, networkCopy, networkId);
+        this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkCopy, networkId);
+        this.blueprintEventApi = new BlueprintEventApiImpl(natsClient, networkCopy, networkId);
+        this.playerEventApi = new PlayerEventApiImpl(natsClient, networkCopy, networkId, playerApi);
     }
 
     @Override

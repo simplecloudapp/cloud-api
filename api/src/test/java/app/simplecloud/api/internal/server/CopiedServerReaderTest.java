@@ -1,0 +1,127 @@
+package app.simplecloud.api.internal.server;
+
+import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
+import app.simplecloud.api.internal.networkcopy.StateRows;
+import app.simplecloud.api.server.Server;
+import app.simplecloud.api.server.ServerQuery;
+import app.simplecloud.api.server.ServerState;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
+import static app.simplecloud.api.internal.networkcopy.StateRows.encodeId;
+import static app.simplecloud.api.internal.networkcopy.StateRows.group;
+import static app.simplecloud.api.internal.networkcopy.StateRows.persistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateRows.server;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CopiedServerReaderTest {
+
+    private static final int LOBBY = 0xa0;
+    private static final int GAME = 0xa1;
+    private static final int BUILD = 0xb0;
+    private static final int HOST = 0xc0;
+
+    private static final NetworkState NETWORK = NetworkState.newBuilder()
+            .addServerGroups(group(LOBBY, "lobby").addTags("main").addTags("eu"))
+            .addServerGroups(group(GAME, "game").setType("PROXY").addTags("eu"))
+            .addPersistentServers(persistentServer(BUILD, "build").addTags("main"))
+            .addServers(server(5, 1).setPersistentServerId(encodeId(createId(BUILD))).setCreatedAtMicros(2_000_000))
+            .addServers(server(4, 1).setServerGroupId(encodeId(createId(GAME))).setCreatedAtMicros(1_500_000))
+            .addServers(server(2, 2).setServerGroupId(encodeId(createId(LOBBY))).setCreatedAtMicros(1_000_000))
+            .addServers(server(3, 1).setServerGroupId(encodeId(createId(LOBBY))).setCreatedAtMicros(3_000_000)
+                    .setState("INGAME").setServerhostId(encodeId(createId(HOST))))
+            .addServers(server(6, 7).setState("QUEUED").setCreatedAtMicros(4_000_000))
+            .build();
+
+    private final CopiedServerReader reader = new CopiedServerReader(NetworkCopies.createContents(NETWORK));
+
+    static Stream<Arguments> queries() {
+        return Stream.of(
+                query("no filter", ServerQuery.create(), 3, 2, 4, 5, 6),
+                query("empty filter", ServerQuery.create().filterByState(), 3, 2, 4, 5, 6),
+                query("group ID in upper case", ServerQuery.create().filterByServerGroupId(createId(LOBBY).toUpperCase()), 3, 2),
+                query("states", ServerQuery.create().filterByState(ServerState.INGAME, ServerState.QUEUED), 3, 6),
+                query("serverhost", ServerQuery.create().filterByServerhostId(createId(HOST)), 3),
+                query("persistent server ID", ServerQuery.create().filterByPersistentServerId(createId(BUILD)), 5),
+                query("name of a persistent server", ServerQuery.create().filterByServerGroupName("build", "game"), 4, 5),
+                query("name in another case", ServerQuery.create().filterByServerGroupName("LOBBY")),
+                query("type", ServerQuery.create().filterByServerGroupType(GroupServerType.PROXY), 4),
+                query("any of the tags", ServerQuery.create().filterByServerGroupTags("main", "other"), 3, 2, 5),
+                query("several filters", ServerQuery.create().filterByServerGroupTags("eu").filterByNumericalId(1), 3, 4),
+                query("sorted", ServerQuery.create().sortBy("created_at"), 2, 4, 5, 3, 6),
+                query("sorted down", ServerQuery.create().sortBy("created_at").sortOrder("desc"), 6, 3, 5, 4, 2),
+                query("ties keep the usual order", ServerQuery.create().sortBy("numerical_id"), 3, 4, 5, 2, 6),
+                query("ties keep it also when sorted down",
+                        ServerQuery.create().sortBy("numerical_id").sortOrder("desc"), 6, 2, 3, 4, 5),
+                query("sorted by state", ServerQuery.create().sortBy("state"), 2, 4, 5, 3, 6)
+        );
+    }
+
+    private static Arguments query(String name, ServerQuery query, int... expectedIds) {
+        List<String> ids = IntStream.of(expectedIds).mapToObj(StateRows::createId).toList();
+        return Arguments.of(name, query, ids);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("queries")
+    void listsServersLikeTheController(String name, ServerQuery query, List<String> expectedIds) {
+        ServerListRequest request = ServerListRequest.capture(query);
+
+        assertTrue(request.isAnswerableByCopy());
+        List<Server> servers = reader.listServers(request).join();
+        assertEquals(expectedIds, servers.stream().map(Server::getServerId).toList());
+    }
+
+    static Stream<ServerQuery> queriesForTheController() {
+        return Stream.of(
+                ServerQuery.create().filterByServerGroupName("lobby,game"),
+                ServerQuery.create().filterByServerGroupName(" lobby"),
+                ServerQuery.create().filterByServerGroupTags(""),
+                ServerQuery.create().filterByServerGroupId("lobby"),
+                ServerQuery.create().filterByServerhostId(""),
+                ServerQuery.create().filterByState(ServerState.UNKNOWN_STATE),
+                ServerQuery.create().filterByServerGroupType(GroupServerType.UNKNOWN_SERVER),
+                ServerQuery.create().sortBy("name"),
+                ServerQuery.create().sortOrder("DESC")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("queriesForTheController")
+    void leavesUnusualQueriesToTheController(ServerQuery query) {
+        assertFalse(ServerListRequest.capture(query).isAnswerableByCopy());
+    }
+
+    @Test
+    void findsAServerByItsNumericalId() {
+        assertEquals(Optional.of(createId(2)), findId("lobby", 2));
+        assertEquals(Optional.of(createId(5)), findId("build", 1));
+        assertEquals(Optional.empty(), findId("lobby", 3));
+        assertEquals(Optional.empty(), findId(null, 1));
+    }
+
+    @Test
+    void serversCarryTheirGroupOrPersistentServer() {
+        Server groupServer = reader.findServerById(createId(3)).join().orElseThrow();
+        Server persistentServer = reader.findServerById(createId(5)).join().orElseThrow();
+
+        assertEquals("lobby", groupServer.getGroup().getName());
+        assertEquals("build", persistentServer.getPersistentServer().getName());
+    }
+
+    private Optional<String> findId(String groupName, int numericalId) {
+        return reader.findServerByNumericalId(groupName, numericalId).join().map(Server::getServerId);
+    }
+}

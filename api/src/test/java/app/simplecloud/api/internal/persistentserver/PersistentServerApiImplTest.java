@@ -11,7 +11,9 @@ import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.persistentserver.CreatePersistentServerRequest;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.UpdatePersistentServerRequest;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.PersistentServersApi;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintRequest;
@@ -19,6 +21,7 @@ import app.simplecloud.api.web.models.ModelsCreateBlueprintResponse;
 import app.simplecloud.api.web.models.ModelsCreatePersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsCreatePersistentServerResponse;
 import app.simplecloud.api.web.models.ModelsListPersistentServersResponse;
+import app.simplecloud.api.web.models.ModelsDeletePersistentServerResponse;
 import app.simplecloud.api.web.models.ModelsPatchPersistentServerRequest;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
 import app.simplecloud.api.web.models.ModelsSourceConfig;
@@ -145,6 +148,7 @@ class PersistentServerApiImplTest {
         PersistentServerApiImpl api = new PersistentServerApiImpl(
                 options(),
                 new NoOpQueryCache(),
+                NetworkCopies.createEmpty(),
                 persistentServersApi,
                 new BlueprintWriter(options(), blueprintsApi, manifest),
                 ForkJoinPool.commonPool()
@@ -302,6 +306,7 @@ class PersistentServerApiImplTest {
         return new PersistentServerApiImpl(
                 options(),
                 new NoOpQueryCache(),
+                NetworkCopies.createEmpty(),
                 persistentServersApi,
                 new BlueprintWriter(options(), blueprintsApi),
                 ForkJoinPool.commonPool()
@@ -393,16 +398,16 @@ class PersistentServerApiImplTest {
         }
 
         @Override
-        public app.simplecloud.api.web.models.ModelsDeletePersistentServerResponse deletePersistentServer(String xNetworkID,
-                                                                                                               String persistentServerId) {
+        public ApiResponse<ModelsDeletePersistentServerResponse> deletePersistentServerWithHttpInfo(String xNetworkID, String persistentServerId) {
             deleteCalls++;
             deleteOrder = order.incrementAndGet();
-            return new app.simplecloud.api.web.models.ModelsDeletePersistentServerResponse();
+            return respond(new ModelsDeletePersistentServerResponse());
         }
 
         @Override
-        public ModelsCreatePersistentServerResponse createPersistentServer(String xNetworkID,
-                                                                            ModelsCreatePersistentServerRequest request) throws ApiException {
+        public ApiResponse<ModelsCreatePersistentServerResponse> createPersistentServerWithHttpInfo(
+                String xNetworkID,
+                ModelsCreatePersistentServerRequest request) throws ApiException {
             postCalls++;
             postOrder = order.incrementAndGet();
             lastCreateRequest = request;
@@ -427,16 +432,17 @@ class PersistentServerApiImplTest {
             response.setTags(lastCreateRequest.getTags());
             response.setCreatedAt("2026-04-22T00:00:00Z");
             response.setUpdatedAt("2026-04-22T00:00:00Z");
-            return response;
+            return respond(response);
         }
 
         @Override
-        public ModelsUpdatePersistentServerResponse patchPersistentServer(String xNetworkID,
-                                                                              String persistentServerId,
-                                                                              ModelsPatchPersistentServerRequest request) {
+        public ApiResponse<ModelsUpdatePersistentServerResponse> patchPersistentServerWithHttpInfo(
+                String xNetworkID,
+                String persistentServerId,
+                ModelsPatchPersistentServerRequest request) {
             patchCalls++;
             lastPatchRequest = request;
-            return new ModelsUpdatePersistentServerResponse().persistentServerId(persistentServerId);
+            return respond(new ModelsUpdatePersistentServerResponse().persistentServerId(persistentServerId));
         }
 
         @Override
@@ -463,6 +469,10 @@ class PersistentServerApiImplTest {
             lastPersistentServerId = persistentServerId;
             lastName = name;
             return listResponse;
+        }
+
+        private static <T> ApiResponse<T> respond(T data) {
+            return new ApiResponse<>(200, Map.of(), data);
         }
     }
 }

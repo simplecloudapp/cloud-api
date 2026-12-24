@@ -2,6 +2,7 @@ package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.internal.event.group.GroupEventApiImpl;
 import app.simplecloud.api.internal.nats.FakeNatsClient;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupCreatedEvent;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,7 @@ class EventSubscriberTest {
     @Test
     void keepsDeliveringEventsAfterDecodeAndHandlerFailures() throws InterruptedException {
         FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
-        GroupEventApiImpl groups = new GroupEventApiImpl(natsClient, "network");
+        GroupEventApiImpl groups = new GroupEventApiImpl(natsClient, NetworkCopies.createEmpty(), "network");
         List<String> received = new ArrayList<>();
         groups.onCreated(event -> {
             received.add(event.getServerGroupId());

@@ -20,7 +20,9 @@ import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.blueprint.ServerUrlResolver;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.web.ApiException;
+import app.simplecloud.api.web.ApiResponse;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import app.simplecloud.api.web.apis.ServerGroupsApi;
 import app.simplecloud.api.web.models.ModelsCreateBlueprintRequest;
@@ -28,6 +30,7 @@ import app.simplecloud.api.web.models.ModelsCreateBlueprintResponse;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsCreateServerGroupResponse;
 import app.simplecloud.api.web.models.ModelsListServerGroupsResponse;
+import app.simplecloud.api.web.models.ModelsDeleteServerGroupResponse;
 import app.simplecloud.api.web.models.ModelsPatchServerGroupRequest;
 import app.simplecloud.api.web.models.ModelsScalingMode;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
@@ -209,6 +212,7 @@ class GroupApiImplTest {
         GroupApiImpl api = new GroupApiImpl(
                 options(),
                 new NoOpQueryCache(),
+                NetworkCopies.createEmpty(),
                 serverGroupsApi,
                 new BlueprintWriter(options(), blueprintsApi, manifest),
                 ForkJoinPool.commonPool()
@@ -494,6 +498,7 @@ class GroupApiImplTest {
         return new GroupApiImpl(
                 options(),
                 cache,
+                NetworkCopies.createEmpty(),
                 serverGroupsApi,
                 new BlueprintWriter(options(), blueprintsApi),
                 ForkJoinPool.commonPool()
@@ -593,16 +598,16 @@ class GroupApiImplTest {
         }
 
         @Override
-        public app.simplecloud.api.web.models.ModelsDeleteServerGroupResponse deleteServerGroup(String xNetworkID,
-                                                                                                    String serverGroupId) {
+        public ApiResponse<ModelsDeleteServerGroupResponse> deleteServerGroupWithHttpInfo(String xNetworkID, String serverGroupId) {
             deleteCalls++;
             deleteOrder = order.incrementAndGet();
-            return new app.simplecloud.api.web.models.ModelsDeleteServerGroupResponse();
+            return respond(new ModelsDeleteServerGroupResponse());
         }
 
         @Override
-        public ModelsCreateServerGroupResponse createServerGroup(String xNetworkID,
-                                                                  ModelsCreateServerGroupRequest request) throws ApiException {
+        public ApiResponse<ModelsCreateServerGroupResponse> createServerGroupWithHttpInfo(
+                String xNetworkID,
+                ModelsCreateServerGroupRequest request) throws ApiException {
             postCalls++;
             postOrder = order.incrementAndGet();
             lastCreateRequest = request;
@@ -627,16 +632,17 @@ class GroupApiImplTest {
             response.setTags(lastCreateRequest.getTags());
             response.setCreatedAt("2026-04-22T00:00:00Z");
             response.setUpdatedAt("2026-04-22T00:00:00Z");
-            return response;
+            return respond(response);
         }
 
         @Override
-        public ModelsUpdateServerGroupResponse patchServerGroup(String xNetworkID,
-                                                                    String serverGroupId,
-                                                                    ModelsPatchServerGroupRequest request) {
+        public ApiResponse<ModelsUpdateServerGroupResponse> patchServerGroupWithHttpInfo(
+                String xNetworkID,
+                String serverGroupId,
+                ModelsPatchServerGroupRequest request) {
             patchCalls++;
             lastPatchRequest = request;
-            return updateResponse(serverGroupId, request.getActive());
+            return respond(updateResponse(serverGroupId, request.getActive()));
         }
 
         @Override
@@ -673,6 +679,10 @@ class GroupApiImplTest {
             lastServerGroupId = serverGroupId;
             lastName = name;
             return listResponse;
+        }
+
+        private static <T> ApiResponse<T> respond(T data) {
+            return new ApiResponse<>(200, Map.of(), data);
         }
     }
 }

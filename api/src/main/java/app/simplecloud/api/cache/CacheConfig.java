@@ -19,6 +19,10 @@ import java.util.Map;
  *       persistent server are an exception: they can stay unseen until the entry is refreshed.</li>
  * </ul>
  *
+ * <p>The controller can switch on a network copy for a network. Servers, groups and persistent servers are then
+ * read from that copy, also when this cache is disabled. The cache serves these reads only while the copy is not
+ * up to date.
+ *
  * <p>Default stale times by entity type (optimized for typical usage patterns):
  * <ul>
  *   <li>SERVER: 3 seconds (metrics like CPU/memory may change without events)</li>
@@ -45,7 +49,7 @@ import java.util.Map;
 public class CacheConfig {
 
     /**
-     * A disabled cache configuration. All operations pass through to the network.
+     * A disabled cache configuration. Reads that the network copy cannot answer go to the controller.
      */
     public static final CacheConfig DISABLED = builder().enabled(false).build();
 

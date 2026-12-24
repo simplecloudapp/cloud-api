@@ -10,6 +10,7 @@ import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.internal.web.ApiClients;
@@ -80,9 +81,9 @@ class ResourceApiCacheTest {
         ApiClient http = ApiClients.create(options);
         BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
         return new Apis(
-                new ServerApiImpl(options, cache, http, executor),
-                new GroupApiImpl(options, cache, http, blueprintWriter, executor),
-                new PersistentServerApiImpl(options, cache, http, blueprintWriter, executor)
+                new ServerApiImpl(options, cache, NetworkCopies.createEmpty(), http, executor),
+                new GroupApiImpl(options, cache, NetworkCopies.createEmpty(), http, blueprintWriter, executor),
+                new PersistentServerApiImpl(options, cache, NetworkCopies.createEmpty(), http, blueprintWriter, executor)
         );
     }
 

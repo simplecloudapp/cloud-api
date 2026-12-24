@@ -9,6 +9,9 @@ import java.time.Duration;
 public interface NatsClient {
     boolean isConnected();
 
+    /** Returns null while there is no connection. */
+    @Nullable NatsSession findSession();
+
     void publish(String subject, byte[] data);
 
     /** Returns null when no answer arrives in time. */

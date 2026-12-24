@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /** Reads persistent servers from the cache, and asks the controller for what the cache does not hold. */
-final class CachedPersistentServerReader {
+final class CachedPersistentServerReader implements PersistentServerReader {
 
     private final QueryCache cache;
     private final HttpPersistentServerReader httpPersistentServerReader;
@@ -27,7 +27,8 @@ final class CachedPersistentServerReader {
         this.requestRunner = requestRunner;
     }
 
-    CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
+    @Override
+    public CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
         return RetryingLookups.findOne(
                 cache,
                 PersistentServerCacheKeys.createIdKey(id),
@@ -35,7 +36,8 @@ final class CachedPersistentServerReader {
         );
     }
 
-    CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
+    @Override
+    public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
         return RetryingLookups.findOne(
                 cache,
                 PersistentServerCacheKeys.createNameKey(name),
@@ -43,7 +45,8 @@ final class CachedPersistentServerReader {
         );
     }
 
-    CompletableFuture<List<PersistentServer>> listPersistentServers(PersistentServerListRequest request) {
+    @Override
+    public CompletableFuture<List<PersistentServer>> listPersistentServers(PersistentServerListRequest request) {
         return cache.fetch(request.cacheKey(), () -> requestPersistentServers(request));
     }
 

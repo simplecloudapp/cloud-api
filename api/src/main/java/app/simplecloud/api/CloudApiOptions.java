@@ -195,7 +195,7 @@ public class CloudApiOptions {
          * Sets the cache configuration.
          *
          * <p>By default, caching is enabled with sensible defaults.
-         * Use {@link CacheConfig#DISABLED} to disable caching entirely.
+         * Use {@link CacheConfig#DISABLED} to disable it.
          *
          * @param cacheConfig the cache configuration
          * @return this builder
@@ -206,7 +206,7 @@ public class CloudApiOptions {
         }
 
         /**
-         * Disables caching entirely.
+         * Disables the cache. It does not disable the network copy, see {@link CacheConfig}.
          * Shorthand for {@code cache(CacheConfig.DISABLED)}.
          *
          * @return this builder

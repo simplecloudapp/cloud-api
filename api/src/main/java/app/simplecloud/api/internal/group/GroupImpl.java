@@ -9,10 +9,12 @@ import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.config.ResponseConfigMapper;
+import app.simplecloud.api.internal.config.StateRowMapper;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
+import build.buf.gen.simplecloud.controller.v2.StateServerGroup;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -102,6 +104,26 @@ public class GroupImpl implements Group {
         this.tags = new ArrayList<>(base.getTagsList());
         this.createdAt = eventTime;
         this.updatedAt = eventTime;
+    }
+
+    /** Creates the group from its row in the network copy. */
+    public GroupImpl(StateServerGroup row) {
+        this.serverGroupId = StateRowMapper.mapId(row.getId());
+        this.name = row.getName();
+        this.type = GroupServerType.valueOf(row.getType()).name();
+        this.minMemory = row.getMinMemory();
+        this.maxMemory = row.getMaxMemory();
+        this.maxPlayers = row.getMaxPlayers();
+        this.active = row.getActive();
+        this.priority = row.getPriority();
+        this.deployment = ValueOrFailure.capture(() -> StateRowMapper.mapDeployment(row.getDeploymentJson()));
+        this.scaling = ValueOrFailure.capture(() -> StateRowMapper.mapScaling(row.getScalingJson()));
+        this.source = ValueOrFailure.capture(() -> mapSource(row));
+        this.workflows = ValueOrFailure.capture(() -> StateRowMapper.mapWorkflows(row.getWorkflowsJson()));
+        this.properties = StateRowMapper.mapProperties(row.getPropertiesJson());
+        this.tags = row.getTagsList();
+        this.createdAt = StateRowMapper.mapMicros(row.getCreatedAtMicros());
+        this.updatedAt = StateRowMapper.mapMicros(row.getUpdatedAtMicros());
     }
 
     @Override
@@ -212,5 +234,10 @@ public class GroupImpl implements Group {
             throw new IllegalStateException("Updated at timestamp is null");
         }
         return updatedAt;
+    }
+
+    private static @Nullable SourceConfig mapSource(StateServerGroup row) {
+        String image = row.hasImage() ? row.getImage() : null;
+        return StateRowMapper.mapSource(row.getSourceType(), row.getBlueprintId(), image);
     }
 }
