@@ -32,11 +32,11 @@ record ServerListRequest(
 
     static ServerListRequest capture(@Nullable ServerQuery query) {
         if (query == null) {
-            return limitedTo(ServerCacheKeys.unfilteredList(), null);
+            return createWithGroupNames(ServerCacheKeys.createUnfilteredListKey(), null);
         }
 
         return new ServerListRequest(
-                ServerCacheKeys.byQuery(query),
+                ServerCacheKeys.createQueryListKey(query),
                 CollectionCopies.copyFilter(query.getServerGroupIds()),
                 CollectionCopies.copyFilter(query.getStates()),
                 query.getServerhostId(),
@@ -50,12 +50,12 @@ record ServerListRequest(
         );
     }
 
-    static ServerListRequest inGroup(String groupName) {
-        QueryKey cacheKey = ServerCacheKeys.byGroupName(groupName);
-        return limitedTo(cacheKey, Collections.singletonList(groupName));
+    static ServerListRequest createForGroup(String groupName) {
+        QueryKey cacheKey = ServerCacheKeys.createGroupNameListKey(groupName);
+        return createWithGroupNames(cacheKey, Collections.singletonList(groupName));
     }
 
-    private static ServerListRequest limitedTo(QueryKey cacheKey, @Nullable List<String> groupNames) {
+    private static ServerListRequest createWithGroupNames(QueryKey cacheKey, @Nullable List<String> groupNames) {
         return new ServerListRequest(cacheKey, null, null, null, null, null, groupNames, null, null, null, null);
     }
 

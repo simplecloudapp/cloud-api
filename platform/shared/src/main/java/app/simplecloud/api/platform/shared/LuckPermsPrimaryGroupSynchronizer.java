@@ -77,7 +77,10 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
 
     @Override
     public void startSynchronizing(UUID playerId) {
-        if (!running || !isOnline(playerId)) {
+        if (!running) {
+            return;
+        }
+        if (!isOnline(playerId)) {
             return;
         }
         synchronizedPlayers.add(playerId);
@@ -108,8 +111,11 @@ public final class LuckPermsPrimaryGroupSynchronizer implements LuckPermsSynchro
     }
 
     private CompletableFuture<Void> updatePrimaryGroup(UUID playerId) {
+        if (!shouldSynchronize(playerId)) {
+            return CompletableFuture.completedFuture(null);
+        }
         User user = luckPerms.getUserManager().getUser(playerId);
-        if (user == null || !shouldSynchronize(playerId)) {
+        if (user == null) {
             return CompletableFuture.completedFuture(null);
         }
         String primaryGroup = user.getPrimaryGroup();

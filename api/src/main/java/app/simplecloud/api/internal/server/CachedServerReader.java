@@ -25,11 +25,11 @@ final class CachedServerReader {
     }
 
     CompletableFuture<Optional<Server>> findServerById(String id) {
-        return RetryingLookups.findOne(cache, ServerCacheKeys.byId(id), () -> requestServerById(id));
+        return RetryingLookups.findOne(cache, ServerCacheKeys.createIdKey(id), () -> requestServerById(id));
     }
 
     CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        QueryKey cacheKey = ServerCacheKeys.byNumericalId(groupName, numericalId);
+        QueryKey cacheKey = ServerCacheKeys.createNumericalIdKey(groupName, numericalId);
         return RetryingLookups.findOne(
                 cache,
                 cacheKey,

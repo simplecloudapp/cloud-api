@@ -206,31 +206,31 @@ public class QueryCacheImpl implements CloseableQueryCache {
         if (!config.isEnabled()) {
             return false;
         }
-        EntityCacheConfig entityConfig = entityConfigFor(key);
+        EntityCacheConfig entityConfig = findEntityConfig(key);
         return entityConfig == null || entityConfig.isEnabled();
     }
 
     private boolean isStale(QueryKey key, CacheEntry<?> entry) {
-        Instant staleThreshold = Instant.now().minus(staleTimeFor(key));
+        Instant staleThreshold = Instant.now().minus(selectStaleTime(key));
         return entry.isStale(staleThreshold);
     }
 
     private <T> CacheEntry<T> newEntry(QueryKey key, T data) {
         Instant now = Instant.now();
-        Instant expiresAt = now.plus(cacheTimeFor(key));
+        Instant expiresAt = now.plus(selectCacheTime(key));
         return new CacheEntry<>(data, now, expiresAt);
     }
 
-    private Duration staleTimeFor(QueryKey key) {
-        EntityCacheConfig entityConfig = entityConfigFor(key);
+    private Duration selectStaleTime(QueryKey key) {
+        EntityCacheConfig entityConfig = findEntityConfig(key);
         if (entityConfig == null || entityConfig.getStaleTime() == null) {
             return config.getDefaultStaleTime();
         }
         return entityConfig.getStaleTime();
     }
 
-    private Duration cacheTimeFor(QueryKey key) {
-        EntityCacheConfig entityConfig = entityConfigFor(key);
+    private Duration selectCacheTime(QueryKey key) {
+        EntityCacheConfig entityConfig = findEntityConfig(key);
         if (entityConfig == null || entityConfig.getCacheTime() == null) {
             return config.getDefaultCacheTime();
         }
@@ -241,7 +241,7 @@ public class QueryCacheImpl implements CloseableQueryCache {
      * Returns the overrides for the key's entity type, or null when the key has no known type
      * or its type has no overrides.
      */
-    private EntityCacheConfig entityConfigFor(QueryKey key) {
+    private EntityCacheConfig findEntityConfig(QueryKey key) {
         EntityType type = key.getEntityType();
         if (type == null) {
             return null;
@@ -334,12 +334,12 @@ public class QueryCacheImpl implements CloseableQueryCache {
 
         @Override
         public long expireAfterCreate(QueryKey key, CacheEntry<?> entry, long currentTime) {
-            return nanosUntilExpiry(entry);
+            return calculateNanosUntilExpiry(entry);
         }
 
         @Override
         public long expireAfterUpdate(QueryKey key, CacheEntry<?> entry, long currentTime, long currentDuration) {
-            return nanosUntilExpiry(entry);
+            return calculateNanosUntilExpiry(entry);
         }
 
         @Override
@@ -347,7 +347,7 @@ public class QueryCacheImpl implements CloseableQueryCache {
             return currentDuration;
         }
 
-        private static long nanosUntilExpiry(CacheEntry<?> entry) {
+        private static long calculateNanosUntilExpiry(CacheEntry<?> entry) {
             Duration remaining = Duration.between(Instant.now(), entry.getExpiresAt());
             return Math.max(0, remaining.toNanos());
         }

@@ -30,7 +30,7 @@ final class CachedPersistentServerReader {
     CompletableFuture<Optional<PersistentServer>> findPersistentServerById(String id) {
         return RetryingLookups.findOne(
                 cache,
-                PersistentServerCacheKeys.byId(id),
+                PersistentServerCacheKeys.createIdKey(id),
                 () -> requestPersistentServerById(id)
         );
     }
@@ -38,7 +38,7 @@ final class CachedPersistentServerReader {
     CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
         return RetryingLookups.findOne(
                 cache,
-                PersistentServerCacheKeys.byName(name),
+                PersistentServerCacheKeys.createNameKey(name),
                 () -> requestPersistentServerByName(name)
         );
     }

@@ -34,7 +34,7 @@ public class RemoteAudience implements Audience {
         this.subjectPrefix = subjectPrefix;
     }
 
-    public static RemoteAudience forPlayer(NatsClient natsClient, String networkId, UUID playerId) {
+    public static RemoteAudience createForPlayer(NatsClient natsClient, String networkId, UUID playerId) {
         return new RemoteAudience(natsClient, AdventureSubjects.getPlayerSubjectPrefix(networkId, playerId));
     }
 
@@ -145,14 +145,14 @@ public class RemoteAudience implements Audience {
         publish("stop-sound", builder.build().toByteArray());
     }
 
-    private String bossBarId(BossBar bar) {
+    private String getBossBarId(BossBar bar) {
         return BOSS_BAR_IDS.computeIfAbsent(bar, ignored -> UUID.randomUUID().toString()) + "@" + subjectPrefix;
     }
 
     @Override
     public void showBossBar(@NonNull BossBar bar) {
         AdventureBossBar protoBossBar = AdventureBossBar.newBuilder()
-                .setId(bossBarId(bar))
+                .setId(getBossBarId(bar))
                 .setTitle(serialize(bar.name()))
                 .setProgress(bar.progress())
                 .setColor(convertBossBarColor(bar.color()))
@@ -168,7 +168,7 @@ public class RemoteAudience implements Audience {
     @Override
     public void hideBossBar(@NonNull BossBar bar) {
         SendBossBarRemoveRequest request = SendBossBarRemoveRequest.newBuilder()
-                .setBossBarId(bossBarId(bar))
+                .setBossBarId(getBossBarId(bar))
                 .build();
         publish("bossbar-remove", request.toByteArray());
     }

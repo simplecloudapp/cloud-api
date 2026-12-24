@@ -51,7 +51,7 @@ final class ClientResources {
         this.sharedConnections = sharedConnections;
         this.apiClient = ApiClients.create(options, sharedConnections.getHttpClient());
         this.cache = options.getCacheConfig().isEnabled()
-                ? new QueryCacheImpl(options.getCacheConfig(), ApiClients.maxRequestDuration(options))
+                ? new QueryCacheImpl(options.getCacheConfig(), ApiClients.calculateMaxRequestDuration(options))
                 : new NoOpQueryCache();
         this.natsClient = sharedConnections.openNatsClient();
         this.executor = Executors.newVirtualThreadPerTaskExecutor();

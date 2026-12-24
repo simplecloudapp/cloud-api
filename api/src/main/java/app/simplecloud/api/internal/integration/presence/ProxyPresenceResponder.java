@@ -72,7 +72,7 @@ public final class ProxyPresenceResponder {
 
         try {
             PresenceCompareRequest request = PresenceCompareRequest.parseFrom(message.getData());
-            List<ProxyPresencePlayer> players = currentPlayers();
+            List<ProxyPresencePlayer> players = listPlayersInHashOrder();
             int localHash = computeHash(players);
             boolean match = localHash == request.getHash();
 
@@ -89,25 +89,14 @@ public final class ProxyPresenceResponder {
         }
     }
 
-    private List<ProxyPresencePlayer> currentPlayers() {
-        ProxyPresencePlayerProvider currentProvider = playerProvider;
-        if (currentProvider == null) {
-            return List.of();
-        }
-
-        Collection<ProxyPresencePlayer> suppliedPlayers = currentProvider.getProxyPresencePlayers();
-        if (suppliedPlayers == null || suppliedPlayers.isEmpty()) {
-            return List.of();
-        }
-
-        return suppliedPlayers.stream()
-                .filter(Objects::nonNull)
+    private List<ProxyPresencePlayer> listPlayersInHashOrder() {
+        return playerProvider.getProxyPresencePlayers().stream()
                 .sorted(Comparator.comparing(ProxyPresencePlayer::hashRecord))
                 .toList();
     }
 
     static int computeHash(Collection<ProxyPresencePlayer> players) {
-        if (players == null || players.isEmpty()) {
+        if (players.isEmpty()) {
             return 0;
         }
 

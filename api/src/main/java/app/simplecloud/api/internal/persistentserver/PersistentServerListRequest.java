@@ -23,11 +23,11 @@ record PersistentServerListRequest(
 
     static PersistentServerListRequest capture(@Nullable PersistentServerQuery query) {
         if (query == null) {
-            return new PersistentServerListRequest(PersistentServerCacheKeys.unfilteredList(), null, null, null, null);
+            return new PersistentServerListRequest(PersistentServerCacheKeys.createUnfilteredListKey(), null, null, null, null);
         }
 
         return new PersistentServerListRequest(
-                PersistentServerCacheKeys.byQuery(query),
+                PersistentServerCacheKeys.createQueryListKey(query),
                 query.getActive(),
                 query.getServerhostId(),
                 CollectionCopies.copyFilter(query.getTags()),

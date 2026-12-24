@@ -15,7 +15,7 @@ final class ValueOrFailure<T> {
         this.failure = failure;
     }
 
-    static <T> ValueOrFailure<T> of(Supplier<@Nullable T> supplier) {
+    static <T> ValueOrFailure<T> capture(Supplier<@Nullable T> supplier) {
         try {
             return new ValueOrFailure<>(supplier.get(), null);
         } catch (RuntimeException failure) {

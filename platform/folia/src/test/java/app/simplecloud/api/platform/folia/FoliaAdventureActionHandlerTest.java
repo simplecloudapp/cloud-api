@@ -184,7 +184,7 @@ class FoliaAdventureActionHandlerTest {
     /** Returns the data that a remote sender publishes for one action. */
     private static byte[] encode(Consumer<RemoteAudience> action) {
         NatsClient senderNats = mock(NatsClient.class);
-        action.accept(RemoteAudience.forPlayer(senderNats, "test-network", new UUID(0, 1)));
+        action.accept(RemoteAudience.createForPlayer(senderNats, "test-network", new UUID(0, 1)));
 
         ArgumentCaptor<byte[]> data = ArgumentCaptor.forClass(byte[].class);
         verify(senderNats).publish(any(), data.capture());

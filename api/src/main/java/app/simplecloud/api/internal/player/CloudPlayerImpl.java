@@ -53,7 +53,7 @@ public class CloudPlayerImpl implements CloudPlayer, ForwardingAudience.Single {
             Map<String, String> properties
     ) {
         this.playerApi = playerApi;
-        this.audience = RemoteAudience.forPlayer(natsClient, networkId, uniqueId);
+        this.audience = RemoteAudience.createForPlayer(natsClient, networkId, uniqueId);
         this.uniqueId = uniqueId;
         this.name = name;
         this.displayName = displayName;

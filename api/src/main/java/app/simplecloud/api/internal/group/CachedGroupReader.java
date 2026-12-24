@@ -24,11 +24,11 @@ final class CachedGroupReader {
     }
 
     CompletableFuture<Optional<Group>> findGroupById(String id) {
-        return RetryingLookups.findOne(cache, GroupCacheKeys.byId(id), () -> requestGroupById(id));
+        return RetryingLookups.findOne(cache, GroupCacheKeys.createIdKey(id), () -> requestGroupById(id));
     }
 
     CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        return RetryingLookups.findOne(cache, GroupCacheKeys.byName(name), () -> requestGroupByName(name));
+        return RetryingLookups.findOne(cache, GroupCacheKeys.createNameKey(name), () -> requestGroupByName(name));
     }
 
     CompletableFuture<List<Group>> listGroups(GroupListRequest request) {

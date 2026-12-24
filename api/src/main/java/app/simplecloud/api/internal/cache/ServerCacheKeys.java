@@ -21,24 +21,24 @@ public final class ServerCacheKeys {
     private ServerCacheKeys() {
     }
 
-    public static QueryKey byId(String id) {
+    public static QueryKey createIdKey(String id) {
         return QueryKey.of("server", id);
     }
 
-    public static QueryKey byNumericalId(String groupName, int numericalId) {
+    public static QueryKey createNumericalIdKey(String groupName, int numericalId) {
         return QueryKey.of("server", "numerical", groupName, numericalId);
     }
 
-    public static QueryKey unfilteredList() {
+    public static QueryKey createUnfilteredListKey() {
         return QueryKey.of("servers");
     }
 
-    public static QueryKey byGroupName(String groupName) {
+    public static QueryKey createGroupNameListKey(String groupName) {
         return QueryKey.of("servers", "group", groupName);
     }
 
     /** Copies the lists of the query, because the key hashes them once. */
-    public static QueryKey byQuery(ServerQuery query) {
+    public static QueryKey createQueryListKey(ServerQuery query) {
         return QueryKey.of("servers", "query",
                 CollectionCopies.copyFilter(query.getServerGroupIds()),
                 CollectionCopies.copyFilter(query.getStates()),

@@ -26,20 +26,20 @@ public final class PersistentServerCacheKeys {
     private PersistentServerCacheKeys() {
     }
 
-    public static QueryKey byId(String id) {
+    public static QueryKey createIdKey(String id) {
         return QueryKey.of("persistentServer", id);
     }
 
-    public static QueryKey byName(String name) {
+    public static QueryKey createNameKey(String name) {
         return QueryKey.of("persistentServer", "name", name);
     }
 
-    public static QueryKey unfilteredList() {
+    public static QueryKey createUnfilteredListKey() {
         return QueryKey.of("persistentServers");
     }
 
     /** Copies the tags of the query, because the key hashes them once. */
-    public static QueryKey byQuery(PersistentServerQuery query) {
+    public static QueryKey createQueryListKey(PersistentServerQuery query) {
         return QueryKey.of("persistentServers", "query",
                 query.getActive(),
                 query.getServerhostId(),

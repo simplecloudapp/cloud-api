@@ -40,7 +40,7 @@ final class PlayerConnector {
     CompletableFuture<ConnectOutcome> connect(UUID uniqueId, ConnectTarget target) {
         ConnectTargetImpl factoryTarget = requireFactoryTarget(target);
         String nameOrId = factoryTarget.nameOrId();
-        String selectionMode = selectionModeName(factoryTarget);
+        String selectionMode = findSelectionModeName(factoryTarget);
         return switch (factoryTarget.kind()) {
             case REGISTERED_SERVER_NAME -> connectThroughProxy(uniqueId, nameOrId);
             case SERVER_ID -> connectThroughController(
@@ -77,7 +77,7 @@ final class PlayerConnector {
     }
 
     /** Returns null for the controller's default. */
-    private static @Nullable String selectionModeName(ConnectTargetImpl target) {
+    private static @Nullable String findSelectionModeName(ConnectTargetImpl target) {
         ServerSelectionMode selectionMode = target.selectionMode();
         return selectionMode != null ? selectionMode.name() : null;
     }

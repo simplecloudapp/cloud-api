@@ -64,7 +64,7 @@ public final class ApiClients {
         client.setWriteTimeout(toMillis(options.getHttpWriteTimeout()));
     }
 
-    public static Duration maxRequestDuration(CloudApiOptions options) {
+    public static Duration calculateMaxRequestDuration(CloudApiOptions options) {
         if (options.getHttpConnectTimeout().isZero()
                 || options.getHttpWriteTimeout().isZero()
                 || options.getHttpReadTimeout().isZero()) {

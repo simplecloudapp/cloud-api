@@ -77,16 +77,16 @@ public class CacheInvalidator {
     }
 
     private void queueServerInvalidation(String serverId) {
-        queueInvalidation(ServerCacheKeys.byId(serverId), ServerCacheKeys.OUTDATED_BY_CHANGE);
+        queueInvalidation(ServerCacheKeys.createIdKey(serverId), ServerCacheKeys.OUTDATED_BY_CHANGE);
     }
 
     private void queueGroupInvalidation(String groupId) {
-        queueInvalidation(GroupCacheKeys.byId(groupId), GroupCacheKeys.OUTDATED_BY_CHANGE);
+        queueInvalidation(GroupCacheKeys.createIdKey(groupId), GroupCacheKeys.OUTDATED_BY_CHANGE);
     }
 
     private void queuePersistentServerInvalidation(String persistentServerId) {
         queueInvalidation(
-                PersistentServerCacheKeys.byId(persistentServerId),
+                PersistentServerCacheKeys.createIdKey(persistentServerId),
                 PersistentServerCacheKeys.OUTDATED_BY_CHANGE
         );
     }

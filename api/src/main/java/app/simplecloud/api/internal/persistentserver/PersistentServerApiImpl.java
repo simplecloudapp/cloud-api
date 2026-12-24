@@ -79,7 +79,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     @Override
     public CompletableFuture<PersistentServer> getPersistentServerById(String id) {
         return findPersistentServerById(id).thenApply(persistentServer -> persistentServer.orElseThrow(
-                () -> ApiErrors.notFound("Persistent server with ID '" + id + "' not found")
+                () -> ApiErrors.createNotFound("Persistent server with ID '" + id + "' not found")
         ));
     }
 
@@ -94,7 +94,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     @Override
     public CompletableFuture<PersistentServer> getPersistentServerByName(String name) {
         return findPersistentServerByName(name).thenApply(persistentServer -> persistentServer.orElseThrow(
-                () -> ApiErrors.notFound("Persistent server '" + name + "' not found")
+                () -> ApiErrors.createNotFound("Persistent server '" + name + "' not found")
         ));
     }
 
@@ -161,7 +161,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             PersistentServer persistentServer = PersistentServerHttpMapper.mapUpdatedPersistentServer(response);
 
             invalidatePersistentServer(id);
-            cache.set(PersistentServerCacheKeys.byId(id), persistentServer);
+            cache.set(PersistentServerCacheKeys.createIdKey(id), persistentServer);
             return persistentServer;
         });
     }
@@ -212,7 +212,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private void invalidatePersistentServer(String id) {
-        cache.invalidate(PersistentServerCacheKeys.byId(id));
+        cache.invalidate(PersistentServerCacheKeys.createIdKey(id));
         PersistentServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 }

@@ -82,7 +82,7 @@ public class GroupApiImpl implements GroupApi {
     @Override
     public CompletableFuture<Group> getGroupById(String id) {
         return findGroupById(id).thenApply(group -> group.orElseThrow(
-                () -> ApiErrors.notFound("Group with ID '" + id + "' not found")
+                () -> ApiErrors.createNotFound("Group with ID '" + id + "' not found")
         ));
     }
 
@@ -97,7 +97,7 @@ public class GroupApiImpl implements GroupApi {
     @Override
     public CompletableFuture<Group> getGroupByName(String name) {
         return findGroupByName(name).thenApply(group -> group.orElseThrow(
-                () -> ApiErrors.notFound("Group '" + name + "' not found")
+                () -> ApiErrors.createNotFound("Group '" + name + "' not found")
         ));
     }
 
@@ -161,7 +161,7 @@ public class GroupApiImpl implements GroupApi {
             Group group = GroupHttpMapper.mapUpdatedGroup(response);
 
             invalidateGroup(id);
-            cache.set(GroupCacheKeys.byId(id), group);
+            cache.set(GroupCacheKeys.createIdKey(id), group);
             return group;
         });
     }
@@ -237,7 +237,7 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private void invalidateGroup(String id) {
-        cache.invalidate(GroupCacheKeys.byId(id));
+        cache.invalidate(GroupCacheKeys.createIdKey(id));
         GroupCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 }

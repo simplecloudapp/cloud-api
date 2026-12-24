@@ -25,19 +25,19 @@ public final class GroupCacheKeys {
     private GroupCacheKeys() {
     }
 
-    public static QueryKey byId(String id) {
+    public static QueryKey createIdKey(String id) {
         return QueryKey.of("group", id);
     }
 
-    public static QueryKey byName(String name) {
+    public static QueryKey createNameKey(String name) {
         return QueryKey.of("group", "name", name);
     }
 
-    public static QueryKey unfilteredList() {
+    public static QueryKey createUnfilteredListKey() {
         return QueryKey.of("groups");
     }
 
-    public static QueryKey byQuery(GroupQuery query) {
+    public static QueryKey createQueryListKey(GroupQuery query) {
         return QueryKey.of("groups", "query", query.getType(), query.getTag(), query.getLimit());
     }
 }

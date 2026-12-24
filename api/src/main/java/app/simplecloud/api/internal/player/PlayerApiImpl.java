@@ -82,14 +82,14 @@ public class PlayerApiImpl implements PlayerApi {
     @Override
     public CompletableFuture<CloudPlayer> get(UUID uniqueId) {
         return find(uniqueId).thenApply(player -> player.orElseThrow(
-                () -> ApiErrors.notFound("Player '" + uniqueId + "' not found")
+                () -> ApiErrors.createNotFound("Player '" + uniqueId + "' not found")
         ));
     }
 
     @Override
     public CompletableFuture<CloudPlayer> get(String name) {
         return find(name).thenApply(player -> player.orElseThrow(
-                () -> ApiErrors.notFound("Player '" + name + "' not found")
+                () -> ApiErrors.createNotFound("Player '" + name + "' not found")
         ));
     }
 
@@ -295,7 +295,7 @@ public class PlayerApiImpl implements PlayerApi {
     @Override
     public CompletableFuture<PlayerProfile> getLatestProfile(UUID uniqueId) {
         return findLatestProfile(uniqueId).thenApply(profile -> profile.orElseThrow(
-                () -> ApiErrors.notFound("No profile recorded for player '" + uniqueId + "'")
+                () -> ApiErrors.createNotFound("No profile recorded for player '" + uniqueId + "'")
         ));
     }
 
@@ -327,7 +327,7 @@ public class PlayerApiImpl implements PlayerApi {
     @Override
     public CompletableFuture<PlayerSession> getCurrentSession(UUID uniqueId) {
         return findCurrentSession(uniqueId).thenApply(session -> session.orElseThrow(
-                () -> ApiErrors.notFound("Player '" + uniqueId + "' has no active session")
+                () -> ApiErrors.createNotFound("Player '" + uniqueId + "' has no active session")
         ));
     }
 
@@ -348,7 +348,7 @@ public class PlayerApiImpl implements PlayerApi {
     @Override
     public CompletableFuture<PlayerClientSettings> getClientSettings(UUID uniqueId) {
         return findClientSettings(uniqueId).thenApply(settings -> settings.orElseThrow(
-                () -> ApiErrors.notFound("No client settings for player '" + uniqueId + "'")
+                () -> ApiErrors.createNotFound("No client settings for player '" + uniqueId + "'")
         ));
     }
 

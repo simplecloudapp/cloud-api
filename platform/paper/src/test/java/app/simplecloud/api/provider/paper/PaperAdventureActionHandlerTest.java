@@ -178,7 +178,7 @@ class PaperAdventureActionHandlerTest {
     /** Returns the data that a remote sender publishes for one action. */
     private static byte[] encode(Consumer<RemoteAudience> action) {
         NatsClient senderNatsClient = mock(NatsClient.class);
-        action.accept(RemoteAudience.forPlayer(senderNatsClient, "test-network", new UUID(0, 1)));
+        action.accept(RemoteAudience.createForPlayer(senderNatsClient, "test-network", new UUID(0, 1)));
 
         ArgumentCaptor<byte[]> data = ArgumentCaptor.forClass(byte[].class);
         verify(senderNatsClient).publish(any(), data.capture());

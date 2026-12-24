@@ -64,7 +64,7 @@ public class ServerApiImpl implements ServerApi {
     @Override
     public CompletableFuture<Server> getServerById(String id) {
         return findServerById(id).thenApply(server -> server.orElseThrow(
-                () -> ApiErrors.notFound("Server with ID '" + id + "' not found")
+                () -> ApiErrors.createNotFound("Server with ID '" + id + "' not found")
         ));
     }
 
@@ -79,7 +79,7 @@ public class ServerApiImpl implements ServerApi {
     @Override
     public CompletableFuture<Server> getServerByNumericalId(String groupName, int numericalId) {
         return findServerByNumericalId(groupName, numericalId).thenApply(server -> server.orElseThrow(
-                () -> ApiErrors.notFound("Server '" + groupName + "-" + numericalId + "' not found")
+                () -> ApiErrors.createNotFound("Server '" + groupName + "-" + numericalId + "' not found")
         ));
     }
 
@@ -90,7 +90,7 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
-        ServerListRequest request = ServerListRequest.inGroup(groupName);
+        ServerListRequest request = ServerListRequest.createForGroup(groupName);
         return cachedServerReader.listServers(request);
     }
 
@@ -118,7 +118,7 @@ public class ServerApiImpl implements ServerApi {
         return requestRunner.call(() -> {
             Server server = patchServer(id, request);
             invalidateServer(id);
-            cache.set(ServerCacheKeys.byId(id), server);
+            cache.set(ServerCacheKeys.createIdKey(id), server);
             return server;
         });
     }
@@ -158,7 +158,7 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private void invalidateServer(String id) {
-        cache.invalidate(ServerCacheKeys.byId(id));
+        cache.invalidate(ServerCacheKeys.createIdKey(id));
         ServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }
 }
