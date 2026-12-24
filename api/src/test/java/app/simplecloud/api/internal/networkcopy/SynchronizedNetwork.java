@@ -70,7 +70,11 @@ final class SynchronizedNetwork implements AutoCloseable {
     }
 
     void answerNextLoad(NetworkState.Builder snapshot) {
-        controller.enqueue(new MockResponse().setBody(new Buffer().write(snapshot.build().toByteArray())));
+        controller.enqueue(createResponse(snapshot));
+    }
+
+    static MockResponse createResponse(NetworkState.Builder snapshot) {
+        return new MockResponse().setBody(new Buffer().write(snapshot.build().toByteArray()));
     }
 
     void receive(StatePulse.Builder pulse) throws InterruptedException {

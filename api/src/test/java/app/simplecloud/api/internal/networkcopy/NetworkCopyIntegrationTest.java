@@ -5,7 +5,10 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.internal.nats.NatsServerProcess;
+import app.simplecloud.api.persistentserver.PersistentServerQuery;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.ServerGroupUpdatedEvent;
+import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.MessageLite;
 import io.nats.client.Connection;
@@ -23,18 +26,25 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
+import static app.simplecloud.api.internal.networkcopy.StateRows.encodeId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createBatch;
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createPulse;
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -42,6 +52,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class NetworkCopyIntegrationTest {
 
     private static final String LOBBY = createId(1);
+    private static final String LOBBY_1 = createId(2);
+    private static final String BUILD = createId(3);
+    private static final ByteString RED = ByteString.copyFromUtf8("{\"color\":\"red\"}");
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private NatsServerProcess broker;
@@ -86,8 +99,9 @@ class NetworkCopyIntegrationTest {
         assertEquals("lobby", cloudApi.group().getGroupById(LOBBY).join().getName());
         assertEquals("lobby", cloudApi.group().getGroupByName("lobby").join().getName());
         assertEquals(1, cloudApi.group().getAllGroups().join().size());
-        assertEquals(List.of(), cloudApi.server().getAllServers().join());
-        assertEquals(List.of(), cloudApi.persistentServer().getAllPersistentServers().join());
+        assertEquals(1, cloudApi.server().getServerByNumericalId("lobby", 1).join().getNumericalId());
+        assertEquals(1, cloudApi.server().getServersByGroup("lobby").join().size());
+        assertEquals("build", cloudApi.persistentServer().getPersistentServerByName("build").join().getName());
 
         assertEquals(List.of(), requests);
     }
@@ -95,24 +109,55 @@ class NetworkCopyIntegrationTest {
     @Test
     void theControllerAnswersUnusualQueries() {
         cloudApi.group().getAllGroups(GroupQuery.create().filterByTag("eu,us")).join();
+        cloudApi.server().getServersByGroup("lobby,game").join();
+        cloudApi.server().findServerByNumericalId("lobby,game", 1).join();
+        cloudApi.persistentServer().getAllPersistentServers(PersistentServerQuery.create().filterByTags("eu ")).join();
 
-        assertEquals(List.of("GET /v0/server-groups"), requests);
+        assertEquals(
+                Set.of("GET /v0/server-groups", "GET /v0/servers", "GET /v0/persistent-servers"),
+                Set.copyOf(requests)
+        );
     }
 
     @Test
-    void callersReadTheirOwnWrite() throws Exception {
+    void callersReadTheirOwnWriteToAGroup() throws Exception {
         CompletableFuture<Object> readAfterWrite = cloudApi.group()
                 .updateGroupProperties(LOBBY, Map.of("color", "red"))
                 .thenCompose(written -> cloudApi.group().getGroupById(LOBBY))
                 .thenApply(lobby -> lobby.getProperties().get("color"));
-        while (requests.isEmpty()) {
-            Thread.sleep(1);
-        }
-        publish("state.v1.batch", createBatch(5, 6).addServerGroups(createGroup(1, "lobby").setPropertiesJson(
-                ByteString.copyFromUtf8("{\"color\":\"red\"}"))).build(), null);
+
+        assertReadsRedAfter(createBatch(5, 6).addServerGroups(createGroup(1, "lobby").setPropertiesJson(RED)), readAfterWrite);
+    }
+
+    @Test
+    void callersReadTheirOwnWriteToAServer() throws Exception {
+        CompletableFuture<Object> readAfterWrite = cloudApi.server()
+                .updateServerProperties(LOBBY_1, Map.of("color", "red"))
+                .thenCompose(written -> cloudApi.server().getServerById(LOBBY_1))
+                .thenApply(server -> server.getProperties().get("color"));
+
+        assertReadsRedAfter(createBatch(5, 6).addServers(createServer(2, 1).setPropertiesJson(RED)), readAfterWrite);
+    }
+
+    @Test
+    void callersReadTheirOwnWriteToAPersistentServer() throws Exception {
+        CompletableFuture<Object> readAfterWrite = cloudApi.persistentServer()
+                .updatePersistentServerProperties(BUILD, Map.of("color", "red"))
+                .thenCompose(written -> cloudApi.persistentServer().getPersistentServerById(BUILD))
+                .thenApply(build -> build.getProperties().get("color"));
+
+        assertReadsRedAfter(
+                createBatch(5, 6).addPersistentServers(createPersistentServer(3, "build").setPropertiesJson(RED)),
+                readAfterWrite
+        );
+    }
+
+    private void assertReadsRedAfter(StateBatch.Builder batch, CompletableFuture<Object> readAfterWrite) throws Exception {
+        assertThrows(TimeoutException.class, () -> readAfterWrite.get(300, TimeUnit.MILLISECONDS));
+        publish("state.v1.batch", batch.build(), null);
 
         assertEquals("red", readAfterWrite.get(5, TimeUnit.SECONDS));
-        assertEquals(List.of("PATCH /v0/server-groups/properties"), requests);
+        assertEquals(1, requests.size());
     }
 
     @Test
@@ -123,6 +168,7 @@ class NetworkCopyIntegrationTest {
 
         ServerGroupUpdatedEvent event = ServerGroupUpdatedEvent.newBuilder().setServerGroupId(LOBBY).build();
         publish("event.group.updated", event, createRevisionHeaders("6"));
+        assertNull(names.poll(300, TimeUnit.MILLISECONDS));
         publish("state.v1.batch", createBatch(5, 6).addServerGroups(createGroup(1, "renamed")).build(), null);
 
         assertEquals("renamed", names.poll(5, TimeUnit.SECONDS));
@@ -132,8 +178,12 @@ class NetworkCopyIntegrationTest {
     private MockResponse answer(RecordedRequest request) {
         String endpoint = request.getMethod() + " " + request.getRequestUrl().encodedPath();
         if (endpoint.equals("GET /v0/network-state")) {
-            byte[] snapshot = createSnapshot(5).addServerGroups(createGroup(1, "lobby")).build().toByteArray();
-            return new MockResponse().setBody(new Buffer().write(snapshot));
+            NetworkState snapshot = createSnapshot(5)
+                    .addServerGroups(createGroup(1, "lobby"))
+                    .addServers(createServer(2, 1).setServerGroupId(encodeId(LOBBY)))
+                    .addPersistentServers(createPersistentServer(3, "build"))
+                    .build();
+            return new MockResponse().setBody(new Buffer().write(snapshot.toByteArray()));
         }
         requests.add(endpoint);
         return new MockResponse()

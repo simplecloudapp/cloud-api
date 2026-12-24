@@ -261,6 +261,6 @@ public class GroupApiImpl implements GroupApi {
     /** One read uses one copy to the end, even if the network changes meanwhile. */
     private GroupReader selectReader() {
         NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new CopiedGroupReader(contents) : cachedGroupReader;
+        return contents != null ? new CopiedGroupReader(contents, cache) : cachedGroupReader;
     }
 }

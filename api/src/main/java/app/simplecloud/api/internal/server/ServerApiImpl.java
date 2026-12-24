@@ -185,6 +185,6 @@ public class ServerApiImpl implements ServerApi {
     /** One read uses one copy to the end, even if the network changes meanwhile. */
     private ServerReader selectReader() {
         NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new CopiedServerReader(contents) : cachedServerReader;
+        return contents != null ? new CopiedServerReader(contents, cache) : cachedServerReader;
     }
 }

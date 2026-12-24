@@ -121,7 +121,7 @@ public class GroupImpl implements Group {
         this.source = ValueOrFailure.capture(() -> mapSource(row));
         this.workflows = ValueOrFailure.capture(() -> StateRowMapper.mapWorkflows(row.getWorkflowsJson()));
         this.properties = StateRowMapper.mapProperties(row.getPropertiesJson());
-        this.tags = row.getTagsList();
+        this.tags = new ArrayList<>(row.getTagsList());
         this.createdAt = StateRowMapper.formatEpochMicros(row.getCreatedAtMicros());
         this.updatedAt = StateRowMapper.formatEpochMicros(row.getUpdatedAtMicros());
     }

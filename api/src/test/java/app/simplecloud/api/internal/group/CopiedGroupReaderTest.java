@@ -1,8 +1,13 @@
 package app.simplecloud.api.internal.group;
 
+import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.cache.QueryCache;
+import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.cache.GroupCacheKeys;
+import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import org.junit.jupiter.api.Test;
@@ -13,6 +18,7 @@ import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CopiedGroupReaderTest {
@@ -23,7 +29,9 @@ class CopiedGroupReaderTest {
             .addServerGroups(createGroup(1, "also new").setCreatedAtMicros(2).setType("PROXY"))
             .build();
 
-    private final CopiedGroupReader reader = new CopiedGroupReader(NetworkCopies.createContents(NETWORK));
+    private final QueryCache cache = new QueryCacheImpl(CacheConfig.DEFAULT);
+    private final CopiedGroupReader reader =
+            new CopiedGroupReader(NetworkCopies.createContents(NETWORK), cache);
 
     @Test
     void listsGroupsLikeTheController() {
@@ -38,6 +46,22 @@ class CopiedGroupReaderTest {
         assertEquals(createId(3), reader.findGroupByName("new").join().orElseThrow().getServerGroupId());
         assertTrue(reader.findGroupById(createId(9)).join().isEmpty());
         assertTrue(reader.findGroupByName("New").join().isEmpty());
+    }
+
+    @Test
+    void readsDropOlderCachedAnswers() {
+        List<QueryKey> keys = List.of(
+                GroupCacheKeys.createIdKey(createId(2)),
+                GroupCacheKeys.createNameKey("old"),
+                GroupCacheKeys.createUnfilteredListKey()
+        );
+        keys.forEach(key -> cache.set(key, "older answer"));
+
+        reader.findGroupById(createId(2)).join();
+        reader.findGroupByName("old").join();
+        reader.listGroups(GroupListRequest.capture(null)).join();
+
+        keys.forEach(key -> assertNull(cache.get(key)));
     }
 
     @Test

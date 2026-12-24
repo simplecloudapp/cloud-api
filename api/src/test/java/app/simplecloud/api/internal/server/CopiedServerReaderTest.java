@@ -1,6 +1,11 @@
 package app.simplecloud.api.internal.server;
 
+import app.simplecloud.api.cache.CacheConfig;
+import app.simplecloud.api.cache.QueryCache;
+import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.cache.QueryCacheImpl;
+import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.internal.networkcopy.StateRows;
 import app.simplecloud.api.server.Server;
@@ -24,6 +29,7 @@ import static app.simplecloud.api.internal.networkcopy.StateRows.createPersisten
 import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CopiedServerReaderTest {
@@ -45,7 +51,9 @@ class CopiedServerReaderTest {
             .addServers(createServer(6, 7).setState("QUEUED").setCreatedAtMicros(4_000_000))
             .build();
 
-    private final CopiedServerReader reader = new CopiedServerReader(NetworkCopies.createContents(NETWORK));
+    private final QueryCache cache = new QueryCacheImpl(CacheConfig.DEFAULT);
+    private final CopiedServerReader reader =
+            new CopiedServerReader(NetworkCopies.createContents(NETWORK), cache);
 
     static Stream<Arguments> queries() {
         return Stream.of(
@@ -82,6 +90,22 @@ class CopiedServerReaderTest {
         assertTrue(request.isAnswerableByCopy());
         List<Server> servers = reader.listServers(request).join();
         assertEquals(expectedIds, servers.stream().map(Server::getServerId).toList());
+    }
+
+    @Test
+    void readsDropOlderCachedAnswers() {
+        List<QueryKey> keys = List.of(
+                ServerCacheKeys.createIdKey(createId(2)),
+                ServerCacheKeys.createNumericalIdKey("lobby", 2),
+                ServerCacheKeys.createUnfilteredListKey()
+        );
+        keys.forEach(key -> cache.set(key, "older answer"));
+
+        reader.findServerById(createId(2)).join();
+        reader.findServerByNumericalId("lobby", 2).join();
+        reader.listServers(ServerListRequest.capture(null)).join();
+
+        keys.forEach(key -> assertNull(cache.get(key)));
     }
 
     static Stream<ServerQuery> queriesForTheController() {

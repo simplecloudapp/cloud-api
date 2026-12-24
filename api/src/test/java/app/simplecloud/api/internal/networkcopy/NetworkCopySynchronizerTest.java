@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.networkcopy;
 import app.simplecloud.api.internal.server.ServerImpl;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
+import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -236,6 +237,24 @@ class NetworkCopySynchronizerTest {
         network.natsClient.disconnect();
         assertNull(network.findReadableRevision());
         network.natsClient.reconnect();
+        assertNull(network.findReadableRevision());
+
+        network.receive(createPulse(5));
+        assertEquals(5, network.findReadableRevision());
+        assertEquals(List.of("start"), network.takeLoadReasons());
+    }
+
+    @Test
+    void aConnectionLostDuringTheLoadNeedsAnotherPulse() throws InterruptedException {
+        network.controller.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                network.natsClient.reconnect();
+                return SynchronizedNetwork.createResponse(createSnapshot(5));
+            }
+        });
+
+        network.receive(createPulse(5));
         assertNull(network.findReadableRevision());
 
         network.receive(createPulse(5));
