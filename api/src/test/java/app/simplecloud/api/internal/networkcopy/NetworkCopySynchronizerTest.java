@@ -15,12 +15,12 @@ import java.util.List;
 
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.encodeId;
-import static app.simplecloud.api.internal.networkcopy.StateRows.group;
-import static app.simplecloud.api.internal.networkcopy.StateRows.persistentServer;
-import static app.simplecloud.api.internal.networkcopy.StateRows.server;
-import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.batch;
-import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.pulse;
-import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.snapshot;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
+import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createBatch;
+import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createPulse;
+import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -41,7 +41,7 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void theFirstPulseLoadsTheNetworkWithItsCredential() throws InterruptedException {
-        network.load(snapshot(5).addServerGroups(group(1, "lobby")));
+        network.load(createSnapshot(5).addServerGroups(createGroup(1, "lobby")));
 
         assertEquals("lobby", network.copy.findReadableContents().findGroup(createId(1)).getName());
         RecordedRequest load = network.takeLoad();
@@ -53,7 +53,7 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void aNetworkWithoutCopiesIsNeverLoaded() throws InterruptedException {
-        network.receive(pulse(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF));
+        network.receive(createPulse(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF));
 
         assertNull(network.findReadableRevision());
         assertEquals(List.of(), network.takeLoadReasons());
@@ -61,13 +61,13 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void aCopyInSyncModeFollowsTheNetworkButDoesNotAnswer() throws InterruptedException {
-        network.answerNextLoad(snapshot(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC));
-        network.receive(pulse(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC));
-        network.receive(batch(5, 6));
-        network.receive(pulse(6).setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC));
+        network.answerNextLoad(createSnapshot(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC));
+        network.receive(createPulse(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC));
+        network.receive(createBatch(5, 6));
+        network.receive(createPulse(6).setCopyMode(StateCopyMode.STATE_COPY_MODE_SYNC));
         assertNull(network.findReadableRevision());
 
-        network.receive(pulse(6));
+        network.receive(createPulse(6));
 
         assertEquals(6, network.findReadableRevision());
         assertEquals(List.of("start"), network.takeLoadReasons());
@@ -75,27 +75,27 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void theCopyStopsAnsweringWhenCopiesAreSwitchedOff() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
 
-        network.receive(pulse(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF));
+        network.receive(createPulse(5).setCopyMode(StateCopyMode.STATE_COPY_MODE_OFF));
 
         assertNull(network.findReadableRevision());
     }
 
     @Test
     void aBatchAddsReplacesAndDeletesRows() throws InterruptedException {
-        network.load(snapshot(5)
-                .addServerGroups(group(1, "lobby"))
-                .addServerGroups(group(2, "game"))
-                .addPersistentServers(persistentServer(3, "build"))
-                .addServers(server(4, 1)));
+        network.load(createSnapshot(5)
+                .addServerGroups(createGroup(1, "lobby"))
+                .addServerGroups(createGroup(2, "game"))
+                .addPersistentServers(createPersistentServer(3, "build"))
+                .addServers(createServer(4, 1)));
 
-        network.receive(batch(5, 7)
-                .addServerGroups(group(1, "renamed"))
+        network.receive(createBatch(5, 7)
+                .addServerGroups(createGroup(1, "renamed"))
                 .addDeletedServerGroupIds(encodeId(createId(2)))
                 .addDeletedPersistentServerIds(encodeId(createId(3)))
                 .addDeletedServerIds(encodeId(createId(4)))
-                .addServers(server(5, 2)));
+                .addServers(createServer(5, 2)));
 
         NetworkContents contents = network.copy.findReadableContents();
         assertEquals("renamed", contents.findGroup(createId(1)).getName());
@@ -108,32 +108,33 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void aBatchThatTheCopyAlreadyHasIsIgnored() throws InterruptedException {
-        network.load(snapshot(5).addServerGroups(group(1, "new")));
+        network.load(createSnapshot(5).addServerGroups(createGroup(1, "new")));
 
-        network.receive(batch(4, 5).addServerGroups(group(1, "old")));
+        network.receive(createBatch(4, 5).addServerGroups(createGroup(1, "old")));
 
         assertEquals("new", network.copy.findReadableContents().findGroup(createId(1)).getName());
     }
 
     @Test
     void aMissingBatchReloadsTheNetwork() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
 
-        network.receive(batch(6, 7));
+        network.receive(createBatch(6, 7));
         assertNull(network.findReadableRevision());
 
         network.advance(Duration.ofSeconds(30));
-        network.load(snapshot(7));
+        network.load(createSnapshot(7));
         assertEquals(7, network.findReadableRevision());
         assertEquals(List.of("start", "gap"), network.takeLoadReasons());
     }
 
     @Test
     void aPulseAheadOfTheCopyReloadsTheNetworkAtOnce() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
         network.advance(Duration.ofSeconds(30));
+        network.answerNextLoad(createSnapshot(6));
 
-        network.load(snapshot(6));
+        network.receive(createPulse(6));
 
         assertEquals(6, network.findReadableRevision());
         assertEquals(List.of("start", "gap"), network.takeLoadReasons());
@@ -141,11 +142,11 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void anotherHistoryReloadsTheNetworkEvenAtALowerRevision() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
         network.advance(Duration.ofSeconds(30));
-        network.answerNextLoad(snapshot(2).setHistoryId(9));
+        network.answerNextLoad(createSnapshot(2).setHistoryId(9));
 
-        network.receive(pulse(2).setHistoryId(9));
+        network.receive(createPulse(2).setHistoryId(9));
 
         assertEquals(2, network.findReadableRevision());
         assertEquals(List.of("start", "history"), network.takeLoadReasons());
@@ -153,48 +154,48 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void aBatchOfAnotherHistoryStopsTheCopy() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
 
-        network.receive(batch(5, 6).setHistoryId(9));
+        network.receive(createBatch(5, 6).setHistoryId(9));
 
         assertNull(network.findReadableRevision());
     }
 
     @Test
     void anUnreadableBatchReloadsTheNetwork() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
 
         network.receiveBatch(new byte[]{0});
         assertNull(network.findReadableRevision());
 
         network.advance(Duration.ofSeconds(30));
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
         assertEquals(List.of("start", "unreadable"), network.takeLoadReasons());
     }
 
     @Test
     void aWrongChecksumReloadsTheNetworkAtMostEvery30Seconds() throws InterruptedException {
-        network.load(snapshot(5)
-                .addServerGroups(group(1, "lobby").setContentHash(12))
-                .addServers(server(2, 1).setContentHash(10)));
-        network.receive(pulse(5).setChecksum(12 ^ 10));
+        network.load(createSnapshot(5)
+                .addServerGroups(createGroup(1, "lobby").setContentHash(12))
+                .addServers(createServer(2, 1).setContentHash(10)));
+        network.receive(createPulse(5).setChecksum(12 ^ 10));
         assertEquals(5, network.findReadableRevision());
 
-        network.receive(pulse(5).setChecksum(99));
+        network.receive(createPulse(5).setChecksum(99));
         assertNull(network.findReadableRevision());
         assertEquals(List.of("start"), network.takeLoadReasons());
 
         network.advance(Duration.ofSeconds(30));
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
         assertEquals(5, network.findReadableRevision());
         assertEquals(List.of("checksum"), network.takeLoadReasons());
     }
 
     @Test
     void aCopyAheadOfThePulseIsNotComparedWithItsChecksum() throws InterruptedException {
-        network.load(snapshot(5).addServerGroups(group(1, "lobby").setContentHash(12)));
+        network.load(createSnapshot(5).addServerGroups(createGroup(1, "lobby").setContentHash(12)));
 
-        network.receive(pulse(4).setChecksum(99));
+        network.receive(createPulse(4).setChecksum(99));
 
         assertEquals(5, network.findReadableRevision());
     }
@@ -202,54 +203,54 @@ class NetworkCopySynchronizerTest {
     @Test
     void aFailedLoadIsRepeatedAfter30Seconds() throws InterruptedException {
         network.controller.enqueue(new MockResponse().setResponseCode(500));
-        network.receive(pulse(5));
+        network.receive(createPulse(5));
         network.advance(Duration.ofSeconds(29));
-        network.receive(pulse(5));
+        network.receive(createPulse(5));
         assertNull(network.findReadableRevision());
         assertEquals(List.of("start"), network.takeLoadReasons());
 
         network.advance(Duration.ofSeconds(1));
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
 
         assertEquals(5, network.findReadableRevision());
     }
 
     @Test
     void theCopyAnswersFor15SecondsAfterAPulse() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
 
         network.advance(Duration.ofSeconds(15));
         assertEquals(5, network.findReadableRevision());
         network.advance(Duration.ofNanos(1));
         assertNull(network.findReadableRevision());
 
-        network.receive(pulse(5));
+        network.receive(createPulse(5));
         assertEquals(5, network.findReadableRevision());
         assertEquals(List.of("start"), network.takeLoadReasons());
     }
 
     @Test
     void anInterruptedConnectionStopsTheCopyUntilTheNextPulse() throws InterruptedException {
-        network.load(snapshot(5));
+        network.load(createSnapshot(5));
 
         network.natsClient.disconnect();
         assertNull(network.findReadableRevision());
         network.natsClient.reconnect();
         assertNull(network.findReadableRevision());
 
-        network.receive(pulse(5));
+        network.receive(createPulse(5));
         assertEquals(5, network.findReadableRevision());
         assertEquals(List.of("start"), network.takeLoadReasons());
     }
 
     @Test
     void aPulseReplacesTheMetricsOfAllServers() throws InterruptedException {
-        network.load(snapshot(5)
-                .addServers(server(1, 1))
-                .addServers(server(2, 2))
-                .addMetrics(metrics(1, 7)));
+        network.load(createSnapshot(5)
+                .addServers(createServer(1, 1))
+                .addServers(createServer(2, 2))
+                .addMetrics(createMetrics(1, 7)));
 
-        network.receive(pulse(5).addMetrics(metrics(2, 3)));
+        network.receive(createPulse(5).addMetrics(createMetrics(2, 3)));
 
         List<ServerImpl> servers = network.copy.findReadableContents().listServers();
         assertEquals(List.of(0, 3), servers.stream().map(ServerImpl::getPlayerCount).toList());
@@ -257,9 +258,9 @@ class NetworkCopySynchronizerTest {
 
     @Test
     void aBatchKeepsTheMetrics() throws InterruptedException {
-        network.load(snapshot(5).addServers(server(1, 1)).addMetrics(metrics(1, 7)));
+        network.load(createSnapshot(5).addServers(createServer(1, 1)).addMetrics(createMetrics(1, 7)));
 
-        network.receive(batch(5, 6).addServers(server(1, 1).setState("INGAME")));
+        network.receive(createBatch(5, 6).addServers(createServer(1, 1).setState("INGAME")));
 
         assertEquals(7, network.copy.findReadableContents().findServer(createId(1)).getPlayerCount());
     }
@@ -267,13 +268,13 @@ class NetworkCopySynchronizerTest {
     @Test
     void anUpperCaseNetworkIdWorksLikeInTheController() throws Exception {
         try (SynchronizedNetwork upperCase = new SynchronizedNetwork("NETWORK")) {
-            upperCase.load(snapshot(5).addServers(server(1, 1)));
+            upperCase.load(createSnapshot(5).addServers(createServer(1, 1)));
 
             assertEquals("network", upperCase.copy.findReadableContents().findServer(createId(1)).getNetworkId());
         }
     }
 
-    private static StateServerMetrics metrics(int serverId, int playerCount) {
+    private static StateServerMetrics createMetrics(int serverId, int playerCount) {
         return StateServerMetrics.newBuilder()
                 .setServerId(encodeId(createId(serverId)))
                 .setPlayerCount(playerCount)

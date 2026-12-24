@@ -58,7 +58,7 @@ final class CopiedServerReader implements ServerReader {
                 && ListFilters.allows(request.numericalIds(), server.getNumericalId())
                 && ListFilters.allowsId(request.serverGroupIds(), server.getServerGroupId())
                 && ListFilters.allowsId(request.persistentServerId(), server.getPersistentServerId())
-                && ListFilters.allowsId(request.serverhostId(), server.findServerhostId());
+                && ListFilters.allowsId(request.serverhostId(), server.getServerhostIdOrNull());
     }
 
     /** The filters for groups also search persistent servers. */

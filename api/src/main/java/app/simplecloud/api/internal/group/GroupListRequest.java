@@ -33,6 +33,8 @@ record GroupListRequest(
 
     /** Returns whether the network copy gives the same answer. See {@link ListFilters} for the exceptions. */
     boolean isAnswerableByCopy() {
-        return type != GroupServerType.UNKNOWN_SERVER && ListFilters.isLiteral(tag) && ListFilters.isValidLimit(limit);
+        return type != GroupServerType.UNKNOWN_SERVER
+                && ListFilters.isLiteralFilter(tag)
+                && ListFilters.isValidLimitFilter(limit);
     }
 }

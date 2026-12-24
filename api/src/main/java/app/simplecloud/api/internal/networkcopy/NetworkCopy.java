@@ -57,36 +57,44 @@ public final class NetworkCopy {
             discard(LoadReason.WRITE_WITHOUT_REVISION);
             return;
         }
-        awaitChange(revision);
+        catchUpWith(revision);
     }
 
     /** Waits until the copy shows the event, so that its handlers read what it announces. */
     public void awaitEvent(Message event) {
         StateRevision revision = RevisionHeaders.read(event);
         if (revision != null) {
-            awaitChange(revision);
+            catchUpWith(revision);
         }
     }
 
-    /** Other reads can use the copy during the wait. After it, a copy without the change no longer answers. */
-    private synchronized void awaitChange(StateRevision revision) {
+    private synchronized void catchUpWith(StateRevision revision) {
+        waitForChange(revision);
+        rejectContentsBefore(revision);
+    }
+
+    /** Other reads can use the copy during the wait. */
+    private void waitForChange(StateRevision revision) {
         long deadline = System.nanoTime() + CHANGE_TIMEOUT.toNanos();
-        while (canStillReceive(revision) && System.nanoTime() < deadline) {
+        while (isReadableWithout(revision) && System.nanoTime() < deadline) {
             try {
                 TimeUnit.NANOSECONDS.timedWait(this, deadline - System.nanoTime());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                break;
+                return;
             }
-        }
-        if (announcedRevision == null || !announcedRevision.includes(revision)) {
-            announcedRevision = revision;
         }
     }
 
-    private boolean canStillReceive(StateRevision revision) {
+    private boolean isReadableWithout(StateRevision revision) {
         NetworkContents readable = findReadableContents();
         return readable != null && !readable.getRevision().includes(revision);
+    }
+
+    private void rejectContentsBefore(StateRevision revision) {
+        if (announcedRevision == null || !announcedRevision.includes(revision)) {
+            announcedRevision = revision;
+        }
     }
 
     synchronized @Nullable NetworkRows getRows() {

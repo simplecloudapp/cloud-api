@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
-import static app.simplecloud.api.internal.networkcopy.StateRows.group;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,9 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CopiedGroupReaderTest {
 
     private static final NetworkState NETWORK = NetworkState.newBuilder()
-            .addServerGroups(group(2, "old").setCreatedAtMicros(1).addTags("eu"))
-            .addServerGroups(group(3, "new").setCreatedAtMicros(2).addTags("eu"))
-            .addServerGroups(group(1, "also new").setCreatedAtMicros(2).setType("PROXY"))
+            .addServerGroups(createGroup(2, "old").setCreatedAtMicros(1).addTags("eu"))
+            .addServerGroups(createGroup(3, "new").setCreatedAtMicros(2).addTags("eu"))
+            .addServerGroups(createGroup(1, "also new").setCreatedAtMicros(2).setType("PROXY"))
             .build();
 
     private final CopiedGroupReader reader = new CopiedGroupReader(NetworkCopies.createContents(NETWORK));

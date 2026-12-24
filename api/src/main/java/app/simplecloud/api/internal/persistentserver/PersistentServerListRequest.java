@@ -38,6 +38,8 @@ record PersistentServerListRequest(
 
     /** Returns whether the network copy gives the same answer. See {@link ListFilters} for the exceptions. */
     boolean isAnswerableByCopy() {
-        return ListFilters.isValidId(serverhostId) && ListFilters.areLiteral(tags) && ListFilters.isValidLimit(limit);
+        return ListFilters.isValidIdFilter(serverhostId)
+                && ListFilters.areLiteralFilters(tags)
+                && ListFilters.isValidLimitFilter(limit);
     }
 }

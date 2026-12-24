@@ -17,4 +17,9 @@ record StateRevision(long historyId, long number) {
     boolean includes(StateRevision other) {
         return equals(other) || isAfter(other);
     }
+
+    @Override
+    public String toString() {
+        return "revision " + Long.toUnsignedString(number) + " of history " + Long.toUnsignedString(historyId);
+    }
 }

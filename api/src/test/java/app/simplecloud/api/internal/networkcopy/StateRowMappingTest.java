@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * Covers that plugins get the same object from a row as from the controller's response for that row. Both sides
  * here have the form in which the controller sends them.
  */
-class RowsLikeResponsesTest {
+class StateRowMappingTest {
 
     // Gson cannot read exceptions. A config that cannot be read shows as a missing value.
     private static final ExclusionStrategy EXCEPTIONS = new ExclusionStrategy() {
@@ -188,7 +188,7 @@ class RowsLikeResponsesTest {
 
     @Test
     void serverThatHasNotReported() {
-        StateServer row = StateRows.server(1, 4).setState("QUEUED").build();
+        StateServer row = StateRows.createServer(1, 4).setState("QUEUED").build();
         ModelsServerSummary response = JSON.getGson().fromJson("""
                 {"server_id":"%s","network_id":"network","numerical_id":4,"state":"QUEUED","min_memory":0,
                 "max_memory":0,"max_players":0,"player_count":0,"cpu_usage":0,"memory_usage":0,"properties":{},
@@ -202,8 +202,8 @@ class RowsLikeResponsesTest {
     /** The network is then read over HTTP, as without a copy. */
     @Test
     void aRowWithAnUnknownStateOrTypeIsRejected() {
-        StateServer server = StateRows.server(1, 4).setState("PAUSED").build();
-        StateServerGroup group = StateRows.group(1, "lobby").setType("LOBBY").build();
+        StateServer server = StateRows.createServer(1, 4).setState("PAUSED").build();
+        StateServerGroup group = StateRows.createGroup(1, "lobby").setType("LOBBY").build();
         StateServerMetrics noMetrics = StateServerMetrics.getDefaultInstance();
 
         assertThrows(IllegalArgumentException.class, () -> new ServerImpl("network", server, noMetrics, null, null));

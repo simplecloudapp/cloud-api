@@ -66,15 +66,29 @@ record ServerListRequest(
 
     /** Returns whether the network copy gives the same answer. See {@link ListFilters} for the exceptions. */
     boolean isAnswerableByCopy() {
-        return ListFilters.areValidIds(serverGroupIds)
-                && ListFilters.isValidId(serverhostId)
-                && ListFilters.isValidId(persistentServerId)
-                && ListFilters.areLiteral(serverGroupNames)
-                && ListFilters.areLiteral(serverGroupTags)
-                && (states == null || !states.contains(ServerState.UNKNOWN_STATE))
-                && (serverGroupTypes == null || !serverGroupTypes.contains(GroupServerType.UNKNOWN_SERVER))
-                && (sortBy == null || SORT_FIELDS.contains(sortBy))
-                && (sortOrder == null || SORT_ORDERS.contains(sortOrder));
+        return hasValidIds() && hasLiteralTexts() && hasKnownEnums() && hasKnownOrder();
+    }
+
+    private boolean hasValidIds() {
+        return ListFilters.areValidIdFilters(serverGroupIds)
+                && ListFilters.isValidIdFilter(serverhostId)
+                && ListFilters.isValidIdFilter(persistentServerId);
+    }
+
+    private boolean hasLiteralTexts() {
+        return ListFilters.areLiteralFilters(serverGroupNames) && ListFilters.areLiteralFilters(serverGroupTags);
+    }
+
+    private boolean hasKnownEnums() {
+        boolean hasUnknownState = states != null && states.contains(ServerState.UNKNOWN_STATE);
+        boolean hasUnknownType = serverGroupTypes != null && serverGroupTypes.contains(GroupServerType.UNKNOWN_SERVER);
+        return !hasUnknownState && !hasUnknownType;
+    }
+
+    private boolean hasKnownOrder() {
+        boolean knowsField = sortBy == null || SORT_FIELDS.contains(sortBy);
+        boolean knowsOrder = sortOrder == null || SORT_ORDERS.contains(sortOrder);
+        return knowsField && knowsOrder;
     }
 
     /** Returns whether a filter asks for the server's group or persistent server. */

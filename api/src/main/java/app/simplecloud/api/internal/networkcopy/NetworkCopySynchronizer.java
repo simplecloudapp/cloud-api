@@ -3,6 +3,7 @@ package app.simplecloud.api.internal.networkcopy;
 import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
 import app.simplecloud.api.internal.nats.NatsSession;
+import build.buf.gen.simplecloud.controller.v2.NetworkState;
 import build.buf.gen.simplecloud.controller.v2.StateBatch;
 import build.buf.gen.simplecloud.controller.v2.StateCopyMode;
 import build.buf.gen.simplecloud.controller.v2.StatePulse;
@@ -72,6 +73,7 @@ public final class NetworkCopySynchronizer {
         dispatcher.subscribe(networkId + ".state.v1.pulse", message -> handlePulse(message.getData()));
     }
 
+    // Synchronized, because handlers can overlap when the NATS connection is replaced.
     private synchronized void handleBatch(byte[] data) {
         NetworkRows rows = networkCopy.getRows();
         if (rows == null) {
@@ -101,7 +103,7 @@ public final class NetworkCopySynchronizer {
         networkCopy.update(new NetworkContents(networkId, rows.withBatch(batch)));
     }
 
-    private synchronized void handlePulse(byte[] data) throws InterruptedException {
+    private synchronized void handlePulse(byte[] data) {
         try {
             applyPulse(StatePulse.parseFrom(data));
         } catch (InvalidProtocolBufferException | RuntimeException failure) {
@@ -109,66 +111,85 @@ public final class NetworkCopySynchronizer {
         }
     }
 
-    private void applyPulse(StatePulse pulse) throws InterruptedException {
+    private void applyPulse(StatePulse pulse) {
         if (!requiresCopy(pulse.getCopyMode())) {
+            // If copies are switched on again, that load counts as a first one.
             networkCopy.discard(LoadReason.START);
             return;
         }
-        discardCopyIfWrong(pulse);
         NetworkRows rows = networkCopy.getRows();
         if (rows == null) {
             loadIfDue();
             return;
         }
+        LoadReason mismatch = findMismatch(rows, pulse);
+        if (mismatch != null) {
+            discardWrongCopy(mismatch, rows.revision());
+            loadIfDue();
+            return;
+        }
+        confirmCopy(rows, pulse);
+    }
+
+    /** In sync mode, clients keep a copy but still read from the controller. */
+    private static boolean requiresCopy(StateCopyMode mode) {
+        return mode == StateCopyMode.STATE_COPY_MODE_SYNC || mode == StateCopyMode.STATE_COPY_MODE_ANSWER;
+    }
+
+    private static @Nullable LoadReason findMismatch(NetworkRows rows, StatePulse pulse) {
+        StateRevision newestRevision = new StateRevision(pulse.getHistoryId(), pulse.getRevision());
+        if (!newestRevision.isSameHistory(rows.revision())) {
+            return LoadReason.HISTORY;
+        }
+        if (newestRevision.isAfter(rows.revision())) {
+            return LoadReason.GAP;
+        }
+        // A copy loaded a moment ago can be newer than the pulse. The checksum then belongs to older rows.
+        boolean checksumApplies = pulse.hasChecksum() && newestRevision.equals(rows.revision());
+        if (checksumApplies && pulse.getChecksum() != rows.calculateChecksum()) {
+            return LoadReason.CHECKSUM;
+        }
+        return null;
+    }
+
+    private void discardWrongCopy(LoadReason mismatch, StateRevision revision) {
+        if (mismatch == LoadReason.CHECKSUM) {
+            reportProblem("The network copy differs from the controller at " + revision);
+        }
+        networkCopy.discard(mismatch);
+    }
+
+    private void confirmCopy(NetworkRows rows, StatePulse pulse) {
         NetworkContents contents = new NetworkContents(networkId, rows.withMetrics(pulse.getMetricsList()));
         networkCopy.confirm(contents, createConfirmation(natsClient.findSession(), pulse.getCopyMode()));
         problemReported = false;
     }
 
-    private static boolean requiresCopy(StateCopyMode mode) {
-        return mode == StateCopyMode.STATE_COPY_MODE_SYNC || mode == StateCopyMode.STATE_COPY_MODE_ANSWER;
-    }
-
-    private void discardCopyIfWrong(StatePulse pulse) {
-        NetworkRows rows = networkCopy.getRows();
-        if (rows == null) {
-            return;
-        }
-        StateRevision newestRevision = new StateRevision(pulse.getHistoryId(), pulse.getRevision());
-        if (!newestRevision.isSameHistory(rows.revision())) {
-            networkCopy.discard(LoadReason.HISTORY);
-            return;
-        }
-        if (newestRevision.isAfter(rows.revision())) {
-            networkCopy.discard(LoadReason.GAP);
-            return;
-        }
-        // A copy loaded a moment ago can be newer than the pulse. The checksum then belongs to older rows.
-        boolean checksumApplies = pulse.hasChecksum() && newestRevision.equals(rows.revision());
-        if (checksumApplies && pulse.getChecksum() != rows.calculateChecksum()) {
-            reportProblem("it differs from the controller at revision " + Long.toUnsignedString(pulse.getRevision()));
-            networkCopy.discard(LoadReason.CHECKSUM);
-        }
-    }
-
     /** A network that cannot be loaded, or is wrong every time, must not keep the controller busy. */
-    private void loadIfDue() throws InterruptedException {
+    private void loadIfDue() {
         if (lastLoadAtNanos != null && ticker.read() - lastLoadAtNanos < LOAD_INTERVAL.toNanos()) {
             return;
         }
         lastLoadAtNanos = ticker.read();
         try {
-            // Clients often lose their copies at the same moment. They should not all load at once.
-            Thread.sleep(ThreadLocalRandom.current().nextLong(longestLoadDelay.toMillis() + 1));
+            waitRandomly();
             load();
         } catch (IOException failure) {
-            reportProblem("it could not be loaded: " + failure);
+            reportProblem("The network copy could not be loaded: " + failure);
+        } catch (InterruptedException clientClosed) {
+            Thread.currentThread().interrupt();
         }
     }
 
+    /** Clients often lose their copies at the same moment. They should not all load at once. */
+    private void waitRandomly() throws InterruptedException {
+        Thread.sleep(ThreadLocalRandom.current().nextLong(longestLoadDelay.toMillis() + 1));
+    }
+
     private void load() throws IOException {
+        // Read before the load. If the connection breaks meanwhile, batches can be missing.
         NatsSession session = natsClient.findSession();
-        var snapshot = snapshotLoader.load(networkCopy.getLoadReason());
+        NetworkState snapshot = snapshotLoader.load(networkCopy.getLoadReason());
         NetworkContents contents = new NetworkContents(networkId, NetworkRows.from(snapshot));
         networkCopy.confirm(contents, createConfirmation(session, snapshot.getCopyMode()));
     }
@@ -178,7 +199,7 @@ public final class NetworkCopySynchronizer {
     }
 
     private void discardUnreadableCopy(Exception failure) {
-        reportProblem("it could not be read: " + failure);
+        reportProblem("The network copy could not be read: " + failure);
         networkCopy.discard(LoadReason.UNREADABLE);
     }
 
@@ -188,6 +209,6 @@ public final class NetworkCopySynchronizer {
             return;
         }
         problemReported = true;
-        LOGGER.warning("Not using the network copy, reading over HTTP until it is right again: " + problem);
+        LOGGER.warning(problem + ". Reading over HTTP until it is right again.");
     }
 }

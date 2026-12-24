@@ -42,21 +42,21 @@ final class SynchronizedNetwork implements AutoCloseable {
         new NetworkCopySynchronizer(copy, natsClient, loader, networkId, Duration.ZERO, () -> nowNanos).start();
     }
 
-    static NetworkState.Builder snapshot(long revision) {
+    static NetworkState.Builder createSnapshot(long revision) {
         return NetworkState.newBuilder()
                 .setHistoryId(HISTORY)
                 .setRevision(revision)
                 .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER);
     }
 
-    static StatePulse.Builder pulse(long revision) {
+    static StatePulse.Builder createPulse(long revision) {
         return StatePulse.newBuilder()
                 .setHistoryId(HISTORY)
                 .setRevision(revision)
                 .setCopyMode(StateCopyMode.STATE_COPY_MODE_ANSWER);
     }
 
-    static StateBatch.Builder batch(long baseRevision, long revision) {
+    static StateBatch.Builder createBatch(long baseRevision, long revision) {
         return StateBatch.newBuilder()
                 .setHistoryId(HISTORY)
                 .setBaseRevision(baseRevision)
@@ -66,7 +66,7 @@ final class SynchronizedNetwork implements AutoCloseable {
     /** Loads the snapshot through a pulse, as after a start. */
     void load(NetworkState.Builder snapshot) throws InterruptedException {
         answerNextLoad(snapshot);
-        receive(pulse(snapshot.getRevision()));
+        receive(createPulse(snapshot.getRevision()));
     }
 
     void answerNextLoad(NetworkState.Builder snapshot) {

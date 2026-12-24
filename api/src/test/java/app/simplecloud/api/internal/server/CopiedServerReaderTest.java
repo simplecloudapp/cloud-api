@@ -19,9 +19,9 @@ import java.util.stream.Stream;
 
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.encodeId;
-import static app.simplecloud.api.internal.networkcopy.StateRows.group;
-import static app.simplecloud.api.internal.networkcopy.StateRows.persistentServer;
-import static app.simplecloud.api.internal.networkcopy.StateRows.server;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,42 +34,42 @@ class CopiedServerReaderTest {
     private static final int HOST = 0xc0;
 
     private static final NetworkState NETWORK = NetworkState.newBuilder()
-            .addServerGroups(group(LOBBY, "lobby").addTags("main").addTags("eu"))
-            .addServerGroups(group(GAME, "game").setType("PROXY").addTags("eu"))
-            .addPersistentServers(persistentServer(BUILD, "build").addTags("main"))
-            .addServers(server(5, 1).setPersistentServerId(encodeId(createId(BUILD))).setCreatedAtMicros(2_000_000))
-            .addServers(server(4, 1).setServerGroupId(encodeId(createId(GAME))).setCreatedAtMicros(1_500_000))
-            .addServers(server(2, 2).setServerGroupId(encodeId(createId(LOBBY))).setCreatedAtMicros(1_000_000))
-            .addServers(server(3, 1).setServerGroupId(encodeId(createId(LOBBY))).setCreatedAtMicros(3_000_000)
+            .addServerGroups(createGroup(LOBBY, "lobby").addTags("main").addTags("eu"))
+            .addServerGroups(createGroup(GAME, "game").setType("PROXY").addTags("eu"))
+            .addPersistentServers(createPersistentServer(BUILD, "build").addTags("main"))
+            .addServers(createServer(5, 1).setPersistentServerId(encodeId(createId(BUILD))).setCreatedAtMicros(2_000_000))
+            .addServers(createServer(4, 1).setServerGroupId(encodeId(createId(GAME))).setCreatedAtMicros(1_500_000))
+            .addServers(createServer(2, 2).setServerGroupId(encodeId(createId(LOBBY))).setCreatedAtMicros(1_000_000))
+            .addServers(createServer(3, 1).setServerGroupId(encodeId(createId(LOBBY))).setCreatedAtMicros(3_000_000)
                     .setState("INGAME").setServerhostId(encodeId(createId(HOST))))
-            .addServers(server(6, 7).setState("QUEUED").setCreatedAtMicros(4_000_000))
+            .addServers(createServer(6, 7).setState("QUEUED").setCreatedAtMicros(4_000_000))
             .build();
 
     private final CopiedServerReader reader = new CopiedServerReader(NetworkCopies.createContents(NETWORK));
 
     static Stream<Arguments> queries() {
         return Stream.of(
-                query("no filter", ServerQuery.create(), 3, 2, 4, 5, 6),
-                query("empty filter", ServerQuery.create().filterByState(), 3, 2, 4, 5, 6),
-                query("group ID in upper case", ServerQuery.create().filterByServerGroupId(createId(LOBBY).toUpperCase()), 3, 2),
-                query("states", ServerQuery.create().filterByState(ServerState.INGAME, ServerState.QUEUED), 3, 6),
-                query("serverhost", ServerQuery.create().filterByServerhostId(createId(HOST)), 3),
-                query("persistent server ID", ServerQuery.create().filterByPersistentServerId(createId(BUILD)), 5),
-                query("name of a persistent server", ServerQuery.create().filterByServerGroupName("build", "game"), 4, 5),
-                query("name in another case", ServerQuery.create().filterByServerGroupName("LOBBY")),
-                query("type", ServerQuery.create().filterByServerGroupType(GroupServerType.PROXY), 4),
-                query("any of the tags", ServerQuery.create().filterByServerGroupTags("main", "other"), 3, 2, 5),
-                query("several filters", ServerQuery.create().filterByServerGroupTags("eu").filterByNumericalId(1), 3, 4),
-                query("sorted", ServerQuery.create().sortBy("created_at"), 2, 4, 5, 3, 6),
-                query("sorted down", ServerQuery.create().sortBy("created_at").sortOrder("desc"), 6, 3, 5, 4, 2),
-                query("ties keep the usual order", ServerQuery.create().sortBy("numerical_id"), 3, 4, 5, 2, 6),
-                query("ties keep it also when sorted down",
+                createCase("no filter", ServerQuery.create(), 3, 2, 4, 5, 6),
+                createCase("empty filter", ServerQuery.create().filterByState(), 3, 2, 4, 5, 6),
+                createCase("group ID in upper case", ServerQuery.create().filterByServerGroupId(createId(LOBBY).toUpperCase()), 3, 2),
+                createCase("states", ServerQuery.create().filterByState(ServerState.INGAME, ServerState.QUEUED), 3, 6),
+                createCase("serverhost", ServerQuery.create().filterByServerhostId(createId(HOST)), 3),
+                createCase("persistent server ID", ServerQuery.create().filterByPersistentServerId(createId(BUILD)), 5),
+                createCase("name of a persistent server", ServerQuery.create().filterByServerGroupName("build", "game"), 4, 5),
+                createCase("name in another case", ServerQuery.create().filterByServerGroupName("LOBBY")),
+                createCase("type", ServerQuery.create().filterByServerGroupType(GroupServerType.PROXY), 4),
+                createCase("any of the tags", ServerQuery.create().filterByServerGroupTags("main", "other"), 3, 2, 5),
+                createCase("several filters", ServerQuery.create().filterByServerGroupTags("eu").filterByNumericalId(1), 3, 4),
+                createCase("sorted", ServerQuery.create().sortBy("created_at"), 2, 4, 5, 3, 6),
+                createCase("sorted down", ServerQuery.create().sortBy("created_at").sortOrder("desc"), 6, 3, 5, 4, 2),
+                createCase("ties keep the usual order", ServerQuery.create().sortBy("numerical_id"), 3, 4, 5, 2, 6),
+                createCase("ties keep it also when sorted down",
                         ServerQuery.create().sortBy("numerical_id").sortOrder("desc"), 6, 2, 3, 4, 5),
-                query("sorted by state", ServerQuery.create().sortBy("state"), 2, 4, 5, 3, 6)
+                createCase("sorted by state", ServerQuery.create().sortBy("state"), 2, 4, 5, 3, 6)
         );
     }
 
-    private static Arguments query(String name, ServerQuery query, int... expectedIds) {
+    private static Arguments createCase(String name, ServerQuery query, int... expectedIds) {
         List<String> ids = IntStream.of(expectedIds).mapToObj(StateRows::createId).toList();
         return Arguments.of(name, query, ids);
     }

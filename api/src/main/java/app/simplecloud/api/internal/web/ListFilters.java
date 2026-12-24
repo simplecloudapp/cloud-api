@@ -17,24 +17,27 @@ public final class ListFilters {
     }
 
     /** Returns whether the controller searches for exactly this text. */
-    public static boolean isLiteral(@Nullable String text) {
-        return text == null || !text.isBlank() && !text.contains(",") && text.equals(text.trim());
+    public static boolean isLiteralFilter(@Nullable String text) {
+        if (text == null) {
+            return true;
+        }
+        return !text.isBlank() && !text.contains(",") && text.equals(text.trim());
     }
 
-    public static boolean areLiteral(@Nullable List<String> texts) {
-        return texts == null || texts.stream().allMatch(ListFilters::isLiteral);
+    public static boolean areLiteralFilters(@Nullable List<String> texts) {
+        return texts == null || texts.stream().allMatch(ListFilters::isLiteralFilter);
     }
 
-    public static boolean isValidId(@Nullable String id) {
+    public static boolean isValidIdFilter(@Nullable String id) {
         return id == null || Identifiers.isUuid(id);
     }
 
-    public static boolean areValidIds(@Nullable List<String> ids) {
-        return ids == null || ids.stream().allMatch(ListFilters::isValidId);
+    public static boolean areValidIdFilters(@Nullable List<String> ids) {
+        return ids == null || ids.stream().allMatch(ListFilters::isValidIdFilter);
     }
 
-    public static boolean isValidLimit(@Nullable Integer limit) {
-        return limit == null || limit >= 1 && limit <= HIGHEST_LIMIT;
+    public static boolean isValidLimitFilter(@Nullable Integer limit) {
+        return limit == null || (limit >= 1 && limit <= HIGHEST_LIMIT);
     }
 
     public static <T> boolean allows(@Nullable List<T> filter, T value) {

@@ -30,10 +30,10 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
-import static app.simplecloud.api.internal.networkcopy.StateRows.group;
-import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.batch;
-import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.pulse;
-import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.snapshot;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createGroup;
+import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createBatch;
+import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createPulse;
+import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -108,7 +108,7 @@ class NetworkCopyIntegrationTest {
         while (requests.isEmpty()) {
             Thread.sleep(1);
         }
-        publish("state.v1.batch", batch(5, 6).addServerGroups(group(1, "lobby").setPropertiesJson(
+        publish("state.v1.batch", createBatch(5, 6).addServerGroups(createGroup(1, "lobby").setPropertiesJson(
                 ByteString.copyFromUtf8("{\"color\":\"red\"}"))).build(), null);
 
         assertEquals("red", readAfterWrite.get(5, TimeUnit.SECONDS));
@@ -123,7 +123,7 @@ class NetworkCopyIntegrationTest {
 
         ServerGroupUpdatedEvent event = ServerGroupUpdatedEvent.newBuilder().setServerGroupId(LOBBY).build();
         publish("event.group.updated", event, createRevisionHeaders("6"));
-        publish("state.v1.batch", batch(5, 6).addServerGroups(group(1, "renamed")).build(), null);
+        publish("state.v1.batch", createBatch(5, 6).addServerGroups(createGroup(1, "renamed")).build(), null);
 
         assertEquals("renamed", names.poll(5, TimeUnit.SECONDS));
         assertEquals(List.of(), requests);
@@ -132,7 +132,7 @@ class NetworkCopyIntegrationTest {
     private MockResponse answer(RecordedRequest request) {
         String endpoint = request.getMethod() + " " + request.getRequestUrl().encodedPath();
         if (endpoint.equals("GET /v0/network-state")) {
-            byte[] snapshot = snapshot(5).addServerGroups(group(1, "lobby")).build().toByteArray();
+            byte[] snapshot = createSnapshot(5).addServerGroups(createGroup(1, "lobby")).build().toByteArray();
             return new MockResponse().setBody(new Buffer().write(snapshot));
         }
         requests.add(endpoint);
@@ -147,7 +147,7 @@ class NetworkCopyIntegrationTest {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (!isAnsweredByCopy()) {
             assertTrue(System.nanoTime() < deadline, "the copy does not answer");
-            publish("state.v1.pulse", pulse(5).build(), null);
+            publish("state.v1.pulse", createPulse(5).build(), null);
             Thread.sleep(50);
         }
         cloudApi.cache().clear();

@@ -144,7 +144,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         }
 
         ModelsCreatePersistentServerResponse createdServer = response.getData();
-        refreshPersistentServer(createdServer.getPersistentServerId(), response);
+        makeWriteVisible(createdServer.getPersistentServerId(), response);
         return PersistentServerHttpMapper.mapCreatedPersistentServer(createdServer);
     }
 
@@ -170,7 +170,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
                     persistentServersApi.patchPersistentServerWithHttpInfo(networkId, id, patch);
             PersistentServer persistentServer = PersistentServerHttpMapper.mapUpdatedPersistentServer(response.getData());
 
-            refreshPersistentServer(id, response);
+            makeWriteVisible(id, response);
             cache.set(PersistentServerCacheKeys.createIdKey(id), persistentServer);
             return persistentServer;
         });
@@ -182,7 +182,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             String blueprintId = httpPersistentServerReader.findPersistentServerBlueprintId(id);
 
             ApiResponse<?> response = persistentServersApi.deletePersistentServerWithHttpInfo(networkId, id);
-            refreshPersistentServer(id, response);
+            makeWriteVisible(id, response);
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the persistent server stays deleted.
@@ -198,7 +198,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ApiResponse<ModelsPatchPropertiesResponse> response =
                     persistentServersApi.patchPersistentServerPropertiesWithHttpInfo(networkId, id, request);
-            refreshPersistentServer(id, response);
+            makeWriteVisible(id, response);
             return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
@@ -210,13 +210,12 @@ public class PersistentServerApiImpl implements PersistentServerApi {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ApiResponse<ModelsDeletePropertiesResponse> response =
                     persistentServersApi.deletePersistentServerPropertiesWithHttpInfo(networkId, id, request);
-            refreshPersistentServer(id, response);
+            makeWriteVisible(id, response);
             return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
 
-    /** Makes sure that the caller's next read shows its write. */
-    private void refreshPersistentServer(String id, ApiResponse<?> response) {
+    private void makeWriteVisible(String id, ApiResponse<?> response) {
         networkCopy.awaitWrite(response);
         cache.invalidate(PersistentServerCacheKeys.createIdKey(id));
         PersistentServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);

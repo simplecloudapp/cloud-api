@@ -27,7 +27,7 @@ public final class StateRows {
         return ByteString.copyFrom(bytes.flip());
     }
 
-    public static StateServer.Builder server(int id, int numericalId) {
+    public static StateServer.Builder createServer(int id, int numericalId) {
         return StateServer.newBuilder()
                 .setId(encodeId(createId(id)))
                 .setNumericalId(numericalId)
@@ -35,7 +35,7 @@ public final class StateRows {
                 .setPropertiesJson(ByteString.copyFromUtf8("{}"));
     }
 
-    public static StateServerGroup.Builder group(int id, String name) {
+    public static StateServerGroup.Builder createGroup(int id, String name) {
         return StateServerGroup.newBuilder()
                 .setId(encodeId(createId(id)))
                 .setName(name)
@@ -44,7 +44,7 @@ public final class StateRows {
                 .setPropertiesJson(ByteString.copyFromUtf8("{}"));
     }
 
-    public static StatePersistentServer.Builder persistentServer(int id, String name) {
+    public static StatePersistentServer.Builder createPersistentServer(int id, String name) {
         return StatePersistentServer.newBuilder()
                 .setId(encodeId(createId(id)))
                 .setName(name)

@@ -151,14 +151,14 @@ public class ServerImpl implements Server {
         this.properties = StateRowMapper.mapProperties(row.getPropertiesJson());
         this.group = group;
         this.persistentServer = persistentServer;
-        this.createdAt = StateRowMapper.mapMicros(row.getCreatedAtMicros());
-        this.updatedAt = StateRowMapper.mapMicros(row.getUpdatedAtMicros());
+        this.createdAt = StateRowMapper.formatEpochMicros(row.getCreatedAtMicros());
+        this.updatedAt = StateRowMapper.formatEpochMicros(row.getUpdatedAtMicros());
         this.playerCount = metrics.getPlayerCount();
         this.cpuUsage = metrics.getCpuUsage();
         this.memoryUsage = metrics.getMemoryUsage();
         // As in the controller's responses.
         this.lastActivity = metrics.hasLastActivityNanos()
-                ? StateRowMapper.mapNanos(metrics.getLastActivityNanos())
+                ? StateRowMapper.formatEpochNanos(metrics.getLastActivityNanos())
                 : "";
     }
 
@@ -198,8 +198,8 @@ public class ServerImpl implements Server {
         return serverhostId;
     }
 
-    /** Returns null while no serverhost runs the server. */
-    @Nullable String findServerhostId() {
+    /** Like {@link #getServerhostId()}, but returns null instead of throwing. */
+    @Nullable String getServerhostIdOrNull() {
         return serverhostId;
     }
 

@@ -10,6 +10,7 @@ import app.simplecloud.api.internal.web.ApiErrors;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
 import app.simplecloud.api.internal.web.CollectionCopies;
+import app.simplecloud.api.internal.web.ListFilters;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.server.ServerQuery;
@@ -95,7 +96,8 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        ServerReader reader = selectReader(ServerListRequest.createForGroup(groupName));
+        // The controller reads the name as a list filter, so unusual names can match other groups.
+        ServerReader reader = ListFilters.isLiteralFilter(groupName) ? selectReader() : cachedServerReader;
         return reader.findServerByNumericalId(groupName, numericalId);
     }
 
@@ -120,7 +122,7 @@ public class ServerApiImpl implements ServerApi {
     public CompletableFuture<Void> stopServer(String id) {
         return requestRunner.run(() -> {
             ApiResponse<?> response = serversApi.stopServerWithHttpInfo(networkId, id);
-            refreshServer(id, response);
+            makeWriteVisible(id, response);
         });
     }
 
@@ -130,7 +132,7 @@ public class ServerApiImpl implements ServerApi {
             ModelsPatchServerRequest patch = ServerPatchMapper.mapPatchRequest(request);
             ApiResponse<ModelsPatchServerResponse> response = serversApi.patchServerWithHttpInfo(networkId, id, patch);
             Server server = mapPatchedServer(response.getData());
-            refreshServer(id, response);
+            makeWriteVisible(id, response);
             cache.set(ServerCacheKeys.createIdKey(id), server);
             return server;
         });
@@ -153,7 +155,7 @@ public class ServerApiImpl implements ServerApi {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ApiResponse<ModelsPatchPropertiesResponse> response =
                     serversApi.patchServerPropertiesWithHttpInfo(networkId, id, request);
-            refreshServer(id, response);
+            makeWriteVisible(id, response);
             return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
@@ -165,13 +167,12 @@ public class ServerApiImpl implements ServerApi {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ApiResponse<ModelsDeletePropertiesResponse> response =
                     serversApi.deleteServerPropertiesWithHttpInfo(networkId, id, request);
-            refreshServer(id, response);
+            makeWriteVisible(id, response);
             return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
 
-    /** Makes sure that the caller's next read shows its write. */
-    private void refreshServer(String id, ApiResponse<?> response) {
+    private void makeWriteVisible(String id, ApiResponse<?> response) {
         networkCopy.awaitWrite(response);
         cache.invalidate(ServerCacheKeys.createIdKey(id));
         ServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);

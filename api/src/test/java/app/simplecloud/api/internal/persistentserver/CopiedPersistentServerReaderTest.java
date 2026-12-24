@@ -12,8 +12,8 @@ import java.util.List;
 
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
 import static app.simplecloud.api.internal.networkcopy.StateRows.encodeId;
-import static app.simplecloud.api.internal.networkcopy.StateRows.persistentServer;
-import static app.simplecloud.api.internal.networkcopy.StateRows.server;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createPersistentServer;
+import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,16 +23,16 @@ class CopiedPersistentServerReaderTest {
     private static final int HOST = 0xc0;
 
     private static final NetworkState NETWORK = NetworkState.newBuilder()
-            .addPersistentServers(persistentServer(1, "old").setCreatedAtMicros(1).setActive(true).addTags("eu"))
-            .addPersistentServers(persistentServer(2, "new").setCreatedAtMicros(2).addTags("eu").addTags("main"))
-            .addPersistentServers(persistentServer(3, "newest").setCreatedAtMicros(3).setActive(true)
+            .addPersistentServers(createPersistentServer(1, "old").setCreatedAtMicros(1).setActive(true).addTags("eu"))
+            .addPersistentServers(createPersistentServer(2, "new").setCreatedAtMicros(2).addTags("eu").addTags("main"))
+            .addPersistentServers(createPersistentServer(3, "newest").setCreatedAtMicros(3).setActive(true)
                     .setServerhostId(encodeId(createId(HOST))))
-            .addServers(serverOf(1, 11, "AVAILABLE"))
-            .addServers(serverOf(1, 12, "INGAME"))
-            .addServers(serverOf(1, 13, "STOPPING"))
-            .addMetrics(players(11, 4))
-            .addMetrics(players(12, 5))
-            .addMetrics(players(13, 6))
+            .addServers(createServerOf(1, 11, "AVAILABLE"))
+            .addServers(createServerOf(1, 12, "INGAME"))
+            .addServers(createServerOf(1, 13, "STOPPING"))
+            .addMetrics(createMetrics(11, 4))
+            .addMetrics(createMetrics(12, 5))
+            .addMetrics(createMetrics(13, 6))
             .build();
 
     private final CopiedPersistentServerReader reader =
@@ -77,11 +77,14 @@ class CopiedPersistentServerReaderTest {
         return PersistentServerListRequest.capture(query).isAnswerableByCopy();
     }
 
-    private static StateServer serverOf(int persistentServerId, int serverId, String state) {
-        return server(serverId, serverId).setPersistentServerId(encodeId(createId(persistentServerId))).setState(state).build();
+    private static StateServer createServerOf(int persistentServerId, int serverId, String state) {
+        return createServer(serverId, serverId)
+                .setPersistentServerId(encodeId(createId(persistentServerId)))
+                .setState(state)
+                .build();
     }
 
-    private static StateServerMetrics players(int serverId, int count) {
+    private static StateServerMetrics createMetrics(int serverId, int count) {
         return StateServerMetrics.newBuilder().setServerId(encodeId(createId(serverId))).setPlayerCount(count).build();
     }
 }

@@ -37,7 +37,10 @@ final class CopiedGroupReader implements GroupReader {
     public CompletableFuture<List<Group>> listGroups(GroupListRequest request) {
         List<Group> groups = new ArrayList<>();
         for (Group group : contents.listGroups()) {
-            if (matches(group, request) && !isFull(groups, request)) {
+            if (isFull(groups, request)) {
+                break;
+            }
+            if (matches(group, request)) {
                 groups.add(group);
             }
         }
@@ -45,9 +48,9 @@ final class CopiedGroupReader implements GroupReader {
     }
 
     private static boolean matches(Group group, GroupListRequest request) {
-        boolean hasType = request.type() == null || group.getType() == request.type();
-        boolean hasTag = request.tag() == null || group.getTags().contains(request.tag());
-        return hasType && hasTag;
+        boolean allowsType = request.type() == null || group.getType() == request.type();
+        boolean allowsTag = request.tag() == null || group.getTags().contains(request.tag());
+        return allowsType && allowsTag;
     }
 
     private static boolean isFull(List<Group> groups, GroupListRequest request) {

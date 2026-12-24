@@ -45,6 +45,7 @@ public final class NetworkContents {
         this.rows = rows;
         addGroups();
         addPersistentServers();
+        // Last, because servers refer to their group or persistent server.
         addServers(networkId);
     }
 
@@ -101,7 +102,7 @@ public final class NetworkContents {
             GroupImpl group = groupsById.get(StateRowMapper.mapId(row.getServerGroupId()));
             PersistentServerImpl persistentServer =
                     persistentServersById.get(StateRowMapper.mapId(row.getPersistentServerId()));
-            ServerImpl server = new ServerImpl(networkId, row, findMetrics(row), group, persistentServer);
+            ServerImpl server = new ServerImpl(networkId, row, getMetricsOrEmpty(row), group, persistentServer);
             serversById.put(server.getServerId(), server);
         });
     }
@@ -109,16 +110,18 @@ public final class NetworkContents {
     private Map<ByteString, Integer> countPlayersByPersistentServer() {
         Map<ByteString, Integer> playerCounts = new HashMap<>();
         for (StateServer server : rows.servers().values()) {
-            boolean acceptsPlayers = server.getState().equals("AVAILABLE") || server.getState().equals("INGAME");
-            if (server.hasPersistentServerId() && acceptsPlayers) {
-                playerCounts.merge(server.getPersistentServerId(), findMetrics(server).getPlayerCount(), Integer::sum);
+            // The controller counts only these states.
+            boolean countsForPlayers = server.getState().equals("AVAILABLE") || server.getState().equals("INGAME");
+            if (server.hasPersistentServerId() && countsForPlayers) {
+                int playerCount = getMetricsOrEmpty(server).getPlayerCount();
+                playerCounts.merge(server.getPersistentServerId(), playerCount, Integer::sum);
             }
         }
         return playerCounts;
     }
 
     // The controller leaves out servers that have not reported lately. They count as empty.
-    private StateServerMetrics findMetrics(StateServer server) {
+    private StateServerMetrics getMetricsOrEmpty(StateServer server) {
         return rows.metrics().getOrDefault(server.getId(), StateServerMetrics.getDefaultInstance());
     }
 }

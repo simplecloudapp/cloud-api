@@ -38,7 +38,10 @@ final class CopiedPersistentServerReader implements PersistentServerReader {
     public CompletableFuture<List<PersistentServer>> listPersistentServers(PersistentServerListRequest request) {
         List<PersistentServer> persistentServers = new ArrayList<>();
         for (PersistentServer persistentServer : contents.listPersistentServers()) {
-            if (matches(persistentServer, request) && !isFull(persistentServers, request)) {
+            if (isFull(persistentServers, request)) {
+                break;
+            }
+            if (matches(persistentServer, request)) {
                 persistentServers.add(persistentServer);
             }
         }
@@ -46,8 +49,8 @@ final class CopiedPersistentServerReader implements PersistentServerReader {
     }
 
     private static boolean matches(PersistentServer persistentServer, PersistentServerListRequest request) {
-        boolean hasActiveFlag = request.active() == null || request.active().equals(persistentServer.isActive());
-        return hasActiveFlag
+        boolean allowsActiveFlag = request.active() == null || request.active().equals(persistentServer.isActive());
+        return allowsActiveFlag
                 && ListFilters.allowsId(request.serverhostId(), persistentServer.getServerhostId())
                 && ListFilters.allowsAny(request.tags(), persistentServer.getTags());
     }

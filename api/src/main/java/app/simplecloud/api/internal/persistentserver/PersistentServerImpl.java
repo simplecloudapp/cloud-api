@@ -126,8 +126,8 @@ public class PersistentServerImpl implements PersistentServer {
         this.workflows = StateRowMapper.mapWorkflows(row.getWorkflowsJson());
         this.properties = StateRowMapper.mapProperties(row.getPropertiesJson());
         this.tags = row.getTagsList();
-        this.createdAt = StateRowMapper.mapMicros(row.getCreatedAtMicros());
-        this.updatedAt = StateRowMapper.mapMicros(row.getUpdatedAtMicros());
+        this.createdAt = StateRowMapper.formatEpochMicros(row.getCreatedAtMicros());
+        this.updatedAt = StateRowMapper.formatEpochMicros(row.getUpdatedAtMicros());
     }
 
     @Override

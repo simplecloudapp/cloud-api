@@ -144,7 +144,7 @@ public class GroupApiImpl implements GroupApi {
         }
 
         ModelsCreateServerGroupResponse createdGroup = response.getData();
-        refreshGroup(createdGroup.getServerGroupId(), response);
+        makeWriteVisible(createdGroup.getServerGroupId(), response);
         return GroupHttpMapper.mapCreatedGroup(createdGroup);
     }
 
@@ -170,7 +170,7 @@ public class GroupApiImpl implements GroupApi {
                     serverGroupsApi.patchServerGroupWithHttpInfo(networkId, id, patch);
             Group group = GroupHttpMapper.mapUpdatedGroup(response.getData());
 
-            refreshGroup(id, response);
+            makeWriteVisible(id, response);
             cache.set(GroupCacheKeys.createIdKey(id), group);
             return group;
         });
@@ -182,7 +182,7 @@ public class GroupApiImpl implements GroupApi {
             String blueprintId = httpGroupReader.findGroupBlueprintId(id);
 
             ApiResponse<?> response = serverGroupsApi.deleteServerGroupWithHttpInfo(networkId, id);
-            refreshGroup(id, response);
+            makeWriteVisible(id, response);
 
             if (blueprintId != null) {
                 // If this fails the caller gets the error, but the group stays deleted.
@@ -198,7 +198,7 @@ public class GroupApiImpl implements GroupApi {
             ModelsPatchPropertiesRequest request = new ModelsPatchPropertiesRequest().properties(submittedProperties);
             ApiResponse<ModelsPatchPropertiesResponse> response =
                     serverGroupsApi.patchServerGroupPropertiesWithHttpInfo(networkId, id, request);
-            refreshGroup(id, response);
+            makeWriteVisible(id, response);
             return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
@@ -210,7 +210,7 @@ public class GroupApiImpl implements GroupApi {
             ModelsDeletePropertiesRequest request = new ModelsDeletePropertiesRequest().keys(submittedKeys);
             ApiResponse<ModelsDeletePropertiesResponse> response =
                     serverGroupsApi.deleteServerGroupPropertiesWithHttpInfo(networkId, id, request);
-            refreshGroup(id, response);
+            makeWriteVisible(id, response);
             return Objects.requireNonNullElseGet(response.getData().getProperties(), HashMap::new);
         });
     }
@@ -248,8 +248,7 @@ public class GroupApiImpl implements GroupApi {
         }
     }
 
-    /** Makes sure that the caller's next read shows its write. */
-    private void refreshGroup(String id, ApiResponse<?> response) {
+    private void makeWriteVisible(String id, ApiResponse<?> response) {
         networkCopy.awaitWrite(response);
         cache.invalidate(GroupCacheKeys.createIdKey(id));
         GroupCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);

@@ -52,11 +52,11 @@ public final class StateRowMapper {
         return new UUID(bytes.getLong(), bytes.getLong()).toString();
     }
 
-    public static String mapMicros(long epochMicros) {
+    public static String formatEpochMicros(long epochMicros) {
         return TIMESTAMP_FORMAT.format(Instant.EPOCH.plus(epochMicros, ChronoUnit.MICROS));
     }
 
-    public static String mapNanos(long epochNanos) {
+    public static String formatEpochNanos(long epochNanos) {
         return TIMESTAMP_FORMAT.format(Instant.EPOCH.plusNanos(epochNanos));
     }
 
