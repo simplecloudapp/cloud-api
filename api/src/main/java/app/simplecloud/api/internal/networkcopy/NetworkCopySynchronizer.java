@@ -28,7 +28,7 @@ public final class NetworkCopySynchronizer {
 
     private static final Logger LOGGER = Logger.getLogger(NetworkCopySynchronizer.class.getName());
     private static final Duration LONGEST_LOAD_DELAY = Duration.ofSeconds(3);
-    private static final Duration LOAD_INTERVAL = Duration.ofSeconds(30);
+    private static final Duration SHORTEST_LOAD_INTERVAL = Duration.ofSeconds(30);
 
     private final NetworkCopy networkCopy;
     private final NatsClient natsClient;
@@ -60,7 +60,7 @@ public final class NetworkCopySynchronizer {
         this.networkCopy = networkCopy;
         this.natsClient = natsClient;
         this.snapshotLoader = snapshotLoader;
-        // As the controller writes it.
+        // The subjects of the controller contain it in lower case.
         this.networkId = networkId.toLowerCase(Locale.ROOT);
         this.longestLoadDelay = longestLoadDelay;
         this.ticker = ticker;
@@ -77,43 +77,46 @@ public final class NetworkCopySynchronizer {
     private synchronized void handleBatch(byte[] data) {
         NetworkRows rows = networkCopy.getRows();
         if (rows == null) {
+            // The next load brings these changes.
             return;
         }
         try {
             applyBatch(rows, StateBatch.parseFrom(data));
         } catch (InvalidProtocolBufferException | RuntimeException failure) {
-            discardUnreadableCopy(failure);
+            // A runtime exception means that a row has a value that this version does not know.
+            discardAfterUnreadableData(failure);
         }
     }
 
     private void applyBatch(NetworkRows rows, StateBatch batch) {
         StateRevision batchStart = new StateRevision(batch.getHistoryId(), batch.getBaseRevision());
         StateRevision batchEnd = new StateRevision(batch.getHistoryId(), batch.getRevision());
-        if (!batchEnd.isSameHistory(rows.revision())) {
-            networkCopy.discard(LoadReason.HISTORY);
+        if (!batchEnd.hasSameHistoryAs(rows.revision())) {
+            networkCopy.discard(LoadReason.OTHER_HISTORY);
             return;
         }
         if (batchStart.isAfter(rows.revision())) {
-            networkCopy.discard(LoadReason.GAP);
+            networkCopy.discard(LoadReason.MISSED_BATCH);
             return;
         }
         if (rows.revision().includes(batchEnd)) {
             return;
         }
-        networkCopy.replaceContents(new NetworkContents(networkId, rows.withBatch(batch)));
+        networkCopy.storeContents(new NetworkContents(networkId, rows.createWithBatch(batch)));
     }
 
     private synchronized void handlePulse(byte[] data) {
         try {
             applyPulse(StatePulse.parseFrom(data));
         } catch (InvalidProtocolBufferException | RuntimeException failure) {
-            discardUnreadableCopy(failure);
+            discardAfterUnreadableData(failure);
         }
     }
 
     private void applyPulse(StatePulse pulse) {
         if (!requiresCopy(pulse.getCopyMode())) {
-            networkCopy.discard(LoadReason.COPIES_WERE_OFF);
+            // If copies are switched on again, the client starts anew.
+            networkCopy.discard(LoadReason.START);
             return;
         }
         NetworkRows rows = networkCopy.getRows();
@@ -123,11 +126,11 @@ public final class NetworkCopySynchronizer {
         }
         LoadReason mismatch = findMismatch(rows, pulse);
         if (mismatch != null) {
-            discardWrongCopy(mismatch, rows.revision());
+            discardMismatchedCopy(mismatch, rows.revision());
             loadIfDue();
             return;
         }
-        confirmCopy(rows, pulse);
+        confirmWithNewMetrics(rows, pulse);
     }
 
     /** In sync mode, clients keep a copy but still read from the controller. */
@@ -137,36 +140,38 @@ public final class NetworkCopySynchronizer {
 
     private static @Nullable LoadReason findMismatch(NetworkRows rows, StatePulse pulse) {
         StateRevision newestRevision = new StateRevision(pulse.getHistoryId(), pulse.getRevision());
-        if (!newestRevision.isSameHistory(rows.revision())) {
-            return LoadReason.HISTORY;
+        if (!newestRevision.hasSameHistoryAs(rows.revision())) {
+            return LoadReason.OTHER_HISTORY;
         }
         if (newestRevision.isAfter(rows.revision())) {
-            return LoadReason.GAP;
+            return LoadReason.MISSED_BATCH;
         }
         // A copy loaded a moment ago can be newer than the pulse. The checksum then belongs to older rows.
         boolean checksumApplies = pulse.hasChecksum() && newestRevision.equals(rows.revision());
-        if (checksumApplies && pulse.getChecksum() != rows.calculateChecksum()) {
-            return LoadReason.CHECKSUM;
+        if (!checksumApplies) {
+            return null;
         }
-        return null;
+        boolean checksumMatches = pulse.getChecksum() == rows.calculateChecksum();
+        return checksumMatches ? null : LoadReason.WRONG_CHECKSUM;
     }
 
-    private void discardWrongCopy(LoadReason mismatch, StateRevision revision) {
-        if (mismatch == LoadReason.CHECKSUM) {
+    private void discardMismatchedCopy(LoadReason mismatch, StateRevision revision) {
+        // The other mismatches are normal, for example after a lost connection.
+        if (mismatch == LoadReason.WRONG_CHECKSUM) {
             reportProblem("The network copy differs from the controller at " + revision);
         }
         networkCopy.discard(mismatch);
     }
 
-    private void confirmCopy(NetworkRows rows, StatePulse pulse) {
-        NetworkContents contents = new NetworkContents(networkId, rows.withMetrics(pulse.getMetricsList()));
-        networkCopy.confirm(contents, createConfirmation(natsClient.findSession(), pulse.getCopyMode()));
+    private void confirmWithNewMetrics(NetworkRows rows, StatePulse pulse) {
+        NetworkContents contents = new NetworkContents(networkId, rows.createWithMetrics(pulse.getMetricsList()));
+        networkCopy.storeConfirmedContents(contents, createConfirmation(natsClient.findSession(), pulse.getCopyMode()));
         problemReported = false;
     }
 
     /** A network that cannot be loaded, or is wrong every time, must not keep the controller busy. */
     private void loadIfDue() {
-        if (lastLoadAtNanos != null && ticker.read() - lastLoadAtNanos < LOAD_INTERVAL.toNanos()) {
+        if (lastLoadAtNanos != null && ticker.read() - lastLoadAtNanos < SHORTEST_LOAD_INTERVAL.toNanos()) {
             return;
         }
         lastLoadAtNanos = ticker.read();
@@ -188,17 +193,17 @@ public final class NetworkCopySynchronizer {
     private void load() throws IOException {
         // Read before the load. If the connection breaks meanwhile, batches can be missing.
         NatsSession session = natsClient.findSession();
-        NetworkState snapshot = snapshotLoader.load(networkCopy.getLoadReason());
-        NetworkContents contents = new NetworkContents(networkId, NetworkRows.from(snapshot));
-        networkCopy.confirm(contents, createConfirmation(session, snapshot.getCopyMode()));
+        NetworkState snapshot = snapshotLoader.load(networkCopy.getNextLoadReason());
+        NetworkContents contents = new NetworkContents(networkId, NetworkRows.createFrom(snapshot));
+        networkCopy.storeConfirmedContents(contents, createConfirmation(session, snapshot.getCopyMode()));
     }
 
     private NetworkCopyConfirmation createConfirmation(@Nullable NatsSession session, StateCopyMode mode) {
         return new NetworkCopyConfirmation(session, mode, ticker.read());
     }
 
-    private void discardUnreadableCopy(Exception failure) {
-        reportProblem("The network copy could not be read: " + failure);
+    private void discardAfterUnreadableData(Exception failure) {
+        reportProblem("Data for the network copy could not be read: " + failure);
         networkCopy.discard(LoadReason.UNREADABLE);
     }
 

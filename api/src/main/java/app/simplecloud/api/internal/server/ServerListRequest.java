@@ -3,8 +3,8 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
+import app.simplecloud.api.internal.networkcopy.AnswerableFilters;
 import app.simplecloud.api.internal.web.CollectionCopies;
-import app.simplecloud.api.internal.web.ListFilters;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
@@ -64,19 +64,20 @@ record ServerListRequest(
         return new ServerListRequest(cacheKey, null, null, null, null, null, groupNames, null, null, null, null);
     }
 
-    /** Returns whether the network copy gives the same answer. See {@link ListFilters} for the exceptions. */
+    /** Returns whether the network copy gives the same answer. See {@link AnswerableFilters} for the exceptions. */
     boolean isAnswerableByCopy() {
-        return hasValidIds() && hasLiteralTexts() && hasKnownEnums() && hasKnownOrder();
+        return hasAnswerableIds() && hasAnswerableTexts() && hasKnownEnums() && hasKnownOrder();
     }
 
-    private boolean hasValidIds() {
-        return ListFilters.areValidIdFilters(serverGroupIds)
-                && ListFilters.isValidIdFilter(serverhostId)
-                && ListFilters.isValidIdFilter(persistentServerId);
+    private boolean hasAnswerableIds() {
+        return AnswerableFilters.areAnswerableIds(serverGroupIds)
+                && AnswerableFilters.isAnswerableId(serverhostId)
+                && AnswerableFilters.isAnswerableId(persistentServerId);
     }
 
-    private boolean hasLiteralTexts() {
-        return ListFilters.areLiteralFilters(serverGroupNames) && ListFilters.areLiteralFilters(serverGroupTags);
+    private boolean hasAnswerableTexts() {
+        return AnswerableFilters.areAnswerableTexts(serverGroupNames)
+                && AnswerableFilters.areAnswerableTexts(serverGroupTags);
     }
 
     private boolean hasKnownEnums() {

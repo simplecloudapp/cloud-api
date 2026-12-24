@@ -41,7 +41,7 @@ class NetworkCopyTest {
     @Test
     void aWriteWaitsUntilTheCopyShowsIt() throws InterruptedException {
         network.load(createSnapshot(5));
-        Thread writer = startWaiting(() -> network.copy.awaitWrite(createWriteAt("7")));
+        Thread writer = startWaiting(() -> network.copy.catchUpWithWrite(createWriteAt("7")));
 
         network.receive(createBatch(5, 6));
         assertFalse(writer.join(Duration.ofMillis(100)));
@@ -54,7 +54,7 @@ class NetworkCopyTest {
     @Test
     void anEventWaitsUntilTheCopyShowsIt() throws InterruptedException {
         network.load(createSnapshot(5));
-        Thread handler = startWaiting(() -> network.copy.awaitEvent(createEventAt("6")));
+        Thread handler = startWaiting(() -> network.copy.catchUpWithEvent(createEventAt("6")));
 
         network.receive(createBatch(5, 6));
 
@@ -65,7 +65,7 @@ class NetworkCopyTest {
     @Test
     void aWriteStopsWaitingWhenTheCopyIsDiscarded() throws InterruptedException {
         network.load(createSnapshot(5));
-        Thread writer = startWaiting(() -> network.copy.awaitWrite(createWriteAt("6")));
+        Thread writer = startWaiting(() -> network.copy.catchUpWithWrite(createWriteAt("6")));
 
         network.receive(createBatch(8, 9));
 
@@ -77,7 +77,7 @@ class NetworkCopyTest {
     void aCopyThatMissesAWriteDoesNotAnswerUntilItShowsIt() throws InterruptedException {
         network.load(createSnapshot(5));
 
-        network.copy.awaitWrite(createWriteAt("6"));
+        network.copy.catchUpWithWrite(createWriteAt("6"));
         assertNull(network.findReadableRevision());
         network.receive(createPulse(5));
         assertNull(network.findReadableRevision());
@@ -88,14 +88,14 @@ class NetworkCopyTest {
 
     @Test
     void aWriteDoesNotWaitWhileTheControllerAnswersReads() {
-        assertTimeout(AT_ONCE, () -> network.copy.awaitWrite(createWriteAt("6")));
+        assertTimeout(AT_ONCE, () -> network.copy.catchUpWithWrite(createWriteAt("6")));
     }
 
     @Test
     void aWriteWithoutARevisionReloadsTheNetwork() throws InterruptedException {
         network.load(createSnapshot(5));
 
-        network.copy.awaitWrite(new ApiResponse<>(200, Map.of()));
+        network.copy.catchUpWithWrite(new ApiResponse<>(200, Map.of()));
         assertNull(network.findReadableRevision());
 
         network.advance(Duration.ofSeconds(30));
@@ -107,7 +107,7 @@ class NetworkCopyTest {
     void anEventWithoutARevisionChangesNothing() throws InterruptedException {
         network.load(createSnapshot(5));
 
-        network.copy.awaitEvent(NatsMessage.builder().subject("event").build());
+        network.copy.catchUpWithEvent(NatsMessage.builder().subject("event").build());
 
         assertEquals(5, network.findReadableRevision());
     }
@@ -116,7 +116,7 @@ class NetworkCopyTest {
     void aRevisionOfAnEndedHistoryNoLongerCountsAfterTheNextPulse() throws InterruptedException {
         network.load(createSnapshot(5));
         network.natsClient.disconnect();
-        network.copy.awaitEvent(createEventAt("8", "3"));
+        network.copy.catchUpWithEvent(createEventAt("8", "3"));
         network.natsClient.reconnect();
         assertNull(network.findReadableRevision());
 
@@ -130,7 +130,7 @@ class NetworkCopyTest {
         network.load(createSnapshot(Long.MAX_VALUE));
         network.receive(createBatch(Long.MAX_VALUE, Long.MIN_VALUE));
 
-        assertTimeout(AT_ONCE, () -> network.copy.awaitWrite(createWriteAt("9223372036854775808")));
+        assertTimeout(AT_ONCE, () -> network.copy.catchUpWithWrite(createWriteAt("9223372036854775808")));
 
         assertEquals(Long.MIN_VALUE, network.findReadableRevision());
     }

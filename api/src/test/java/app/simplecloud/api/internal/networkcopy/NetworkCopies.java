@@ -15,6 +15,6 @@ public final class NetworkCopies {
     }
 
     public static NetworkContents createContents(NetworkState snapshot) {
-        return new NetworkContents("network", NetworkRows.from(snapshot));
+        return new NetworkContents("network", NetworkRows.createFrom(snapshot));
     }
 }

@@ -249,7 +249,7 @@ public class GroupApiImpl implements GroupApi {
     }
 
     private void makeWriteVisible(String id, ApiResponse<?> response) {
-        networkCopy.awaitWrite(response);
+        networkCopy.catchUpWithWrite(response);
         cache.invalidate(GroupCacheKeys.createIdKey(id));
         GroupCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }

@@ -1,9 +1,11 @@
 package app.simplecloud.api.internal.config;
 
 import app.simplecloud.api.group.DeploymentConfig;
+import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.group.ScalingConfig;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.server.ServerState;
 import app.simplecloud.api.web.models.ModelsDeploymentConfig;
 import app.simplecloud.api.web.models.ModelsScalingConfig;
 import app.simplecloud.api.web.models.ModelsSourceConfig;
@@ -30,7 +32,7 @@ import java.util.UUID;
 public final class StateColumnMapper {
 
     private static final Gson GSON = new Gson();
-    private static final TypeToken<Map<String, Object>> PROPERTIES = new TypeToken<>() {
+    private static final TypeToken<Map<String, Object>> PROPERTIES_TYPE = new TypeToken<>() {
     };
     // The controller writes only the fraction digits that a time needs.
     private static final DateTimeFormatter TIMESTAMP_FORMAT = new DateTimeFormatterBuilder()
@@ -52,6 +54,16 @@ public final class StateColumnMapper {
         return new UUID(bytes.getLong(), bytes.getLong()).toString();
     }
 
+    /** Fails for a type that this version does not know. The network is then read over HTTP. */
+    public static String requireKnownType(String type) {
+        return GroupServerType.valueOf(type).name();
+    }
+
+    /** Fails for a state that this version does not know, like {@link #requireKnownType}. */
+    public static ServerState mapServerState(String state) {
+        return ServerState.valueOf(state);
+    }
+
     public static String formatEpochMicros(long epochMicros) {
         return TIMESTAMP_FORMAT.format(Instant.EPOCH.plus(epochMicros, ChronoUnit.MICROS));
     }
@@ -61,7 +73,7 @@ public final class StateColumnMapper {
     }
 
     public static @Nullable Map<String, Object> mapProperties(ByteString json) {
-        return GSON.fromJson(json.toStringUtf8(), PROPERTIES);
+        return GSON.fromJson(json.toStringUtf8(), PROPERTIES_TYPE);
     }
 
     public static @Nullable DeploymentConfig mapDeployment(ByteString json) {

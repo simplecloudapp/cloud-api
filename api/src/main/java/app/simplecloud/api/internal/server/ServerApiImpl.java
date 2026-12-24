@@ -4,13 +4,13 @@ import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
+import app.simplecloud.api.internal.networkcopy.AnswerableFilters;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import app.simplecloud.api.internal.web.ApiErrors;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.internal.web.Identifiers;
-import app.simplecloud.api.internal.web.CollectionCopies;
-import app.simplecloud.api.internal.web.ListFilters;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerApi;
 import app.simplecloud.api.server.ServerQuery;
@@ -97,7 +97,7 @@ public class ServerApiImpl implements ServerApi {
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
         // The controller reads the name as a list filter, so unusual names can match other groups.
-        ServerReader reader = ListFilters.isLiteralFilter(groupName) ? selectReader() : cachedServerReader;
+        ServerReader reader = AnswerableFilters.isAnswerableText(groupName) ? selectReader() : cachedServerReader;
         return reader.findServerByNumericalId(groupName, numericalId);
     }
 
@@ -173,7 +173,7 @@ public class ServerApiImpl implements ServerApi {
     }
 
     private void makeWriteVisible(String id, ApiResponse<?> response) {
-        networkCopy.awaitWrite(response);
+        networkCopy.catchUpWithWrite(response);
         cache.invalidate(ServerCacheKeys.createIdKey(id));
         ServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }

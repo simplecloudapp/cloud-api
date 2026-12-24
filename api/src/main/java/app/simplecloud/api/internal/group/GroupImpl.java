@@ -110,8 +110,7 @@ public class GroupImpl implements Group {
     public GroupImpl(StateServerGroup row) {
         this.serverGroupId = StateColumnMapper.mapId(row.getId());
         this.name = row.getName();
-        // Fails for a type that this version does not know. The network is then read over HTTP.
-        this.type = GroupServerType.valueOf(row.getType()).name();
+        this.type = StateColumnMapper.requireKnownType(row.getType());
         this.minMemory = row.getMinMemory();
         this.maxMemory = row.getMaxMemory();
         this.maxPlayers = row.getMaxPlayers();

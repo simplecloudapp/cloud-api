@@ -29,7 +29,7 @@ public final class EventSubscriber {
     public Subscription subscribe(String action, String eventName, EventDataHandler handler) {
         return dispatcher.subscribe(subjectPrefix + action, message -> {
             try {
-                networkCopy.awaitEvent(message);
+                networkCopy.catchUpWithEvent(message);
                 handler.handle(message.getData());
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Error handling " + eventName, e);

@@ -37,7 +37,7 @@ final class NetworkCopyGroupReader implements GroupReader {
     public CompletableFuture<List<Group>> listGroups(GroupListRequest request) {
         List<Group> groups = new ArrayList<>();
         for (Group group : contents.getGroups()) {
-            if (isFull(groups, request)) {
+            if (hasReachedLimit(groups, request)) {
                 break;
             }
             if (matches(group, request)) {
@@ -53,7 +53,7 @@ final class NetworkCopyGroupReader implements GroupReader {
         return allowsType && allowsTag;
     }
 
-    private static boolean isFull(List<Group> groups, GroupListRequest request) {
+    private static boolean hasReachedLimit(List<Group> groups, GroupListRequest request) {
         return request.limit() != null && groups.size() >= request.limit();
     }
 }

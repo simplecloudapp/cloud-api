@@ -147,7 +147,7 @@ public class ServerImpl implements Server {
         this.minMemory = Math.toIntExact(row.getMinMemory());
         this.maxMemory = Math.toIntExact(row.getMaxMemory());
         this.maxPlayers = Math.toIntExact(row.getMaxPlayers());
-        this.state = ServerState.valueOf(row.getState());
+        this.state = StateColumnMapper.mapServerState(row.getState());
         this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
         this.group = group;
         this.persistentServer = persistentServer;
@@ -198,7 +198,6 @@ public class ServerImpl implements Server {
         return serverhostId;
     }
 
-    /** Like {@link #getServerhostId()}, but returns null instead of throwing. */
     @Nullable String getServerhostIdOrNull() {
         return serverhostId;
     }

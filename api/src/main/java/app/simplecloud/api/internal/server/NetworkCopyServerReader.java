@@ -1,8 +1,8 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.base.ServerBase;
+import app.simplecloud.api.internal.networkcopy.ListFilters;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
-import app.simplecloud.api.internal.web.ListFilters;
 import app.simplecloud.api.server.Server;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,12 +31,16 @@ final class NetworkCopyServerReader implements ServerReader {
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
         for (ServerImpl server : contents.getServers()) {
-            ServerBase base = findBase(server);
-            if (base != null && base.getName().equals(groupName) && server.getNumericalId() == numericalId) {
+            if (server.getNumericalId() == numericalId && hasBaseName(server, groupName)) {
                 return CompletableFuture.completedFuture(Optional.of(server));
             }
         }
         return CompletableFuture.completedFuture(Optional.empty());
+    }
+
+    private static boolean hasBaseName(Server server, String name) {
+        ServerBase base = findBase(server);
+        return base != null && base.getName().equals(name);
     }
 
     @Override

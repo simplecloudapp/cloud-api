@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class StateRowMappingTest {
 
     // Gson cannot read exceptions. A config that cannot be read shows as a missing value.
-    private static final ExclusionStrategy EXCEPTIONS = new ExclusionStrategy() {
+    private static final ExclusionStrategy SKIP_EXCEPTIONS = new ExclusionStrategy() {
         @Override
         public boolean shouldSkipField(FieldAttributes field) {
             return false;
@@ -42,10 +42,10 @@ class StateRowMappingTest {
             return Throwable.class.isAssignableFrom(type);
         }
     };
-    private static final Gson FIELDS = new GsonBuilder()
+    private static final Gson FIELD_GSON = new GsonBuilder()
             .serializeNulls()
             .setPrettyPrinting()
-            .setExclusionStrategies(EXCEPTIONS)
+            .setExclusionStrategies(SKIP_EXCEPTIONS)
             .create();
 
     private static final String DEPLOYMENT = """
@@ -65,7 +65,7 @@ class StateRowMappingTest {
     }
 
     @Test
-    void group() {
+    void mapsAGroup() {
         StateServerGroup row = StateServerGroup.newBuilder()
                 .setId(encodeId(createId(1)))
                 .setName("lobby")
@@ -97,7 +97,7 @@ class StateRowMappingTest {
     }
 
     @Test
-    void groupWithoutOptionalValues() {
+    void mapsAGroupWithoutOptionalValues() {
         String deployment = "{\"strategy\":\"\",\"hosts\":null}";
         String workflows = "{\"manual\":null,\"when\":null}";
         StateServerGroup row = StateServerGroup.newBuilder()
@@ -122,7 +122,7 @@ class StateRowMappingTest {
     }
 
     @Test
-    void persistentServer() {
+    void mapsAPersistentServer() {
         StatePersistentServer row = StatePersistentServer.newBuilder()
                 .setId(encodeId(createId(1)))
                 .setName("build")
@@ -152,7 +152,7 @@ class StateRowMappingTest {
     }
 
     @Test
-    void server() {
+    void mapsAServer() {
         StateServer row = StateServer.newBuilder()
                 .setId(encodeId(createId(1)))
                 .setServerGroupId(encodeId(createId(2)))
@@ -187,7 +187,7 @@ class StateRowMappingTest {
     }
 
     @Test
-    void serverThatHasNotReported() {
+    void mapsAServerThatHasNotReported() {
         StateServer row = StateRows.createServer(1, 4).setState("QUEUED").build();
         ModelsServerSummary response = JSON.getGson().fromJson("""
                 {"server_id":"%s","network_id":"network","numerical_id":4,"state":"QUEUED","min_memory":0,
@@ -211,6 +211,6 @@ class StateRowMappingTest {
     }
 
     private static void assertSameFields(Object expected, Object actual) {
-        assertEquals(FIELDS.toJson(expected), FIELDS.toJson(actual));
+        assertEquals(FIELD_GSON.toJson(expected), FIELD_GSON.toJson(actual));
     }
 }

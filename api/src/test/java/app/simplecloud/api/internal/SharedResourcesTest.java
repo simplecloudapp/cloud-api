@@ -300,15 +300,15 @@ class SharedResourcesTest {
         try (CloudApi api = CloudApi.create(brokerOptions)) {
             Connection broker = awaitBrokerConnection(api);
             Map<?, ?> dispatchers = brokerDispatchers(broker);
-            int networkCopyDispatchers = 1;
-            assertEquals(networkCopyDispatchers, dispatchers.size());
+            int networkCopyDispatcherCount = 1;
+            assertEquals(networkCopyDispatcherCount, dispatchers.size());
 
             listenForGroups(api, new ArrayBlockingQueue<>(1));
             listenForGroups(api, new ArrayBlockingQueue<>(1));
-            assertEquals(networkCopyDispatchers + 1, dispatchers.size());
+            assertEquals(networkCopyDispatcherCount + 1, dispatchers.size());
 
             api.event().server().onStarted(event -> {});
-            assertEquals(networkCopyDispatchers + 2, dispatchers.size());
+            assertEquals(networkCopyDispatcherCount + 2, dispatchers.size());
         }
     }
 

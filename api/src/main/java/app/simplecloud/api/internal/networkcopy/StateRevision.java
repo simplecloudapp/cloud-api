@@ -6,12 +6,12 @@ package app.simplecloud.api.internal.networkcopy;
  */
 record StateRevision(long historyId, long number) {
 
-    boolean isSameHistory(StateRevision other) {
+    boolean hasSameHistoryAs(StateRevision other) {
         return historyId == other.historyId;
     }
 
     boolean isAfter(StateRevision other) {
-        return isSameHistory(other) && Long.compareUnsigned(number, other.number) > 0;
+        return hasSameHistoryAs(other) && Long.compareUnsigned(number, other.number) > 0;
     }
 
     boolean includes(StateRevision other) {

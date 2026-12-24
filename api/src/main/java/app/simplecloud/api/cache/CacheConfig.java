@@ -20,8 +20,8 @@ import java.util.Map;
  * </ul>
  *
  * <p>The controller can switch on a network copy for a network. Servers, groups and persistent servers are then
- * read from that copy, also when this cache is disabled. The cache serves these reads only while the copy is not
- * up to date.
+ * read from that copy, also when this cache is disabled. The cache serves these reads only when the copy cannot
+ * answer them.
  *
  * <p>Default stale times by entity type (optimized for typical usage patterns):
  * <ul>

@@ -1,7 +1,7 @@
 package app.simplecloud.api.internal.persistentserver;
 
+import app.simplecloud.api.internal.networkcopy.ListFilters;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
-import app.simplecloud.api.internal.web.ListFilters;
 import app.simplecloud.api.persistentserver.PersistentServer;
 
 import java.util.ArrayList;
@@ -38,7 +38,7 @@ final class NetworkCopyPersistentServerReader implements PersistentServerReader 
     public CompletableFuture<List<PersistentServer>> listPersistentServers(PersistentServerListRequest request) {
         List<PersistentServer> persistentServers = new ArrayList<>();
         for (PersistentServer persistentServer : contents.getPersistentServers()) {
-            if (isFull(persistentServers, request)) {
+            if (hasReachedLimit(persistentServers, request)) {
                 break;
             }
             if (matches(persistentServer, request)) {
@@ -55,7 +55,10 @@ final class NetworkCopyPersistentServerReader implements PersistentServerReader 
                 && ListFilters.allowsAny(request.tags(), persistentServer.getTags());
     }
 
-    private static boolean isFull(List<PersistentServer> persistentServers, PersistentServerListRequest request) {
+    private static boolean hasReachedLimit(
+            List<PersistentServer> persistentServers,
+            PersistentServerListRequest request
+    ) {
         return request.limit() != null && persistentServers.size() >= request.limit();
     }
 }

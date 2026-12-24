@@ -27,7 +27,7 @@ final class SynchronizedNetwork implements AutoCloseable {
     final NetworkCopy copy;
     private final String subjectPrefix;
     private long nowNanos;
-    private int takenRequests;
+    private int takenRequestCount;
 
     SynchronizedNetwork() throws IOException {
         this("network");
@@ -102,7 +102,7 @@ final class SynchronizedNetwork implements AutoCloseable {
     /** Returns the reasons that the copy gave for its loads until now. */
     List<String> takeLoadReasons() throws InterruptedException {
         List<String> reasons = new ArrayList<>();
-        int loads = controller.getRequestCount() - takenRequests;
+        int loads = controller.getRequestCount() - takenRequestCount;
         for (int i = 0; i < loads; i++) {
             reasons.add(takeLoad().getHeader("X-SC-State-Load-Reason"));
         }
@@ -110,7 +110,7 @@ final class SynchronizedNetwork implements AutoCloseable {
     }
 
     RecordedRequest takeLoad() throws InterruptedException {
-        takenRequests++;
+        takenRequestCount++;
         return controller.takeRequest();
     }
 

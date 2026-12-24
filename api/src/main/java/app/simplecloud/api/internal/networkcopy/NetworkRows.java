@@ -23,7 +23,7 @@ record NetworkRows(
         Map<ByteString, StateServerMetrics> metrics
 ) {
 
-    static NetworkRows from(NetworkState snapshot) {
+    static NetworkRows createFrom(NetworkState snapshot) {
         return new NetworkRows(
                 new StateRevision(snapshot.getHistoryId(), snapshot.getRevision()),
                 indexServers(snapshot.getServersList()),
@@ -33,7 +33,7 @@ record NetworkRows(
         );
     }
 
-    NetworkRows withBatch(StateBatch batch) {
+    NetworkRows createWithBatch(StateBatch batch) {
         return new NetworkRows(
                 new StateRevision(batch.getHistoryId(), batch.getRevision()),
                 applyChanges(servers, indexServers(batch.getServersList()), batch.getDeletedServerIdsList()),
@@ -47,8 +47,13 @@ record NetworkRows(
         );
     }
 
-    NetworkRows withMetrics(List<StateServerMetrics> newMetrics) {
+    NetworkRows createWithMetrics(List<StateServerMetrics> newMetrics) {
         return new NetworkRows(revision, servers, groups, persistentServers, indexMetrics(newMetrics));
+    }
+
+    /** The controller leaves out servers that have not reported lately. They count as empty. */
+    StateServerMetrics getMetrics(StateServer server) {
+        return metrics.getOrDefault(server.getId(), StateServerMetrics.getDefaultInstance());
     }
 
     /** The controller computes the same value from its database. */

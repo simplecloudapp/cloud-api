@@ -216,7 +216,7 @@ public class PersistentServerApiImpl implements PersistentServerApi {
     }
 
     private void makeWriteVisible(String id, ApiResponse<?> response) {
-        networkCopy.awaitWrite(response);
+        networkCopy.catchUpWithWrite(response);
         cache.invalidate(PersistentServerCacheKeys.createIdKey(id));
         PersistentServerCacheKeys.OUTDATED_BY_CHANGE.forEach(cache::invalidateAll);
     }

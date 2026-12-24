@@ -54,7 +54,7 @@ class NetworkCopyIntegrationTest {
     private static final String LOBBY = createId(1);
     private static final String LOBBY_1 = createId(2);
     private static final String BUILD = createId(3);
-    private static final ByteString RED = ByteString.copyFromUtf8("{\"color\":\"red\"}");
+    private static final ByteString RED_PROPERTIES = ByteString.copyFromUtf8("{\"color\":\"red\"}");
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private NatsServerProcess broker;
@@ -82,6 +82,7 @@ class NetworkCopyIntegrationTest {
                 .networkSecret("secret")
                 .build());
         awaitCopy();
+        forgetStartupRequests();
     }
 
     @AfterEach
@@ -126,7 +127,10 @@ class NetworkCopyIntegrationTest {
                 .thenCompose(written -> cloudApi.group().getGroupById(LOBBY))
                 .thenApply(lobby -> lobby.getProperties().get("color"));
 
-        assertReadsRedAfter(createBatch(5, 6).addServerGroups(createGroup(1, "lobby").setPropertiesJson(RED)), readAfterWrite);
+        assertReadsRedAfter(
+                createBatch(5, 6).addServerGroups(createGroup(1, "lobby").setPropertiesJson(RED_PROPERTIES)),
+                readAfterWrite
+        );
     }
 
     @Test
@@ -136,7 +140,10 @@ class NetworkCopyIntegrationTest {
                 .thenCompose(written -> cloudApi.server().getServerById(LOBBY_1))
                 .thenApply(server -> server.getProperties().get("color"));
 
-        assertReadsRedAfter(createBatch(5, 6).addServers(createServer(2, 1).setPropertiesJson(RED)), readAfterWrite);
+        assertReadsRedAfter(
+                createBatch(5, 6).addServers(createServer(2, 1).setPropertiesJson(RED_PROPERTIES)),
+                readAfterWrite
+        );
     }
 
     @Test
@@ -147,7 +154,8 @@ class NetworkCopyIntegrationTest {
                 .thenApply(build -> build.getProperties().get("color"));
 
         assertReadsRedAfter(
-                createBatch(5, 6).addPersistentServers(createPersistentServer(3, "build").setPropertiesJson(RED)),
+                createBatch(5, 6)
+                        .addPersistentServers(createPersistentServer(3, "build").setPropertiesJson(RED_PROPERTIES)),
                 readAfterWrite
         );
     }
@@ -164,7 +172,7 @@ class NetworkCopyIntegrationTest {
     void eventHandlersReadWhatTheEventAnnounces() throws Exception {
         BlockingQueue<String> names = new LinkedBlockingQueue<>();
         cloudApi.event().group().onUpdated(event -> names.add(cloudApi.group().getGroupById(LOBBY).join().getName()));
-        awaitSubscriptions();
+        giveSubscriptionsTime();
 
         ServerGroupUpdatedEvent event = ServerGroupUpdatedEvent.newBuilder().setServerGroupId(LOBBY).build();
         publish("event.group.updated", event, createRevisionHeaders("6"));
@@ -200,6 +208,9 @@ class NetworkCopyIntegrationTest {
             publish("state.v1.pulse", createPulse(5).build(), null);
             Thread.sleep(50);
         }
+    }
+
+    private void forgetStartupRequests() {
         cloudApi.cache().clear();
         requests.clear();
     }
@@ -210,7 +221,7 @@ class NetworkCopyIntegrationTest {
     }
 
     /** The client subscribes on its own connection, so the broker can still miss the subscription. */
-    private void awaitSubscriptions() throws InterruptedException {
+    private void giveSubscriptionsTime() throws InterruptedException {
         Thread.sleep(200);
     }
 

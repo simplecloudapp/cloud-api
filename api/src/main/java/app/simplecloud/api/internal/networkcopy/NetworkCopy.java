@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.networkcopy;
 
 import app.simplecloud.api.internal.nats.NatsClient;
+import app.simplecloud.api.internal.nats.NatsSession;
 import app.simplecloud.api.web.ApiResponse;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.nats.client.Message;
@@ -22,8 +23,8 @@ public final class NetworkCopy {
 
     private @Nullable NetworkContents contents;
     private @Nullable NetworkCopyConfirmation confirmation;
-    // Why there are no contents.
-    private LoadReason loadReason = LoadReason.START;
+    // The controller logs it with the next load.
+    private LoadReason nextLoadReason = LoadReason.START;
     // The newest revision that a write or an event named. The copy must not answer before it has it.
     private @Nullable StateRevision requiredRevision;
 
@@ -38,30 +39,36 @@ public final class NetworkCopy {
 
     /** Returns null when the copy is off or may be outdated. The caller then asks the controller. */
     public synchronized @Nullable NetworkContents findReadableContents() {
-        if (contents == null || confirmation == null) {
+        if (contents == null) {
+            return null;
+        }
+        // A batch can bring contents back that a write has just discarded.
+        if (confirmation == null) {
             return null;
         }
         if (requiredRevision != null && !contents.getRevision().includes(requiredRevision)) {
             return null;
         }
-        if (!confirmation.allowsReads(natsClient.findSession(), ticker.read())) {
-            return null;
-        }
-        return contents;
+        NatsSession currentSession = natsClient.findSession();
+        return confirmation.allowsReads(currentSession, ticker.read()) ? contents : null;
     }
 
-    /** Waits until the copy shows the write, so that callers read what they wrote. */
-    public void awaitWrite(ApiResponse<?> response) {
+    /**
+     * Waits a few seconds for the write, so that callers read what they wrote. If it takes longer, the controller
+     * answers reads until the copy has it.
+     */
+    public void catchUpWithWrite(ApiResponse<?> response) {
         StateRevision revision = RevisionHeaders.read(response);
         if (revision == null) {
+            // The copy cannot tell when it has this write.
             discard(LoadReason.WRITE_WITHOUT_REVISION);
             return;
         }
         catchUpWith(revision);
     }
 
-    /** Waits until the copy shows the event, so that its handlers read what it announces. */
-    public void awaitEvent(Message event) {
+    /** Waits like {@link #catchUpWithWrite}, so that the handlers of the event read what it announces. */
+    public void catchUpWithEvent(Message event) {
         StateRevision revision = RevisionHeaders.read(event);
         if (revision != null) {
             catchUpWith(revision);
@@ -70,13 +77,14 @@ public final class NetworkCopy {
 
     private synchronized void catchUpWith(StateRevision revision) {
         waitForRevision(revision);
+        // Only after the wait, so that other reads can use the copy meanwhile.
         requireRevision(revision);
     }
 
-    /** Other reads can use the copy during the wait. */
     private void waitForRevision(StateRevision revision) {
+        // Not the ticker, because threads sleep in real time.
         long deadline = System.nanoTime() + LONGEST_WAIT.toNanos();
-        while (isReadableButMisses(revision) && System.nanoTime() < deadline) {
+        while (isBehind(revision) && System.nanoTime() < deadline) {
             try {
                 TimeUnit.NANOSECONDS.timedWait(this, deadline - System.nanoTime());
             } catch (InterruptedException e) {
@@ -86,7 +94,8 @@ public final class NetworkCopy {
         }
     }
 
-    private boolean isReadableButMisses(StateRevision revision) {
+    /** An unreadable copy is not behind. The controller answers instead, so nobody needs to wait. */
+    private boolean isBehind(StateRevision revision) {
         NetworkContents readable = findReadableContents();
         return readable != null && !readable.getRevision().includes(revision);
     }
@@ -101,32 +110,35 @@ public final class NetworkCopy {
         return contents == null ? null : contents.getRows();
     }
 
-    synchronized LoadReason getLoadReason() {
-        return loadReason;
+    synchronized LoadReason getNextLoadReason() {
+        return nextLoadReason;
     }
 
-    synchronized void replaceContents(NetworkContents newContents) {
+    synchronized void storeConfirmedContents(
+            NetworkContents newContents,
+            NetworkCopyConfirmation newConfirmation
+    ) {
+        confirmation = newConfirmation;
+        // The controller just named the current history, so a revision of another one is outdated.
+        if (requiredRevision != null && !requiredRevision.hasSameHistoryAs(newContents.getRevision())) {
+            requiredRevision = null;
+        }
+        storeContents(newContents);
+    }
+
+    synchronized void storeContents(NetworkContents newContents) {
         contents = newContents;
         notifyAll();
     }
 
-    synchronized void confirm(NetworkContents newContents, NetworkCopyConfirmation newConfirmation) {
-        confirmation = newConfirmation;
-        // The controller just named the current history, so a revision of another one is outdated.
-        if (requiredRevision != null && !requiredRevision.isSameHistory(newContents.getRevision())) {
-            requiredRevision = null;
-        }
-        replaceContents(newContents);
-    }
-
-    synchronized void discard(LoadReason reason) {
+    synchronized void discard(LoadReason reasonToLoad) {
         if (contents == null) {
-            // The first reason is why the network must be loaded.
+            // The first reason counts.
             return;
         }
         contents = null;
         confirmation = null;
-        loadReason = reason;
+        nextLoadReason = reasonToLoad;
         notifyAll();
     }
 }

@@ -9,7 +9,7 @@ import java.time.Duration;
 /** The controller's last word that the copy is right, and whether it may answer reads. */
 record NetworkCopyConfirmation(@Nullable NatsSession session, StateCopyMode mode, long confirmedAtNanos) {
 
-    // Three pulses. Without one, the controller or the broker may be gone.
+    // Three pulses. If all of them are missing, the controller or the broker may be gone.
     private static final Duration VALID_FOR = Duration.ofSeconds(15);
 
     /** Changes that were sent between two NATS sessions are lost, so a confirmation counts only for its own. */
