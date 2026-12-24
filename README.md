@@ -75,7 +75,7 @@ compileOnly 'app.simplecloud.api:api:VERSION'
 </dependencies>
 ```
 
-#### Updating properties and configurations in 0.1.0-platform.65
+#### Updating properties and configurations in 0.1.0-platform.66
 
 Maps, tag lists and lists of servers, groups and persistent servers returned by the Java API
 are read-only, including the maps and lists inside properties.
@@ -105,7 +105,7 @@ if (scaling != null) {
 }
 ```
 
-#### Filters and the Controller URL in 0.1.0-platform.65
+#### Filters and the Controller URL in 0.1.0-platform.66
 
 Pass each filter value separately, so `filterByServerGroupName("lobby", "bedwars")` instead of
 `filterByServerGroupName("lobby,bedwars")`. These filters fail the returned future with
