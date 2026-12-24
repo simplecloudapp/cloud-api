@@ -85,6 +85,8 @@ class NatsConnectionManagerTest {
         awaitConnected();
 
         interruptConnection();
+        // jnats can lose what is sent after the connection breaks and before it tries to reconnect.
+        closeNextConnectionAtOnce();
         publish("during the interruption");
         broker.start();
 
