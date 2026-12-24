@@ -6,7 +6,7 @@ plugins {
 }
 
 val shade = configurations.create("shade")
-val minecraftVersions = listOf("26.2", "26.3")
+val minecraftVersions = listOf("26.2", "26.3", "26.4", "26.4.1")
 
 dependencies {
     implementation(libs.neoforge)
