@@ -141,8 +141,7 @@ public class ServerQuery {
     /**
      * Filter by one or more server group names. A server matches the name of its group or of the persistent server it
      * was started from, exactly.
-     * Each name must be nonblank and contain no comma or NUL (U+0000). Whitespace and control characters
-     * are invalid at either end.
+     * No name may be blank, contain a comma or have spaces around it.
      *
      * <p>Pass each name separately, for example {@code filterByServerGroupName("lobby", "bedwars")}.
      * A single {@code "lobby,bedwars"} filter fails with {@code INVALID_REQUEST} even when using HTTP.
@@ -166,8 +165,7 @@ public class ServerQuery {
 
     /**
      * Filter by one or more server group tags (matches if any tag matches).
-     * Each tag must be nonblank and contain no comma or NUL (U+0000). Whitespace and control characters
-     * are invalid at either end.
+     * No tag may be blank, contain a comma or have spaces around it.
      *
      * @param tags the tags to filter by
      * @return this query for chaining

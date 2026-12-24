@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.persistentserver;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryCache;
@@ -106,18 +107,23 @@ public class PersistentServerApiImpl implements PersistentServerApi {
 
     @Override
     public CompletableFuture<Optional<PersistentServer>> findPersistentServerByName(String name) {
-        // An invalid name or filter fails the future, not the call.
-        return CompletableFuture.completedFuture(name)
-                .thenApply(requestedName -> FilterChecks.requireName("persistent server name", requestedName))
-                .thenCompose(validName -> selectReader())
-                .thenCompose(reader -> reader.findPersistentServerByName(name));
+        try {
+            FilterChecks.checkName("persistent server name", name);
+        } catch (CloudApiException invalidName) {
+            return CompletableFuture.failedFuture(invalidName);
+        }
+        return selectReader().thenCompose(reader -> reader.findPersistentServerByName(name));
     }
 
     @Override
     public CompletableFuture<List<PersistentServer>> getAllPersistentServers(@Nullable PersistentServerQuery query) {
-        return CompletableFuture.completedFuture(query)
-                .thenApply(PersistentServerListRequest::capture)
-                .thenCompose(this::listPersistentServers);
+        PersistentServerListRequest request;
+        try {
+            request = PersistentServerListRequest.capture(query);
+        } catch (CloudApiException invalidFilter) {
+            return CompletableFuture.failedFuture(invalidFilter);
+        }
+        return listPersistentServers(request);
     }
 
     private CompletableFuture<List<PersistentServer>> listPersistentServers(PersistentServerListRequest request) {

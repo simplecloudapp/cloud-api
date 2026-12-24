@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
+import app.simplecloud.api.internal.nats.FakeNatsClient;
 import app.simplecloud.api.web.ApiResponse;
 import io.nats.client.Message;
 import io.nats.client.impl.Headers;
@@ -12,12 +13,15 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createBatch;
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createPulse;
 import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.createSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,6 +105,27 @@ class NetworkCopyTest {
         network.advance(Duration.ofSeconds(30));
         network.load(createSnapshot(6));
         assertEquals(List.of("start", "no-revision"), network.takeLoadReasons());
+    }
+
+    @Test
+    void aBatchThatIsStoredAfterADiscardIsNotReadableBeforeTheNextPulse() throws InterruptedException {
+        network.load(createSnapshot(5));
+        network.copy.catchUpWithWrite(new ApiResponse<>(200, Map.of()));
+
+        network.copy.storeContents(NetworkCopies.createContents(createSnapshot(6).build()));
+
+        assertNull(network.findReadableRevision());
+    }
+
+    @Test
+    void theFirstReadsDoNotContinueOnTheThreadThatLoads() throws Exception {
+        NetworkCopy startingCopy = new NetworkCopy(FakeNatsClient.withoutRequests());
+        CompletableFuture<Thread> reader = startingCopy.findContentsAfterStart()
+                .thenApply(contents -> Thread.currentThread());
+
+        startingCopy.finishStart();
+
+        assertNotSame(Thread.currentThread(), reader.get(1, TimeUnit.SECONDS));
     }
 
     @Test

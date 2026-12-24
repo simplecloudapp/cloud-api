@@ -21,7 +21,7 @@ record GroupListRequest(
     GroupListRequest {
         FilterChecks.checkKnown("group type", type, GroupServerType.UNKNOWN_SERVER);
         if (tag != null) {
-            FilterChecks.requireName("group tag", tag);
+            FilterChecks.checkName("group tag", tag);
         }
         FilterChecks.checkLimit(limit);
     }

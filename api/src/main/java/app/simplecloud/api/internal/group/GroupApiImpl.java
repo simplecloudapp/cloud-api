@@ -1,5 +1,6 @@
 package app.simplecloud.api.internal.group;
 
+import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import app.simplecloud.api.cache.QueryCache;
@@ -109,18 +110,23 @@ public class GroupApiImpl implements GroupApi {
 
     @Override
     public CompletableFuture<Optional<Group>> findGroupByName(String name) {
-        // An invalid name or filter fails the future, not the call.
-        return CompletableFuture.completedFuture(name)
-                .thenApply(requestedName -> FilterChecks.requireName("group name", requestedName))
-                .thenCompose(validName -> selectReader())
-                .thenCompose(reader -> reader.findGroupByName(name));
+        try {
+            FilterChecks.checkName("group name", name);
+        } catch (CloudApiException invalidName) {
+            return CompletableFuture.failedFuture(invalidName);
+        }
+        return selectReader().thenCompose(reader -> reader.findGroupByName(name));
     }
 
     @Override
     public CompletableFuture<List<Group>> getAllGroups(@Nullable GroupQuery query) {
-        return CompletableFuture.completedFuture(query)
-                .thenApply(GroupListRequest::capture)
-                .thenCompose(this::listGroups);
+        GroupListRequest request;
+        try {
+            request = GroupListRequest.capture(query);
+        } catch (CloudApiException invalidFilter) {
+            return CompletableFuture.failedFuture(invalidFilter);
+        }
+        return listGroups(request);
     }
 
     private CompletableFuture<List<Group>> listGroups(GroupListRequest request) {

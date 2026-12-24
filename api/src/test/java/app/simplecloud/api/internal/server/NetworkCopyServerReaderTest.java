@@ -70,6 +70,11 @@ class NetworkCopyServerReaderTest {
         );
     }
 
+    @Test
+    void returnsReadOnlyListsLikeTheHttpReader() {
+        assertThrows(UnsupportedOperationException.class, () -> reader.listServers(ServerListRequest.capture(null)).join().clear());
+    }
+
     private static Arguments createCase(String name, ServerQuery query, int... expectedIds) {
         List<String> ids = IntStream.of(expectedIds).mapToObj(StateRows::createId).toList();
         return Arguments.of(name, query, ids);

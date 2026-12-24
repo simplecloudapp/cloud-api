@@ -15,7 +15,7 @@ import java.util.concurrent.CompletableFuture;
  * Unlike servers spawned from a group, persistent servers don't have scaling or deployment
  * configuration - they are single instances that run on a specific host.
  *
- * <p>Reads can come from a network copy, see {@link app.simplecloud.api.cache.CacheConfig}.
+ * <p>Reads can come from a network copy, see {@link app.simplecloud.api.CloudApi}.
  */
 public interface PersistentServerApi {
 
@@ -38,8 +38,8 @@ public interface PersistentServerApi {
 
     /**
      * Retrieves a persistent server by its name.
-     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * A name that is blank, contains a comma or has spaces around it fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or fails with a
@@ -49,8 +49,8 @@ public interface PersistentServerApi {
 
     /**
      * Finds a persistent server by its name.
-     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * A name that is blank, contains a comma or has spaces around it fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the persistent server
      * @return a CompletableFuture that completes with the persistent server, or an empty Optional if it does not exist

@@ -101,7 +101,7 @@ public final class NetworkCopySynchronizer implements AutoCloseable {
         }
     }
 
-    private synchronized void loadUnlessPulseWasFaster() throws IOException {
+    private synchronized void loadUnlessPulseWasFaster() throws IOException, InterruptedException {
         if (lastLoadAtNanos == null) {
             load();
         }
@@ -223,7 +223,7 @@ public final class NetworkCopySynchronizer implements AutoCloseable {
         Thread.sleep(ThreadLocalRandom.current().nextLong(longestLoadDelay.toMillis() + 1));
     }
 
-    private void load() throws IOException {
+    private void load() throws IOException, InterruptedException {
         lastLoadAtNanos = ticker.read();
         // Read before the load. If the connection breaks meanwhile, batches can be missing.
         NatsSession session = natsClient.findSession();

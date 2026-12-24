@@ -93,25 +93,34 @@ public class ServerApiImpl implements ServerApi {
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        // An invalid name or filter fails the future, not the call.
-        return CompletableFuture.completedFuture(groupName)
-                .thenApply(name -> FilterChecks.requireName("group name", name))
-                .thenCompose(validName -> selectReader())
-                .thenCompose(reader -> reader.findServerByNumericalId(groupName, numericalId));
+        try {
+            FilterChecks.checkName("group name", groupName);
+        } catch (CloudApiException invalidName) {
+            return CompletableFuture.failedFuture(invalidName);
+        }
+        return selectReader().thenCompose(reader -> reader.findServerByNumericalId(groupName, numericalId));
     }
 
     @Override
     public CompletableFuture<List<Server>> getServersByGroup(String groupName) {
-        return CompletableFuture.completedFuture(groupName)
-                .thenApply(ServerListRequest::createForGroup)
-                .thenCompose(this::listServers);
+        ServerListRequest request;
+        try {
+            request = ServerListRequest.createForGroup(groupName);
+        } catch (CloudApiException invalidName) {
+            return CompletableFuture.failedFuture(invalidName);
+        }
+        return listServers(request);
     }
 
     @Override
     public CompletableFuture<List<Server>> getAllServers(@Nullable ServerQuery query) {
-        return CompletableFuture.completedFuture(query)
-                .thenApply(ServerListRequest::capture)
-                .thenCompose(this::listServersAndWarnIfEmpty);
+        ServerListRequest request;
+        try {
+            request = ServerListRequest.capture(query);
+        } catch (CloudApiException invalidFilter) {
+            return CompletableFuture.failedFuture(invalidFilter);
+        }
+        return listServersAndWarnIfEmpty(request);
     }
 
     private CompletableFuture<List<Server>> listServersAndWarnIfEmpty(ServerListRequest request) {

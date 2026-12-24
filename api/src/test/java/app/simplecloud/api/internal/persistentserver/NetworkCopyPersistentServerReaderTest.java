@@ -48,6 +48,11 @@ class NetworkCopyPersistentServerReaderTest {
     }
 
     @Test
+    void returnsReadOnlyListsLikeTheHttpReader() {
+        assertThrows(UnsupportedOperationException.class, () -> reader.listPersistentServers(PersistentServerListRequest.capture(null)).join().clear());
+    }
+
+    @Test
     void findsPersistentServers() {
         assertEquals("old", reader.findPersistentServerById(createId(1)).join().orElseThrow().getName());
         PersistentServer named = reader.findPersistentServerByName("new").join().orElseThrow();

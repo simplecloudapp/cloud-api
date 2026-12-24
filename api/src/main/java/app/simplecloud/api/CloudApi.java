@@ -19,8 +19,21 @@ import app.simplecloud.api.server.ServerApi;
  * that load the API from the SimpleCloud platform plugin share them, and a plugin that bundles its own copy
  * of the API does not. The shared connections stay open until the last instance that uses them is closed.
  *
- * <p>The maps and tag lists that the API returns are read-only, and so are the maps and lists in them. To change a
- * property, use the methods that update properties.
+ * <p>The maps, tag lists and lists of servers, groups and persistent servers that the API returns are read-only. So
+ * are the maps and lists inside properties. To change a property, use the methods that update properties.
+ *
+ * <p>The controller can switch on a network copy for a network. Servers, groups and persistent servers are then
+ * read from a copy in memory, also when the cache is disabled. With the network copy:
+ * <ul>
+ *   <li>In the first 3 seconds after the start, a read can wait for the copy. If it does not come, the controller
+ *       answers.</li>
+ *   <li>Reads can complete on the calling thread.</li>
+ *   <li>Player counts, CPU and memory usage are refreshed every 5 seconds.</li>
+ *   <li>A write completes when the copy has it, or after 3 seconds. Waiting for a write in an event handler delays
+ *       later events.</li>
+ *   <li>The handler of a server, group or persistent server event runs when the copy has the change, or after 3
+ *       seconds.</li>
+ * </ul>
  *
  * <p>The API runs on daemon threads only, so an open instance does not keep a program running. A program that
  * only waits for events must stay alive itself, for example by waiting in its main method.
@@ -140,7 +153,7 @@ public interface CloudApi extends AutoCloseable {
      * Returns the query cache for manual cache operations.
      *
      * <p>Invalidating entries does not change the network copy, and the statistics do not count reads from it,
-     * see {@link app.simplecloud.api.cache.CacheConfig}.
+     * see {@link CloudApi}.
      *
      * <p>Use this for manual invalidation or to inspect cache state:
      * <pre>{@code

@@ -216,7 +216,7 @@ public class CloudApiOptions {
         }
 
         /**
-         * Disables the cache. It does not disable the network copy, see {@link CacheConfig}.
+         * Disables the cache. It does not disable the network copy, see {@link CloudApi}.
          * Shorthand for {@code cache(CacheConfig.DISABLED)}.
          *
          * @return this builder

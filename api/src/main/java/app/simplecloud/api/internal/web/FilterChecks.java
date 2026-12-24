@@ -11,7 +11,7 @@ import java.util.Objects;
  * controller would split a text at commas, trim it and ignore a blank one, and so answer another question than the
  * caller asked. A filter that is null is not set, so it is valid.
  *
- * <p>Run the checks within a future, so that an invalid filter fails the future of the caller.</p>
+ * <p>The public methods return the rejection as a failed future.</p>
  */
 public final class FilterChecks {
 
@@ -24,43 +24,24 @@ public final class FilterChecks {
         if (names == null) {
             return;
         }
-        checkNoNulls(kind, names);
         for (String name : names) {
-            if (name.contains(",")) {
-                throw ApiErrors.createInvalidRequest(
-                        kind + " \"" + name + "\" contains a comma; pass several " + kind + "s as separate values"
-                );
-            }
-            requireName(kind, name);
+            checkName(kind, name);
         }
     }
 
-    /** Returns the name. Unlike a filter, it must be set. */
-    public static String requireName(String kind, @Nullable String name) {
+    /** Unlike the filters, the name must be set. */
+    public static void checkName(String kind, @Nullable String name) {
         if (name == null || name.isBlank()) {
             throw ApiErrors.createInvalidRequest(kind + " must not be blank");
         }
         if (name.contains(",")) {
-            throw ApiErrors.createInvalidRequest(kind + " \"" + name + "\" contains a comma");
-        }
-        if (name.indexOf('\0') >= 0) {
-            throw ApiErrors.createInvalidRequest(kind + " must not contain NUL (U+0000)");
-        }
-        int first = name.codePointAt(0);
-        int last = name.codePointBefore(name.length());
-        if (isSpaceOrControl(first) || isSpaceOrControl(last)) {
             throw ApiErrors.createInvalidRequest(
-                    kind + " \"" + name + "\" starts or ends with whitespace or a control character"
+                    kind + " \"" + name + "\" contains a comma; pass several values separately"
             );
         }
-        return name;
-    }
-
-    // isWhitespace() leaves out the no-break spaces, which isSpaceChar() has, and U+0085, which isISOControl() has.
-    private static boolean isSpaceOrControl(int codePoint) {
-        return Character.isWhitespace(codePoint)
-                || Character.isSpaceChar(codePoint)
-                || Character.isISOControl(codePoint);
+        if (!name.equals(name.strip())) {
+            throw ApiErrors.createInvalidRequest(kind + " \"" + name + "\" has spaces around it");
+        }
     }
 
     public static void checkIds(String kind, @Nullable List<String> ids) {

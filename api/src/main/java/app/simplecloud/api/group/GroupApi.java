@@ -14,7 +14,7 @@ import java.util.concurrent.CompletableFuture;
  * <p>Server groups define templates for server instances, including memory limits,
  * scaling configuration, deployment strategy, and source configuration.
  *
- * <p>Reads can come from a network copy, see {@link app.simplecloud.api.cache.CacheConfig}.
+ * <p>Reads can come from a network copy, see {@link app.simplecloud.api.CloudApi}.
  */
 public interface GroupApi {
 
@@ -63,8 +63,8 @@ public interface GroupApi {
 
     /**
      * Retrieves a server group by its name.
-     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * A name that is blank, contains a comma or has spaces around it fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or fails with a
@@ -74,8 +74,8 @@ public interface GroupApi {
 
     /**
      * Finds a server group by its name.
-     * A blank name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * A name that is blank, contains a comma or has spaces around it fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param name the name of the server group
      * @return a CompletableFuture that completes with the group, or an empty Optional if it does not exist

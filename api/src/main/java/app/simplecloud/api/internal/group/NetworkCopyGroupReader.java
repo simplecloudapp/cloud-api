@@ -4,6 +4,7 @@ import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -44,7 +45,7 @@ final class NetworkCopyGroupReader implements GroupReader {
                 groups.add(group);
             }
         }
-        return CompletableFuture.completedFuture(groups);
+        return CompletableFuture.completedFuture(Collections.unmodifiableList(groups));
     }
 
     private static boolean matches(Group group, GroupListRequest request) {

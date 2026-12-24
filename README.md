@@ -77,7 +77,8 @@ compileOnly 'app.simplecloud.api:api:VERSION'
 
 #### Updating properties and configurations in 0.1.0-platform.65
 
-Maps and tag lists returned by the Java API are read-only, including nested maps and lists.
+Maps, tag lists and lists of servers, groups and persistent servers returned by the Java API
+are read-only, including the maps and lists inside properties.
 Editing them throws `UnsupportedOperationException`. To save a change, send just the keys you
 want to update.
 

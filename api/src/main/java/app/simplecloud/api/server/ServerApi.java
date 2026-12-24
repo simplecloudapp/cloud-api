@@ -13,7 +13,7 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Provides methods to query running servers and stop/update server instances.
  *
- * <p>Reads can come from a network copy, see {@link app.simplecloud.api.cache.CacheConfig}.
+ * <p>Reads can come from a network copy, see {@link app.simplecloud.api.CloudApi}.
  */
 public interface ServerApi {
 
@@ -36,8 +36,8 @@ public interface ServerApi {
 
     /**
      * Retrieves a server by its numerical ID.
-     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * A group name that is blank, contains a comma or has spaces around it fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -48,8 +48,8 @@ public interface ServerApi {
 
     /**
      * Finds a server by its numerical ID.
-     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * A group name that is blank, contains a comma or has spaces around it fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @param numericalId the numerical server ID
@@ -59,8 +59,8 @@ public interface ServerApi {
 
     /**
      * Retrieves all servers belonging to a specific group.
-     * A blank group name, a comma or NUL (U+0000) anywhere, or whitespace or a control character at either end
-     * fails the future with {@link CloudApiException.Reason#INVALID_REQUEST}.
+     * A group name that is blank, contains a comma or has spaces around it fails the future with
+     * {@link CloudApiException.Reason#INVALID_REQUEST}.
      *
      * @param groupName the name of the server group
      * @return a CompletableFuture that completes with a list of servers in the specified group

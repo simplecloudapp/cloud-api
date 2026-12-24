@@ -35,6 +35,11 @@ class NetworkCopyGroupReaderTest {
     }
 
     @Test
+    void returnsReadOnlyListsLikeTheHttpReader() {
+        assertThrows(UnsupportedOperationException.class, () -> reader.listGroups(GroupListRequest.capture(null)).join().clear());
+    }
+
+    @Test
     void findsGroups() {
         assertEquals("old", reader.findGroupById(createId(2)).join().orElseThrow().getName());
         assertEquals(createId(3), reader.findGroupByName("new").join().orElseThrow().getServerGroupId());

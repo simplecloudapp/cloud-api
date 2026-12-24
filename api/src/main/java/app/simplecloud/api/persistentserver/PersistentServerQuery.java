@@ -30,8 +30,7 @@ public class PersistentServerQuery {
 
     /**
      * Filter by one or more tags (matches if any tag matches).
-     * Each tag must be nonblank and contain no comma or NUL (U+0000). Whitespace and control characters
-     * are invalid at either end.
+     * No tag may be blank, contain a comma or have spaces around it.
      *
      * @param tags the tags to filter by
      * @return this query for chaining
