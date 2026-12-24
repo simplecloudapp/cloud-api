@@ -1,5 +1,7 @@
 package app.simplecloud.api.internal.nats;
 
+import app.simplecloud.api.internal.CloudApiVersion;
+import app.simplecloud.api.runtime.SimpleCloudRuntime;
 import io.nats.client.Connection;
 import io.nats.client.Nats;
 import io.nats.client.Options;
@@ -45,6 +47,7 @@ final class NatsConnector {
         return Options.builder()
                 .server(natsUrl)
                 .userInfo(networkId, networkSecret)
+                .connectionName(createConnectionName())
                 .inboxPrefix(networkId + "._INBOX")
                 .maxReconnects(-1)
                 .errorListener(errorListener)
@@ -55,6 +58,11 @@ final class NatsConnector {
                 .pingInterval(PING_INTERVAL)
                 .socketReadTimeoutMillis((int) READ_TIMEOUT.toMillis())
                 .build();
+    }
+
+    /** The controller reads the version from this name and saves it with the server. */
+    private static String createConnectionName() {
+        return "cloud-api/" + CloudApiVersion.CURRENT + "/" + SimpleCloudRuntime.serverId();
     }
 
     /** Stops the threads that the connections shared. jnats does not shut down executors it is given. */
