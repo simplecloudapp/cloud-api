@@ -112,32 +112,15 @@ val prepareGeneratedSources = tasks.register("prepareGeneratedSources") {
     dependsOn(fixOpenApiGeneratedCode)
 }
 
-val generateCloudApiVersion = tasks.register("generateCloudApiVersion") {
+val generateCloudApiVersion = tasks.register<Copy>("generateCloudApiVersion") {
     group = "build"
     description = "Generates the class that tells the running code its own version."
 
-    val cloudApiVersion = version.toString()
-    val sourceDirectory = layout.buildDirectory.dir("generated-version/src/main/java")
-    inputs.property("cloudApiVersion", cloudApiVersion)
-    outputs.dir(sourceDirectory)
-
-    doLast {
-        val sourceFile = sourceDirectory.get().file("app/simplecloud/api/internal/CloudApiVersion.java").asFile
-        sourceFile.parentFile.mkdirs()
-        sourceFile.writeText(
-            """
-            package app.simplecloud.api.internal;
-
-            public final class CloudApiVersion {
-
-                public static final String CURRENT = "$cloudApiVersion";
-
-                private CloudApiVersion() {
-                }
-            }
-            """.trimIndent()
-        )
-    }
+    val properties = mapOf("version" to project.version.toString())
+    inputs.properties(properties)
+    from("src/main/templates")
+    into(layout.buildDirectory.dir("generated-version/src/main/java"))
+    expand(properties)
 }
 
 sourceSets.main {
