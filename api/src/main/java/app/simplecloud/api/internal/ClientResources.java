@@ -30,7 +30,7 @@ final class ClientResources {
 
     private static final Logger LOGGER = Logger.getLogger(ClientResources.class.getName());
 
-    private final SharedConnections sharedConnections;
+    private final SharedResources sharedResources;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final SharedConnectionNatsClient natsClient;
     private final ExecutorService executor;
@@ -39,22 +39,22 @@ final class ClientResources {
     private CacheInvalidator cacheInvalidator;
 
     static ClientResources open(CloudApiOptions options) {
-        SharedConnections sharedConnections = SharedConnections.acquire(options);
+        SharedResources sharedResources = SharedResources.acquire(options);
         try {
-            return new ClientResources(options, sharedConnections);
+            return new ClientResources(options, sharedResources);
         } catch (RuntimeException | Error failure) {
-            stop("shared connections", sharedConnections::release);
+            stop("shared resources", sharedResources::release);
             throw failure;
         }
     }
 
-    private ClientResources(CloudApiOptions options, SharedConnections sharedConnections) {
-        this.sharedConnections = sharedConnections;
-        this.apiClient = ApiClients.create(options, sharedConnections.getHttpClient());
+    private ClientResources(CloudApiOptions options, SharedResources sharedResources) {
+        this.sharedResources = sharedResources;
+        this.apiClient = ApiClients.create(options, sharedResources.getHttpClient());
         this.cache = options.getCacheConfig().isEnabled()
                 ? new QueryCacheImpl(options.getCacheConfig(), ApiClients.calculateMaxRequestDuration(options))
                 : new NoOpQueryCache();
-        this.natsClient = sharedConnections.openNatsClient();
+        this.natsClient = sharedResources.openNatsClient();
         this.executor = Executors.newVirtualThreadPerTaskExecutor();
     }
 
@@ -63,7 +63,7 @@ final class ClientResources {
     }
 
     NetworkCopy getNetworkCopy() {
-        return sharedConnections.getNetworkCopy();
+        return sharedResources.getNetworkCopy();
     }
 
     Executor getExecutor() {
@@ -95,7 +95,7 @@ final class ClientResources {
         // Pending player session reports still need NATS to publish their messages.
         stopExecutor();
         stop("NATS client", natsClient::close);
-        stop("shared connections", sharedConnections::release);
+        stop("shared resources", sharedResources::release);
     }
 
     private void stopExecutor() {

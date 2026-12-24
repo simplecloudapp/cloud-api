@@ -17,20 +17,20 @@ import java.util.Map;
  * loader. The first such client opens them, and the last one to release them closes them. Each client configures
  * its own HTTP credentials and timeouts on an HTTP client that uses the same pool and dispatcher.
  */
-final class SharedConnections {
+final class SharedResources {
 
-    private static final Map<SharedConnectionsKey, SharedConnections> OPEN_CONNECTIONS = new HashMap<>();
+    private static final Map<SharedResourcesKey, SharedResources> OPEN_RESOURCES = new HashMap<>();
 
-    private final SharedConnectionsKey key;
+    private final SharedResourcesKey key;
     private final NatsConnectionManager natsConnectionManager;
     private final OkHttpClient httpClient;
     private final SharedConnectionNatsClient networkCopyNatsClient;
     private final NetworkCopy networkCopy;
     private final NetworkCopySynchronizer networkCopySynchronizer;
-    // Guarded by OPEN_CONNECTIONS.
+    // Guarded by OPEN_RESOURCES.
     private int clientCount;
 
-    private SharedConnections(SharedConnectionsKey key) {
+    private SharedResources(SharedResourcesKey key) {
         this.key = key;
         this.httpClient = new ApiClient().getHttpClient();
         this.natsConnectionManager = new NatsConnectionManager(
@@ -47,12 +47,12 @@ final class SharedConnections {
     }
 
     /** Every caller must {@link #release()} them once. */
-    static SharedConnections acquire(CloudApiOptions options) {
-        SharedConnectionsKey key = SharedConnectionsKey.of(options);
-        synchronized (OPEN_CONNECTIONS) {
-            SharedConnections sharedConnections = OPEN_CONNECTIONS.computeIfAbsent(key, SharedConnections::new);
-            sharedConnections.clientCount++;
-            return sharedConnections;
+    static SharedResources acquire(CloudApiOptions options) {
+        SharedResourcesKey key = SharedResourcesKey.of(options);
+        synchronized (OPEN_RESOURCES) {
+            SharedResources sharedResources = OPEN_RESOURCES.computeIfAbsent(key, SharedResources::new);
+            sharedResources.clientCount++;
+            return sharedResources;
         }
     }
 
@@ -67,12 +67,12 @@ final class SharedConnections {
     }
 
     void release() {
-        synchronized (OPEN_CONNECTIONS) {
+        synchronized (OPEN_RESOURCES) {
             clientCount--;
             if (clientCount > 0) {
                 return;
             }
-            OPEN_CONNECTIONS.remove(key);
+            OPEN_RESOURCES.remove(key);
         }
         // A new client can open fresh connections while the old ones finish flushing.
         close();

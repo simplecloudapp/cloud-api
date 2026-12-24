@@ -24,11 +24,17 @@ public class EventApiImpl implements EventApi {
     private final PlayerEventApi playerEventApi;
 
     public EventApiImpl(NatsClient natsClient, NetworkCopy networkCopy, String networkId, PlayerApi playerApi) {
-        this.groupEventApi = new GroupEventApiImpl(natsClient, networkCopy, networkId);
-        this.serverEventApi = new ServerEventApiImpl(natsClient, networkCopy, networkId);
-        this.persistentServerEventApi = new PersistentServerEventApiImpl(natsClient, networkCopy, networkId);
-        this.blueprintEventApi = new BlueprintEventApiImpl(natsClient, networkCopy, networkId);
-        this.playerEventApi = new PlayerEventApiImpl(natsClient, networkCopy, networkId, playerApi);
+        EventSubscriber groupEvents = new EventSubscriber(natsClient, networkCopy, networkId, "group");
+        EventSubscriber serverEvents = new EventSubscriber(natsClient, networkCopy, networkId, "server");
+        EventSubscriber persistentServerEvents =
+                new EventSubscriber(natsClient, networkCopy, networkId, "persistent-server");
+        EventSubscriber blueprintEvents = new EventSubscriber(natsClient, networkCopy, networkId, "blueprint");
+        EventSubscriber playerEvents = new EventSubscriber(natsClient, networkCopy, networkId, "player");
+        this.groupEventApi = new GroupEventApiImpl(groupEvents);
+        this.serverEventApi = new ServerEventApiImpl(serverEvents);
+        this.persistentServerEventApi = new PersistentServerEventApiImpl(persistentServerEvents);
+        this.blueprintEventApi = new BlueprintEventApiImpl(blueprintEvents);
+        this.playerEventApi = new PlayerEventApiImpl(playerEvents, natsClient, playerApi);
     }
 
     @Override

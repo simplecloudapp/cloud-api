@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 
 import static app.simplecloud.api.internal.networkcopy.StateRows.createId;
@@ -25,6 +26,7 @@ import static app.simplecloud.api.internal.networkcopy.SynchronizedNetwork.creat
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkCopySynchronizerTest {
 
@@ -101,7 +103,7 @@ class NetworkCopySynchronizerTest {
         NetworkContents contents = network.copy.findReadableContents();
         assertEquals("renamed", contents.findGroup(createId(1)).getName());
         assertNull(contents.findGroup(createId(2)));
-        assertEquals(List.of(), contents.listPersistentServers());
+        assertTrue(contents.getPersistentServers().isEmpty());
         assertNull(contents.findServer(createId(4)));
         assertNotNull(contents.findServer(createId(5)));
         assertEquals(7, network.findReadableRevision());
@@ -271,7 +273,7 @@ class NetworkCopySynchronizerTest {
 
         network.receive(createPulse(5).addMetrics(createMetrics(2, 3)));
 
-        List<ServerImpl> servers = network.copy.findReadableContents().listServers();
+        Collection<ServerImpl> servers = network.copy.findReadableContents().getServers();
         assertEquals(List.of(0, 3), servers.stream().map(ServerImpl::getPlayerCount).toList());
     }
 

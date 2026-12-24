@@ -4,7 +4,7 @@ import app.simplecloud.api.CloudApiOptions;
 
 import java.time.Duration;
 
-record SharedConnectionsKey(
+record SharedResourcesKey(
         String controllerUrl,
         String natsUrl,
         String networkId,
@@ -12,8 +12,8 @@ record SharedConnectionsKey(
         Duration replaceNatsConnectionAfter
 ) {
 
-    static SharedConnectionsKey of(CloudApiOptions options) {
-        return new SharedConnectionsKey(
+    static SharedResourcesKey of(CloudApiOptions options) {
+        return new SharedResourcesKey(
                 options.getControllerUrl(),
                 options.getNatsUrl(),
                 options.getNetworkId(),

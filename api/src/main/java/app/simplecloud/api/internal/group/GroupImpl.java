@@ -9,7 +9,7 @@ import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.config.ResponseConfigMapper;
-import app.simplecloud.api.internal.config.StateRowMapper;
+import app.simplecloud.api.internal.config.StateColumnMapper;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
@@ -108,22 +108,23 @@ public class GroupImpl implements Group {
 
     /** Creates the group from its row in the network copy. */
     public GroupImpl(StateServerGroup row) {
-        this.serverGroupId = StateRowMapper.mapId(row.getId());
+        this.serverGroupId = StateColumnMapper.mapId(row.getId());
         this.name = row.getName();
+        // Fails for a type that this version does not know. The network is then read over HTTP.
         this.type = GroupServerType.valueOf(row.getType()).name();
         this.minMemory = row.getMinMemory();
         this.maxMemory = row.getMaxMemory();
         this.maxPlayers = row.getMaxPlayers();
         this.active = row.getActive();
         this.priority = row.getPriority();
-        this.deployment = ValueOrFailure.capture(() -> StateRowMapper.mapDeployment(row.getDeploymentJson()));
-        this.scaling = ValueOrFailure.capture(() -> StateRowMapper.mapScaling(row.getScalingJson()));
+        this.deployment = ValueOrFailure.capture(() -> StateColumnMapper.mapDeployment(row.getDeploymentJson()));
+        this.scaling = ValueOrFailure.capture(() -> StateColumnMapper.mapScaling(row.getScalingJson()));
         this.source = ValueOrFailure.capture(() -> mapSource(row));
-        this.workflows = ValueOrFailure.capture(() -> StateRowMapper.mapWorkflows(row.getWorkflowsJson()));
-        this.properties = StateRowMapper.mapProperties(row.getPropertiesJson());
+        this.workflows = ValueOrFailure.capture(() -> StateColumnMapper.mapWorkflows(row.getWorkflowsJson()));
+        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
         this.tags = new ArrayList<>(row.getTagsList());
-        this.createdAt = StateRowMapper.formatEpochMicros(row.getCreatedAtMicros());
-        this.updatedAt = StateRowMapper.formatEpochMicros(row.getUpdatedAtMicros());
+        this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());
+        this.updatedAt = StateColumnMapper.formatEpochMicros(row.getUpdatedAtMicros());
     }
 
     @Override
@@ -238,6 +239,6 @@ public class GroupImpl implements Group {
 
     private static @Nullable SourceConfig mapSource(StateServerGroup row) {
         String image = row.hasImage() ? row.getImage() : null;
-        return StateRowMapper.mapSource(row.getSourceType(), row.getBlueprintId(), image);
+        return StateColumnMapper.mapSource(row.getSourceType(), row.getBlueprintId(), image);
     }
 }

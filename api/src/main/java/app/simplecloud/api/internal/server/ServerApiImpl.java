@@ -182,9 +182,9 @@ public class ServerApiImpl implements ServerApi {
         return request.isAnswerableByCopy() ? selectReader() : cachedServerReader;
     }
 
-    /** One read uses one copy to the end, even if the network changes meanwhile. */
+    /** The reader stays at one revision, even if the network changes during the read. */
     private ServerReader selectReader() {
         NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new CopiedServerReader(contents, cache) : cachedServerReader;
+        return contents != null ? new NetworkCopyServerReader(contents) : cachedServerReader;
     }
 }

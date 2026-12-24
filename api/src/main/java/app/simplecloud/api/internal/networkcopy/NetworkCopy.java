@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class NetworkCopy {
 
-    private static final Duration CHANGE_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration LONGEST_WAIT = Duration.ofSeconds(3);
 
     private final NatsClient natsClient;
     private final Ticker ticker;
@@ -24,8 +24,8 @@ public final class NetworkCopy {
     private @Nullable NetworkCopyConfirmation confirmation;
     // Why there are no contents.
     private LoadReason loadReason = LoadReason.START;
-    // The newest revision that a write or an event named. The copy must not answer with an older one.
-    private @Nullable StateRevision announcedRevision;
+    // The newest revision that a write or an event named. The copy must not answer before it has it.
+    private @Nullable StateRevision requiredRevision;
 
     public NetworkCopy(NatsClient natsClient) {
         this(natsClient, Ticker.systemTicker());
@@ -41,7 +41,7 @@ public final class NetworkCopy {
         if (contents == null || confirmation == null) {
             return null;
         }
-        if (announcedRevision != null && !contents.getRevision().includes(announcedRevision)) {
+        if (requiredRevision != null && !contents.getRevision().includes(requiredRevision)) {
             return null;
         }
         if (!confirmation.allowsReads(natsClient.findSession(), ticker.read())) {
@@ -69,14 +69,14 @@ public final class NetworkCopy {
     }
 
     private synchronized void catchUpWith(StateRevision revision) {
-        waitForChange(revision);
-        rejectContentsBefore(revision);
+        waitForRevision(revision);
+        requireRevision(revision);
     }
 
     /** Other reads can use the copy during the wait. */
-    private void waitForChange(StateRevision revision) {
-        long deadline = System.nanoTime() + CHANGE_TIMEOUT.toNanos();
-        while (isReadableWithout(revision) && System.nanoTime() < deadline) {
+    private void waitForRevision(StateRevision revision) {
+        long deadline = System.nanoTime() + LONGEST_WAIT.toNanos();
+        while (isReadableButMisses(revision) && System.nanoTime() < deadline) {
             try {
                 TimeUnit.NANOSECONDS.timedWait(this, deadline - System.nanoTime());
             } catch (InterruptedException e) {
@@ -86,14 +86,14 @@ public final class NetworkCopy {
         }
     }
 
-    private boolean isReadableWithout(StateRevision revision) {
+    private boolean isReadableButMisses(StateRevision revision) {
         NetworkContents readable = findReadableContents();
         return readable != null && !readable.getRevision().includes(revision);
     }
 
-    private void rejectContentsBefore(StateRevision revision) {
-        if (announcedRevision == null || !announcedRevision.includes(revision)) {
-            announcedRevision = revision;
+    private void requireRevision(StateRevision revision) {
+        if (requiredRevision == null || !requiredRevision.includes(revision)) {
+            requiredRevision = revision;
         }
     }
 
@@ -105,7 +105,7 @@ public final class NetworkCopy {
         return loadReason;
     }
 
-    synchronized void update(NetworkContents newContents) {
+    synchronized void replaceContents(NetworkContents newContents) {
         contents = newContents;
         notifyAll();
     }
@@ -113,14 +113,15 @@ public final class NetworkCopy {
     synchronized void confirm(NetworkContents newContents, NetworkCopyConfirmation newConfirmation) {
         confirmation = newConfirmation;
         // The controller just named the current history, so a revision of another one is outdated.
-        if (announcedRevision != null && !announcedRevision.isSameHistory(newContents.getRevision())) {
-            announcedRevision = null;
+        if (requiredRevision != null && !requiredRevision.isSameHistory(newContents.getRevision())) {
+            requiredRevision = null;
         }
-        update(newContents);
+        replaceContents(newContents);
     }
 
     synchronized void discard(LoadReason reason) {
         if (contents == null) {
+            // The first reason is why the network must be loaded.
             return;
         }
         contents = null;

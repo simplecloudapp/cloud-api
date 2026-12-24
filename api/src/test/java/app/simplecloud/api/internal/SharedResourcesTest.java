@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class SharedConnectionsTest {
+class SharedResourcesTest {
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
     private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(30);
@@ -469,8 +469,8 @@ class SharedConnectionsTest {
     // The SDK exposes events and requests. Only these lifecycle checks need the underlying objects.
     private static NatsConnectionManager natsConnectionManager(CloudApi api) throws ReflectiveOperationException {
         ClientResources resources = field(api, "resources", ClientResources.class);
-        SharedConnections sharedConnections = field(resources, "sharedConnections", SharedConnections.class);
-        return field(sharedConnections, "natsConnectionManager", NatsConnectionManager.class);
+        SharedResources sharedResources = field(resources, "sharedResources", SharedResources.class);
+        return field(sharedResources, "natsConnectionManager", NatsConnectionManager.class);
     }
 
     private static boolean isShutDown(NatsConnectionManager manager) throws ReflectiveOperationException {

@@ -6,7 +6,7 @@ import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.config.EventConfigMapper;
 import app.simplecloud.api.internal.config.ResponseConfigMapper;
-import app.simplecloud.api.internal.config.StateRowMapper;
+import app.simplecloud.api.internal.config.StateColumnMapper;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.web.models.ModelsPersistentServerInfo;
 import app.simplecloud.api.web.models.ModelsPersistentServerSummary;
@@ -112,8 +112,9 @@ public class PersistentServerImpl implements PersistentServer {
 
     /** Creates the persistent server from its row in the network copy. */
     public PersistentServerImpl(StatePersistentServer row, int playerCount) {
-        this.persistentServerId = StateRowMapper.mapId(row.getId());
+        this.persistentServerId = StateColumnMapper.mapId(row.getId());
         this.name = row.getName();
+        // Fails for a type that this version does not know. The network is then read over HTTP.
         this.type = GroupServerType.valueOf(row.getType()).name();
         this.minMemory = row.getMinMemory();
         this.maxMemory = row.getMaxMemory();
@@ -121,13 +122,13 @@ public class PersistentServerImpl implements PersistentServer {
         this.playerCount = playerCount;
         this.active = row.getActive();
         this.priority = row.getPriority();
-        this.serverhostId = StateRowMapper.mapId(row.getServerhostId());
+        this.serverhostId = StateColumnMapper.mapId(row.getServerhostId());
         this.source = mapSource(row);
-        this.workflows = StateRowMapper.mapWorkflows(row.getWorkflowsJson());
-        this.properties = StateRowMapper.mapProperties(row.getPropertiesJson());
+        this.workflows = StateColumnMapper.mapWorkflows(row.getWorkflowsJson());
+        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
         this.tags = new ArrayList<>(row.getTagsList());
-        this.createdAt = StateRowMapper.formatEpochMicros(row.getCreatedAtMicros());
-        this.updatedAt = StateRowMapper.formatEpochMicros(row.getUpdatedAtMicros());
+        this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());
+        this.updatedAt = StateColumnMapper.formatEpochMicros(row.getUpdatedAtMicros());
     }
 
     @Override
@@ -241,7 +242,7 @@ public class PersistentServerImpl implements PersistentServer {
 
     private static @Nullable SourceConfig mapSource(StatePersistentServer row) {
         String image = row.hasImage() ? row.getImage() : null;
-        return StateRowMapper.mapSource(row.getSourceType(), row.getBlueprintId(), image);
+        return StateColumnMapper.mapSource(row.getSourceType(), row.getBlueprintId(), image);
     }
 
     @Nullable

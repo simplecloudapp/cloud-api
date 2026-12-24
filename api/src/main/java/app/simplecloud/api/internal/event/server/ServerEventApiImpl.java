@@ -3,8 +3,6 @@ package app.simplecloud.api.internal.event.server;
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.server.ServerEventApi;
 import app.simplecloud.api.internal.event.EventSubscriber;
-import app.simplecloud.api.internal.nats.NatsClient;
-import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 import build.buf.gen.simplecloud.controller.v2.ServerDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerStartedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerStateChangedEvent;
@@ -12,22 +10,13 @@ import build.buf.gen.simplecloud.controller.v2.ServerStoppedEvent;
 import build.buf.gen.simplecloud.controller.v2.ServerUpdatedEvent;
 
 import java.util.function.Consumer;
-import java.util.logging.Logger;
 
 public class ServerEventApiImpl implements ServerEventApi {
 
-    private static final Logger LOGGER = Logger.getLogger(ServerEventApiImpl.class.getName());
-
     private final EventSubscriber eventSubscriber;
 
-    public ServerEventApiImpl(NatsClient natsClient, NetworkCopy networkCopy, String networkId) {
-        this.eventSubscriber = new EventSubscriber(
-                natsClient.openDispatcher(),
-                networkCopy,
-                networkId,
-                "server",
-                LOGGER
-        );
+    public ServerEventApiImpl(EventSubscriber eventSubscriber) {
+        this.eventSubscriber = eventSubscriber;
     }
 
     @Override

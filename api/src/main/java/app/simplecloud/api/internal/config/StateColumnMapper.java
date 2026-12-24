@@ -27,7 +27,7 @@ import java.util.UUID;
  * Converts the columns of the rows that the controller sends for the network copy. The results equal those of
  * its HTTP responses. The JSON columns hold the same JSON.
  */
-public final class StateRowMapper {
+public final class StateColumnMapper {
 
     private static final Gson GSON = new Gson();
     private static final TypeToken<Map<String, Object>> PROPERTIES = new TypeToken<>() {
@@ -40,7 +40,7 @@ public final class StateRowMapper {
             .toFormatter()
             .withZone(ZoneOffset.UTC);
 
-    private StateRowMapper() {
+    private StateColumnMapper() {
     }
 
     /** Returns null for a missing ID. */

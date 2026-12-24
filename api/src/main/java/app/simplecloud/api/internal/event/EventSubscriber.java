@@ -1,6 +1,7 @@
 package app.simplecloud.api.internal.event;
 
 import app.simplecloud.api.event.Subscription;
+import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.internal.nats.NatsDispatcher;
 import app.simplecloud.api.internal.networkcopy.NetworkCopy;
 
@@ -13,22 +14,16 @@ import java.util.logging.Logger;
  */
 public final class EventSubscriber {
 
+    private static final Logger LOGGER = Logger.getLogger(EventSubscriber.class.getName());
+
     private final NatsDispatcher dispatcher;
     private final NetworkCopy networkCopy;
     private final String subjectPrefix;
-    private final Logger logger;
 
-    public EventSubscriber(
-            NatsDispatcher dispatcher,
-            NetworkCopy networkCopy,
-            String networkId,
-            String category,
-            Logger logger
-    ) {
-        this.dispatcher = dispatcher;
+    public EventSubscriber(NatsClient natsClient, NetworkCopy networkCopy, String networkId, String category) {
+        this.dispatcher = natsClient.openDispatcher();
         this.networkCopy = networkCopy;
         this.subjectPrefix = networkId + ".event." + category + ".";
-        this.logger = logger;
     }
 
     public Subscription subscribe(String action, String eventName, EventDataHandler handler) {
@@ -37,7 +32,7 @@ public final class EventSubscriber {
                 networkCopy.awaitEvent(message);
                 handler.handle(message.getData());
             } catch (Exception e) {
-                logger.log(Level.SEVERE, "Error handling " + eventName, e);
+                LOGGER.log(Level.SEVERE, "Error handling " + eventName, e);
             }
         });
     }

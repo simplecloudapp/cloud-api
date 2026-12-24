@@ -86,9 +86,9 @@ record ServerListRequest(
     }
 
     private boolean hasKnownOrder() {
-        boolean knowsField = sortBy == null || SORT_FIELDS.contains(sortBy);
-        boolean knowsOrder = sortOrder == null || SORT_ORDERS.contains(sortOrder);
-        return knowsField && knowsOrder;
+        boolean isKnownField = sortBy == null || SORT_FIELDS.contains(sortBy);
+        boolean isKnownOrder = sortOrder == null || SORT_ORDERS.contains(sortOrder);
+        return isKnownField && isKnownOrder;
     }
 
     /** Returns whether a filter asks for the server's group or persistent server. */

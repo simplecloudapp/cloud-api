@@ -1,10 +1,5 @@
 package app.simplecloud.api.internal.persistentserver;
 
-import app.simplecloud.api.cache.CacheConfig;
-import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.cache.QueryKey;
-import app.simplecloud.api.internal.cache.PersistentServerCacheKeys;
-import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.persistentserver.PersistentServerQuery;
@@ -21,10 +16,9 @@ import static app.simplecloud.api.internal.networkcopy.StateRows.createPersisten
 import static app.simplecloud.api.internal.networkcopy.StateRows.createServer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class CopiedPersistentServerReaderTest {
+class NetworkCopyPersistentServerReaderTest {
 
     private static final int HOST = 0xc0;
 
@@ -41,9 +35,8 @@ class CopiedPersistentServerReaderTest {
             .addMetrics(createMetrics(13, 6))
             .build();
 
-    private final QueryCache cache = new QueryCacheImpl(CacheConfig.DEFAULT);
-    private final CopiedPersistentServerReader reader =
-            new CopiedPersistentServerReader(NetworkCopies.createContents(NETWORK), cache);
+    private final NetworkCopyPersistentServerReader reader =
+            new NetworkCopyPersistentServerReader(NetworkCopies.createContents(NETWORK));
 
     @Test
     void listsPersistentServersLikeTheController() {
@@ -66,22 +59,6 @@ class CopiedPersistentServerReaderTest {
         PersistentServer persistentServer = reader.findPersistentServerByName("old").join().orElseThrow();
 
         assertEquals(9, persistentServer.getPlayerCount());
-    }
-
-    @Test
-    void readsDropOlderCachedAnswers() {
-        List<QueryKey> keys = List.of(
-                PersistentServerCacheKeys.createIdKey(createId(1)),
-                PersistentServerCacheKeys.createNameKey("old"),
-                PersistentServerCacheKeys.createUnfilteredListKey()
-        );
-        keys.forEach(key -> cache.set(key, "older answer"));
-
-        reader.findPersistentServerById(createId(1)).join();
-        reader.findPersistentServerByName("old").join();
-        reader.listPersistentServers(PersistentServerListRequest.capture(null)).join();
-
-        keys.forEach(key -> assertNull(cache.get(key)));
     }
 
     @Test

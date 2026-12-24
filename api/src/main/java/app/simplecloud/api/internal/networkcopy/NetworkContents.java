@@ -1,6 +1,6 @@
 package app.simplecloud.api.internal.networkcopy;
 
-import app.simplecloud.api.internal.config.StateRowMapper;
+import app.simplecloud.api.internal.config.StateColumnMapper;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.internal.server.ServerImpl;
@@ -11,15 +11,16 @@ import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import com.google.protobuf.ByteString;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
  * The network at one revision, as plugins see it. It never changes, so everything read from it fits together.
- * All plugins get the same objects. The lists have the order of the controller's lists.
+ * All plugins get the same objects. Everything is in the order of the controller's lists.
  */
 public final class NetworkContents {
 
@@ -49,24 +50,24 @@ public final class NetworkContents {
         addServers(networkId);
     }
 
-    public List<ServerImpl> listServers() {
-        return List.copyOf(serversById.values());
+    public Collection<ServerImpl> getServers() {
+        return Collections.unmodifiableCollection(serversById.values());
     }
 
     public @Nullable ServerImpl findServer(String id) {
         return serversById.get(id);
     }
 
-    public List<GroupImpl> listGroups() {
-        return List.copyOf(groupsById.values());
+    public Collection<GroupImpl> getGroups() {
+        return Collections.unmodifiableCollection(groupsById.values());
     }
 
     public @Nullable GroupImpl findGroup(String id) {
         return groupsById.get(id);
     }
 
-    public List<PersistentServerImpl> listPersistentServers() {
-        return List.copyOf(persistentServersById.values());
+    public Collection<PersistentServerImpl> getPersistentServers() {
+        return Collections.unmodifiableCollection(persistentServersById.values());
     }
 
     public @Nullable PersistentServerImpl findPersistentServer(String id) {
@@ -99,9 +100,9 @@ public final class NetworkContents {
 
     private void addServers(String networkId) {
         rows.servers().values().stream().sorted(SERVER_ORDER).forEach(row -> {
-            GroupImpl group = groupsById.get(StateRowMapper.mapId(row.getServerGroupId()));
+            GroupImpl group = groupsById.get(StateColumnMapper.mapId(row.getServerGroupId()));
             PersistentServerImpl persistentServer =
-                    persistentServersById.get(StateRowMapper.mapId(row.getPersistentServerId()));
+                    persistentServersById.get(StateColumnMapper.mapId(row.getPersistentServerId()));
             ServerImpl server = new ServerImpl(networkId, row, getMetricsOrEmpty(row), group, persistentServer);
             serversById.put(server.getServerId(), server);
         });
@@ -110,14 +111,17 @@ public final class NetworkContents {
     private Map<ByteString, Integer> countPlayersByPersistentServer() {
         Map<ByteString, Integer> playerCounts = new HashMap<>();
         for (StateServer server : rows.servers().values()) {
-            // The controller counts only these states.
-            boolean countsForPlayers = server.getState().equals("AVAILABLE") || server.getState().equals("INGAME");
-            if (server.hasPersistentServerId() && countsForPlayers) {
+            if (server.hasPersistentServerId() && acceptsPlayers(server)) {
                 int playerCount = getMetricsOrEmpty(server).getPlayerCount();
                 playerCounts.merge(server.getPersistentServerId(), playerCount, Integer::sum);
             }
         }
         return playerCounts;
+    }
+
+    /** The controller counts the players of only these servers. */
+    private static boolean acceptsPlayers(StateServer server) {
+        return server.getState().equals("AVAILABLE") || server.getState().equals("INGAME");
     }
 
     // The controller leaves out servers that have not reported lately. They count as empty.

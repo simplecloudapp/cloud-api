@@ -5,7 +5,7 @@ import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.config.EventConfigMapper;
-import app.simplecloud.api.internal.config.StateRowMapper;
+import app.simplecloud.api.internal.config.StateColumnMapper;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
 import app.simplecloud.api.persistentserver.PersistentServer;
@@ -137,10 +137,10 @@ public class ServerImpl implements Server {
             @Nullable PersistentServer persistentServer
     ) {
         this.networkId = networkId;
-        this.serverId = StateRowMapper.mapId(row.getId());
-        this.serverGroupId = StateRowMapper.mapId(row.getServerGroupId());
-        this.persistentServerId = StateRowMapper.mapId(row.getPersistentServerId());
-        this.serverhostId = StateRowMapper.mapId(row.getServerhostId());
+        this.serverId = StateColumnMapper.mapId(row.getId());
+        this.serverGroupId = StateColumnMapper.mapId(row.getServerGroupId());
+        this.persistentServerId = StateColumnMapper.mapId(row.getPersistentServerId());
+        this.serverhostId = StateColumnMapper.mapId(row.getServerhostId());
         this.numericalId = row.getNumericalId();
         this.ip = row.hasIp() ? row.getIp() : null;
         this.port = row.hasPort() ? Math.toIntExact(row.getPort()) : null;
@@ -148,17 +148,17 @@ public class ServerImpl implements Server {
         this.maxMemory = Math.toIntExact(row.getMaxMemory());
         this.maxPlayers = Math.toIntExact(row.getMaxPlayers());
         this.state = ServerState.valueOf(row.getState());
-        this.properties = StateRowMapper.mapProperties(row.getPropertiesJson());
+        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
         this.group = group;
         this.persistentServer = persistentServer;
-        this.createdAt = StateRowMapper.formatEpochMicros(row.getCreatedAtMicros());
-        this.updatedAt = StateRowMapper.formatEpochMicros(row.getUpdatedAtMicros());
+        this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());
+        this.updatedAt = StateColumnMapper.formatEpochMicros(row.getUpdatedAtMicros());
         this.playerCount = metrics.getPlayerCount();
         this.cpuUsage = metrics.getCpuUsage();
         this.memoryUsage = metrics.getMemoryUsage();
         // As in the controller's responses.
         this.lastActivity = metrics.hasLastActivityNanos()
-                ? StateRowMapper.formatEpochNanos(metrics.getLastActivityNanos())
+                ? StateColumnMapper.formatEpochNanos(metrics.getLastActivityNanos())
                 : "";
     }
 

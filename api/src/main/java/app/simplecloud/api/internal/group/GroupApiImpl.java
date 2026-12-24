@@ -258,9 +258,9 @@ public class GroupApiImpl implements GroupApi {
         return request.isAnswerableByCopy() ? selectReader() : cachedGroupReader;
     }
 
-    /** One read uses one copy to the end, even if the network changes meanwhile. */
+    /** The reader stays at one revision, even if the network changes during the read. */
     private GroupReader selectReader() {
         NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new CopiedGroupReader(contents, cache) : cachedGroupReader;
+        return contents != null ? new NetworkCopyGroupReader(contents) : cachedGroupReader;
     }
 }

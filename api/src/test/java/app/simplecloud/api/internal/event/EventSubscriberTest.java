@@ -16,7 +16,9 @@ class EventSubscriberTest {
     @Test
     void keepsDeliveringEventsAfterDecodeAndHandlerFailures() throws InterruptedException {
         FakeNatsClient natsClient = FakeNatsClient.withoutRequests();
-        GroupEventApiImpl groups = new GroupEventApiImpl(natsClient, NetworkCopies.createEmpty(), "network");
+        GroupEventApiImpl groups = new GroupEventApiImpl(
+                new EventSubscriber(natsClient, NetworkCopies.createEmpty(), "network", "group")
+        );
         List<String> received = new ArrayList<>();
         groups.onCreated(event -> {
             received.add(event.getServerGroupId());

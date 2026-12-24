@@ -100,7 +100,7 @@ public final class NetworkCopySynchronizer {
         if (rows.revision().includes(batchEnd)) {
             return;
         }
-        networkCopy.update(new NetworkContents(networkId, rows.withBatch(batch)));
+        networkCopy.replaceContents(new NetworkContents(networkId, rows.withBatch(batch)));
     }
 
     private synchronized void handlePulse(byte[] data) {
@@ -113,8 +113,7 @@ public final class NetworkCopySynchronizer {
 
     private void applyPulse(StatePulse pulse) {
         if (!requiresCopy(pulse.getCopyMode())) {
-            // If copies are switched on again, that load counts as a first one.
-            networkCopy.discard(LoadReason.START);
+            networkCopy.discard(LoadReason.COPIES_WERE_OFF);
             return;
         }
         NetworkRows rows = networkCopy.getRows();

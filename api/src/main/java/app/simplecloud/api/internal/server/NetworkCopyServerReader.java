@@ -1,8 +1,6 @@
 package app.simplecloud.api.internal.server;
 
 import app.simplecloud.api.base.ServerBase;
-import app.simplecloud.api.cache.QueryCache;
-import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.networkcopy.NetworkContents;
 import app.simplecloud.api.internal.web.ListFilters;
 import app.simplecloud.api.server.Server;
@@ -15,33 +13,24 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Reads servers from the network copy. Filters and sorts like the controller.
- *
- * <p>Each read drops the cached answer to the same query. Otherwise callers could go back to that older answer
- * when the copy stops answering.
- */
-final class CopiedServerReader implements ServerReader {
+/** Reads servers from the network copy. Filters and sorts like the controller. */
+final class NetworkCopyServerReader implements ServerReader {
 
     private final NetworkContents contents;
-    private final QueryCache cache;
 
-    CopiedServerReader(NetworkContents contents, QueryCache cache) {
+    NetworkCopyServerReader(NetworkContents contents) {
         this.contents = contents;
-        this.cache = cache;
     }
 
     @Override
     public CompletableFuture<Optional<Server>> findServerById(String id) {
-        cache.invalidate(ServerCacheKeys.createIdKey(id));
         Server server = contents.findServer(id);
         return CompletableFuture.completedFuture(Optional.ofNullable(server));
     }
 
     @Override
     public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
-        cache.invalidate(ServerCacheKeys.createNumericalIdKey(groupName, numericalId));
-        for (ServerImpl server : contents.listServers()) {
+        for (ServerImpl server : contents.getServers()) {
             ServerBase base = findBase(server);
             if (base != null && base.getName().equals(groupName) && server.getNumericalId() == numericalId) {
                 return CompletableFuture.completedFuture(Optional.of(server));
@@ -52,9 +41,8 @@ final class CopiedServerReader implements ServerReader {
 
     @Override
     public CompletableFuture<List<Server>> listServers(ServerListRequest request) {
-        cache.invalidate(request.cacheKey());
         List<Server> servers = new ArrayList<>();
-        for (ServerImpl server : contents.listServers()) {
+        for (ServerImpl server : contents.getServers()) {
             if (matchesServerFilters(server, request) && matchesBaseFilters(server, request)) {
                 servers.add(server);
             }

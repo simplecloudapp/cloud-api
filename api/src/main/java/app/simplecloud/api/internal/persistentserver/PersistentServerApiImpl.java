@@ -225,9 +225,9 @@ public class PersistentServerApiImpl implements PersistentServerApi {
         return request.isAnswerableByCopy() ? selectReader() : cachedPersistentServerReader;
     }
 
-    /** One read uses one copy to the end, even if the network changes meanwhile. */
+    /** The reader stays at one revision, even if the network changes during the read. */
     private PersistentServerReader selectReader() {
         NetworkContents contents = networkCopy.findReadableContents();
-        return contents != null ? new CopiedPersistentServerReader(contents, cache) : cachedPersistentServerReader;
+        return contents != null ? new NetworkCopyPersistentServerReader(contents) : cachedPersistentServerReader;
     }
 }
