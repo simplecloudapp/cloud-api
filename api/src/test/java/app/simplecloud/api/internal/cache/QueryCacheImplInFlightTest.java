@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -206,6 +207,53 @@ class QueryCacheImplInFlightTest {
         assertThrows(ExecutionException.class, () -> b.get(1, TimeUnit.SECONDS));
         assertTrue(a.isCompletedExceptionally());
         assertTrue(b.isCompletedExceptionally());
+    }
+
+    /**
+     * Regression test: the timeout of a finished request kept running and held the request's result
+     * in memory until it was due, even when the result had already left the cache.
+     */
+    @Test
+    void finishedRequest_doesNotKeepItsResultUntilTheTimeout() throws Exception {
+        QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), Duration.ofMinutes(10));
+
+        WeakReference<Object> result = fetchAndInvalidate(cache);
+
+        awaitTrue(() -> isCollected(result), "the finished request still holds its result");
+    }
+
+    // A separate method, so the test itself holds no reference to the result.
+    private static WeakReference<Object> fetchAndInvalidate(QueryCacheImpl cache) throws Exception {
+        Object result = await(cache.fetch(SERVER_KEY, () -> CompletableFuture.completedFuture(new Object())));
+        cache.invalidate(SERVER_KEY);
+        return new WeakReference<>(result);
+    }
+
+    private static boolean isCollected(WeakReference<?> reference) {
+        System.gc();
+        return reference.get() == null;
+    }
+
+    /** The JDK runs every timeout in the process on one thread, so callers' callbacks must stay off it. */
+    @Test
+    void callerBlockingInItsErrorHandler_doesNotDelayOtherTimeouts() throws Exception {
+        QueryCacheImpl cache = new QueryCacheImpl(baseConfig(), SHORT_TIMEOUT);
+        CountDownLatch handlerStarted = new CountDownLatch(1);
+        CountDownLatch releaseHandler = new CountDownLatch(1);
+
+        CompletableFuture<String> hangingFetch = cache.fetch(SERVER_KEY, CompletableFuture::new);
+        hangingFetch.whenComplete((data, error) -> {
+            handlerStarted.countDown();
+            awaitResume(releaseHandler);
+        });
+        try {
+            assertTrue(handlerStarted.await(1, TimeUnit.SECONDS), "the fetch never timed out");
+            CompletableFuture<String> otherTimeout = new CompletableFuture<String>()
+                    .completeOnTimeout("fired", 10, TimeUnit.MILLISECONDS);
+            assertEquals("fired", await(otherTimeout));
+        } finally {
+            releaseHandler.countDown();
+        }
     }
 
     /**
@@ -414,18 +462,18 @@ class QueryCacheImplInFlightTest {
             }
             return name;
         }
+    }
 
-        private static void awaitResume(CountDownLatch resume) {
-            boolean resumed;
-            try {
-                resumed = resume.await(2, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("interrupted while paused", e);
-            }
-            if (!resumed) {
-                throw new IllegalStateException("test never resumed the paused thread");
-            }
+    private static void awaitResume(CountDownLatch resume) {
+        boolean resumed;
+        try {
+            resumed = resume.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while paused", e);
+        }
+        if (!resumed) {
+            throw new IllegalStateException("test never resumed the paused thread");
         }
     }
 }

@@ -1,9 +1,8 @@
 package app.simplecloud.api.platform.bungeecord;
 
-import app.simplecloud.api.internal.integration.player.LoginResult;
 import app.simplecloud.api.internal.integration.player.PlayerLogin;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.platform.shared.LuckPermsSynchronizer;
 import app.simplecloud.api.player.PlayerClientSettings;
 import net.md_5.bungee.api.SkinConfiguration;
@@ -33,20 +32,20 @@ public class PlayerConnectionListener implements Listener {
 
     private final Plugin plugin;
     private final PlayerSessionReporter playerSessionReporter;
-    private final ProxyPresenceTracker proxyPresenceTracker;
+    private final PlayerSessions playerSessions;
     private final String proxyName;
     private final LuckPermsSynchronizer luckPermsSynchronizer;
 
     public PlayerConnectionListener(
             Plugin plugin,
             PlayerSessionReporter playerSessionReporter,
-            ProxyPresenceTracker proxyPresenceTracker,
+            PlayerSessions playerSessions,
             String proxyName,
             LuckPermsSynchronizer luckPermsSynchronizer
     ) {
         this.plugin = plugin;
         this.playerSessionReporter = playerSessionReporter;
-        this.proxyPresenceTracker = proxyPresenceTracker;
+        this.playerSessions = playerSessions;
         this.proxyName = proxyName;
         this.luckPermsSynchronizer = luckPermsSynchronizer;
     }
@@ -54,15 +53,34 @@ public class PlayerConnectionListener implements Listener {
     @EventHandler(priority = EventPriority.LOW)
     public void onPlayerJoin(PostLoginEvent event) {
         ProxiedPlayer player = event.getPlayer();
-        PendingConnection connection = player.getPendingConnection();
-        UUID playerId = player.getUniqueId();
-        proxyPresenceTracker.trackLogin(playerId.toString());
+        playerSessions.start(player.getUniqueId());
 
+        CompletableFuture<Void> loginCompletion = logIn(player);
+        // Keep the initial backend connection behind the login at the controller.
+        event.registerIntent(plugin);
+        // The wait ends on a copy, so a login failure after it is still logged.
+        CompletableFuture<Void> loginOrTimeout =
+                loginCompletion.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
+        loginOrTimeout.whenComplete((ignored, failure) -> event.completeIntent(plugin));
+    }
+
+    private CompletableFuture<Void> logIn(ProxiedPlayer player) {
+        PlayerLogin login = toPlayerLogin(player);
+        CompletableFuture<String> loginReport = playerSessionReporter.reportLogin(login);
+        CompletableFuture<Void> loginCompletion = loginReport.thenAccept(sessionId -> completeLogin(player, sessionId));
+        return loginCompletion.exceptionally(failure -> {
+            logger.warning("Login failed for " + player.getName() + ": " + failure.getMessage());
+            return null;
+        });
+    }
+
+    private PlayerLogin toPlayerLogin(ProxiedPlayer player) {
+        PendingConnection connection = player.getPendingConnection();
         String connectedProxyName = proxyName != null && !proxyName.isBlank() ? proxyName : "unknown";
         String addressHash = String.valueOf(connection.getSocketAddress().hashCode());
         String clientLanguage = player.getLocale() != null ? player.getLocale().toString() : "en_US";
-        PlayerLogin login = new PlayerLogin(
-                playerId,
+        return new PlayerLogin(
+                player.getUniqueId(),
                 player.getName(),
                 player.getDisplayName(),
                 connectedProxyName,
@@ -72,29 +90,12 @@ public class PlayerConnectionListener implements Listener {
                 connection.isOnlineMode(),
                 null
         );
-
-        CompletableFuture<LoginResult> loginReport = playerSessionReporter.reportLogin(login);
-        // Keep the initial backend connection behind controller registration.
-        event.registerIntent(plugin);
-        CompletableFuture<Void> loginApplied = loginReport.thenAccept(result -> applyLoginResult(player, result));
-        CompletableFuture<Void> registration = loginApplied.exceptionally(failure -> {
-            logger.log(Level.SEVERE, "Failed to send login event for " + player.getName(), failure);
-            return null;
-        });
-        CompletableFuture<Void> registrationOrTimeout =
-                registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
-        registrationOrTimeout.whenComplete((ignored, failure) -> event.completeIntent(plugin));
     }
 
-    private void applyLoginResult(ProxiedPlayer player, LoginResult result) {
-        if (!result.isSuccess()) {
-            logger.warning("Login failed for " + player.getName() + ": " + result.getErrorMessage());
-            return;
-        }
+    private void completeLogin(ProxiedPlayer player, String sessionId) {
         UUID playerId = player.getUniqueId();
-        String sessionId = result.getSessionId();
-        proxyPresenceTracker.updateSessionId(playerId.toString(), sessionId);
-        luckPermsSynchronizer.synchronize(playerId);
+        playerSessions.setSessionId(playerId, sessionId);
+        luckPermsSynchronizer.startSynchronizing(playerId);
         if (player.getLocale() != null) {
             sendClientSettings(player, sessionId);
         }
@@ -110,14 +111,14 @@ public class PlayerConnectionListener implements Listener {
                     logger.log(Level.SEVERE, "Failed to send disconnect event for " + player.getName(), e);
                     return null;
                 });
-        proxyPresenceTracker.remove(playerId.toString());
-        luckPermsSynchronizer.forget(playerId);
+        playerSessions.end(playerId);
+        luckPermsSynchronizer.stopSynchronizing(playerId);
     }
 
     @EventHandler
     public void onSettingsChanged(SettingsChangedEvent event) {
         ProxiedPlayer player = event.getPlayer();
-        String sessionId = proxyPresenceTracker.getSessionId(player.getUniqueId().toString());
+        String sessionId = playerSessions.findSessionId(player.getUniqueId());
         // Settings sent before the login completed are picked up once the session exists.
         if (sessionId == null) {
             return;
@@ -129,15 +130,16 @@ public class PlayerConnectionListener implements Listener {
     @EventHandler
     public void onServerSwitch(ServerSwitchEvent event) {
         ProxiedPlayer player = event.getPlayer();
-        String newServer = player.getServer() != null ? player.getServer().getInfo().getName() : null;
-
-        if (newServer != null) {
-            playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServer)
-                    .exceptionally(e -> {
-                        logger.log(Level.SEVERE, "Failed to send server switch event for " + player.getName(), e);
-                        return null;
-                    });
+        if (player.getServer() == null) {
+            return;
         }
+
+        String newServerName = player.getServer().getInfo().getName();
+        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServerName)
+                .exceptionally(e -> {
+                    logger.log(Level.SEVERE, "Failed to send server switch event for " + player.getName(), e);
+                    return null;
+                });
     }
 
     private void sendClientSettings(ProxiedPlayer player, String sessionId) {

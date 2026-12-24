@@ -22,10 +22,11 @@ public interface GroupCreatedEvent {
     String getServerGroupId();
 
     /**
-     * Returns the created server group.
+     * Always throws. Look the group up with
+     * {@link app.simplecloud.api.group.GroupApi#getGroupById(String)} and {@link #getServerGroupId()}.
      *
-     * @return the group
-     * @throws IllegalStateException if group data is not available
+     * @return never returns
+     * @throws IllegalStateException always
      */
     Group getGroup();
 

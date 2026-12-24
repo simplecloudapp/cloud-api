@@ -1,9 +1,8 @@
 package app.simplecloud.api.platform.velocity;
 
-import app.simplecloud.api.internal.integration.player.LoginResult;
 import app.simplecloud.api.internal.integration.player.PlayerLogin;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
-import app.simplecloud.api.internal.integration.presence.ProxyPresenceTracker;
+import app.simplecloud.api.internal.integration.player.PlayerSessions;
 import app.simplecloud.api.platform.shared.LuckPermsSynchronizer;
 import app.simplecloud.api.player.PlayerClientSettings;
 import com.velocitypowered.api.event.EventTask;
@@ -15,6 +14,8 @@ import com.velocitypowered.api.event.player.ServerConnectedEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.player.PlayerSettings;
 import com.velocitypowered.api.proxy.player.SkinParts;
+import com.velocitypowered.api.util.GameProfile;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,18 +31,18 @@ public class PlayerConnectionListener {
     private static final long LOGIN_WAIT_SECONDS = 5;
 
     private final PlayerSessionReporter playerSessionReporter;
-    private final ProxyPresenceTracker proxyPresenceTracker;
+    private final PlayerSessions playerSessions;
     private final String proxyName;
     private final LuckPermsSynchronizer luckPermsSynchronizer;
 
     public PlayerConnectionListener(
             PlayerSessionReporter playerSessionReporter,
-            ProxyPresenceTracker proxyPresenceTracker,
+            PlayerSessions playerSessions,
             String proxyName,
             LuckPermsSynchronizer luckPermsSynchronizer
     ) {
         this.playerSessionReporter = playerSessionReporter;
-        this.proxyPresenceTracker = proxyPresenceTracker;
+        this.playerSessions = playerSessions;
         this.proxyName = proxyName;
         this.luckPermsSynchronizer = luckPermsSynchronizer;
     }
@@ -49,22 +50,32 @@ public class PlayerConnectionListener {
     @Subscribe(priority = 100)
     public EventTask onPlayerJoin(PostLoginEvent event) {
         Player player = event.getPlayer();
-        UUID playerId = player.getUniqueId();
-        proxyPresenceTracker.trackLogin(playerId.toString());
+        playerSessions.start(player.getUniqueId());
 
-        String texture = null;
-        var texturesProperty = player.getGameProfile().getProperties().stream()
-                .filter(p -> p.getName().equals("textures"))
-                .findFirst();
-        if (texturesProperty.isPresent()) {
-            texture = texturesProperty.get().getValue();
-        }
+        CompletableFuture<Void> loginCompletion = logIn(player);
+        // The wait ends on a copy, so a login failure after it is still logged.
+        CompletableFuture<Void> loginOrTimeout =
+                loginCompletion.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
+        // Keep later login listeners and the initial backend connection behind the login at the controller.
+        return EventTask.resumeWhenComplete(loginOrTimeout);
+    }
 
+    private CompletableFuture<Void> logIn(Player player) {
+        PlayerLogin login = toPlayerLogin(player);
+        CompletableFuture<String> loginReport = playerSessionReporter.reportLogin(login);
+        CompletableFuture<Void> loginCompletion = loginReport.thenAccept(sessionId -> completeLogin(player, sessionId));
+        return loginCompletion.exceptionally(failure -> {
+            logger.warn("Login failed for {}: {}", player.getUsername(), failure.getMessage());
+            return null;
+        });
+    }
+
+    private PlayerLogin toPlayerLogin(Player player) {
         String connectedProxyName = proxyName != null && !proxyName.isBlank() ? proxyName : "unknown";
         String addressHash = String.valueOf(player.getRemoteAddress().hashCode());
         String clientLanguage = player.getEffectiveLocale() != null ? player.getEffectiveLocale().toString() : "en_US";
-        PlayerLogin login = new PlayerLogin(
-                playerId,
+        return new PlayerLogin(
+                player.getUniqueId(),
                 player.getUsername(),
                 player.getUsername(),
                 connectedProxyName,
@@ -72,31 +83,23 @@ public class PlayerConnectionListener {
                 clientLanguage,
                 player.getProtocolVersion().getProtocol(),
                 player.isOnlineMode(),
-                texture
+                findTexture(player)
         );
-
-        CompletableFuture<LoginResult> loginReport = playerSessionReporter.reportLogin(login);
-        CompletableFuture<Void> loginApplied = loginReport.thenAccept(result -> applyLoginResult(player, result));
-        CompletableFuture<Void> registration = loginApplied.exceptionally(failure -> {
-            logger.error("Failed to send login event for {}: {}", player.getUsername(), failure.getMessage());
-            return null;
-        });
-
-        // Keep later login listeners and the initial backend connection behind registration.
-        CompletableFuture<Void> registrationOrTimeout =
-                registration.copy().completeOnTimeout(null, LOGIN_WAIT_SECONDS, TimeUnit.SECONDS);
-        return EventTask.resumeWhenComplete(registrationOrTimeout);
     }
 
-    private void applyLoginResult(Player player, LoginResult result) {
-        if (!result.isSuccess()) {
-            logger.warn("Login failed for {}: {}", player.getUsername(), result.getErrorMessage());
-            return;
+    private static @Nullable String findTexture(Player player) {
+        for (GameProfile.Property property : player.getGameProfile().getProperties()) {
+            if (property.getName().equals("textures")) {
+                return property.getValue();
+            }
         }
+        return null;
+    }
+
+    private void completeLogin(Player player, String sessionId) {
         UUID playerId = player.getUniqueId();
-        String sessionId = result.getSessionId();
-        proxyPresenceTracker.updateSessionId(playerId.toString(), sessionId);
-        luckPermsSynchronizer.synchronize(playerId);
+        playerSessions.setSessionId(playerId, sessionId);
+        luckPermsSynchronizer.startSynchronizing(playerId);
         if (player.hasSentPlayerSettings()) {
             sendClientSettings(player, sessionId, player.getPlayerSettings());
         }
@@ -112,14 +115,14 @@ public class PlayerConnectionListener {
                     logger.error("Failed to send disconnect event for {}: {}", player.getUsername(), e.getMessage());
                     return null;
                 });
-        proxyPresenceTracker.remove(playerId.toString());
-        luckPermsSynchronizer.forget(playerId);
+        playerSessions.end(playerId);
+        luckPermsSynchronizer.stopSynchronizing(playerId);
     }
 
     @Subscribe
     public void onPlayerSettingsChanged(PlayerSettingsChangedEvent event) {
         Player player = event.getPlayer();
-        String sessionId = proxyPresenceTracker.getSessionId(player.getUniqueId().toString());
+        String sessionId = playerSessions.findSessionId(player.getUniqueId());
         // Settings sent before the login completed are picked up once the session exists.
         if (sessionId == null) {
             return;
@@ -131,9 +134,9 @@ public class PlayerConnectionListener {
     @Subscribe
     public void onServerConnected(ServerConnectedEvent event) {
         Player player = event.getPlayer();
-        String newServer = event.getServer().getServerInfo().getName();
+        String newServerName = event.getServer().getServerInfo().getName();
 
-        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServer)
+        playerSessionReporter.reportServerSwitch(player.getUniqueId(), newServerName)
                 .exceptionally(e -> {
                     logger.error("Failed to send server switch event for {}: {}", player.getUsername(), e.getMessage());
                     return null;

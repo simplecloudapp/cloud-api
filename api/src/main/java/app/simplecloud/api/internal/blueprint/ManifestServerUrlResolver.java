@@ -2,7 +2,6 @@ package app.simplecloud.api.internal.blueprint;
 
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.CloudApiOptions;
-import app.simplecloud.api.blueprint.CreateBlueprintRequest;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
@@ -31,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * (see {@link PublicAddressDns}). Redirects are followed manually so every hop is checked again,
  * and the body is capped before it is parsed.
  */
-final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUrlResolver {
+final class ManifestServerUrlResolver implements ServerUrlResolver {
     static final int MAX_REDIRECTS = 5;
     static final long MAX_MANIFEST_BYTES = 1024 * 1024;
 
@@ -46,7 +45,7 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
     private final Duration fetchTimeout;
     private final Gson gson;
 
-    private volatile CachedManifest cachedManifest;
+    private CachedManifest cachedManifest;
 
     ManifestServerUrlResolver(CloudApiOptions options) {
         this(
@@ -69,7 +68,7 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
      */
     ManifestServerUrlResolver(String manifestUrl, OkHttpClient httpClient, Duration fetchTimeout, Gson gson) {
         this.manifestUrl = HttpUrl.parse(Objects.requireNonNull(manifestUrl, "manifestUrl").trim());
-        this.manifestUrlForErrors = this.manifestUrl != null ? withoutSecrets(this.manifestUrl) : "an invalid URL";
+        this.manifestUrlForErrors = this.manifestUrl != null ? removeSecrets(this.manifestUrl) : "an invalid URL";
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient").newBuilder()
                 .followRedirects(false)
                 .followSslRedirects(false)
@@ -79,16 +78,10 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
     }
 
     @Override
-    public @Nullable String resolve(CreateBlueprintRequest request) {
-        String softwareName = normalize(request.getServerSoftware());
-        String version = resolveRequestedVersion(request);
-        if (softwareName == null || version == null) {
-            return null;
-        }
-
+    public @Nullable String resolve(String software, String version) {
         return loadManifest().stream()
-                .filter(entry -> softwareName.equalsIgnoreCase(normalize(entry.name)))
-                .flatMap(entry -> safeList(entry.downloadLinks).stream())
+                .filter(entry -> software.equalsIgnoreCase(normalize(entry.name)))
+                .flatMap(entry -> emptyIfNull(entry.downloadLinks).stream())
                 .filter(downloadLink -> version.equals(normalize(downloadLink.version)))
                 .map(downloadLink -> normalize(downloadLink.link))
                 .filter(Objects::nonNull)
@@ -96,57 +89,33 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
                 .orElse(null);
     }
 
-    private List<ManifestEntry> loadManifest() {
-        CachedManifest current = cachedManifest;
-        if (current != null && !current.isExpired()) {
-            return current.entries;
-        }
-
-        synchronized (this) {
-            current = cachedManifest;
-            if (current != null && !current.isExpired()) {
-                return current.entries;
-            }
-
+    private synchronized List<ManifestEntry> loadManifest() {
+        if (cachedManifest == null || cachedManifest.isExpired()) {
             List<ManifestEntry> fetchedManifest = fetchManifest();
             cachedManifest = new CachedManifest(fetchedManifest, Instant.now().plus(CACHE_TTL));
-            return fetchedManifest;
         }
+        return cachedManifest.entries;
     }
 
     private List<ManifestEntry> fetchManifest() {
         HttpUrl url = manifestUrl;
         if (url == null) {
-            throw fetchFailure("invalid URL");
+            throw createFetchFailure("invalid URL");
         }
 
         // The per-read timeouts don't bound a slow trickle across several hops while the cache lock is held.
         Instant deadline = Instant.now().plus(fetchTimeout);
         try {
             for (int redirects = 0; ; redirects++) {
-                if (!url.isHttps()) {
-                    throw fetchFailure("refusing non-HTTPS URL " + withoutSecrets(url));
-                }
-                PublicAddressDns.requirePublicLiteral(url);
-
-                long remainingMillis = Duration.between(Instant.now(), deadline).toMillis();
-                if (remainingMillis <= 0) {
-                    throw fetchFailure("timed out after " + fetchTimeout.toMillis() + " ms");
-                }
-                Request request = new Request.Builder()
-                        .url(url)
-                        .get()
-                        .build();
-                Call call = httpClient.newCall(request);
-                call.timeout().timeout(remainingMillis, TimeUnit.MILLISECONDS);
-                try (Response response = call.execute()) {
+                requirePublicHttps(url);
+                try (Response response = request(url, deadline)) {
                     if (!response.isRedirect()) {
                         return readManifest(response);
                     }
                     if (redirects == MAX_REDIRECTS) {
-                        throw fetchFailure("more than " + MAX_REDIRECTS + " redirects");
+                        throw createFetchFailure("more than " + MAX_REDIRECTS + " redirects");
                     }
-                    url = redirectTarget(response);
+                    url = resolveRedirectTarget(response);
                 }
             }
         } catch (IOException e) {
@@ -159,32 +128,58 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
         }
     }
 
-    private HttpUrl redirectTarget(Response response) {
+    private void requirePublicHttps(HttpUrl url) throws IOException {
+        if (!url.isHttps()) {
+            throw createFetchFailure("refusing non-HTTPS URL " + removeSecrets(url));
+        }
+        PublicAddressDns.requirePublicLiteral(url);
+    }
+
+    private Response request(HttpUrl url, Instant deadline) throws IOException {
+        long remainingMillis = Duration.between(Instant.now(), deadline).toMillis();
+        if (remainingMillis <= 0) {
+            throw createFetchFailure("timed out after " + fetchTimeout.toMillis() + " ms");
+        }
+        Request request = new Request.Builder()
+                .url(url)
+                .get()
+                .build();
+        Call call = httpClient.newCall(request);
+        call.timeout().timeout(remainingMillis, TimeUnit.MILLISECONDS);
+        return call.execute();
+    }
+
+    private HttpUrl resolveRedirectTarget(Response response) {
         String location = response.header("Location");
         if (location == null) {
-            throw fetchFailure("HTTP " + response.code() + " without Location header");
+            throw createFetchFailure("HTTP " + response.code() + " without Location header");
         }
         HttpUrl target = response.request().url().resolve(location);
         if (target == null) {
-            throw fetchFailure("HTTP " + response.code() + " with invalid Location header");
+            throw createFetchFailure("HTTP " + response.code() + " with invalid Location header");
         }
         return target;
     }
 
     private List<ManifestEntry> readManifest(Response response) throws IOException {
         if (!response.isSuccessful()) {
-            throw fetchFailure("HTTP " + response.code());
+            throw createFetchFailure("HTTP " + response.code());
         }
 
         ResponseBody body = response.body();
         if (body == null) {
-            throw fetchFailure("empty response body");
+            throw createFetchFailure("empty response body");
+        }
+
+        if (body.contentLength() > MAX_MANIFEST_BYTES) {
+            throw createFetchFailure("response exceeds " + MAX_MANIFEST_BYTES + " bytes");
         }
 
         // Content-Length may be absent or lie, so also probe the stream for one byte past the limit.
         BufferedSource source = body.source();
-        if (body.contentLength() > MAX_MANIFEST_BYTES || source.request(MAX_MANIFEST_BYTES + 1)) {
-            throw fetchFailure("response exceeds " + MAX_MANIFEST_BYTES + " bytes");
+        boolean exceedsLimit = source.request(MAX_MANIFEST_BYTES + 1);
+        if (exceedsLimit) {
+            throw createFetchFailure("response exceeds " + MAX_MANIFEST_BYTES + " bytes");
         }
 
         try {
@@ -200,14 +195,14 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
         }
     }
 
-    private CloudApiException fetchFailure(String reason) {
+    private CloudApiException createFetchFailure(String reason) {
         return new CloudApiException(
                 CloudApiException.Reason.UNAVAILABLE,
                 "Failed to fetch server version manifest from " + manifestUrlForErrors + ": " + reason
         );
     }
 
-    private static String withoutSecrets(HttpUrl url) {
+    private static String removeSecrets(HttpUrl url) {
         return url.newBuilder()
                 .username("")
                 .password("")
@@ -217,15 +212,7 @@ final class ManifestServerUrlResolver implements InlineBlueprintSupport.ServerUr
                 .toString();
     }
 
-    private static @Nullable String resolveRequestedVersion(CreateBlueprintRequest request) {
-        String minecraftVersion = normalize(request.getMinecraftVersion());
-        if (minecraftVersion != null) {
-            return minecraftVersion;
-        }
-        return normalize(request.getSoftwareVersion());
-    }
-
-    private static <T> List<T> safeList(@Nullable List<T> values) {
+    private static <T> List<T> emptyIfNull(@Nullable List<T> values) {
         return values != null ? values : List.of();
     }
 

@@ -19,7 +19,7 @@ import java.util.logging.Logger;
 /**
  * Caffeine-backed implementation of QueryCache with stale-while-revalidate semantics.
  */
-public class QueryCacheImpl implements QueryCache {
+public class QueryCacheImpl implements CloseableQueryCache {
 
     private static final Logger LOGGER = Logger.getLogger(QueryCacheImpl.class.getName());
     private static final Duration DEFAULT_IN_FLIGHT_TIMEOUT = Duration.ofSeconds(30);
@@ -49,7 +49,7 @@ public class QueryCacheImpl implements QueryCache {
         this.inFlightTimeout = inFlightTimeout;
         this.cache = Caffeine.newBuilder()
                 .maximumSize(config.getMaxEntries())
-                .expireAfter(new EntryExpiresAtExpiry())
+                .expireAfter(new EntryExpiry())
                 .evictionListener((key, value, cause) -> evictionCount.incrementAndGet())
                 .build();
     }
@@ -130,8 +130,12 @@ public class QueryCacheImpl implements QueryCache {
     }
 
     private void failAfterInFlightTimeout(QueryKey key, CompletableFuture<?> request) {
-        Executor afterTimeout = CompletableFuture.delayedExecutor(inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
-        afterTimeout.execute(() -> unregisterAndFail(key, request, newTimeoutException()));
+        CompletableFuture<Void> timeout = new CompletableFuture<Void>()
+                .completeOnTimeout(null, inFlightTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        // Async: failing the request runs callers' callbacks, which must not block the JDK's one timer thread.
+        timeout.thenRunAsync(() -> unregisterAndFail(key, request, newTimeoutException()));
+        // A pending timeout keeps the request and its result in memory.
+        request.whenComplete((data, error) -> timeout.cancel(false));
     }
 
     // Unregister before failing: callers' futures fail inside completeExceptionally(), and a caller
@@ -202,31 +206,31 @@ public class QueryCacheImpl implements QueryCache {
         if (!config.isEnabled()) {
             return false;
         }
-        EntityCacheConfig entityConfig = entityConfigFor(key);
+        EntityCacheConfig entityConfig = findEntityConfig(key);
         return entityConfig == null || entityConfig.isEnabled();
     }
 
     private boolean isStale(QueryKey key, CacheEntry<?> entry) {
-        Instant staleThreshold = Instant.now().minus(staleTimeFor(key));
+        Instant staleThreshold = Instant.now().minus(selectStaleTime(key));
         return entry.isStale(staleThreshold);
     }
 
     private <T> CacheEntry<T> newEntry(QueryKey key, T data) {
         Instant now = Instant.now();
-        Instant expiresAt = now.plus(cacheTimeFor(key));
+        Instant expiresAt = now.plus(selectCacheTime(key));
         return new CacheEntry<>(data, now, expiresAt);
     }
 
-    private Duration staleTimeFor(QueryKey key) {
-        EntityCacheConfig entityConfig = entityConfigFor(key);
+    private Duration selectStaleTime(QueryKey key) {
+        EntityCacheConfig entityConfig = findEntityConfig(key);
         if (entityConfig == null || entityConfig.getStaleTime() == null) {
             return config.getDefaultStaleTime();
         }
         return entityConfig.getStaleTime();
     }
 
-    private Duration cacheTimeFor(QueryKey key) {
-        EntityCacheConfig entityConfig = entityConfigFor(key);
+    private Duration selectCacheTime(QueryKey key) {
+        EntityCacheConfig entityConfig = findEntityConfig(key);
         if (entityConfig == null || entityConfig.getCacheTime() == null) {
             return config.getDefaultCacheTime();
         }
@@ -237,7 +241,7 @@ public class QueryCacheImpl implements QueryCache {
      * Returns the overrides for the key's entity type, or null when the key has no known type
      * or its type has no overrides.
      */
-    private EntityCacheConfig entityConfigFor(QueryKey key) {
+    private EntityCacheConfig findEntityConfig(QueryKey key) {
         EntityType type = key.getEntityType();
         if (type == null) {
             return null;
@@ -308,10 +312,12 @@ public class QueryCacheImpl implements QueryCache {
      * Shuts down the background revalidation executor.
      * Call this when the CloudApi is being shut down.
      */
-    public void shutdown() {
+    @Override
+    public void close() {
         revalidationExecutor.shutdown();
         try {
-            if (!revalidationExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+            boolean terminated = revalidationExecutor.awaitTermination(5, TimeUnit.SECONDS);
+            if (!terminated) {
                 revalidationExecutor.shutdownNow();
             }
         } catch (InterruptedException e) {
@@ -324,16 +330,16 @@ public class QueryCacheImpl implements QueryCache {
      * Makes Caffeine drop an entry at its {@link CacheEntry#getExpiresAt()}, which {@link #set}
      * and a finished fetch reset on every write. Reads do not extend it.
      */
-    private static final class EntryExpiresAtExpiry implements Expiry<QueryKey, CacheEntry<?>> {
+    private static final class EntryExpiry implements Expiry<QueryKey, CacheEntry<?>> {
 
         @Override
         public long expireAfterCreate(QueryKey key, CacheEntry<?> entry, long currentTime) {
-            return nanosUntilExpiry(entry);
+            return calculateNanosUntilExpiry(entry);
         }
 
         @Override
         public long expireAfterUpdate(QueryKey key, CacheEntry<?> entry, long currentTime, long currentDuration) {
-            return nanosUntilExpiry(entry);
+            return calculateNanosUntilExpiry(entry);
         }
 
         @Override
@@ -341,7 +347,7 @@ public class QueryCacheImpl implements QueryCache {
             return currentDuration;
         }
 
-        private static long nanosUntilExpiry(CacheEntry<?> entry) {
+        private static long calculateNanosUntilExpiry(CacheEntry<?> entry) {
             Duration remaining = Duration.between(Instant.now(), entry.getExpiresAt());
             return Math.max(0, remaining.toNanos());
         }

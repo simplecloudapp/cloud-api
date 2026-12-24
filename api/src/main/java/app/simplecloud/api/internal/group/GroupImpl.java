@@ -1,60 +1,119 @@
 package app.simplecloud.api.internal.group;
 
-import app.simplecloud.api.group.*;
+import app.simplecloud.api.group.DeploymentConfig;
+import app.simplecloud.api.group.Group;
+import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.group.ScalingConfig;
+import app.simplecloud.api.group.SourceConfig;
+import app.simplecloud.api.group.WorkflowsConfig;
+import app.simplecloud.api.internal.ProtoEnumMapper;
+import app.simplecloud.api.internal.config.EventConfigMapper;
+import app.simplecloud.api.internal.config.ResponseConfigMapper;
 import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerGroupSummary;
-import com.google.gson.Gson;
+import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
+import build.buf.gen.simplecloud.controller.v2.ServerGroupConfig;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public class GroupImpl implements app.simplecloud.api.group.Group {
-    private static final Gson GSON = new Gson();
-    private final ModelsServerGroupSummary summaryDelegate;
-    private final ModelsServerGroupInfo infoDelegate;
-    private DeploymentConfig deployment;
-    private ScalingConfig scaling;
-    private SourceConfig source;
-    private WorkflowsConfig workflows;
+public class GroupImpl implements Group {
+    private final String serverGroupId;
+    private final String name;
+    private final String type;
+    private final Integer minMemory;
+    private final Integer maxMemory;
+    private final Integer maxPlayers;
+    private final Boolean active;
+    private final Integer priority;
+    // An invalid config must not hide the group, or the server that carries it. Only reading that config fails.
+    private final ValueOrFailure<DeploymentConfig> deployment;
+    private final ValueOrFailure<ScalingConfig> scaling;
+    private final ValueOrFailure<SourceConfig> source;
+    private final ValueOrFailure<WorkflowsConfig> workflows;
+    private final Map<String, Object> properties;
+    private final List<String> tags;
+    private final String createdAt;
+    private final String updatedAt;
 
-    public GroupImpl(ModelsServerGroupSummary delegate) {
-        this.summaryDelegate = delegate;
-        this.infoDelegate = null;
+    public GroupImpl(ModelsServerGroupSummary summary) {
+        this.serverGroupId = summary.getServerGroupId();
+        this.name = summary.getName();
+        this.type = summary.getType();
+        this.minMemory = summary.getMinMemory();
+        this.maxMemory = summary.getMaxMemory();
+        this.maxPlayers = summary.getMaxPlayers();
+        this.active = summary.getActive();
+        this.priority = summary.getPriority();
+        this.deployment = ValueOrFailure.capture(() -> ResponseConfigMapper.mapDeployment(summary.getDeployment()));
+        this.scaling = ValueOrFailure.capture(() -> ResponseConfigMapper.mapScaling(summary.getScaling()));
+        this.source = ValueOrFailure.capture(() -> ResponseConfigMapper.mapSource(summary.getSource()));
+        this.workflows = ValueOrFailure.capture(() -> ResponseConfigMapper.mapWorkflows(summary.getWorkflows()));
+        this.properties = summary.getProperties();
+        this.tags = summary.getTags();
+        this.createdAt = summary.getCreatedAt();
+        this.updatedAt = summary.getUpdatedAt();
     }
 
-    public GroupImpl(ModelsServerGroupInfo delegate) {
-        this.summaryDelegate = null;
-        this.infoDelegate = delegate;
+    /**
+     * Creates the group embedded in a server response, which has no memory, player limit, active
+     * flag or priority.
+     */
+    public GroupImpl(ModelsServerGroupInfo info) {
+        this.serverGroupId = info.getId();
+        this.name = info.getName();
+        this.type = info.getType();
+        this.minMemory = null;
+        this.maxMemory = null;
+        this.maxPlayers = null;
+        this.active = null;
+        this.priority = null;
+        this.deployment = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedDeployment(info));
+        this.scaling = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedScaling(info));
+        this.source = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedSource(info));
+        this.workflows = ValueOrFailure.capture(() -> ResponseConfigMapper.mapEmbeddedWorkflows(info));
+        this.properties = info.getProperties();
+        this.tags = info.getTags();
+        this.createdAt = info.getCreatedAt();
+        this.updatedAt = info.getUpdatedAt();
+    }
+
+    /**
+     * Creates the group carried by a server event. Memory, player limit, active flag and priority
+     * stay null, as for a group embedded in a server response, although the event has them.
+     */
+    public GroupImpl(String serverGroupId, ServerGroupConfig config, String eventTime) {
+        BaseServerConfig base = config.getBaseConfig();
+        this.serverGroupId = serverGroupId;
+        this.name = base.getName();
+        this.type = ProtoEnumMapper.mapServerTypeName(base.getType());
+        this.minMemory = null;
+        this.maxMemory = null;
+        this.maxPlayers = null;
+        this.active = null;
+        this.priority = null;
+        this.deployment = ValueOrFailure.capture(() -> EventConfigMapper.mapDeployment(config));
+        this.scaling = ValueOrFailure.capture(() -> EventConfigMapper.mapScaling(config));
+        this.source = ValueOrFailure.capture(() -> EventConfigMapper.mapSource(base));
+        this.workflows = ValueOrFailure.capture(() -> EventConfigMapper.mapWorkflows(base));
+        this.properties = EventConfigMapper.mapProperties(base);
+        this.tags = new ArrayList<>(base.getTagsList());
+        this.createdAt = eventTime;
+        this.updatedAt = eventTime;
     }
 
     @Override
     public String getServerGroupId() {
-        if (summaryDelegate != null) {
-            String id = summaryDelegate.getServerGroupId();
-            if (id == null) {
-                throw new IllegalStateException("Server group ID is null");
-            }
-            return id;
+        if (serverGroupId == null) {
+            throw new IllegalStateException("Server group ID is null");
         }
-        if (infoDelegate != null) {
-            String id = infoDelegate.getId();
-            if (id == null) {
-                throw new IllegalStateException("Server group ID is null");
-            }
-            return id;
-        }
-        throw new IllegalStateException("No delegate available");
+        return serverGroupId;
     }
 
     @Override
     public String getName() {
-        String name = null;
-        if (summaryDelegate != null) {
-            name = summaryDelegate.getName();
-        } else if (infoDelegate != null) {
-            name = infoDelegate.getName();
-        }
         if (name == null) {
             throw new IllegalStateException("Group name is null");
         }
@@ -64,185 +123,83 @@ public class GroupImpl implements app.simplecloud.api.group.Group {
     @Override
     @Nullable
     public Integer getMinMemory() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getMinMemory();
-        }
-        return null;
+        return minMemory;
     }
 
     @Override
     @Nullable
     public Integer getMaxMemory() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getMaxMemory();
-        }
-        return null;
+        return maxMemory;
     }
 
     @Override
     @Nullable
     public Integer getMaxPlayers() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getMaxPlayers();
-        }
-        return null;
+        return maxPlayers;
     }
 
     @Override
     @Nullable
     public Boolean isActive() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getActive();
-        }
-        return null;
+        return active;
     }
 
     @Override
     @Nullable
     public Integer getPriority() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getPriority();
-        }
-        return null;
+        return priority;
     }
 
     @Override
     @Nullable
     public DeploymentConfig getDeployment() {
-        if (deployment == null) {
-            app.simplecloud.api.web.models.ModelsDeploymentConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getDeployment();
-            } else if (infoDelegate != null) {
-                Map<String, Object> deploymentConfig = infoDelegate.getDeploymentConfig();
-                String strategy = infoDelegate.getDeploymentStrategy();
-                if (deploymentConfig != null && !deploymentConfig.isEmpty()) {
-                    config = mapToModel(deploymentConfig, app.simplecloud.api.web.models.ModelsDeploymentConfig.class);
-                }
-                if (config == null && strategy != null) {
-                    config = new app.simplecloud.api.web.models.ModelsDeploymentConfig();
-                }
-                if (config != null && config.getStrategy() == null && strategy != null) {
-                    config.setStrategy(strategy);
-                }
-            }
-            if (config != null) {
-                deployment = convertDeploymentConfig(config);
-            }
-        }
-        return deployment;
+        return deployment.getOrThrow();
     }
 
     @Override
     @Nullable
     public ScalingConfig getScaling() {
-        if (scaling == null) {
-            app.simplecloud.api.web.models.ModelsScalingConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getScaling();
-            } else if (infoDelegate != null) {
-                Map<String, Object> scalingConfig = infoDelegate.getScalingConfig();
-                if (scalingConfig != null && !scalingConfig.isEmpty()) {
-                    config = mapToModel(scalingConfig, app.simplecloud.api.web.models.ModelsScalingConfig.class);
-                }
-            }
-            if (config != null) {
-                scaling = convertScalingConfig(config);
-            }
-        }
-        return scaling;
+        return scaling.getOrThrow();
     }
 
     @Override
     @Nullable
     public SourceConfig getSource() {
-        if (source == null) {
-            app.simplecloud.api.web.models.ModelsSourceConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getSource();
-            } else if (infoDelegate != null) {
-                app.simplecloud.api.web.models.ModelsSourceInfo sourceInfo = infoDelegate.getSource();
-                if (sourceInfo != null) {
-                    config = new app.simplecloud.api.web.models.ModelsSourceConfig();
-                    config.setType(app.simplecloud.api.web.models.ModelsSourceConfig.TypeEnum.fromValue(sourceInfo.getType()));
-                    app.simplecloud.api.web.models.ModelsBlueprintInfo blueprintInfo = sourceInfo.getBlueprint();
-                    if (blueprintInfo != null) {
-                        config.setBlueprint(blueprintInfo.getId());
-                    }
-                    config.setImage(sourceInfo.getImage());
-                }
-            }
-            if (config != null) {
-                source = convertSourceConfig(config);
-            }
-        }
-        return source;
+        return source.getOrThrow();
     }
 
     @Override
     @Nullable
     public WorkflowsConfig getWorkflows() {
-        if (workflows == null) {
-            app.simplecloud.api.web.models.ModelsWorkflowsConfig config = null;
-            if (summaryDelegate != null) {
-                config = summaryDelegate.getWorkflows();
-            } else if (infoDelegate != null) {
-                Map<String, Object> workflowsConfig = infoDelegate.getWorkflowsConfig();
-                if (workflowsConfig != null && !workflowsConfig.isEmpty()) {
-                    config = mapToModel(workflowsConfig, app.simplecloud.api.web.models.ModelsWorkflowsConfig.class);
-                }
-            }
-            if (config != null) {
-                workflows = convertWorkflowsConfig(config);
-            }
-        }
-        return workflows;
+        return workflows.getOrThrow();
     }
 
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getProperties();
-        }
-        return infoDelegate != null ? infoDelegate.getProperties() : null;
+        return properties;
     }
 
     @Override
     @Nullable
     public List<String> getTags() {
-        if (summaryDelegate != null) {
-            return summaryDelegate.getTags();
-        }
-        return infoDelegate != null ? infoDelegate.getTags() : null;
+        return tags;
     }
 
     @Override
     public GroupServerType getType() {
-        String typeStr = null;
-        if (summaryDelegate != null) {
-            typeStr = summaryDelegate.getType();
-        } else if (infoDelegate != null) {
-            typeStr = infoDelegate.getType();
-        }
-        if (typeStr == null) {
+        if (type == null) {
             throw new IllegalStateException("Group type is null");
         }
         try {
-            return GroupServerType.valueOf(typeStr);
+            return GroupServerType.valueOf(type);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Invalid group type: " + typeStr, e);
+            throw new IllegalStateException("Invalid group type: " + type, e);
         }
     }
 
     @Override
     public String getCreatedAt() {
-        String createdAt = null;
-        if (summaryDelegate != null) {
-            createdAt = summaryDelegate.getCreatedAt();
-        } else if (infoDelegate != null) {
-            createdAt = infoDelegate.getCreatedAt();
-        }
         if (createdAt == null) {
             throw new IllegalStateException("Created at timestamp is null");
         }
@@ -251,102 +208,9 @@ public class GroupImpl implements app.simplecloud.api.group.Group {
 
     @Override
     public String getUpdatedAt() {
-        String updatedAt = null;
-        if (summaryDelegate != null) {
-            updatedAt = summaryDelegate.getUpdatedAt();
-        } else if (infoDelegate != null) {
-            updatedAt = infoDelegate.getUpdatedAt();
-        }
         if (updatedAt == null) {
             throw new IllegalStateException("Updated at timestamp is null");
         }
         return updatedAt;
-    }
-
-    private DeploymentConfig convertDeploymentConfig(app.simplecloud.api.web.models.ModelsDeploymentConfig config) {
-        DeploymentConfig result = new DeploymentConfig();
-        String strategyStr = config.getStrategy();
-        if (strategyStr != null) {
-            try {
-                result.setStrategy(DeploymentStrategy.valueOf(strategyStr.toUpperCase()));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        if (config.getHosts() != null) {
-            DeploymentHost[] hosts = config.getHosts().stream()
-                    .map(h -> {
-                        DeploymentHost host = new DeploymentHost();
-                        host.setName(h.getName());
-                        host.setPriority(h.getPriority() != null ? h.getPriority() : 0);
-                        return host;
-                    })
-                    .toArray(DeploymentHost[]::new);
-            result.setHosts(hosts);
-        }
-        return result;
-    }
-
-    private ScalingConfig convertScalingConfig(app.simplecloud.api.web.models.ModelsScalingConfig config) {
-        ScalingConfig result = new ScalingConfig();
-        result.setAvailableSlots(config.getAvailableSlots() != null ? config.getAvailableSlots() : 0);
-        result.setMaxServers(config.getMaxServers() != null ? config.getMaxServers() : 0);
-        result.setMinServers(config.getMinServers() != null ? config.getMinServers() : 0);
-        if (config.getPlayerThreshold() != null) {
-            result.setPlayerThreshold(config.getPlayerThreshold().doubleValue());
-        }
-        if (config.getScalingMode() != null) {
-            ScalingMode scalingMode = convertScalingMode(config.getScalingMode().getValue());
-            if (scalingMode != null) {
-                result.setScalingMode(scalingMode);
-            }
-        }
-        if (config.getScaleDown() != null) {
-            ScaleDownConfig scaleDown = new ScaleDownConfig();
-            scaleDown.setIdleTime(config.getScaleDown().getIdleTime());
-            if (config.getScaleDown().getIgnorePlayers() != null) {
-                scaleDown.setIgnorePlayers(config.getScaleDown().getIgnorePlayers());
-            }
-            result.setScaleDown(scaleDown);
-        }
-        return result;
-    }
-
-    @Nullable
-    private ScalingMode convertScalingMode(String scalingMode) {
-        return switch (scalingMode) {
-            case "SLOTS" -> ScalingMode.SLOTS;
-            case "SERVERS" -> ScalingMode.PLAYERS;
-            default -> null;
-        };
-    }
-
-    private SourceConfig convertSourceConfig(app.simplecloud.api.web.models.ModelsSourceConfig config) {
-        SourceConfig result = new SourceConfig();
-        String typeStr = config.getType() == null ? null : config.getType().getValue();
-        if (typeStr != null) {
-            try {
-                result.setType(SourceType.valueOf(typeStr.toUpperCase()));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        result.setBlueprint(config.getBlueprint());
-        result.setImage(config.getImage());
-        return result;
-    }
-
-    private WorkflowsConfig convertWorkflowsConfig(app.simplecloud.api.web.models.ModelsWorkflowsConfig config) {
-        WorkflowsConfig result = new WorkflowsConfig();
-        result.setManual(config.getManual());
-        if (config.getWhen() != null) {
-            WorkflowWhen when = new WorkflowWhen();
-            when.setStart(config.getWhen().getStart());
-            when.setStop(config.getWhen().getStop());
-            result.setWhen(when);
-        }
-        return result;
-    }
-
-    private <T> T mapToModel(Map<String, Object> source, Class<T> type) {
-        return GSON.fromJson(GSON.toJson(source), type);
     }
 }

@@ -25,7 +25,7 @@ class FlushBeforeCloseIntegrationTest {
 
     // Run against an isolated broker with NATS_TEST_URL=nats://127.0.0.1:4222.
     @Test
-    void shutdownDeliversMessagesStillInTheOutgoingQueue() throws Exception {
+    void closeDeliversMessagesStillInTheOutgoingQueue() throws Exception {
         String url = natsTestUrl();
         String subject = "network-1.test." + UUID.randomUUID();
         AtomicInteger received = new AtomicInteger();
@@ -33,16 +33,19 @@ class FlushBeforeCloseIntegrationTest {
             subscriber.createDispatcher(message -> received.incrementAndGet()).subscribe(subject);
             subscriber.flush(Duration.ofSeconds(5));
 
-            NatsFailoverConnectionManager manager = new NatsFailoverConnectionManager(
+            NatsConnectionManager manager = new NatsConnectionManager(
                     url, "network-1", "secret", Duration.ofSeconds(30)
             );
-            Connection connection = manager.getConnection();
-            awaitConnected(connection);
-            byte[] payload = new byte[MESSAGE_SIZE];
-            for (int i = 0; i < MESSAGE_COUNT; i++) {
-                connection.publish(subject, payload);
+            manager.start();
+            try (SharedConnectionNatsClient client = manager.openClient()) {
+                awaitConnected(client);
+                byte[] payload = new byte[MESSAGE_SIZE];
+                for (int i = 0; i < MESSAGE_COUNT; i++) {
+                    client.publish(subject, payload);
+                }
+            } finally {
+                manager.close();
             }
-            manager.shutdown();
 
             awaitCount(received, MESSAGE_COUNT);
             assertEquals(MESSAGE_COUNT, received.get());
@@ -58,26 +61,27 @@ class FlushBeforeCloseIntegrationTest {
             subscriber.createDispatcher(message -> received.countDown()).subscribe(subject);
             subscriber.flush(Duration.ofSeconds(5));
 
-            CloudApiImpl cloudApi = new CloudApiImpl(CloudApiOptions.builder()
+            CloudApiOptions options = CloudApiOptions.builder()
                     .natsUrl(url)
                     .networkId("network-1")
                     .networkSecret("secret")
                     .disableCache()
-                    .build());
-            Connection connection = cloudApi.getNatsConnection();
-            awaitConnected(connection);
-            CountDownLatch taskStarted = new CountDownLatch(1);
-            cloudApi.getExecutor().execute(() -> {
-                taskStarted.countDown();
-                try {
-                    Thread.sleep(PUBLISH_DELAY);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                connection.publish(subject, new byte[]{1});
-            });
-            assertTrue(taskStarted.await(5, TimeUnit.SECONDS));
-            cloudApi.close();
+                    .build();
+            try (CloudApiImpl client = new CloudApiImpl(options)) {
+                NatsClient natsClient = client.getNatsClient();
+                awaitConnected(natsClient);
+                CountDownLatch taskStarted = new CountDownLatch(1);
+                client.getExecutor().execute(() -> {
+                    taskStarted.countDown();
+                    try {
+                        Thread.sleep(PUBLISH_DELAY);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    natsClient.publish(subject, new byte[]{1});
+                });
+                assertTrue(taskStarted.await(5, TimeUnit.SECONDS));
+            }
 
             assertTrue(received.await(5, TimeUnit.SECONDS), "message from the running task was lost");
         }
@@ -96,11 +100,11 @@ class FlushBeforeCloseIntegrationTest {
         }
     }
 
-    private static void awaitConnected(Connection connection) throws InterruptedException {
+    private static void awaitConnected(NatsClient natsClient) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (connection.getStatus() != Connection.Status.CONNECTED && System.nanoTime() < deadline) {
+        while (!natsClient.isConnected() && System.nanoTime() < deadline) {
             Thread.sleep(10);
         }
-        assertEquals(Connection.Status.CONNECTED, connection.getStatus());
+        assertTrue(natsClient.isConnected(), "NATS connection timed out");
     }
 }

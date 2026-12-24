@@ -3,8 +3,8 @@ package app.simplecloud.api.internal.web;
 import app.simplecloud.api.CloudApiException;
 import app.simplecloud.api.web.ApiException;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 
@@ -17,18 +17,18 @@ public final class ApiErrors {
     }
 
     public static CloudApiException from(ApiException exception) {
-        return from(message(exception), exception);
+        return from(describeFailure(exception), exception);
     }
 
     public static CloudApiException from(String message, ApiException exception) {
-        return new CloudApiException(reason(exception), exception.getCode(), message, exception);
+        return new CloudApiException(selectReason(exception), exception.getCode(), message, exception);
     }
 
-    public static CloudApiException notFound(String message) {
+    public static CloudApiException createNotFound(String message) {
         return new CloudApiException(CloudApiException.Reason.NOT_FOUND, 404, message, null);
     }
 
-    private static CloudApiException.Reason reason(ApiException exception) {
+    private static CloudApiException.Reason selectReason(ApiException exception) {
         int statusCode = exception.getCode();
         if (statusCode <= 0) {
             return isTransportFailure(exception) ? CloudApiException.Reason.UNAVAILABLE : CloudApiException.Reason.UNKNOWN;
@@ -47,45 +47,56 @@ public final class ApiErrors {
         return exception.getCause() instanceof IOException;
     }
 
-    private static String message(ApiException exception) {
+    private static String describeFailure(ApiException exception) {
         int statusCode = exception.getCode();
         if (statusCode <= 0) {
             if (isTransportFailure(exception)) {
-                return "Controller unreachable: " + causeMessage(exception);
+                return "Controller unreachable: " + describeCause(exception);
             }
-            return "Controller request failed: " + exceptionMessage(exception);
+            return "Controller request failed: " + describeException(exception);
         }
         if (statusCode < 300) {
-            return exceptionMessage(exception) + " (" + statusCode + ")";
+            return describeException(exception) + " (" + statusCode + ")";
         }
-        return errorMessage(exception) + " (" + statusCode + ")";
+        return describeErrorResponse(exception) + " (" + statusCode + ")";
     }
 
-    private static String exceptionMessage(ApiException exception) {
+    private static String describeException(ApiException exception) {
         String message = exception.getMessage();
-        return message == null || message.isBlank() ? causeMessage(exception) : message;
+        return message == null || message.isBlank() ? describeCause(exception) : message;
     }
 
-    private static String errorMessage(ApiException exception) {
+    private static String describeErrorResponse(ApiException exception) {
         String body = exception.getResponseBody();
-        if (body != null && !body.isBlank()) {
-            try {
-                JsonElement json = JsonParser.parseString(body);
-                if (json.isJsonObject()) {
-                    JsonObject object = json.getAsJsonObject();
-                    JsonElement error = object.get("error");
-                    if (error != null && error.isJsonPrimitive() && !error.getAsString().isBlank()) {
-                        return error.getAsString();
-                    }
-                }
-            } catch (RuntimeException ignored) {
-            }
-            return body.length() > 200 ? body.substring(0, 200) : body;
+        if (body == null || body.isBlank()) {
+            return "Controller request failed";
         }
-        return "Controller request failed";
+        String reportedError = findReportedError(body);
+        if (reportedError != null) {
+            return reportedError;
+        }
+        return body.length() > 200 ? body.substring(0, 200) : body;
     }
 
-    private static String causeMessage(ApiException exception) {
+    /** Returns null when the body is not the controller's usual {@code {"error": "..."}}. */
+    private static @Nullable String findReportedError(String body) {
+        try {
+            JsonElement json = JsonParser.parseString(body);
+            if (!json.isJsonObject()) {
+                return null;
+            }
+            JsonElement error = json.getAsJsonObject().get("error");
+            if (error == null || !error.isJsonPrimitive()) {
+                return null;
+            }
+            String message = error.getAsString();
+            return message.isBlank() ? null : message;
+        } catch (RuntimeException invalidJson) {
+            return null;
+        }
+    }
+
+    private static String describeCause(ApiException exception) {
         Throwable cause = exception.getCause();
         if (cause == null) {
             return "no response";
