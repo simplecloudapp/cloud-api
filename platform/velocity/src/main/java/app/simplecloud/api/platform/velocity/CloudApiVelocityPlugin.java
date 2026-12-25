@@ -2,6 +2,7 @@ package app.simplecloud.api.platform.velocity;
 
 import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.CloudApiImpl;
+import app.simplecloud.api.internal.CloudApiVersion;
 import app.simplecloud.api.internal.integration.heap.HeapUsageReporter;
 import app.simplecloud.api.internal.integration.player.PlayerRequestResponder;
 import app.simplecloud.api.internal.integration.player.PlayerSessionReporter;
@@ -25,7 +26,7 @@ import org.slf4j.Logger;
 @Plugin(
         id = "simplecloud-api",
         name = "SimpleCloud API",
-        version = "1.0",
+        version = CloudApiVersion.CURRENT,
         authors = {"Fllip"},
         dependencies = {@Dependency(id = "luckperms", optional = true)}
 )

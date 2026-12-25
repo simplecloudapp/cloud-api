@@ -112,6 +112,21 @@ val prepareGeneratedSources = tasks.register("prepareGeneratedSources") {
     dependsOn(fixOpenApiGeneratedCode)
 }
 
+val generateCloudApiVersion = tasks.register<Copy>("generateCloudApiVersion") {
+    group = "build"
+    description = "Generates the class that tells the running code its own version."
+
+    val properties = mapOf("version" to project.version.toString())
+    inputs.properties(properties)
+    from("src/main/templates")
+    into(layout.buildDirectory.dir("generated-version/src/main/java"))
+    expand(properties)
+}
+
+sourceSets.main {
+    java.srcDir(generateCloudApiVersion)
+}
+
 tasks.compileJava {
     dependsOn(prepareGeneratedSources)
 }

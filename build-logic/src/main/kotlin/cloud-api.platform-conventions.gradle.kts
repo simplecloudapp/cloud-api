@@ -20,6 +20,14 @@ val shadowJar = tasks.named<ShadowJar>("shadowJar") {
     archiveFileName = "${isolated.rootProject.name}-${project.name}.jar"
 }
 
+tasks.processResources {
+    val properties = mapOf("version" to project.version.toString())
+    inputs.properties(properties)
+    filesMatching(listOf("plugin.yml", "paper-plugin.yml")) {
+        expand(properties)
+    }
+}
+
 modrinth {
     token = providers.gradleProperty("modrinthToken").orElse(providers.environmentVariable("MODRINTH_TOKEN"))
     projectId = "JCJKZvY2"
