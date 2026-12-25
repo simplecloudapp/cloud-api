@@ -1,5 +1,6 @@
 package app.simplecloud.api.blueprint;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -83,13 +84,14 @@ public class CreateBlueprintRequest {
         return this;
     }
 
+    /** Returns an editable copy of the workflow steps, or {@code null} if unset. Edits do not change the request. */
     @Nullable
     public List<String> getWorkflowSteps() {
-        return workflowSteps;
+        return CollectionCopies.copyList(workflowSteps);
     }
 
     public CreateBlueprintRequest setWorkflowSteps(@Nullable List<String> workflowSteps) {
-        this.workflowSteps = workflowSteps;
+        this.workflowSteps = CollectionCopies.copyList(workflowSteps);
         return this;
     }
 

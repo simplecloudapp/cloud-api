@@ -20,6 +20,7 @@ import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class SharedConnectionsTest {
+class SharedResourcesTest {
 
     private static final AtomicInteger TEST_NETWORKS = new AtomicInteger();
     private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(30);
@@ -89,6 +90,11 @@ class SharedConnectionsTest {
     @Test
     void anInstanceWithAnotherSecretGetsItsOwnConnection() throws Exception {
         assertGetsItsOwnConnection(options(builder -> builder.networkSecret("other-secret")));
+    }
+
+    @Test
+    void anInstanceWithAnotherControllerUrlGetsItsOwnConnection() throws Exception {
+        assertGetsItsOwnConnection(options(builder -> builder.controllerUrl("http://127.0.0.1:2")));
     }
 
     @Test
@@ -294,14 +300,15 @@ class SharedConnectionsTest {
         try (CloudApi api = CloudApi.create(brokerOptions)) {
             Connection broker = awaitBrokerConnection(api);
             Map<?, ?> dispatchers = brokerDispatchers(broker);
-            assertEquals(0, dispatchers.size());
+            int networkCopyDispatcherCount = 1;
+            assertEquals(networkCopyDispatcherCount, dispatchers.size());
 
             listenForGroups(api, new ArrayBlockingQueue<>(1));
             listenForGroups(api, new ArrayBlockingQueue<>(1));
-            assertEquals(1, dispatchers.size());
+            assertEquals(networkCopyDispatcherCount + 1, dispatchers.size());
 
             api.event().server().onStarted(event -> {});
-            assertEquals(2, dispatchers.size());
+            assertEquals(networkCopyDispatcherCount + 2, dispatchers.size());
         }
     }
 
@@ -311,14 +318,17 @@ class SharedConnectionsTest {
         try (CloudApi remaining = CloudApi.create(brokerOptions);
              CloudApi closing = CloudApi.create(brokerOptions)) {
             Connection broker = awaitBrokerConnection(remaining);
+            Set<Object> networkCopyDispatchers = Set.copyOf(brokerDispatchers(broker).values());
             closing.event().group().onCreated(event -> {});
-            Dispatcher first = (Dispatcher) brokerDispatchers(broker).values().iterator().next();
+            Set<Object> eventDispatchers = new HashSet<>(brokerDispatchers(broker).values());
+            eventDispatchers.removeAll(networkCopyDispatchers);
+            Dispatcher first = (Dispatcher) eventDispatchers.iterator().next();
             closing.event().server().onStarted(event -> {});
 
             broker.closeDispatcher(first);
             closing.close();
 
-            assertTrue(brokerDispatchers(broker).isEmpty());
+            assertEquals(networkCopyDispatchers, Set.copyOf(brokerDispatchers(broker).values()));
             assertEquals(Connection.Status.CONNECTED, broker.getStatus());
         }
     }
@@ -459,8 +469,8 @@ class SharedConnectionsTest {
     // The SDK exposes events and requests. Only these lifecycle checks need the underlying objects.
     private static NatsConnectionManager natsConnectionManager(CloudApi api) throws ReflectiveOperationException {
         ClientResources resources = field(api, "resources", ClientResources.class);
-        SharedConnections sharedConnections = field(resources, "sharedConnections", SharedConnections.class);
-        return field(sharedConnections, "natsConnectionManager", NatsConnectionManager.class);
+        SharedResources sharedResources = field(resources, "sharedResources", SharedResources.class);
+        return field(sharedResources, "natsConnectionManager", NatsConnectionManager.class);
     }
 
     private static boolean isShutDown(NatsConnectionManager manager) throws ReflectiveOperationException {

@@ -1,5 +1,6 @@
 package app.simplecloud.api.player;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
@@ -125,9 +126,10 @@ public class PlayerQuery {
         return proxyName;
     }
 
+    /** Returns an editable copy of the player ID filter, or {@code null} if unset. Edits do not change the query. */
     @Nullable
     public List<UUID> getPlayerIds() {
-        return playerIds;
+        return CollectionCopies.copyList(playerIds);
     }
 
     @Nullable

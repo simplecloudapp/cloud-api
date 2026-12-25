@@ -7,12 +7,13 @@ import app.simplecloud.api.internal.cache.ServerCacheKeys;
 import app.simplecloud.api.internal.web.ControllerRequestRunner;
 import app.simplecloud.api.server.Server;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /** Reads servers from the cache, and asks the controller for what the cache does not hold. */
-final class CachedServerReader {
+final class CachedServerReader implements ServerReader {
 
     private final QueryCache cache;
     private final HttpServerReader httpServerReader;
@@ -24,11 +25,13 @@ final class CachedServerReader {
         this.requestRunner = requestRunner;
     }
 
-    CompletableFuture<Optional<Server>> findServerById(String id) {
+    @Override
+    public CompletableFuture<Optional<Server>> findServerById(String id) {
         return RetryingLookups.findOne(cache, ServerCacheKeys.createIdKey(id), () -> requestServerById(id));
     }
 
-    CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
+    @Override
+    public CompletableFuture<Optional<Server>> findServerByNumericalId(String groupName, int numericalId) {
         QueryKey cacheKey = ServerCacheKeys.createNumericalIdKey(groupName, numericalId);
         return RetryingLookups.findOne(
                 cache,
@@ -37,7 +40,13 @@ final class CachedServerReader {
         );
     }
 
-    CompletableFuture<List<Server>> listServers(ServerListRequest request) {
+    @Override
+    public CompletableFuture<List<Server>> listServers(ServerListRequest request) {
+        // Every caller gets the cached list, so each one needs its own copy to edit.
+        return fetchServers(request).thenApply(ArrayList::new);
+    }
+
+    private CompletableFuture<List<Server>> fetchServers(ServerListRequest request) {
         if (request.isExactLookup()) {
             return RetryingLookups.listMatches(cache, request.cacheKey(), () -> requestServers(request));
         }

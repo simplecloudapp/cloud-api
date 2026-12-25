@@ -47,7 +47,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -124,11 +123,10 @@ public class PlayerApiImpl implements PlayerApi {
 
     private List<CloudPlayer> listOnlinePlayers(@Nullable String serverName) throws ApiException {
         ModelsOnlinePlayersResponse response = playersApi.listOnlinePlayers(networkId, serverName);
-        if (response.getPlayers() == null) {
-            return List.of();
-        }
-
         List<CloudPlayer> players = new ArrayList<>();
+        if (response.getPlayers() == null) {
+            return players;
+        }
         for (ModelsOnlinePlayerResponse player : response.getPlayers()) {
             players.add(PlayerHttpMapper.mapPlayer(this, natsClient, networkId, player));
         }
@@ -242,7 +240,7 @@ public class PlayerApiImpl implements PlayerApi {
                     uniqueId.toString(),
                     request
             );
-            return emptyIfNull(response.getProperties());
+            return CollectionCopies.copyMapOrEmpty(response.getProperties());
         });
     }
 
@@ -258,7 +256,7 @@ public class PlayerApiImpl implements PlayerApi {
                     uniqueId.toString(),
                     request
             );
-            return emptyIfNull(response.getProperties());
+            return CollectionCopies.copyMapOrEmpty(response.getProperties());
         });
     }
 
@@ -429,11 +427,7 @@ public class PlayerApiImpl implements PlayerApi {
                 networkId,
                 uniqueId.toString()
         );
-        return emptyIfNull(response.getProperties());
-    }
-
-    private static Map<String, String> emptyIfNull(Map<String, String> properties) {
-        return properties != null ? properties : new HashMap<>();
+        return CollectionCopies.copyMapOrEmpty(response.getProperties());
     }
 
     private static void validatePagination(int limit, int offset) {

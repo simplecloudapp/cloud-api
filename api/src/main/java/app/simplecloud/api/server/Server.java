@@ -164,7 +164,8 @@ public interface Server {
     @Nullable String getLastActivity();
 
     /**
-     * Returns custom properties attached to this server.
+     * Returns an editable copy of the server's custom properties, including nested maps and lists.
+     * Use {@link ServerApi#updateServerProperties(String, Map)} to save changes.
      *
      * @return the properties map, or null if none set
      */
@@ -194,7 +195,7 @@ public interface Server {
     /**
      * Returns the server group this server belongs to, if spawned from a group.
      *
-     * <p>The memory limits, player limit, active flag and priority of this group are null even when
+     * <p>The memory limits, player limit, active flag and priority of this group can be null even when
      * they are set. Look the group up by its ID to read them.
      *
      * @return the server group, or null if this server was spawned from a persistent server
@@ -204,7 +205,7 @@ public interface Server {
     /**
      * Returns the persistent server configuration, if spawned from a persistent server.
      *
-     * <p>Its priority is null and its player count is 0 whatever the real values are. Look the
+     * <p>Its priority can be null and its player count can be 0 whatever the real values are. Look the
      * persistent server up by its ID to read them.
      *
      * @return the persistent server, or null if this server was spawned from a group

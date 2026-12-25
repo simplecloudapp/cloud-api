@@ -5,6 +5,7 @@ import app.simplecloud.api.cache.QueryCache;
 import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
@@ -80,9 +81,9 @@ class PropertyWriteCaptureTest {
         QueryCache cache = new NoOpQueryCache();
         return new Apis(
                 new PlayerApiImpl(options, null, http, waiting::add),
-                new GroupApiImpl(options, cache, http, blueprintWriter, waiting::add),
-                new ServerApiImpl(options, cache, http, waiting::add),
-                new PersistentServerApiImpl(options, cache, http, blueprintWriter, waiting::add)
+                new GroupApiImpl(options, cache, NetworkCopies.createEmpty(), http, blueprintWriter, waiting::add),
+                new ServerApiImpl(options, cache, NetworkCopies.createEmpty(), http, waiting::add),
+                new PersistentServerApiImpl(options, cache, NetworkCopies.createEmpty(), http, blueprintWriter, waiting::add)
         );
     }
 
@@ -187,9 +188,8 @@ class PropertyWriteCaptureTest {
         assertEquals("{}", nextRequestBody());
     }
 
-    /** The documented limit: only the map itself is copied, not the values in it. */
     @Test
-    void write_sendsLaterChangesInsideANestedValue() throws Exception {
+    void write_sendsNestedValuesAsTheyWereWhenCalled() throws Exception {
         List<String> nested = new ArrayList<>(List.of("before"));
 
         CompletableFuture<?> written = apis().group().updateGroupProperties(ID, Map.of("nested", nested));
@@ -197,6 +197,6 @@ class PropertyWriteCaptureTest {
         waiting.remove().run();
         written.join();
 
-        assertEquals("{\"properties\":{\"nested\":[\"before\",\"after\"]}}", nextRequestBody());
+        assertEquals("{\"properties\":{\"nested\":[\"before\"]}}", nextRequestBody());
     }
 }

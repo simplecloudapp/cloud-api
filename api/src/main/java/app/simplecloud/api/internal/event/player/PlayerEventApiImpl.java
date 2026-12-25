@@ -13,18 +13,15 @@ import app.simplecloud.api.internal.nats.NatsClient;
 import app.simplecloud.api.player.PlayerApi;
 
 import java.util.function.Consumer;
-import java.util.logging.Logger;
 
 public class PlayerEventApiImpl implements PlayerEventApi {
-
-    private static final Logger LOGGER = Logger.getLogger(PlayerEventApiImpl.class.getName());
 
     private final EventPlayerFactory playerFactory;
     private final EventSubscriber eventSubscriber;
 
-    public PlayerEventApiImpl(NatsClient natsClient, String networkId, PlayerApi playerApi) {
+    public PlayerEventApiImpl(EventSubscriber eventSubscriber, NatsClient natsClient, PlayerApi playerApi) {
+        this.eventSubscriber = eventSubscriber;
         this.playerFactory = new EventPlayerFactory(playerApi, natsClient);
-        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "player", LOGGER);
     }
 
     @Override

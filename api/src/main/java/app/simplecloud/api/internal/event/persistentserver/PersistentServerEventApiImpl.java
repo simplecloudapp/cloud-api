@@ -3,7 +3,6 @@ package app.simplecloud.api.internal.event.persistentserver;
 import app.simplecloud.api.event.Subscription;
 import app.simplecloud.api.event.persistentserver.PersistentServerEventApi;
 import app.simplecloud.api.internal.event.EventSubscriber;
-import app.simplecloud.api.internal.nats.NatsClient;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerCreatedEvent;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerDeletedEvent;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerStartedEvent;
@@ -11,16 +10,13 @@ import build.buf.gen.simplecloud.controller.v2.PersistentServerStoppedEvent;
 import build.buf.gen.simplecloud.controller.v2.PersistentServerUpdatedEvent;
 
 import java.util.function.Consumer;
-import java.util.logging.Logger;
 
 public class PersistentServerEventApiImpl implements PersistentServerEventApi {
 
-    private static final Logger LOGGER = Logger.getLogger(PersistentServerEventApiImpl.class.getName());
-
     private final EventSubscriber eventSubscriber;
 
-    public PersistentServerEventApiImpl(NatsClient natsClient, String networkId) {
-        this.eventSubscriber = new EventSubscriber(natsClient.openDispatcher(), networkId, "persistent-server", LOGGER);
+    public PersistentServerEventApiImpl(EventSubscriber eventSubscriber) {
+        this.eventSubscriber = eventSubscriber;
     }
 
     @Override

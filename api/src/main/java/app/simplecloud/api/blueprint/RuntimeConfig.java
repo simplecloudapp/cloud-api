@@ -1,5 +1,6 @@
 package app.simplecloud.api.blueprint;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -26,13 +27,17 @@ public class RuntimeConfig {
         this.type = type;
     }
 
+    /**
+     * Returns an editable copy of the runtime settings, or {@code null} if unset. Edits do not change this
+     * config.
+     */
     @Nullable
     public Map<String, Object> getWith() {
-        return with;
+        return CollectionCopies.copyMap(with);
     }
 
     public void setWith(@Nullable Map<String, Object> with) {
-        this.with = with;
+        this.with = CollectionCopies.copyMap(with);
     }
 
     public static class Builder {

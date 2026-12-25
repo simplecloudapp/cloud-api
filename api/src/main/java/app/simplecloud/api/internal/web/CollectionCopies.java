@@ -8,26 +8,48 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Copies a caller's map or list when the caller submits a request, so that changes made while the
- * request waits for its executor are not sent. Only the collection is copied, not the values in it.
+ * Creates editable copies of maps and lists, including the maps and lists inside them. Plugins can get the same
+ * server, group or player, so each call gets its own copy and no plugin can change another one's data. What a caller
+ * passes in is copied too, so that changes made while the request waits for its executor are not sent.
  */
 public final class CollectionCopies {
 
     private CollectionCopies() {
     }
 
-    // Not Map.copyOf(): it rejects nulls and loses the order.
+    // Not Map.copyOf(): it rejects nulls, loses the order and is read-only.
     public static <K, V> @Nullable Map<K, V> copyMap(@Nullable Map<K, V> map) {
-        return map != null ? new LinkedHashMap<>(map) : null;
+        if (map == null) {
+            return null;
+        }
+        Map<K, V> copy = new LinkedHashMap<>();
+        map.forEach((key, value) -> copy.put(key, copyValue(value)));
+        return copy;
     }
 
-    // Not List.copyOf(): it rejects nulls.
+    public static <K, V> Map<K, V> copyMapOrEmpty(@Nullable Map<K, V> map) {
+        return map != null ? copyMap(map) : new LinkedHashMap<>();
+    }
+
+    // Not List.copyOf(): it rejects nulls and is read-only.
     public static <E> @Nullable List<E> copyList(@Nullable List<E> list) {
-        return list != null ? new ArrayList<>(list) : null;
+        if (list == null) {
+            return null;
+        }
+        List<E> copy = new ArrayList<>();
+        list.forEach(element -> copy.add(copyValue(element)));
+        return copy;
     }
 
-    /** The copy is immutable, so it can be part of a cache key. Rejects null values. */
-    public static <E> @Nullable List<E> copyFilter(@Nullable List<E> filter) {
-        return filter != null ? List.copyOf(filter) : null;
+    // A map is copied to a map and a list to a list, so the type stays.
+    @SuppressWarnings("unchecked")
+    private static <V> V copyValue(V value) {
+        if (value instanceof Map<?, ?> map) {
+            return (V) copyMap(map);
+        }
+        if (value instanceof List<?> list) {
+            return (V) copyList(list);
+        }
+        return value;
     }
 }

@@ -10,6 +10,7 @@ import app.simplecloud.api.group.UpdateGroupRequest;
 import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.QueryCacheImpl;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
 import app.simplecloud.api.internal.web.ApiClients;
@@ -23,6 +24,7 @@ import app.simplecloud.api.web.ApiClient;
 import app.simplecloud.api.web.apis.BlueprintsApi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -48,6 +50,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ResourceApiCacheTest {
 
+    private static final String GROUP_ID = "0a000000-0000-4000-8000-000000000001";
+    private static final String HOST_ID = "0a000000-0000-4000-8000-000000000002";
+    private static final String PERSISTENT_SERVER_ID = "0a000000-0000-4000-8000-000000000003";
     private static final String ID = "6f1c2d3e-4a5b-4c6d-8e7f-901234567890";
 
     private final QueryCacheImpl cache = new QueryCacheImpl(CacheConfig.DEFAULT);
@@ -80,9 +85,9 @@ class ResourceApiCacheTest {
         ApiClient http = ApiClients.create(options);
         BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
         return new Apis(
-                new ServerApiImpl(options, cache, http, executor),
-                new GroupApiImpl(options, cache, http, blueprintWriter, executor),
-                new PersistentServerApiImpl(options, cache, http, blueprintWriter, executor)
+                new ServerApiImpl(options, cache, NetworkCopies.createEmpty(), http, executor),
+                new GroupApiImpl(options, cache, NetworkCopies.createEmpty(), http, blueprintWriter, executor),
+                new PersistentServerApiImpl(options, cache, NetworkCopies.createEmpty(), http, blueprintWriter, executor)
         );
     }
 
@@ -102,7 +107,7 @@ class ResourceApiCacheTest {
                 read("servers, empty filter", apis -> apis.server().getAllServers(ServerQuery.create().filterByState()),
                         "servers", "query", null, List.of(), null, null, null, null, null, null, null, null),
                 read("servers, every filter", apis -> apis.server().getAllServers(everyServerFilter()),
-                        "servers", "query", List.of("group-1"), List.of(ServerState.AVAILABLE), "host-1", "persistent-1",
+                        "servers", "query", List.of(GROUP_ID), List.of(ServerState.AVAILABLE), HOST_ID, PERSISTENT_SERVER_ID,
                         List.of(GroupServerType.SERVER), List.of("Lobby"), List.of("tag-1"), List.of(1), "state", "asc"),
                 read("group by ID", apis -> apis.group().getGroupById(ID), "group", ID),
                 read("group by name", apis -> apis.group().getGroupByName("Lobby"), "group", "name", "Lobby"),
@@ -127,6 +132,26 @@ class ResourceApiCacheTest {
         read.apply(apisOn(Runnable::run)).join();
 
         assertEquals(Set.of(expected), Set.copyOf(cache.getKeys()));
+    }
+
+    static Stream<Named<Function<Apis, CompletableFuture<? extends List<?>>>>> lists() {
+        return Stream.of(
+                Named.of("servers", apis -> apis.server().getAllServers()),
+                Named.of("servers of a group", apis -> apis.server().getServersByGroup("Lobby")),
+                Named.of("groups", apis -> apis.group().getAllGroups()),
+                Named.of("persistent servers", apis -> apis.persistentServer().getAllPersistentServers())
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("lists")
+    void cachedList_isCopiedForEachCaller(Function<Apis, CompletableFuture<? extends List<?>>> list) {
+        Apis apis = apisOn(Runnable::run);
+
+        list.apply(apis).join().clear();
+
+        assertEquals(1, list.apply(apis).join().size());
+        assertEquals(1, controller.requests().size());
     }
 
     private static Arguments write(String name, Function<Apis, CompletableFuture<?>> write, Set<QueryKey> dropped) {
@@ -235,6 +260,17 @@ class ResourceApiCacheTest {
         assertEquals(SEEDED, Set.copyOf(cache.getKeys()));
     }
 
+    @Test
+    void editWhoseAnswerCannotBeRead_stillDropsItsEntries() {
+        controller.answer("PATCH /v0/servers", 200, "{}");
+        cache.set(QueryKey.of("server", ID), "seeded");
+
+        CompletableFuture<?> edit = apisOn(Runnable::run).server().updateServer(ID, new UpdateServerRequest());
+
+        assertTrue(edit.isCompletedExceptionally());
+        assertEquals(Set.of(), Set.copyOf(cache.getKeys()));
+    }
+
     /** The server read started before the edit, so its answer can still embed the old group. */
     @Test
     void serverReadRunningDuringAGroupEdit_isNotCached() {
@@ -250,10 +286,10 @@ class ResourceApiCacheTest {
 
     private static ServerQuery everyServerFilter() {
         return ServerQuery.create()
-                .filterByServerGroupId("group-1")
+                .filterByServerGroupId(GROUP_ID)
                 .filterByState(ServerState.AVAILABLE)
-                .filterByServerhostId("host-1")
-                .filterByPersistentServerId("persistent-1")
+                .filterByServerhostId(HOST_ID)
+                .filterByPersistentServerId(PERSISTENT_SERVER_ID)
                 .filterByServerGroupType(GroupServerType.SERVER)
                 .filterByServerGroupName("Lobby")
                 .filterByServerGroupTags("tag-1")
@@ -273,7 +309,7 @@ class ResourceApiCacheTest {
         ServerQuery servers = everyServerFilter();
         GroupQuery groups = GroupQuery.create().filterByType(GroupServerType.PROXY).filterByTag("tag-1").limit(5);
         PersistentServerQuery persistentServers = PersistentServerQuery.create()
-                .filterByTags("tag-1", "tag-2").filterByActive(true).filterByServerhostId("host-1").limit(5);
+                .filterByTags("tag-1", "tag-2").filterByActive(true).filterByServerhostId(HOST_ID).limit(5);
 
         apis.server().getAllServers(servers);
         apis.group().getAllGroups(groups);
@@ -287,11 +323,11 @@ class ResourceApiCacheTest {
         waiting.forEach(Runnable::run);
 
         assertEquals(List.of(
-                "GET /v0/servers?server_group_id=group-1&state=AVAILABLE&serverhost_id=host-1"
-                        + "&persistent_server_id=persistent-1&type=SERVER&name=Lobby&tags=tag-1&numerical_id=1"
+                "GET /v0/servers?server_group_id=" + GROUP_ID + "&state=AVAILABLE&serverhost_id=" + HOST_ID
+                        + "&persistent_server_id=" + PERSISTENT_SERVER_ID + "&type=SERVER&name=Lobby&tags=tag-1&numerical_id=1"
                         + "&sort_by=state&sort_order=asc",
                 "GET /v0/server-groups?type=PROXY&tags=tag-1&limit=5",
-                "GET /v0/persistent-servers?tags=tag-1,tag-2&active=true&serverhost_id=host-1&limit=5"
+                "GET /v0/persistent-servers?tags=tag-1,tag-2&active=true&serverhost_id=" + HOST_ID + "&limit=5"
         ), controller.requests());
     }
 

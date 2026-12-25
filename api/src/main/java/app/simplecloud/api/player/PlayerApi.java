@@ -207,7 +207,7 @@ public interface PlayerApi {
      * Gets all custom properties of a player.
      *
      * @param uniqueId the player's UUID
-     * @return a future containing the properties (empty if none)
+     * @return a future containing an editable map of the properties (empty if none)
      */
     CompletableFuture<Map<String, String>> getPlayerProperties(UUID uniqueId);
 
@@ -221,7 +221,7 @@ public interface PlayerApi {
      *
      * @param uniqueId the player's UUID
      * @param properties the new properties
-     * @return a future containing the stored properties
+     * @return a future containing an editable map of the stored properties
      */
     CompletableFuture<Map<String, String>> setPlayerProperties(UUID uniqueId, Map<String, String> properties);
 
@@ -232,7 +232,7 @@ public interface PlayerApi {
      *
      * @param uniqueId the player's UUID
      * @param properties the properties to merge
-     * @return a future containing the updated properties
+     * @return a future containing an editable map of the updated properties
      */
     CompletableFuture<Map<String, String>> updatePlayerProperties(UUID uniqueId, Map<String, String> properties);
 
@@ -242,7 +242,7 @@ public interface PlayerApi {
      * @param uniqueId the player's UUID
      * @param key the property key to update
      * @param value the property value to set
-     * @return a future containing the updated properties
+     * @return a future containing an editable map of the updated properties
      */
     default CompletableFuture<Map<String, String>> updatePlayerProperty(UUID uniqueId, String key, String value) {
         return updatePlayerProperties(uniqueId, Map.of(key, value));
@@ -255,7 +255,7 @@ public interface PlayerApi {
      *
      * @param uniqueId the player's UUID
      * @param keys the property keys to delete
-     * @return a future containing the remaining properties
+     * @return a future containing an editable map of the remaining properties
      */
     CompletableFuture<Map<String, String>> deletePlayerProperties(UUID uniqueId, List<String> keys);
 
@@ -264,7 +264,7 @@ public interface PlayerApi {
      *
      * @param uniqueId the player's UUID
      * @param key the property key to delete
-     * @return a future containing the remaining properties
+     * @return a future containing an editable map of the remaining properties
      */
     default CompletableFuture<Map<String, String>> deletePlayerProperty(UUID uniqueId, String key) {
         return deletePlayerProperties(uniqueId, List.of(key));

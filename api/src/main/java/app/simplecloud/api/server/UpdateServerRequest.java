@@ -1,5 +1,6 @@
 package app.simplecloud.api.server;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -56,13 +57,16 @@ public class UpdateServerRequest {
         this.state = state;
     }
 
+    /**
+     * Returns an editable copy of the properties, or {@code null} if unset. Edits do not change the request.
+     */
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return CollectionCopies.copyMap(properties);
     }
 
     public void setProperties(@Nullable Map<String, Object> properties) {
-        this.properties = properties;
+        this.properties = CollectionCopies.copyMap(properties);
     }
 
     @Nullable

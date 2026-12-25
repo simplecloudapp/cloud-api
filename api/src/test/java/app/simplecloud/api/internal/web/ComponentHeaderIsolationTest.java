@@ -5,6 +5,7 @@ import app.simplecloud.api.CloudApiOptions;
 import app.simplecloud.api.internal.blueprint.BlueprintWriter;
 import app.simplecloud.api.internal.cache.NoOpQueryCache;
 import app.simplecloud.api.internal.group.GroupApiImpl;
+import app.simplecloud.api.internal.networkcopy.NetworkCopies;
 import app.simplecloud.api.internal.persistentserver.PersistentServerApiImpl;
 import app.simplecloud.api.internal.player.PlayerApiImpl;
 import app.simplecloud.api.internal.server.ServerApiImpl;
@@ -123,7 +124,7 @@ class ComponentHeaderIsolationTest {
         var defaultPlayers = new PlayersApi();
         defaultPlayers.setCustomBaseUrl(options(null).getControllerUrl());
         List<Consumer<CloudApiOptions>> constructors = List.of(
-                options -> new ServerApiImpl(options, new NoOpQueryCache(), ApiClients.create(options), ForkJoinPool.commonPool()),
+                options -> new ServerApiImpl(options, new NoOpQueryCache(), NetworkCopies.createEmpty(), ApiClients.create(options), ForkJoinPool.commonPool()),
                 ComponentHeaderIsolationTest::groupApi,
                 ComponentHeaderIsolationTest::persistentServerApi,
                 ComponentHeaderIsolationTest::playerApi
@@ -141,13 +142,13 @@ class ComponentHeaderIsolationTest {
     private static GroupApiImpl groupApi(CloudApiOptions options) {
         ApiClient http = ApiClients.create(options);
         BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
-        return new GroupApiImpl(options, new NoOpQueryCache(), http, blueprintWriter, ForkJoinPool.commonPool());
+        return new GroupApiImpl(options, new NoOpQueryCache(), NetworkCopies.createEmpty(), http, blueprintWriter, ForkJoinPool.commonPool());
     }
 
     private static PersistentServerApiImpl persistentServerApi(CloudApiOptions options) {
         ApiClient http = ApiClients.create(options);
         BlueprintWriter blueprintWriter = new BlueprintWriter(options, new BlueprintsApi(http));
-        return new PersistentServerApiImpl(options, new NoOpQueryCache(), http, blueprintWriter, ForkJoinPool.commonPool());
+        return new PersistentServerApiImpl(options, new NoOpQueryCache(), NetworkCopies.createEmpty(), http, blueprintWriter, ForkJoinPool.commonPool());
     }
 
     private static PlayerApiImpl playerApi(CloudApiOptions options) {

@@ -1,7 +1,6 @@
 package app.simplecloud.api.cache;
 
 import java.time.Duration;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -18,6 +17,9 @@ import java.util.Map;
  *       affected cache entries. Default: true. Property edits that another client makes to a
  *       persistent server are an exception: they can stay unseen until the entry is refreshed.</li>
  * </ul>
+ *
+ * <p>Servers, groups and persistent servers can be read from a network copy instead, see
+ * {@link app.simplecloud.api.CloudApi}. The cache then serves these reads only when the copy cannot answer them.
  *
  * <p>Default stale times by entity type (optimized for typical usage patterns):
  * <ul>
@@ -45,7 +47,7 @@ import java.util.Map;
 public class CacheConfig {
 
     /**
-     * A disabled cache configuration. All operations pass through to the network.
+     * A disabled cache configuration. Reads that the network copy cannot answer go to the controller.
      */
     public static final CacheConfig DISABLED = builder().enabled(false).build();
 
@@ -66,7 +68,7 @@ public class CacheConfig {
         this.enabled = builder.enabled;
         this.defaultStaleTime = builder.defaultStaleTime;
         this.defaultCacheTime = builder.defaultCacheTime;
-        this.entityConfigs = Collections.unmodifiableMap(new HashMap<>(builder.entityConfigs));
+        this.entityConfigs = new HashMap<>(builder.entityConfigs);
         this.autoInvalidateOnEvents = builder.autoInvalidateOnEvents;
         this.maxEntries = builder.maxEntries;
         this.eventBatchWindow = builder.eventBatchWindow;
@@ -94,10 +96,10 @@ public class CacheConfig {
     }
 
     /**
-     * Returns the entity-specific cache configurations.
+     * Returns an editable copy of the entity-specific cache configurations.
      */
     public Map<EntityType, EntityCacheConfig> getEntityConfigs() {
-        return entityConfigs;
+        return new HashMap<>(entityConfigs);
     }
 
     /**

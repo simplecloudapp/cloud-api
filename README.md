@@ -75,6 +75,52 @@ compileOnly 'app.simplecloud.api:api:VERSION'
 </dependencies>
 ```
 
+#### Updating properties and configurations in 0.1.0-platform.67
+
+The Java API gives you your own copy of every map and list it returns, including the maps and
+lists inside properties. You can edit it, but that alone changes nothing for other plugins and
+saves nothing. To save a change, send it with an update method.
+
+```java
+api.server().updateServerProperty(server.getServerId(), "gameState", "INGAME");
+```
+
+Each getter call returns a new copy. Keep the one you edit and send that one. Calling the getter
+again gives you the original values. This also applies to `getSource()`, `getWorkflows()`,
+`getScaling()` and `getDeployment()`.
+
+```java
+ScalingConfig scaling = group.getScaling();
+if (scaling != null) {
+    scaling.setMinServers(2);
+    UpdateGroupRequest update = UpdateGroupRequest.builder().scaling(scaling).build();
+    api.group().updateGroup(group.getServerGroupId(), update);
+}
+```
+
+For request objects, set the properties, tags or workflow steps on the builder or use the
+request's setter. Requests copy the maps and lists you supply. The getters for them return copies too.
+
+#### Filters and the Controller URL in 0.1.0-platform.67
+
+Pass each filter value separately, so `filterByServerGroupName("lobby", "bedwars")` instead of
+`filterByServerGroupName("lobby,bedwars")`. These filters fail the returned future with
+`INVALID_REQUEST`:
+
+- a name or tag that is blank, contains a comma or has spaces around it
+- an ID that is not a UUID
+- a limit outside 1–500 for groups or persistent servers
+
+`CloudApiOptions.Builder.build()` and `CloudApi.create(...)` throw `IllegalArgumentException` if the
+Controller URL is not an HTTP or HTTPS URL.
+
+#### Sharing connections
+
+Plugins using the same installed API share connections when their network, credential,
+Controller URL, NATS URL and failover delay match. Plugins bundling their own API classes
+use separate connections. Close each instance when you finish using it. The last close
+releases the shared connections.
+
 ### Go
 
 > Requires Go 1.26 or newer. For usage and examples see the [Go SDK README](go/README.md).

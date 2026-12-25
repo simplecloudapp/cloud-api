@@ -1,6 +1,7 @@
 package app.simplecloud.api;
 
 import app.simplecloud.api.cache.CacheConfig;
+import okhttp3.HttpUrl;
 
 import java.time.Duration;
 import java.util.regex.Matcher;
@@ -10,7 +11,9 @@ public class CloudApiOptions {
 
     // Stays above DEFAULT, because building DEFAULT parses a duration with this pattern.
     private static final Pattern DURATION_PATTERN = Pattern.compile("^(\\d+)(ms|s|m|h)$");
-    public final static CloudApiOptions DEFAULT = new Builder().build();
+
+    // Not checked. An invalid URL in the environment must not keep a plugin from setting its own.
+    public static final CloudApiOptions DEFAULT = new CloudApiOptions(new Builder());
 
     private final String natsUrl;
     private final Duration natsFailoverReconnectAfter;
@@ -48,6 +51,13 @@ public class CloudApiOptions {
 
     public String getControllerUrl() {
         return controllerUrl;
+    }
+
+    void requireValidControllerUrl() {
+        // HttpUrl trims a URL. With the slash, it finds spaces after the host or port.
+        if (controllerUrl == null || HttpUrl.parse(controllerUrl + "/") == null) {
+            throw new IllegalArgumentException("controllerUrl must be an HTTP or HTTPS URL");
+        }
     }
 
     public String getComponent() {
@@ -195,7 +205,7 @@ public class CloudApiOptions {
          * Sets the cache configuration.
          *
          * <p>By default, caching is enabled with sensible defaults.
-         * Use {@link CacheConfig#DISABLED} to disable caching entirely.
+         * Use {@link CacheConfig#DISABLED} to disable it.
          *
          * @param cacheConfig the cache configuration
          * @return this builder
@@ -206,7 +216,7 @@ public class CloudApiOptions {
         }
 
         /**
-         * Disables caching entirely.
+         * Disables the cache. It does not disable the network copy, see {@link CloudApi}.
          * Shorthand for {@code cache(CacheConfig.DISABLED)}.
          *
          * @return this builder
@@ -260,8 +270,16 @@ public class CloudApiOptions {
             return this;
         }
 
+        /**
+         * Creates the options.
+         *
+         * @return the configured options
+         * @throws IllegalArgumentException if the controller URL is invalid
+         */
         public CloudApiOptions build() {
-            return new CloudApiOptions(this);
+            CloudApiOptions options = new CloudApiOptions(this);
+            options.requireValidControllerUrl();
+            return options;
         }
 
         private Duration parseDuration(String raw, Duration defaultValue) {

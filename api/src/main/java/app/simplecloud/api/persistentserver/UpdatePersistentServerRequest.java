@@ -3,6 +3,7 @@ package app.simplecloud.api.persistentserver;
 import app.simplecloud.api.group.SourceConfig;
 import app.simplecloud.api.group.WorkflowsConfig;
 import app.simplecloud.api.group.GroupServerType;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -37,8 +38,8 @@ public class UpdatePersistentServerRequest {
         this.type = builder.type;
         this.source = builder.source;
         this.workflows = builder.workflows;
-        this.properties = builder.properties;
-        this.tags = builder.tags;
+        this.properties = CollectionCopies.copyMap(builder.properties);
+        this.tags = CollectionCopies.copyList(builder.tags);
     }
 
     @Nullable
@@ -91,14 +92,18 @@ public class UpdatePersistentServerRequest {
         return workflows;
     }
 
+    /**
+     * Returns an editable copy of the properties, or {@code null} if unset. Edits do not change the request.
+     */
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return CollectionCopies.copyMap(properties);
     }
 
+    /** Returns an editable copy of the tags, or {@code null} if unset. Edits do not change the request. */
     @Nullable
     public List<String> getTags() {
-        return tags;
+        return CollectionCopies.copyList(tags);
     }
 
     public static Builder builder() {

@@ -22,9 +22,25 @@ final class NatsConnectionHolder {
         return currentConnection;
     }
 
+    /** Returns a connection once all dispatchers have subscribed on it. */
+    synchronized Connection awaitConnection() throws InterruptedException {
+        while (currentConnection == null) {
+            wait();
+        }
+        return currentConnection;
+    }
+
     boolean isConnected() {
         Connection connection = getCurrentConnection();
         return connection != null && connection.getStatus() == Connection.Status.CONNECTED;
+    }
+
+    @Nullable NatsSession findSession() {
+        Connection connection = getCurrentConnection();
+        if (connection == null || connection.getStatus() != Connection.Status.CONNECTED) {
+            return null;
+        }
+        return new NatsSession(connection, connection.getStatistics().getReconnects());
     }
 
     Connection requireConnection() {
@@ -42,6 +58,7 @@ final class NatsConnectionHolder {
         for (ResubscribingDispatcher dispatcher : dispatchers) {
             dispatcher.attach(connection);
         }
+        notifyAll();
     }
 
     synchronized void detach() {

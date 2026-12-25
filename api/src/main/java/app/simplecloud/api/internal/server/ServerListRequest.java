@@ -3,7 +3,7 @@ package app.simplecloud.api.internal.server;
 import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.ServerCacheKeys;
-import app.simplecloud.api.internal.web.CollectionCopies;
+import app.simplecloud.api.internal.web.FilterChecks;
 import app.simplecloud.api.server.ServerQuery;
 import app.simplecloud.api.server.ServerState;
 import org.jetbrains.annotations.Nullable;
@@ -30,6 +30,22 @@ record ServerListRequest(
         @Nullable String sortOrder
 ) {
 
+    private static final List<String> SORT_FIELDS = List.of("created_at", "updated_at", "numerical_id", "state");
+    private static final List<String> SORT_ORDERS = List.of("asc", "desc");
+
+    ServerListRequest {
+        FilterChecks.checkIds("group ID", serverGroupIds);
+        FilterChecks.checkKnown("state", states, ServerState.UNKNOWN_STATE);
+        FilterChecks.checkId("serverhost ID", serverhostId);
+        FilterChecks.checkId("persistent server ID", persistentServerId);
+        FilterChecks.checkKnown("group type", serverGroupTypes, GroupServerType.UNKNOWN_SERVER);
+        FilterChecks.checkNames("group name", serverGroupNames);
+        FilterChecks.checkNames("group tag", serverGroupTags);
+        FilterChecks.checkNoNulls("numerical ID", numericalIds);
+        FilterChecks.checkOneOf("sort field", sortBy, SORT_FIELDS);
+        FilterChecks.checkOneOf("sort order", sortOrder, SORT_ORDERS);
+    }
+
     static ServerListRequest capture(@Nullable ServerQuery query) {
         if (query == null) {
             return createWithGroupNames(ServerCacheKeys.createUnfilteredListKey(), null);
@@ -37,14 +53,14 @@ record ServerListRequest(
 
         return new ServerListRequest(
                 ServerCacheKeys.createQueryListKey(query),
-                CollectionCopies.copyFilter(query.getServerGroupIds()),
-                CollectionCopies.copyFilter(query.getStates()),
+                query.getServerGroupIds(),
+                query.getStates(),
                 query.getServerhostId(),
                 query.getPersistentServerId(),
-                CollectionCopies.copyFilter(query.getServerGroupTypes()),
-                CollectionCopies.copyFilter(query.getServerGroupNames()),
-                CollectionCopies.copyFilter(query.getServerGroupTags()),
-                CollectionCopies.copyFilter(query.getNumericalIds()),
+                query.getServerGroupTypes(),
+                query.getServerGroupNames(),
+                query.getServerGroupTags(),
+                query.getNumericalIds(),
                 query.getSortBy(),
                 query.getSortOrder()
         );
@@ -59,18 +75,23 @@ record ServerListRequest(
         return new ServerListRequest(cacheKey, null, null, null, null, null, groupNames, null, null, null, null);
     }
 
+    /** Returns whether a filter asks for the server's group or persistent server. */
+    boolean hasBaseFilter() {
+        return !isNullOrEmpty(serverGroupNames) || !isNullOrEmpty(serverGroupTypes) || !isNullOrEmpty(serverGroupTags);
+    }
+
     /** Returns whether the filters name exactly one server, by its group name and numerical ID. */
     boolean isExactLookup() {
         return hasOneValue(serverGroupNames)
                 && hasOneValue(numericalIds)
                 && isNullOrEmpty(serverGroupIds)
                 && isNullOrEmpty(states)
-                && isNullOrBlank(serverhostId)
-                && isNullOrBlank(persistentServerId)
+                && serverhostId == null
+                && persistentServerId == null
                 && isNullOrEmpty(serverGroupTypes)
                 && isNullOrEmpty(serverGroupTags)
-                && isNullOrBlank(sortBy)
-                && isNullOrBlank(sortOrder);
+                && sortBy == null
+                && sortOrder == null;
     }
 
     private static boolean hasOneValue(@Nullable List<?> values) {
@@ -79,9 +100,5 @@ record ServerListRequest(
 
     private static boolean isNullOrEmpty(@Nullable List<?> values) {
         return values == null || values.isEmpty();
-    }
-
-    private static boolean isNullOrBlank(@Nullable String value) {
-        return value == null || value.isBlank();
     }
 }

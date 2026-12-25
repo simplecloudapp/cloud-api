@@ -11,10 +11,10 @@ import app.simplecloud.api.web.models.ModelsWorkflowsConfig;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PersistentServerImplTest {
@@ -58,10 +58,34 @@ class PersistentServerImplTest {
         assertEquals(List.of("backup"), server.getWorkflows().getManual());
         assertEquals(List.of("prepare"), server.getWorkflows().getWhen().getStart());
         assertEquals(List.of("save"), server.getWorkflows().getWhen().getStop());
-        assertSame(server.getSource(), server.getSource());
-        assertSame(server.getWorkflows(), server.getWorkflows());
-        assertSame(summary.getProperties(), server.getProperties());
-        assertSame(summary.getTags(), server.getTags());
+    }
+
+    @Test
+    void summary_givesEachCallerItsOwnConfigs() {
+        ModelsPersistentServerSummary summary = new ModelsPersistentServerSummary();
+        summary.setSource(new ModelsSourceConfig().image("image-1"));
+        summary.setWorkflows(new ModelsWorkflowsConfig().when(new ModelsWorkflowWhen().addStartItem("prepare")));
+        PersistentServer server = new PersistentServerImpl(summary);
+
+        server.getSource().setImage("image-2");
+        server.getWorkflows().getWhen().getStart().clear();
+
+        assertEquals("image-1", server.getSource().getImage());
+        assertEquals(List.of("prepare"), server.getWorkflows().getWhen().getStart());
+    }
+
+    @Test
+    void givesEachCallerItsOwnPropertiesAndTags() {
+        PersistentServer listed = new PersistentServerImpl(new ModelsPersistentServerSummary());
+        PersistentServer embedded = new PersistentServerImpl(new ModelsPersistentServerInfo());
+
+        for (PersistentServer server : List.of(listed, embedded)) {
+            server.getProperties().put("key", "value");
+            server.getTags().add("tag");
+
+            assertEquals(Map.of(), server.getProperties());
+            assertEquals(List.of(), server.getTags());
+        }
     }
 
     @Test
@@ -108,8 +132,6 @@ class PersistentServerImplTest {
         assertEquals("blueprint-1", server.getSource().getBlueprint());
         assertEquals(List.of("backup"), server.getWorkflows().getManual());
         assertNull(server.getWorkflows().getWhen());
-        assertSame(info.getProperties(), server.getProperties());
-        assertSame(info.getTags(), server.getTags());
     }
 
     @Test

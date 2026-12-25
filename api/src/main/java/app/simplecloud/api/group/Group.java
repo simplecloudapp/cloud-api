@@ -23,7 +23,8 @@ public interface Group extends ServerBase {
     String getServerGroupId();
 
     /**
-     * Returns the deployment configuration for this group.
+     * Returns an editable copy of the deployment configuration, including its hosts.
+     * To save changes, include the edited copy in a request to {@link GroupApi#updateGroup}.
      *
      * <p>Defines which hosts can run servers and the deployment strategy.
      *
@@ -34,19 +35,20 @@ public interface Group extends ServerBase {
     /**
      * Returns whether this group is active.
      *
-     * @return active flag, or null if not available
+     * @return active flag, or null if omitted from the server details
      */
     @Nullable Boolean isActive();
 
     /**
      * Returns the priority for this group.
      *
-     * @return priority, or null if not available
+     * @return priority, or null if omitted from the server details
      */
     @Nullable Integer getPriority();
 
     /**
-     * Returns the scaling configuration for this group.
+     * Returns an editable copy of the scaling configuration, including the scale-down settings.
+     * To save changes, include the edited copy in a request to {@link GroupApi#updateGroup}.
      *
      * <p>Defines auto-scaling behavior including min/max servers and thresholds.
      *

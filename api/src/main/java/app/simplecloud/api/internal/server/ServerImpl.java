@@ -5,8 +5,10 @@ import app.simplecloud.api.blueprint.Blueprint;
 import app.simplecloud.api.group.Group;
 import app.simplecloud.api.internal.ProtoEnumMapper;
 import app.simplecloud.api.internal.config.EventConfigMapper;
+import app.simplecloud.api.internal.config.StateColumnMapper;
 import app.simplecloud.api.internal.group.GroupImpl;
 import app.simplecloud.api.internal.persistentserver.PersistentServerImpl;
+import app.simplecloud.api.internal.web.CollectionCopies;
 import app.simplecloud.api.persistentserver.PersistentServer;
 import app.simplecloud.api.server.Server;
 import app.simplecloud.api.server.ServerState;
@@ -15,10 +17,11 @@ import app.simplecloud.api.web.models.ModelsServerGroupInfo;
 import app.simplecloud.api.web.models.ModelsServerSummary;
 import build.buf.gen.simplecloud.controller.v2.BaseServerConfig;
 import build.buf.gen.simplecloud.controller.v2.ServerRuntimeInfo;
+import build.buf.gen.simplecloud.controller.v2.StateServer;
+import build.buf.gen.simplecloud.controller.v2.StateServerMetrics;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.Map;
 
 public class ServerImpl implements Server {
@@ -98,7 +101,7 @@ public class ServerImpl implements Server {
             this.minMemory = null;
             this.maxMemory = null;
             this.maxPlayers = null;
-            this.properties = new HashMap<>();
+            this.properties = Map.of();
         }
 
         if (runtimeInfo != null) {
@@ -123,6 +126,40 @@ public class ServerImpl implements Server {
         this.persistentServer = persistentServer;
         this.createdAt = eventTime;
         this.updatedAt = eventTime;
+    }
+
+    /** Creates the server from its row in the network copy. */
+    public ServerImpl(
+            String networkId,
+            StateServer row,
+            StateServerMetrics metrics,
+            @Nullable Group group,
+            @Nullable PersistentServer persistentServer
+    ) {
+        this.networkId = networkId;
+        this.serverId = StateColumnMapper.mapId(row.getId());
+        this.serverGroupId = StateColumnMapper.mapId(row.getServerGroupId());
+        this.persistentServerId = StateColumnMapper.mapId(row.getPersistentServerId());
+        this.serverhostId = StateColumnMapper.mapId(row.getServerhostId());
+        this.numericalId = row.getNumericalId();
+        this.ip = row.hasIp() ? row.getIp() : null;
+        this.port = row.hasPort() ? Math.toIntExact(row.getPort()) : null;
+        this.minMemory = Math.toIntExact(row.getMinMemory());
+        this.maxMemory = Math.toIntExact(row.getMaxMemory());
+        this.maxPlayers = Math.toIntExact(row.getMaxPlayers());
+        this.state = StateColumnMapper.mapServerState(row.getState());
+        this.properties = StateColumnMapper.mapProperties(row.getPropertiesJson());
+        this.group = group;
+        this.persistentServer = persistentServer;
+        this.createdAt = StateColumnMapper.formatEpochMicros(row.getCreatedAtMicros());
+        this.updatedAt = StateColumnMapper.formatEpochMicros(row.getUpdatedAtMicros());
+        this.playerCount = metrics.getPlayerCount();
+        this.cpuUsage = metrics.getCpuUsage();
+        this.memoryUsage = metrics.getMemoryUsage();
+        // As in the controller's responses.
+        this.lastActivity = metrics.hasLastActivityNanos()
+                ? StateColumnMapper.formatEpochNanos(metrics.getLastActivityNanos())
+                : "";
     }
 
     @Override
@@ -158,6 +195,10 @@ public class ServerImpl implements Server {
         if (serverhostId == null) {
             throw new IllegalStateException("Serverhost ID is null");
         }
+        return serverhostId;
+    }
+
+    @Nullable String getServerhostIdOrNull() {
         return serverhostId;
     }
 
@@ -256,7 +297,7 @@ public class ServerImpl implements Server {
     @Override
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return CollectionCopies.copyMap(properties);
     }
 
     @Override

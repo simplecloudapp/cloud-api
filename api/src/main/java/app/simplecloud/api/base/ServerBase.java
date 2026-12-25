@@ -15,6 +15,8 @@ import java.util.Map;
  * and {@link app.simplecloud.api.persistentserver.PersistentServer}. A server can be spawned from either
  * a group (with scaling and deployment configuration) or a persistent server (a single long-lived instance).
  *
+ * <p>Send an update through the API to save configuration changes.
+ *
  * <p>Use this interface when you need to access common server configuration properties regardless
  * of whether the server was spawned from a group or persistent server.
  */
@@ -30,26 +32,27 @@ public interface ServerBase {
     /**
      * Returns the minimum memory allocation (in MB).
      *
-     * @return the minimum memory, or null if not set
+     * @return the minimum memory, or null if omitted from the server details
      */
     @Nullable Integer getMinMemory();
 
     /**
      * Returns the maximum memory allocation (in MB).
      *
-     * @return the maximum memory, or null if not set
+     * @return the maximum memory, or null if omitted from the server details
      */
     @Nullable Integer getMaxMemory();
 
     /**
      * Returns the maximum number of players.
      *
-     * @return the max players, or null if not set
+     * @return the max players, or null if omitted from the server details
      */
     @Nullable Integer getMaxPlayers();
 
     /**
-     * Returns the source configuration.
+     * Returns an editable copy of the source configuration.
+     * Changes to the copy leave this resource unchanged.
      *
      * <p>Defines whether servers use a blueprint or container image.
      *
@@ -58,23 +61,27 @@ public interface ServerBase {
     @Nullable SourceConfig getSource();
 
     /**
-     * Returns the workflows configuration.
+     * Returns an editable copy of the workflows configuration, including its lists.
+     * Changes to the copy leave this resource unchanged.
      *
      * <p>Defines automated workflows to run on server lifecycle events.
+     * A null or empty workflow list means there are no workflows to run.
      *
      * @return the workflows config, or null if not set
      */
     @Nullable WorkflowsConfig getWorkflows();
 
     /**
-     * Returns custom properties.
+     * Returns an editable copy of the custom properties, including nested maps and lists.
+     * Changes to the copy leave this resource unchanged.
      *
      * @return the properties map, or null if none set
      */
     @Nullable Map<String, Object> getProperties();
 
     /**
-     * Returns tags for organization and filtering.
+     * Returns an editable copy of the tags for organization and filtering.
+     * Changes to the copy leave this resource unchanged.
      *
      * @return the list of tags, or null if none set
      */

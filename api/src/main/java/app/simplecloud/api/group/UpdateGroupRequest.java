@@ -1,5 +1,6 @@
 package app.simplecloud.api.group;
 
+import app.simplecloud.api.internal.web.CollectionCopies;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -138,23 +139,27 @@ public class UpdateGroupRequest {
         return this;
     }
 
+    /**
+     * Returns an editable copy of the properties, or {@code null} if unset. Edits do not change the request.
+     */
     @Nullable
     public Map<String, Object> getProperties() {
-        return properties;
+        return CollectionCopies.copyMap(properties);
     }
 
     public UpdateGroupRequest setProperties(Map<String, Object> properties) {
-        this.properties = properties;
+        this.properties = CollectionCopies.copyMap(properties);
         return this;
     }
 
+    /** Returns an editable copy of the tags, or {@code null} if unset. Edits do not change the request. */
     @Nullable
     public List<String> getTags() {
-        return tags;
+        return CollectionCopies.copyList(tags);
     }
 
     public UpdateGroupRequest setTags(List<String> tags) {
-        this.tags = tags;
+        this.tags = CollectionCopies.copyList(tags);
         return this;
     }
 

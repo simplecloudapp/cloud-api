@@ -4,6 +4,7 @@ import app.simplecloud.api.cache.QueryKey;
 import app.simplecloud.api.group.GroupQuery;
 import app.simplecloud.api.group.GroupServerType;
 import app.simplecloud.api.internal.cache.GroupCacheKeys;
+import app.simplecloud.api.internal.web.FilterChecks;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -16,6 +17,14 @@ record GroupListRequest(
         @Nullable String tag,
         @Nullable Integer limit
 ) {
+
+    GroupListRequest {
+        FilterChecks.checkKnown("group type", type, GroupServerType.UNKNOWN_SERVER);
+        if (tag != null) {
+            FilterChecks.checkName("group tag", tag);
+        }
+        FilterChecks.checkLimit(limit);
+    }
 
     static GroupListRequest capture(@Nullable GroupQuery query) {
         if (query == null) {
